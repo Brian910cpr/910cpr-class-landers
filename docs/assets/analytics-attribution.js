@@ -112,6 +112,7 @@
   const PUBLIC_REQUEST_PATH = /^\/(?:bls|acls|pals|heartsaver|arc|hsi|family-cpr|schedule|uscg-elementary-first-aid-cpr)(?:\.html)?\/?$|^\/classes(?:\/(?:index|\d{1,12})\.html|\/)?$|^\/courses\/uscg-first-aid-cpr-aed(?:\.html)?\/?$/i;
 
   function observeRequestClick(destination) {
+    if (!["www.910cpr.com", "910cpr.com"].includes(location.hostname)) return;
     if (destination.protocol !== "mailto:" || destination.pathname.toLowerCase() !== "brian@910cpr.com" ||
         !PUBLIC_REQUEST_PATH.test(location.pathname)) return;
     const subject = /^Class request(?: (\d{1,12}))?$/.exec(destination.searchParams.get("subject") || "");

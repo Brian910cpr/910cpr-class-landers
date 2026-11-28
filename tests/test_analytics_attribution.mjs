@@ -106,3 +106,9 @@ test("does not emit request analytics from a private page or an analytics-exclud
  assert.equal(r.context.window.dataLayer.length,0);
  assert.equal(run({href:requestLink(requestBody),cookie:"analytics_excluded=1"}).listeners.click,undefined);
 });
+test("never sends preview traffic to the production request-click metric",()=>{
+ const r=run({href:requestLink(requestBody)});
+ r.context.location.hostname="910cpr-class-landers.pages.dev";
+ click(r);
+ assert.equal(r.context.window.dataLayer.length,0);
+});
