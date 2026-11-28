@@ -1,7 +1,7 @@
 import json,re,unittest
 from pathlib import Path
 from urllib.parse import parse_qs,urlsplit
-from scripts.class_registration_routing import registration_action,owned_registration,rewrite_detail_routes,CAPABILITIES,public_location_display
+from scripts.class_registration_routing import registration_action,owned_registration,rewrite_detail_routes,CAPABILITIES,public_location_display,course_checkout_id
 ROOT=Path(__file__).resolve().parents[1]
 class ClassRoutingTests(unittest.TestCase):
  def records(self):
@@ -41,10 +41,19 @@ class ClassRoutingTests(unittest.TestCase):
   cards=re.findall(r'<article class="class-finder-card[^>]*>.*?</article>',html,re.S)
   self.assertEqual(len(ids),len(cards))
   from html import unescape
+  expected_courses=set()
   for sid,card in zip(ids,cards):
-   action=registration_action(source[sid]);href=unescape(re.search(r'class="class-finder-primary" href="([^"]+)"',card)[1])
-   self.assertEqual(href,action['href']);self.assertIn('>'+action['label']+'</a>',card)
+   course_id=course_checkout_id(source[sid])
+   if course_id:
+    expected_courses.add(course_id)
+    self.assertNotIn('class="class-finder-primary"',card)
+   else:
+    action=registration_action(source[sid]);href=unescape(re.search(r'class="class-finder-primary" href="([^"]+)"',card)[1])
+    self.assertEqual(href,action['href'])
    self.assertNotIn('https://coastalcprtraining.enrollware.com',(ROOT/'docs/classes'/(sid+'.html')).read_text(encoding='utf8'))
+  choices=re.findall(r'href="/register/\?course=(\d+)"',html)
+  self.assertEqual(set(choices),expected_courses)
+  self.assertEqual(len(choices),len(expected_courses))
   self.assertNotIn('https://coastalcprtraining.enrollware.com',html)
  def test_canonical_generator_integration(self):
   from scripts import build_index_and_sitemap as index,build_landers as detail

@@ -27,9 +27,12 @@ class ClassRoutesBrowserTests(unittest.TestCase):
   for width in (390,1440):
    with self.subTest(width=width):
     page=self.page(width);page.goto('https://preview.example.pages.dev/classes/',wait_until='networkidle')
-    self.assertEqual(page.locator('.class-finder-card').count(),28)
-    self.assertEqual(page.locator('.class-finder-primary[href^="https://www.910cpr.com/register/?session="]').count(),6)
-    self.assertEqual(page.locator('.class-finder-primary[href^="mailto:"]').count(),22)
+    choices=page.locator('.class-course-checkout a')
+    urls=choices.evaluate_all('(links) => links.map(link => link.getAttribute("href"))')
+    self.assertGreater(len(urls),0)
+    self.assertEqual(len(urls),len(set(urls)))
+    self.assertTrue(all(url.startswith('/register/?course=') for url in urls))
+    self.assertEqual(page.locator('.class-finder-primary[href*="/register/?session="]').count(),0)
     self.assertEqual(page.locator('a[href*="enrollware.com"]').count(),0)
     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
     page.goto('https://preview.example.pages.dev/classes/15026275.html',wait_until='networkidle')
