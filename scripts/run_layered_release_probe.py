@@ -261,6 +261,22 @@ def run(oracle_file=None):
         canonical=load_publication_demand(ROOT)
         gate=OccupancyGate(canonical, active=True)
         result["restricted_inverse_time"] = restricted_time_witness(time_probe, gate.expected)
+        if raw_calendar and "brian_do_not_schedule" in raw_calendar.get("source_evidence", {}):
+            from scripts import block_start_time_selector as selector
+            from scripts.replay_restricted_owner_engine import replay
+            def read(path):
+                return json.loads(path.read_text(encoding="utf-8"))
+            try:
+                result["restricted_owner_engine"] = replay(
+                    read(time_source.CALENDAR_SOURCES_PATH), read(time_source.PEOPLE_CATALOG_PATH),
+                    read(time_source.COURSE_CATALOG_PATH), read(selector.COURSE_RULES_PATH),
+                    read(selector.LOCATION_RESOURCE_MAP_PATH), read(selector.PUBLIC_OFFER_POLICY_PATH),
+                    snapshot, raw_calendar, canonical, configs, policy,
+                    now if frozen is not None else datetime.now(timezone.utc),
+                    sessions_current=read(selector.SESSIONS_CURRENT_PATH),
+                    schedule_future=read(selector.SCHEDULE_FUTURE_PATH))
+            except (ValueError, KeyError, OSError, TypeError, AttributeError):
+                result["restricted_owner_engine"] = {"status": "restricted_replay_failed"}
         result['canonical_session_count']=len(canonical.get('sessions',[]))
         with clock:
             for key, config in configs.items():

@@ -1,0 +1,172 @@
+"""Private, no-route replay of the same scheduler, not publication authority."""
+from collections import Counter
+from datetime import datetime, timedelta
+
+from scripts import block_start_time_selector as selector
+from scripts import build_live_availability_snapshot as calendar
+from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload, render_html
+from scripts.layered_instructor_identity import explicit_external_crosswalk
+from scripts.layered_scheduling_engine import interval_conflict
+from scripts.layered_publication_adapter import apply_default_owner_occupancy, calculate, publish
+from scripts.validate_layered_occupancy_projection import REQUIRED_PAGES, expected_occupancy, observed_occupancy
+
+# Exact configured calendar owner key, reconciled to the active canonical person
+# key and exact matching instructor catalog identifier. This is never retail authorization.
+OWNER_KEY = "brian"
+OWNER = "instructor_24057895173"
+OWNER_EXTERNAL = "24057895173"
+SOURCE = "brian_do_not_schedule"
+CALENDAR_ID = "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com"
+VENUE_ID = "fd44e20f-af86-4198-ab7c-fa13dad6a7fd"
+VENUE_KEY = "shipyard"
+
+
+def exact_replay_binding(calendar_config, people, policy):
+    sources = [s for s in calendar.calendar_sources(calendar_config)
+               if s.get("calendar_source_key") == SOURCE]
+    persons = [p for p in people.get("people", []) if p.get("person_id") == OWNER]
+    if (len(sources) != 1 or len(persons) != 1 or policy.get("brian_person_id") != OWNER
+            or sources[0].get("owner_instructor_key") != OWNER_KEY
+            or sources[0].get("calendar_id") != CALENDAR_ID
+            or sources[0].get("active") is not True
+            or str((persons[0].get("external_ids") or {}).get("instructor_id")) != OWNER_EXTERNAL
+            or persons[0].get("assignment_mode") != "PRIMARY"
+            or persons[0].get("dynamic_offer_eligible") is not True):
+        return None
+    if any(not isinstance(policy.get(field, {}), dict) or policy.get(field, {}).get(key, OWNER) != OWNER for field, key in
+           (("calendar_source_owners", SOURCE), ("calendar_owner_person_ids", OWNER_KEY))):
+        return None
+    return dict(policy, verified_instructor_identity=True, require_verified_day_gravity=True,
+        owner_travel_in_calendar_only=True,
+        calendar_source_owners={SOURCE: OWNER}, calendar_owner_person_ids={OWNER_KEY: OWNER})
+
+
+def hard_room_projection(rows, endpoint, public_venue, primary):
+    # The canonical venue is known, the class's actual room is not. Reserve
+    # the primary room conservatively for the interval; never promote a seat.
+    members = {raw["canonical_session_id"] for raw in endpoint["sessions"]
+               if raw.get("location_id") == VENUE_ID}
+    return [dict(row, location=public_venue, resource=primary,
+                 location_resolution="location_resource_map", public_direct_booking=False)
+            if row.get("source_file") == "canonical_class_sessions"
+            and row.get("source_event_id") in members else row for row in rows]
+
+
+def replay(calendar_config, people_payload, course_payload, rules_payload, resources,
+           public_policy, live_snapshot, runtime, canonical, configs, policy, now,
+           *, sessions_current=None, schedule_future=None):
+    result = {"status": "unverified", "pages": {}}
+    policy = exact_replay_binding(calendar_config, people_payload, policy)
+    if policy is None or not REQUIRED_PAGES.issubset(configs):
+        return result
+    raw = calendar.verified_inverse_time_probe(calendar_config, people_payload, course_payload,
+                                               runtime, policy, now=now)
+    if raw["status"] != "verified_time_only" or not raw["windows"]:
+        return result
+    primary = policy["primary_resource"]
+    venues = [v for v in resources.get("locations", []) if v.get("location_key") == VENUE_KEY
+              and any(r.get("resource_name") == primary for r in v.get("internal_resources", []))]
+    if len(venues) != 1:
+        return result
+    venue = venues[0]["canonical_public_location"]
+    person = next(p for p in people_payload["people"] if p.get("person_id") == OWNER)
+    name = person["display_name"]
+    catalog, rules = selector.courses_by_id(course_payload), selector.course_rules_by_id(rules_payload)
+    people = selector.generate_dynamic_offers.scheduler_enabled_people(people_payload)
+    external = explicit_external_crosswalk(people, policy.get("instructor_external_crosswalk"))
+    # Preserve all other loaded calendar and booking blockers alongside exact
+    # raw owner windows; do not reconstruct class facts from time similarity.
+    busy = selector.build_occupancy(dict(location_resource_map=resources,
+        live_availability_snapshot=live_snapshot, sessions_current=sessions_current or {},
+        schedule_future=schedule_future or {}, canonical_demand=canonical), rules, True,
+        known_catalog_ids=catalog, strict_instructor_crosswalk=external,
+        strict_calendar_source_owners={SOURCE: OWNER}, strict_owner_person_id=OWNER)
+    busy = hard_room_projection(busy, canonical, venue, primary)
+    busy += [dict(start=a, end=b, instructor=name, instructor_unassigned=False,
+        effective_instructor_person_id=OWNER, availability_location_mode="instructor_time_only",
+        source_file="restricted_exact_calendar_blocked", source_event_id="restricted-busy-"+str(i))
+        for i, (a,b) in enumerate(raw["blocks"])]
+    evidence = runtime["source_evidence"][SOURCE]
+    observed = datetime.fromisoformat(evidence["generated_at"].replace("Z", "+00:00"))
+    proof = {"status": "known_complete", "instructor_person_id": OWNER, "instructor": name,
+        "location": primary, "start": evidence["date_range"]["start"], "end": evidence["date_range"]["end"],
+        "observed_at": observed.isoformat(), "valid_until": (observed + timedelta(minutes=15)).isoformat(),
+        "freshness_minutes": 15}
+    def qualified(window, course):
+        return selector.has_required_cert(person, course)
+    def owner_qualified(cid):
+        if cid not in catalog or cid not in rules:
+            return False
+        course = selector.contextual_course(cid, {}, catalog, rules)
+        semantic = str(course.get("subtype") or course.get("course_family") or "").upper().split()
+        return qualified(None, course) and (course.get("kind") == "skills" or
+            course.get("blended_classroom_skills") == "blended" or
+            not set(semantic).intersection(policy.get("brian_excluded_families", [])))
+    busy = apply_default_owner_occupancy(busy, name, primary, now, [proof], owner_qualified,
+                                         owner_person_id=OWNER, strict_identity=True)
+    windows = [dict(instructor_name=name, person_id=OWNER, location_name=venue,
+                    start_datetime=a.isoformat(), end_datetime=b.isoformat(),
+                    source_availability_window="restricted-"+str(i), visibility="internal",
+                    public_selectable=False, public_location_allowed=False)
+               for i,(a,b) in enumerate(raw["windows"])]
+    # Capacity and routes remain outside this private proof. Every render must
+    # suppress every candidate, even if the engine found a legal teaching slot.
+    policy["lead_minutes"] = int(public_policy.get("minimum_lead_hours") or 0) * 60
+    expected = expected_occupancy(canonical)
+    hard_spans = [expected[row["source_event_id"]][1] for row in busy
+        if row.get("source_file") == "canonical_class_sessions"
+        and row.get("source_event_id") in expected and
+        (row.get("resource") == primary or row.get("effective_instructor_person_id") == OWNER)]
+    hard_window_ids = {"restricted-"+str(i) for i,(a,b) in enumerate(raw["windows"])
+                       if any(interval_conflict(a, b, c, d) for c,d in hard_spans)}
+    for key in sorted(REQUIRED_PAGES):
+        config = configs[key]
+        options = {str(row["course_id"]): row for row in config.get("course_options", [])
+                   if isinstance(row, dict) and row.get("course_id")}
+        courses = [selector.contextual_course(str(cid), options.get(str(cid), {}), catalog, rules)
+                   for cid in config["allowed_course_ids"]]
+        eligible = [course for course in courses if qualified(None, course)]
+        outcome = calculate(windows, busy, eligible, policy, resources, now,
+            selector.layered_window_instants, qualified, [proof], policy.get("travel_minutes", {}))
+        if observed_occupancy(outcome["projected_sources"]) != expected:
+            raise ValueError("Restricted replay lost canonical occupancy")
+        reports = outcome["reports"]
+        touched = {row[0] for report in reports for row in report["canonical_window_input"]}
+        accepted = [row for report in reports for row in report["accepted"]]
+        if any(interval_conflict(row["start"], row["end"], a, b)
+               for row in accepted for a,b in hard_spans):
+            raise ValueError("Restricted scheduler candidate overlaps a proved block")
+        roles = Counter(str(row["mode"]) for row in accepted)
+        page = publish(outcome, config, courses, windows, now,
+            lambda *_: (None, None, None, "unverified_appointment_container_owner"),
+            lambda *_: (), (), require_verified_day_gravity=True, strict_instructor_identity=True)
+        feed = public_selector_availability_payload(page)
+        html = render_html(page)
+        if (page["offers"] or any(slot.get("courses") for day in feed.get("dates", [])
+                for slot in day.get("startTimes", [])) or not isinstance(html, str) or not html):
+            raise ValueError("Restricted replay emitted a public route or did not render")
+        issue_counts = Counter()
+        for issue in outcome["issues"]:
+            reason = str(issue.get("reason", ""))
+            category = ("unverified_offsite_travel" if reason.startswith("missing directional travel")
+                        else reason if reason in {"unresolved_occupied_bounds", "invalid_resource_window"}
+                        else "other_closed")
+            issue_counts[category] += 1
+        result["pages"][key] = {"windows_evaluated": len(reports),
+            "windows_failed": len(windows)-len(reports),
+            "occupied_inputs_seen": len(touched.intersection(expected)),
+            "engine_candidate_count": sum(roles.values()),
+            "clear_windows_with_candidates": sum(bool(r["accepted"]) and
+                r["availability_window"] not in hard_window_ids for r in reports),
+            "occupied_windows_with_candidates": sum(bool(r["accepted"]) and
+                r["availability_window"] in hard_window_ids for r in reports),
+            "closed_issue_counts": dict(issue_counts),
+            "renderer_route_count": 0}
+    result["status"] = "restricted_replayed"
+    result["window_count"] = len(windows)
+    result["raw_calendar_block_count"] = len(raw["blocks"])
+    result["windows_overlapping_proved_hard_bounds"] = len(hard_window_ids)
+    result["canonical_occupied_count"] = len(expected)
+    result["owner_defaults_applied"] = sum(r.get("effective_instructor_basis") ==
+                                           "owner_default_verified_coverage" for r in busy)
+    return result

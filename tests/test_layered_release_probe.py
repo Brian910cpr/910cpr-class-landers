@@ -369,3 +369,44 @@ class RestrictedTimeWitnessTests(unittest.TestCase):
         self.assertNotIn(str(base), repr(output))
         self.assertNotIn("windows_intersecting_scoped_occupancy_count",
                          restricted_time_witness(dict(status="unverified", windows=[], blocks=[]), occupied))
+
+
+class RestrictedOwnerEngineTests(unittest.TestCase):
+    def test_real_course_catalog_eight_renderers_and_private_room_conflict(self):
+        import copy
+        from datetime import datetime
+        from scripts import block_start_time_selector as s, build_live_availability_snapshot as c
+        from scripts.replay_restricted_owner_engine import replay, SOURCE, CALENDAR_ID, VENUE_ID
+        def read(p):
+            return json.loads(p.read_text())
+        now = datetime.fromisoformat("2026-11-28T12:00:00+00:00")
+        config, people = read(c.CALENDAR_SOURCES_PATH), read(c.PEOPLE_CATALOG_PATH)
+        runtime = dict(events_by_source={SOURCE: []}, source_evidence={SOURCE: dict(
+            calendar_id=CALENDAR_ID, export_status="ok", warnings=[], skipped={}, generated_at=now.isoformat(),
+            date_range=dict(start=now.isoformat(), end="2026-12-01T18:00:00+00:00"))})
+        private = dict(canonical_session_id="restricted-test-student-id", session_status="scheduled",
+            start_at="2026-11-30T15:00:00+00:00", end_at="2026-11-30T17:00:00+00:00",
+            location_id=VENUE_ID, location_name="canonical facility not a room claim",
+            lead_instructor_id=None, lead_instructor_name=None,
+            lead_instructor_identity={"status":"unassigned", "catalog_external_id":None},
+            count_available=True, operational_has_active_seat=True, active_registration_count=1,
+            catalog_course_id="209806", visibility="private", source="confirmed_booking_intake",
+            registration_backend="landerware")
+        def run(cfg=config, endp=None):
+            return replay(cfg, people, read(c.COURSE_CATALOG_PATH), read(s.COURSE_RULES_PATH),
+                read(s.LOCATION_RESOURCE_MAP_PATH), read(s.PUBLIC_OFFER_POLICY_PATH), {}, runtime,
+                {"sessions": [private] if endp is None else endp}, s.load_block_schedule_page_configs(),
+                read(c.LAYERED_POLICY_PATH), now)
+        result = run()
+        self.assertEqual(result["status"], "restricted_replayed")
+        self.assertEqual(set(result["pages"]), probe.REQUIRED_PAGE_KEYS)
+        self.assertEqual(result["windows_overlapping_proved_hard_bounds"], 1)
+        self.assertGreater(result["pages"]["bls"]["engine_candidate_count"], 0)
+        self.assertEqual(result["pages"]["bls"]["occupied_inputs_seen"], 1)
+        self.assertTrue(all(page["renderer_route_count"] == 0 for page in result["pages"].values()))
+        self.assertNotIn(private["canonical_session_id"], str(result))
+        offsite = dict(private, location_id="different-facility", location_name="Offsite")
+        self.assertEqual(run(endp=[offsite])["windows_overlapping_proved_hard_bounds"], 0)
+        bad = copy.deepcopy(config)
+        next(row for row in bad["calendar_sources"] if row["calendar_source_key"] == SOURCE)["calendar_id"] = "wrong"
+        self.assertEqual(run(cfg=bad)["status"], "unverified")
