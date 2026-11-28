@@ -82,3 +82,22 @@ inferred from the test fixtures.
   create a second occurrence, enrollment, or confirmation.
 - Replacement leaves the current concrete-session checkout and issued links
   usable until the native transition has passed protected end-to-end proof.
+
+## Offer ID handoff fixture
+
+`native-offer-handoff.mjs` documents a single opaque locator shape in code:
+`/register/?offer=lw-offer-v1-…`. The locator stays the same as a scheduling
+candidate becomes anchored or adjacent; course, exact instructional bounds,
+instructor or room changes produce a different locator. It never shares a URL
+with the existing `session=` path. Resolve only from the current server-side
+index and return no private identities or scheduling evidence. Pricing and
+coverage are checked against the looked-up record, not browser fields.
+
+The read-only fixture does **not** own a transaction, publish an offer,
+advertise a live URL, enable payment, create a seat hold, or modify the
+incumbent checkout. The exact Dec 1, 10 a.m. HeartCode BLS course/date example
+uses synthetic qualification, room and price evidence. The real
+`public-registration` deployment's generic resolver is a separate integration
+target: existing native leases must be evaluated before adding a second
+mechanism. Do not use its dynamic model route as a read-only probe without
+review: the deployed resolver can release abandoned checkout state.
