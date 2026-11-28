@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -531,7 +531,7 @@ def load_runtime_snapshots() -> tuple[Path | None, Any | None, dict[str, str]]:
         events_by_source[source_key] = usable_events
         possible_events_by_source.setdefault(source_key, []).extend(usable_events)
         source_evidence[source_key] = {key: payload.get(key) for key in
-            ("generated_at", "date_range", "export_status", "warnings", "skipped")}
+            ("generated_at", "date_range", "export_status", "warnings", "skipped", "calendar_id")}
         loaded_files.append(str(path))
 
     if not loaded_files:
@@ -767,6 +767,82 @@ def build_snapshot(
         "confirmed_training_class_blocks": sum(1 for block in blocks if block.get("confirmed_training_class") is True),
     }
     return blocks, blocked, stats
+
+
+def verified_inverse_time_probe(calendar_payload, people_payload, course_payload,
+                                snapshot, identity_policy, *, now):
+    """Restricted owner time geometry only. Not room, qualification or routing proof.
+
+    This path is called only by the no-publish release probe. It has no input
+    for booking containers and does not change or supply public availability.
+    For now, require exactly one owned inverse source; additional calendars
+    need a reviewed union of their blockers, not assumed coverage.
+    """
+    empty = {"status": "unverified", "windows": [], "blocks": []}
+    if (not isinstance(now, datetime) or now.utcoffset() is None
+            or not isinstance(identity_policy, dict) or not isinstance(snapshot, dict)):
+        return empty
+    owner_id = identity_policy.get("brian_person_id")
+    people, owners, required = calendar_identity_inputs(calendar_payload, people_payload, identity_policy)
+    if not isinstance(owner_id, str) or owner_id not in people or len(required.get(owner_id, ())) != 1:
+        return empty
+    key = next(iter(required[owner_id]))
+    source = next((item for item in calendar_sources(calendar_payload)
+                   if item.get("calendar_source_key") == key), {})
+    if (owners.get(key) != owner_id or source_type(source) != "inverse_google_calendar"
+            or source.get("active") is not True or source.get("inverse_expansion_enabled") is not True
+            or not isinstance(source.get("calendar_id"), str) or not source["calendar_id"]
+            or key in (snapshot.get("ambiguous_exports") or ())):
+        return empty
+    evidence = (snapshot.get("source_evidence") or {}).get(key)
+    rows = (snapshot.get("events_by_source") or {}).get(key)
+    if (not isinstance(evidence, dict) or evidence.get("calendar_id") != source["calendar_id"]
+            or not isinstance(rows, list) or any(not isinstance(event, dict) for event in rows)):
+        return empty
+    # Reuse the strict source freshness and completeness rule with a private
+    # witness. The generated intervals below are clipped to this evidence.
+    seed = {"availability_status": "available", "source_calendar_id": key,
+            "person_id": owner_id, "location_name": None}
+    try:
+        proof = layered_calendar_coverage(calendar_payload, people_payload, snapshot,
+                                          [seed], now=now, identity_policy=identity_policy)
+        if len(proof) != 1:
+            return empty
+        start = max(now, datetime.fromisoformat(proof[0]["start"]))
+        end = datetime.fromisoformat(proof[0]["end"])
+        horizon = source.get("inverse_expansion_horizon_days")
+        if end <= start or type(horizon) is not int or not 1 <= horizon <= 90:
+            return empty
+        # Copy only into this restricted call; the public producer still
+        # enforces its original container requirements.
+        working = dict(source, inverse_expansion_require_active_appointment_container=False,
+                       inverse_expansion_start_datetime=start.astimezone(LOCAL_TZ).replace(tzinfo=None).isoformat())
+        # An ambiguous local start is not safe for the legacy local parser.
+        local = start.astimezone(LOCAL_TZ)
+        if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
+            return empty
+        generated, issues, _ = expand_inverse_availability(
+            working, rows, people[owner_id], course_payload, {}, strict_container_owners={})
+        if any(issue["reason_code"] != "inverse_gap_shorter_than_minimum_consumption" for issue in issues):
+            return empty
+        stop = min(end, local + timedelta(days=horizon))
+        windows, blocks = [], []
+        for row in generated:
+            a = datetime.fromisoformat(row["start_datetime"]).replace(tzinfo=LOCAL_TZ)
+            b = datetime.fromisoformat(row["end_datetime"]).replace(tzinfo=LOCAL_TZ)
+            if any(t.replace(fold=0).utcoffset() != t.replace(fold=1).utcoffset() for t in (a, b)):
+                return empty
+            if row["availability_status"] == "blocked":
+                blocks.append((a.astimezone(timezone.utc), b.astimezone(timezone.utc)))
+                continue
+            a, b = max(a.astimezone(timezone.utc), start.astimezone(timezone.utc)), min(b.astimezone(timezone.utc), stop.astimezone(timezone.utc))
+            minimum = int_or_default(source.get("inverse_expansion_min_gap_minutes"),
+                                      shortest_course_consumption_minutes(people[owner_id], course_payload))
+            if b > a and b - a >= timedelta(minutes=minimum):
+                windows.append((a, b))
+        return {"status": "verified_time_only", "windows": windows, "blocks": blocks}
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return empty
 
 
 def render_report(stats: dict[str, Any], blocked: list[dict[str, Any]], local_snapshot_path: Path | None, missing: dict[str, str]) -> str:

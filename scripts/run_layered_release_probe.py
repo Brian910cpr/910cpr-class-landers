@@ -225,6 +225,16 @@ def run(oracle_file=None):
         policy_path.write_text(json.dumps(policy),encoding='utf-8')
         snapshot=json.loads((ROOT/'data/audit/live_availability_snapshot_preview.json').read_text())
         result['calendar_coverage_count']=len(snapshot.get('layered_commitment_coverage',[]))
+        from scripts import build_live_availability_snapshot as time_source
+        _, raw_calendar, _ = time_source.load_runtime_snapshots()
+        time_probe = time_source.verified_inverse_time_probe(
+            json.loads(time_source.CALENDAR_SOURCES_PATH.read_text()),
+            json.loads(time_source.PEOPLE_CATALOG_PATH.read_text()),
+            json.loads(time_source.COURSE_CATALOG_PATH.read_text()),
+            raw_calendar, policy, now=(now if frozen is not None else datetime.now(timezone.utc)))
+        result["restricted_inverse_time"] = {"status": time_probe["status"],
+            "candidate_window_count": len(time_probe["windows"]),
+            "busy_block_count": len(time_probe["blocks"])}
         canonical=load_publication_demand(ROOT)
         gate=OccupancyGate(canonical, active=True)
         result['canonical_session_count']=len(canonical.get('sessions',[]))
