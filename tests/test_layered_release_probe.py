@@ -392,12 +392,40 @@ class RestrictedOwnerEngineTests(unittest.TestCase):
             count_available=True, operational_has_active_seat=True, active_registration_count=1,
             catalog_course_id="209806", visibility="private", source="confirmed_booking_intake",
             registration_backend="landerware")
-        def run(cfg=config, endp=None):
+        def run(cfg=config, endp=None, family_scope=False):
+            policy = read(c.LAYERED_POLICY_PATH)
+            if family_scope:
+                policy["full_class_consolidation_scope"] = "family"
             return replay(cfg, people, read(c.COURSE_CATALOG_PATH), read(s.COURSE_RULES_PATH),
                 read(s.LOCATION_RESOURCE_MAP_PATH), read(s.PUBLIC_OFFER_POLICY_PATH), {}, runtime,
                 {"sessions": [private] if endp is None else endp}, s.load_block_schedule_page_configs(),
-                read(c.LAYERED_POLICY_PATH), now)
-        result = run()
+                policy, now)
+        from scripts import replay_restricted_owner_engine as subject
+        observed = []
+        compute = subject.calculate
+        def capture(*args, **kwargs):
+            result = compute(*args, **kwargs)
+            observed.extend(row for report in result["reports"] for row in report["accepted"])
+            return result
+        with patch.object(subject, "calculate", side_effect=capture):
+            result = run(family_scope=True)
+        before = datetime.fromisoformat("2026-11-30T14:00:00+00:00")
+        after = datetime.fromisoformat("2026-11-30T17:00:00+00:00")
+        skills = {row["start"] for row in observed
+                  if row["course"] == "210549" and row["mode"] == "barnacle"}
+        self.assertEqual(skills, {before, after})
+        from zoneinfo import ZoneInfo
+        eastern = ZoneInfo("America/New_York")
+        self.assertFalse(any(row["course"] in {"209806", "359474"}
+                   and row["start"].astimezone(eastern).date() == before.astimezone(eastern).date()
+                   for row in observed))
+        observed.clear()
+        empty = dict(private, active_registration_count=0, operational_has_active_seat=False)
+        with patch.object(subject, "calculate", side_effect=capture):
+            no_gravity = run(endp=[empty], family_scope=True)
+        self.assertEqual(no_gravity["canonical_occupied_count"], 0)
+        self.assertEqual(no_gravity["owner_defaults_applied"], 0)
+        self.assertFalse(any(row["mode"] == "barnacle" for row in observed))
         self.assertEqual(result["status"], "restricted_replayed")
         self.assertEqual(set(result["pages"]), probe.REQUIRED_PAGE_KEYS)
         self.assertEqual(result["windows_overlapping_proved_hard_bounds"], 1)
@@ -406,7 +434,23 @@ class RestrictedOwnerEngineTests(unittest.TestCase):
         self.assertTrue(all(page["renderer_route_count"] == 0 for page in result["pages"].values()))
         self.assertNotIn(private["canonical_session_id"], str(result))
         offsite = dict(private, location_id="different-facility", location_name="Offsite")
-        self.assertEqual(run(endp=[offsite])["windows_overlapping_proved_hard_bounds"], 0)
+        offsite_outcome = run(endp=[offsite])
+        self.assertEqual(offsite_outcome["unassigned_disposition"], {"offsite_lead_unresolved": 1})
+        self.assertEqual(offsite_outcome["windows_overlapping_proved_hard_bounds"], 1)
         bad = copy.deepcopy(config)
         next(row for row in bad["calendar_sources"] if row["calendar_source_key"] == SOURCE)["calendar_id"] = "wrong"
         self.assertEqual(run(cfg=bad)["status"], "unverified")
+
+
+    def test_renderer_audit_catches_parsed_routes_and_embedded_private_ids(self):
+        from scripts.replay_restricted_owner_engine import check_restricted_render
+        page = {"offers": []}
+        feed = {"dates": []}
+        check_restricted_render(page, feed, "<a href='/courses/'>Courses</a>", {"private-123"})
+        for html in ("<a href='/register/?session=123'>Join</a>",
+                     "<form action='https://checkout.stripe.com/pay/cs_example'></form>",
+                     "<script type='application/json'>[\"private-123\"]</script>"):
+            with self.subTest(html=html), self.assertRaises(ValueError):
+                check_restricted_render(page, feed, html, {"private-123"})
+        with self.assertRaises(ValueError):
+            check_restricted_render(page, {"diagnostics": ["private-123"]}, "<main>Preview</main>", {"private-123"})

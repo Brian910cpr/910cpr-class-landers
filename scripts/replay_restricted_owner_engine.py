@@ -1,6 +1,10 @@
 """Private, no-route replay of the same scheduler, not publication authority."""
 from collections import Counter
 from datetime import datetime, timedelta
+from html.parser import HTMLParser
+import json
+import re
+from urllib.parse import parse_qs, urlsplit
 
 from scripts import block_start_time_selector as selector
 from scripts import build_live_availability_snapshot as calendar
@@ -8,13 +12,14 @@ from scripts.build_bls_block_schedule_pilot import public_selector_availability_
 from scripts.layered_instructor_identity import explicit_external_crosswalk
 from scripts.layered_scheduling_engine import interval_conflict
 from scripts.layered_publication_adapter import apply_default_owner_occupancy, calculate, publish
-from scripts.validate_layered_occupancy_projection import REQUIRED_PAGES, expected_occupancy, observed_occupancy
+from scripts.validate_layered_occupancy_projection import REQUIRED_PAGES, expected_occupancy, observed_occupancy, span
 
 # Exact configured calendar owner key, reconciled to the active canonical person
 # key and exact matching instructor catalog identifier. This is never retail authorization.
 OWNER_KEY = "brian"
 OWNER = "instructor_24057895173"
 OWNER_EXTERNAL = "24057895173"
+OWNER_DB = "1257e7b5-635b-4a0a-8bca-42ea4470a34f"
 SOURCE = "brian_do_not_schedule"
 CALENDAR_ID = "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com"
 VENUE_ID = "fd44e20f-af86-4198-ab7c-fa13dad6a7fd"
@@ -50,6 +55,75 @@ def hard_room_projection(rows, endpoint, public_venue, primary):
                  location_resolution="location_resource_map", public_direct_booking=False)
             if row.get("source_file") == "canonical_class_sessions"
             and row.get("source_event_id") in members else row for row in rows]
+
+
+def source_commitments(canonical):
+    """Independent physical scope from raw canonical rows, not engine rows."""
+    scoped = {}
+    unassigned = set()
+    for row in canonical["sessions"]:
+        if row.get("session_status") not in {"active", "scheduled"}:
+            continue
+        count = row.get("active_registration_count")
+        active = row.get("operational_has_active_seat") is True or (
+            type(count) is int and count > 0 and row.get("count_available") is not False)
+        if not active and row.get("operational_has_stale_commitment") is not True:
+            continue
+        ident = row.get("canonical_session_id")
+        times = span(row.get("consumption_start_at") or row.get("start_at"),
+                     row.get("consumption_end_at") or row.get("end_at"))
+        if not ident or not times:
+            raise ValueError("Raw commitment has no exact bounds or identity")
+        lead = row.get("lead_instructor_id")
+        role = row.get("lead_instructor_identity") or {}
+        is_unassigned = ("lead_instructor_id" in row and lead is None
+                         and not row.get("lead_instructor_name")
+                         and role.get("status") == "unassigned")
+        is_owner = (lead == OWNER_DB and role.get("status") == "verified"
+                    and role.get("catalog_external_id") == OWNER_EXTERNAL
+                    and role.get("verified_role") == "configured_910cpr_owner")
+        if role.get("verified_role") == "configured_910cpr_owner" and not is_owner:
+            raise ValueError("Raw commitment owner identity disagrees with verified crosswalk")
+        if is_unassigned:
+            unassigned.add(ident)
+        room = row.get("location_id") == VENUE_ID
+        bucket = "facility" if room else "offsite_owner" if is_owner else (
+            "offsite_unassigned" if is_unassigned else "offsite_other_or_unresolved")
+        fact = (times, room, is_owner, bucket)
+        if ident in scoped and scoped[ident] != fact:
+            raise ValueError("Conflicting raw commitment scope")
+        scoped[ident] = fact
+    return scoped, unassigned
+
+
+class RenderedRouteAudit(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.unsafe = False
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key not in {"href", "action", "formaction", "src", "data-checkout-url", "data-registration-url"} or not value:
+                continue
+            url = urlsplit(value)
+            host = url.hostname or ""
+            path = url.path.lower().rstrip("/")
+            if ((host == "enrollware.com" or host.endswith(".enrollware.com")
+                 or host in {"checkout.stripe.com", "buy.stripe.com", "invoice.stripe.com"})
+                    or (path == "/register" and ("session" in parse_qs(url.query) or url.query))
+                    or re.match(r"^/classes/([0-9]+|[0-9a-f-]{36})[.]html$", path)):
+                self.unsafe = True
+
+
+def check_restricted_render(page, feed, html, private_ids):
+    audit = RenderedRouteAudit()
+    audit.feed(html)
+    serialized = json.dumps(feed, ensure_ascii=False)
+    if (page["offers"] or audit.unsafe or any(slot.get("courses") for day in feed.get("dates", [])
+            for slot in day.get("startTimes", [])) or not html
+            or any(re.search(r"(?<![A-Za-z0-9-])"+re.escape(ident)+r"(?![A-Za-z0-9-])",
+                             html+"\n"+serialized) for ident in private_ids if ident)):
+        raise ValueError("Restricted renderer disclosed an identity or booking route")
 
 
 def replay(calendar_config, people_payload, course_payload, rules_payload, resources,
@@ -113,10 +187,33 @@ def replay(calendar_config, people_payload, course_payload, rules_payload, resou
     # suppress every candidate, even if the engine found a legal teaching slot.
     policy["lead_minutes"] = int(public_policy.get("minimum_lead_hours") or 0) * 60
     expected = expected_occupancy(canonical)
-    hard_spans = [expected[row["source_event_id"]][1] for row in busy
-        if row.get("source_file") == "canonical_class_sessions"
-        and row.get("source_event_id") in expected and
-        (row.get("resource") == primary or row.get("effective_instructor_person_id") == OWNER)]
+    scope, unassigned = source_commitments(canonical)
+    if set(scope) != set(expected) or any(expected[k][1] != fact[0] for k, fact in scope.items()):
+        raise ValueError("Independent raw occupancy differs from endpoint accounting")
+    rows_by_id = {row.get("source_event_id"): row for row in busy
+                  if row.get("source_file") == "canonical_class_sessions"}
+    disposition = Counter()
+    for ident, (_, room, is_owner, bucket) in scope.items():
+        row = rows_by_id.get(ident, {})
+        if (room and row.get("resource") != primary
+                or is_owner and row.get("effective_instructor_person_id") != OWNER
+                or bucket.startswith("offsite_") and row.get("resource") == primary):
+            raise ValueError("Raw commitment was projected to the wrong resource or person")
+        if ident in unassigned:
+            if row.get("effective_instructor_basis") == "owner_default_verified_coverage":
+                reason = "verified_owner_default"
+            elif bucket == "offsite_unassigned":
+                reason = "offsite_lead_unresolved"
+            elif not owner_qualified(str(row.get("course_id") or "")):
+                reason = "qualification_or_course_unresolved"
+            else:
+                reason = "held_no_owner_default"
+            disposition[reason] += 1
+    hard_spans = [bounds for bounds, room, owner, bucket in scope.values()
+                  if room or owner or bucket == "offsite_unassigned"]
+    private_ids = {str(row[key]) for row in canonical["sessions"]
+                   if row.get("visibility") in {"private", "internal", "unlisted"}
+                   for key in ("canonical_session_id", "external_class_id") if row.get(key)}
     hard_window_ids = {"restricted-"+str(i) for i,(a,b) in enumerate(raw["windows"])
                        if any(interval_conflict(a, b, c, d) for c,d in hard_spans)}
     for key in sorted(REQUIRED_PAGES):
@@ -142,9 +239,7 @@ def replay(calendar_config, people_payload, course_payload, rules_payload, resou
             lambda *_: (), (), require_verified_day_gravity=True, strict_instructor_identity=True)
         feed = public_selector_availability_payload(page)
         html = render_html(page)
-        if (page["offers"] or any(slot.get("courses") for day in feed.get("dates", [])
-                for slot in day.get("startTimes", [])) or not isinstance(html, str) or not html):
-            raise ValueError("Restricted replay emitted a public route or did not render")
+        check_restricted_render(page, feed, html, private_ids)
         issue_counts = Counter()
         for issue in outcome["issues"]:
             reason = str(issue.get("reason", ""))
@@ -167,6 +262,7 @@ def replay(calendar_config, people_payload, course_payload, rules_payload, resou
     result["raw_calendar_block_count"] = len(raw["blocks"])
     result["windows_overlapping_proved_hard_bounds"] = len(hard_window_ids)
     result["canonical_occupied_count"] = len(expected)
+    result["unassigned_disposition"] = dict(disposition)
     result["owner_defaults_applied"] = sum(r.get("effective_instructor_basis") ==
                                            "owner_default_verified_coverage" for r in busy)
     return result
