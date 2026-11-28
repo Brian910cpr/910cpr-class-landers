@@ -90,6 +90,42 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn(raw["canonical_session_id"], render_html(payload))
         self.assertNotIn(raw["canonical_session_id"], repr(public_selector_availability_payload(payload)))
 
+    def test_verified_same_venue_intake_does_not_create_a_phantom_travel_pair(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        from scripts.generate_dynamic_offers import normalize_location_resource
+
+        raw_label = "910CPR,4018 Shipyard Blvd,Room B,Wilmington,NC28403"
+        raw = {"location_id": "known-fk", "location_name": raw_label,
+               "canonical_location_name": "910CPR Office - Shipyard Blvd",
+               "booking_route": "not_authorized", "catalog_course_id": "210549",
+               "start_at": self.at(11, "12:00").isoformat(),
+               "end_at": self.at(11, "12:45").isoformat(),
+               "operational_commitment_state": "empty", "session_status": "scheduled",
+               "lead_instructor_id": "assignment",
+               "lead_instructor_identity": {"status": "verified", "catalog_external_id": "42"}}
+        self.add(11, "10:00", "12:00", "359474", count=1, kind="paid")
+        original = dict(source_event_id="intake-case", source_file="canonical_class_sessions",
+                        location=raw_label, instructor="Brian Ennis", start=raw["start_at"], end=raw["end_at"])
+        self.sources.append(original)
+        rejected = self.calculation()
+        self.assertFalse(rejected["reports"])
+        self.assertTrue(any(issue["reason"].startswith("missing directional travel rule")
+                            for issue in rejected["issues"]))
+        row = bind_commitment(original.copy(), raw,
+                              [{"display_name": "Brian Ennis", "external_ids": {"instructor_id": "42"}}],
+                              {"210549": {}})
+        name, resource, ok = normalize_location_resource(row["location"], row["location"], self.resources)
+        self.assertTrue(ok)
+        row.update(location=name, resource=resource, location_resolution="location_resource_map")
+        self.sources[-1] = row
+        accepted = self.calculation()
+        self.assertEqual(len(accepted["reports"]), 1)
+        self.assertEqual(accepted["issues"], [])
+        self.assertTrue(any(busy["id"] == "intake-case" and busy["kind"] == "hold"
+                            and aware(busy["end"]) == self.at(11, "12:45")
+                            for busy in accepted["reports"][0]["normalized_occupancy"]))
+        self.assertFalse(row["public_direct_booking"])
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public

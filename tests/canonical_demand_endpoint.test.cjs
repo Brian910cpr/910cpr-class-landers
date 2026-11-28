@@ -231,7 +231,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.equal(row.course_key,'fixture-bls');
   assert.deepEqual(Object.keys(row).sort(), [
     'canonical_session_id','external_class_id','external_course_id','catalog_course_id','course_key','start_at','end_at',
-    'consumption_start_at','consumption_end_at','location_id','location_name','lead_instructor_id',
+    'consumption_start_at','consumption_end_at','location_id','location_name','canonical_location_name','lead_instructor_id',
     'lead_instructor_name','lead_instructor_identity','course_name','visibility','registration_backend','registration_status',
     'workspace_projection_status','workspace_session_id','operational_has_active_seat','operational_has_stale_commitment','operational_commitment_state',
     'canonical_recorded_registration_count','source','session_status','active_registration_count',

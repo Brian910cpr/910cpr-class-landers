@@ -6,6 +6,33 @@ LIVE = {"scheduled", "active"}
 OCCUPIED = {"attested_active", "stale_external_hard_only", "unverified_external_hard_only"}
 
 
+# These canonical historical keys have an active, approved legacy alias to the
+# class label. The exact public catalog key and numeric ID must still agree.
+# Sources: historical_course_aliases, data/config/course_map.json (Initial),
+# and course_catalog.json plus block_schedule_pages.json (both). Operational
+# occupancy only; never an external enrollment alias or public booking route.
+HISTORICAL_COURSE_KEYS = {
+    "hist-course:7107a1c4f42ee0b1": ("252737", "aha_family_friends_cpr"),
+    "hist-course:ece0e61a2f5e2edc": ("209806", "aha_bls_provider"),
+}
+
+
+def course_binding(raw, catalog):
+    joined = str(raw.get("catalog_course_id") or "")
+    alias = str(raw.get("external_course_id") or "")
+    historical = HISTORICAL_COURSE_KEYS.get(raw.get("course_key"))
+    if historical:
+        cid, expected_key = historical
+        metadata = catalog.get(cid, {}) if isinstance(catalog, dict) else {}
+        if (metadata.get("course_key") != expected_key
+                or any(value and value != cid for value in (joined, alias))):
+            return None, "historical_key_conflict"
+        return cid, "verified_historical_course_key"
+    if joined in catalog and (alias not in catalog or alias == joined):
+        return joined, "joined_catalog_id"
+    return None, "unresolved_course"
+
+
 def instant(value):
     try:
         result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -20,6 +47,13 @@ def bounds(raw):
     return (start, end) if start and end and start < end else (None, None)
 
 
+# Verified class-to-location FK and original source label describe the same
+# Shipyard venue. Use the joined venue label for conservative blocking only;
+# neither the label nor the default proves a resource assignment.
+SHIPYARD_JOINED_LABEL = "910cpr office - shipyard blvd"
+SHIPYARD_INTAKE_LABEL = "910cpr,4018 shipyard blvd,room b,wilmington,nc28403"
+
+
 def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None):
     identity = raw.get("lead_instructor_identity") or {}
     external = identity.get("catalog_external_id")
@@ -27,9 +61,7 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
                   if str((person.get("external_ids") or {}).get("instructor_id") or "") == str(external)]
     lead = (candidates[0] if raw.get("lead_instructor_id") and external
             and identity.get("status") == "verified" and len(candidates) == 1 else None)
-    exact_course = str(raw.get("catalog_course_id") or "")
-    alias = str(raw.get("external_course_id") or "")
-    course = exact_course if exact_course in catalog and (alias not in catalog or alias == exact_course) else None
+    course, course_evidence = course_binding(raw, catalog)
     unassigned = (identity.get("status") == "unassigned" and raw.get("lead_instructor_id") is None
                   and not raw.get("lead_instructor_name"))
     binding = "explicit_catalog_lead" if lead else "unresolved_lead"
@@ -50,10 +82,15 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
         "unresolved_course" if state == "attested_active" and not course else
         binding if state == "attested_active" else "hard_only"
     )
+    joined_location = str(raw.get("canonical_location_name") or "").strip()
+    raw_location = str(raw.get("location_name") or "").strip()
+    if (raw.get("location_id") and joined_location.casefold() == SHIPYARD_JOINED_LABEL
+            and raw_location.casefold() == SHIPYARD_INTAKE_LABEL):
+        canonical["location"] = joined_location
     canonical.update(start=start, end=end, instructor=instructor or "Unknown",
                      instructor_unassigned=unassigned or not instructor, course_id=course,
                      kind="paid" if gravity else "hold", strict_canonical_commitment=True,
-                     gravity_disposition=disposition, instructor_binding=binding,
+                     gravity_disposition=disposition, instructor_binding=binding, course_binding=course_evidence,
                      public_direct_booking=False)
     return canonical
 
@@ -109,6 +146,7 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
         "positive_seen_in_evaluated_windows": len(engine_seen),
         "positive_gravity_seen_in_evaluated_windows": len(engine_gravity),
         "occupied_without_evaluated_window": len(set(raw) - engine_seen),
+        "occupied_course_bindings": dict(Counter(canon[key]["course_binding"] for key in raw)),
         "audit_complete": bool(reports) and engine_seen == set(raw) and candidates == engine_gravity,
         "gravity_dispositions": {key: n for key, n in dispositions.items() if n},
     }

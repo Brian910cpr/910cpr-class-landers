@@ -131,6 +131,7 @@ export function projectDemand(row: any) {
     consumption_end_at: row.consumption_end_at,
     location_id: row.location_id,
     location_name: row.source_location_label || row.locations?.name || null,
+    canonical_location_name: row.locations?.name || null,
     lead_instructor_id: row.lead_instructor_id,
     lead_instructor_identity: joinedLeadIdentity(row),
     lead_instructor_name: row.source_instructor_label || row.people?.display_name || null,
