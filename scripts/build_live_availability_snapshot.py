@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT_DIR = ROOT / "data" / "audit"
 CALENDAR_SOURCES_PATH = ROOT / "data" / "config" / "calendar_sources.json"
+LAYERED_POLICY_PATH = ROOT / "data" / "config" / "layered_scheduling_policy.json"
 PEOPLE_CATALOG_PATH = ROOT / "data" / "config" / "people_catalog.json"
 COURSE_CATALOG_PATH = ROOT / "data" / "config" / "course_catalog.json"
 APPOINTMENT_CONTAINERS_PATH = ROOT / "data" / "inventory" / "appointment_containers.json"
@@ -283,10 +284,15 @@ def container_matches_source(container: dict[str, Any], source: dict[str, Any], 
     return bool(container_name and (container_name in source_keys or any(key and key in container_name for key in source_keys)))
 
 
-def appointment_container_date_ranges(source: dict[str, Any], person: dict[str, Any] | None, appointment_payload: Any) -> list[tuple[date, date, dict[str, Any]]]:
+def appointment_container_date_ranges(source: dict[str, Any], person: dict[str, Any] | None, appointment_payload: Any,
+                                      *, strict_container_owners=None) -> list[tuple[date, date, dict[str, Any]]]:
     ranges: list[tuple[date, date, dict[str, Any]]] = []
     for container in active_appointment_containers(appointment_payload):
-        if not container_matches_source(container, source, person):
+        if strict_container_owners is not None:
+            pid = (person or {}).get("person_id")
+            if not pid or strict_container_owners.get(str(container.get("container_id") or "")) != pid:
+                continue
+        elif not container_matches_source(container, source, person):
             continue
         first = parse_date(container.get("first_valid_date"))
         last = parse_date(container.get("last_valid_date"))
@@ -407,20 +413,25 @@ def expand_inverse_availability(
     person: dict[str, Any] | None,
     course_catalog: Any,
     appointment_payload: Any,
+    *, strict_container_owners=None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
     source_key = str(source.get("calendar_source_key") or UNKNOWN)
     blocks: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
-    container_ranges = appointment_container_date_ranges(source, person, appointment_payload)
+    strict = strict_container_owners is not None
+    container_ranges = appointment_container_date_ranges(source, person, appointment_payload,
+                                                          strict_container_owners=strict_container_owners)
+    invalid_inverse_owner = strict and not person
     require_container = bool(source.get("inverse_expansion_require_active_appointment_container", True))
-    if require_container and not container_ranges:
+    if invalid_inverse_owner or (require_container and not container_ranges):
         blocked.append({
             "calendar_source_key": source_key,
             "source_type": source_type(source),
             "reason_code": "no_active_appointment_container_coverage",
             "message": "Inverse availability expansion requires active appointment container coverage for this instructor.",
         })
-        return blocks, blocked, 0
+        if not strict:
+            return blocks, blocked, 0
 
     horizon_start, horizon_end = inverse_expansion_horizon(source, container_ranges)
     day_start_time = parse_hhmm(source.get("inverse_expansion_day_start_time"), time.min)
@@ -451,6 +462,8 @@ def expand_inverse_availability(
         blocking_intervals.append((start, end))
         blocks.append(make_blocking_event_block(source, event, person, start, end))
 
+    if invalid_inverse_owner or (strict and require_container and not container_ranges):
+        return blocks, blocked, dns_markers  # missing routing authority cannot erase occupancy
     open_intervals: list[tuple[datetime, datetime]] = []
     cursor_day = horizon_start.date()
     while datetime.combine(cursor_day, time.min) < horizon_end:
@@ -499,6 +512,8 @@ def load_runtime_snapshots() -> tuple[Path | None, Any | None, dict[str, str]]:
     events_by_source: dict[str, list[dict[str, Any]]] = {}
     loaded_files = []
     source_evidence = {}
+    ambiguous_exports = set()
+    possible_events_by_source = {}
     for path in snapshot_files:
         payload, error = read_json(path)
         if error:
@@ -509,9 +524,14 @@ def load_runtime_snapshots() -> tuple[Path | None, Any | None, dict[str, str]]:
             continue
         source_key = str(payload.get("calendar_source_id") or path.stem)
         raw_events = payload.get("events", [])
-        events_by_source[source_key] = [event for event in raw_events if isinstance(event, dict)] if isinstance(raw_events, list) else []
+        if (source_key in source_evidence or not isinstance(payload.get("events"), list)
+                or (isinstance(raw_events, list) and any(not isinstance(event, dict) for event in raw_events))):
+            ambiguous_exports.add(source_key)
+        usable_events = [event for event in raw_events if isinstance(event, dict)] if isinstance(raw_events, list) else []
+        events_by_source[source_key] = usable_events
+        possible_events_by_source.setdefault(source_key, []).extend(usable_events)
         source_evidence[source_key] = {key: payload.get(key) for key in
-            ("generated_at", "date_range", "export_status", "warnings", "skipped")}
+            ("generated_at", "date_range", "export_status", "warnings", "skipped", "calendar_id")}
         loaded_files.append(str(path))
 
     if not loaded_files:
@@ -520,6 +540,8 @@ def load_runtime_snapshots() -> tuple[Path | None, Any | None, dict[str, str]]:
         "snapshot_source": "runtime_calendar_snapshots",
         "snapshot_files": loaded_files,
         "source_evidence": source_evidence,
+        "ambiguous_exports": sorted(ambiguous_exports),
+        "ambiguous_events_by_source": {key: possible_events_by_source[key] for key in ambiguous_exports},
         "events_by_source": events_by_source,
     }, missing
 
@@ -655,9 +677,15 @@ def build_snapshot(
     course_payload: Any,
     local_snapshot_payload: Any,
     appointment_payload: Any | None = None,
+    *, identity_policy=None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     sources = calendar_sources(calendar_payload)
     people = people_lookup(people_payload)
+    strict = identity_policy is not None
+    if strict:
+        strict_people, source_owners, _required = calendar_identity_inputs(calendar_payload, people_payload, identity_policy)
+        configured_containers = identity_policy.get("verified_appointment_container_owners")
+        strict_containers = configured_containers if isinstance(configured_containers, dict) else {}
     blocks: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
     dns_markers = 0
@@ -665,7 +693,8 @@ def build_snapshot(
     for source in sources:
         source_key = str(source.get("calendar_source_key") or UNKNOWN)
         instructor_key = source.get("owner_instructor_key") or source.get("instructor_key")
-        person = people.get(normalize_key(instructor_key))
+        person = (strict_people.get(source_owners.get(source_key)) if strict
+                  else people.get(normalize_key(instructor_key)))
         if person:
             instructors_mapped.append({
                 "calendar_source_key": source_key,
@@ -673,6 +702,10 @@ def build_snapshot(
                 "display_name": person.get("display_name", UNKNOWN),
             })
         events = events_for_source(local_snapshot_payload, source_key)
+        if strict and isinstance(local_snapshot_payload, dict):
+            alternatives = local_snapshot_payload.get("ambiguous_events_by_source", {})
+            if source_key in alternatives:
+                events = alternatives[source_key]  # deny coverage, retain every plausible occupied interval
         snapshot_present = source_snapshot_present(local_snapshot_payload, source_key)
         if not events and not snapshot_present:
             blocked.append({
@@ -689,6 +722,7 @@ def build_snapshot(
                 person,
                 course_payload,
                 appointment_payload or {},
+                strict_container_owners=strict_containers if strict else None,
             )
             blocks.extend(inverse_blocks)
             blocked.extend(inverse_blocked)
@@ -716,7 +750,8 @@ def build_snapshot(
                 continue
             if "dns" in event_text(event) or "do not schedule" in event_text(event):
                 dns_markers += 1
-            blocks.append(block)
+            if not strict or person or block.get("availability_status") == "blocked":
+                blocks.append(block)
     stats = {
         "configured_calendar_sources_found": len(sources),
         "instructors_mapped": instructors_mapped,
@@ -732,6 +767,101 @@ def build_snapshot(
         "confirmed_training_class_blocks": sum(1 for block in blocks if block.get("confirmed_training_class") is True),
     }
     return blocks, blocked, stats
+
+
+def verified_inverse_time_probe(calendar_payload, people_payload, course_payload,
+                                snapshot, identity_policy, *, now):
+    """Restricted owner time geometry only. Not room, qualification or routing proof.
+
+    This path is called only by the no-publish release probe. It has no input
+    for booking containers and does not change or supply public availability.
+    For now, require exactly one owned inverse source; additional calendars
+    need a reviewed union of their blockers, not assumed coverage.
+    """
+    empty = {"status": "unverified", "windows": [], "blocks": []}
+    if (not isinstance(now, datetime) or now.utcoffset() is None
+            or not isinstance(identity_policy, dict) or not isinstance(snapshot, dict)):
+        return empty
+    owner_id = identity_policy.get("brian_person_id")
+    people, owners, required = calendar_identity_inputs(calendar_payload, people_payload, identity_policy)
+    if not isinstance(owner_id, str) or owner_id not in people or len(required.get(owner_id, ())) != 1:
+        return empty
+    key = next(iter(required[owner_id]))
+    source = next((item for item in calendar_sources(calendar_payload)
+                   if item.get("calendar_source_key") == key), {})
+    if (owners.get(key) != owner_id or source_type(source) != "inverse_google_calendar"
+            or source.get("active") is not True or source.get("inverse_expansion_enabled") is not True
+            or not isinstance(source.get("calendar_id"), str) or not source["calendar_id"]
+            or key in (snapshot.get("ambiguous_exports") or ())):
+        return empty
+    evidence = (snapshot.get("source_evidence") or {}).get(key)
+    rows = (snapshot.get("events_by_source") or {}).get(key)
+    if (not isinstance(evidence, dict) or evidence.get("calendar_id") != source["calendar_id"]
+            or not isinstance(rows, list) or any(not isinstance(event, dict) for event in rows)):
+        return empty
+    # Preserve elapsed time through offset changes, including distinct
+    # occurrences of the repeated local hour. Only this private proof opts in.
+    def local_bound(value):
+        first = value.replace(tzinfo=LOCAL_TZ, fold=0)
+        second = value.replace(tzinfo=LOCAL_TZ, fold=1)
+        if first.utcoffset() != second.utcoffset():
+            raise ValueError("Ambiguous or nonexistent local boundary")
+        return first
+
+    def utc(value):
+        if not isinstance(value, str) or not has_explicit_time(value):
+            raise ValueError("Missing explicit time bound")
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if at.tzinfo is None:
+            at = local_bound(at)
+        return at.astimezone(timezone.utc)
+
+    def event_bounds(event):
+        a = utc(event.get("start") or event.get("start_at") or event.get("start_datetime"))
+        b = utc(event.get("end") or event.get("end_at") or event.get("end_datetime"))
+        if b <= a:
+            raise ValueError("Invalid blocker interval")
+        return a, b
+
+    seed = {"availability_status": "available", "source_calendar_id": key,
+            "person_id": owner_id, "location_name": None}
+    try:
+        proof = layered_calendar_coverage(calendar_payload, people_payload, snapshot,
+            [seed], now=now, identity_policy=identity_policy, validate_exact_blocker=event_bounds)
+        if len(proof) != 1:
+            return empty
+        start = max(now, datetime.fromisoformat(proof[0]["start"]))
+        end = datetime.fromisoformat(proof[0]["end"])
+        horizon = source.get("inverse_expansion_horizon_days")
+        if end <= start or type(horizon) is not int or not 1 <= horizon <= 90:
+            return empty
+        # The course-aware engine, not calendar geometry or the retailer's
+        # default minimum, decides what fits.
+        start = start.astimezone(timezone.utc)
+        local = start.astimezone(LOCAL_TZ)
+        horizon_end = local_bound(local.replace(tzinfo=None) + timedelta(days=horizon))
+        stop = min(end.astimezone(timezone.utc), horizon_end.astimezone(timezone.utc))
+        day_start = datetime.strptime(source.get("inverse_expansion_day_start_time", "00:00"), "%H:%M").time()
+        day_end_text = source.get("inverse_expansion_day_end_time", "24:00")
+        day_end = time.min if day_end_text == "24:00" else datetime.strptime(day_end_text, "%H:%M").time()
+        def boundary(day, t):
+            return local_bound(datetime.combine(day, t)).astimezone(timezone.utc)
+
+        blocks = [event_bounds(event) for event in rows]
+
+        candidates = []
+        day = local.date()
+        while day <= stop.astimezone(LOCAL_TZ).date():
+            a = max(start, boundary(day, day_start))
+            b = min(stop, boundary(day + timedelta(days=1), time.min) if day_end_text == "24:00"
+                    else boundary(day, day_end))
+            if b > a:
+                candidates.append((a, b))
+            day += timedelta(days=1)
+        windows = subtract_intervals(candidates, blocks)
+        return {"status": "verified_time_only", "windows": windows, "blocks": blocks}
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return empty
 
 
 def render_report(stats: dict[str, Any], blocked: list[dict[str, Any]], local_snapshot_path: Path | None, missing: dict[str, str]) -> str:
@@ -791,7 +921,18 @@ def render_report(stats: dict[str, Any], blocked: list[dict[str, Any]], local_sn
     return "\n".join(lines)
 
 
-def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload, blocks, *, now=None):
+def calendar_identity_inputs(calendar_payload, people_payload, identity_policy):
+    from scripts.generate_dynamic_offers import scheduler_enabled_people
+    from scripts.layered_instructor_identity import configured_calendar_ownership, unique_scheduler_ids
+    active = scheduler_enabled_people(people_payload)
+    stable = unique_scheduler_ids(active)
+    people = {p["person_id"]: p for p in active if p.get("person_id") in stable}
+    source_owners, required = configured_calendar_ownership(calendar_payload, active, identity_policy)
+    return people, source_owners, required
+
+
+def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload, blocks, *, now=None,
+                              identity_policy=None, validate_exact_blocker=None):
     """Bound calendar coverage to complete successful exports, never room hours.
 
     Registration completeness is a separate canonical-demand publication gate.
@@ -801,15 +942,25 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
     current = now or datetime.now(LOCAL_TZ)
     people = people_lookup(people_payload)
     evidence = snapshot_payload.get("source_evidence", {})
+    strict = identity_policy is not None
+    if strict:
+        from scripts.layered_instructor_identity import calendar_block_person_id
+        strict_people, source_owners, required = calendar_identity_inputs(calendar_payload, people_payload, identity_policy)
     result = []
     for block in blocks:
         if block.get("availability_status") != "available":
             continue
-        owner = people.get(normalize_key(block.get("person_id")))
+        if strict:
+            pid = calendar_block_person_id(block, source_owners)
+            owner = strict_people.get(pid)
+            sources = [source for source in calendar_sources(calendar_payload)
+                       if source.get("calendar_source_key") in required.get(pid, ())]
+        else:
+            owner = people.get(normalize_key(block.get("person_id")))
+            sources = [source for source in calendar_sources(calendar_payload)
+                       if people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key"))) == owner]
         if not owner:
             continue
-        sources = [source for source in calendar_sources(calendar_payload)
-                   if people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key"))) == owner]
         if not sources:
             continue
         observations, starts, ends = [], [], []
@@ -817,6 +968,12 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
             for source in sources:
                 key = str(source.get("calendar_source_key") or UNKNOWN)
                 item = evidence[key]
+                if strict:
+                    by_source = snapshot_payload.get("events_by_source")
+                    if (key in snapshot_payload.get("ambiguous_exports", ())
+                            or not isinstance(by_source, dict) or not isinstance(by_source.get(key), list)
+                            or any(not isinstance(event, dict) for event in by_source[key])):
+                        raise ValueError("missing_or_malformed_configured_source_export")
                 if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
                     raise ValueError("incomplete_export")
                 observed = datetime.fromisoformat(item["generated_at"].replace("Z", "+00:00"))
@@ -824,8 +981,13 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
                 end = datetime.fromisoformat(item["date_range"]["end"].replace("Z", "+00:00"))
                 if any(value.tzinfo is None for value in (observed, start, end)) or not timedelta(0) <= current-observed < timedelta(minutes=15) or end <= start:
                     raise ValueError("invalid_export_bounds_or_clock")
-                if any(event_time_validation(source, event)[2] for event in events_for_source(snapshot_payload, key)):
-                    raise ValueError("unresolved_event")
+                events = events_for_source(snapshot_payload, key)
+                if validate_exact_blocker is None:
+                    if any(event_time_validation(source, event)[2] for event in events):
+                        raise ValueError("unresolved_event")
+                else:
+                    for event in events:
+                        validate_exact_blocker(event)
                 observations.append(observed); starts.append(start); ends.append(end)
             start, end = max(starts), min(ends)
             if not any(source_type(source) == "inverse_google_calendar" for source in sources):
@@ -844,6 +1006,7 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
             if end <= start:
                 continue
             result.append(dict(status="known_complete", instructor=owner["display_name"],
+                instructor_person_id=owner["person_id"],
                 location=block["location_name"], start=start.isoformat(), end=end.isoformat(),
                 observed_at=min(observations).isoformat(), valid_until=(min(observations)+timedelta(minutes=15)).isoformat(),
                 freshness_minutes=15, source="configured_calendar_exports", source_ids=[source["calendar_source_key"] for source in sources]))
@@ -872,12 +1035,15 @@ def run() -> dict[str, Any]:
     if requirements_error:
         missing[str(RECHECK_REQUIREMENTS_PATH)] = requirements_error
     missing.update(local_snapshot_missing)
+    policy, _policy_error = read_json(LAYERED_POLICY_PATH)
+    identity_policy = (policy if isinstance(policy, dict) and policy.get("mode") == "active_local_v2"
+                       and policy.get("verified_instructor_identity") is True else None)
     blocks, blocked, stats = build_snapshot(
         calendar_payload or {},
         people_payload or {},
         course_payload or {},
         local_snapshot_payload or {},
-        appointment_payload or {},
+        appointment_payload or {}, identity_policy=identity_policy,
     )
     payload = {
         "generated_at": datetime.now().astimezone().isoformat(),
@@ -892,7 +1058,7 @@ def run() -> dict[str, Any]:
         "stats": stats,
         "availability_blocks": blocks,
         "layered_commitment_coverage": layered_calendar_coverage(
-            calendar_payload or {}, people_payload or {}, local_snapshot_payload or {}, blocks),
+            calendar_payload or {}, people_payload or {}, local_snapshot_payload or {}, blocks, identity_policy=identity_policy),
         "blocked_or_placeholder_sources": blocked,
     }
     AUDIT_DIR.mkdir(parents=True, exist_ok=True)
