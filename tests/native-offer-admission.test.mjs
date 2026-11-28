@@ -6,11 +6,11 @@ const now = Date.parse('2026-12-25T12:00:00-05:00');
 const start = Date.parse('2026-12-26T13:00:00-05:00');
 const end = Date.parse('2026-12-26T17:00:00-05:00');
 const plan = async (offerEdits = {}, evidenceEdits = {}) => {
-  const offer = {course:'fixture-advanced-renewal', instructor:'fixture-amy', room:'fixture-room-b',
+  const offer = {course:'fixture-advanced-renewal', clientId:'910CPR', locationId:'4018', instructor:'fixture-amy', room:'fixture-room-b',
     start, end, ...offerEdits};
   return {now, lockedRevision:'fixture-revision-1', activation:'test', offer, requestedRef:await offerRef(offer), evidence:{
     complete:true, revision:'fixture-revision-1', asOf:now - 5000, validUntil:now + 60000,
-    capability:{mode:'test', course:'fixture-advanced-renewal', room:'fixture-room-b',
+    capability:{mode:'test', course:'fixture-advanced-renewal', clientId:'910CPR', locationId:'4018', room:'fixture-room-b',
       eligibleInstructors:['fixture-amy'], priceCents:12345, seatLimit:4, minutes:240,
       setupMinutes:15, turnMinutes:15, leadMinutes:1440},
     qualification:{course:'fixture-advanced-renewal', instructor:'fixture-amy', start:now-60000, end:end+16*60000},
@@ -20,7 +20,7 @@ const plan = async (offerEdits = {}, evidenceEdits = {}) => {
 
 test('qualified test coverage produces a stable opaque selector, never a URL or session', async () => {
   const p = await plan();
-  assert.match(p.requestedRef, /^lw-offer-v1-[a-f0-9]{64}$/);
+  assert.match(p.requestedRef, /^lw-offer-v2-[a-f0-9]{64}$/);
   assert.equal(await offerRef({...p.offer, priceCents:1, revision:'next'}), p.requestedRef);
   const a = await admitNativeOffer(p);
   assert.ok(a.ok);

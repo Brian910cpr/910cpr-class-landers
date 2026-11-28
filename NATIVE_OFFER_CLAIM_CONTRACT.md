@@ -18,23 +18,29 @@ inferred from the test fixtures.
 
 ## Server boundary
 
-1. The scheduler supplies approved private offer identity, exact UTC start and
-   end, and the normalized occupied interval. The opaque public selector is
+1. The scheduler supplies a tenant-scoped offer keyed by canonical client,
+   published location, exact course and start instant, plus current duration
+   and the normalized occupied interval. The opaque public selector is
    only a locator, not authorization, a session ID, or a secret. The claim
    endpoint must resolve it to a current authoritative candidate, including all
    anchor, bookend, cleanup and blocking constraints; possession of the selector
    is never enough. Never send the admission object to clients.
 2. Under a transaction, lock/check both instructor and room across competing
-   intervals, checking the canonical facts, fresh covered calendar/occupancy
-   revision, qualification and course policy. Run admission against that
-   authoritative state and pass its locked revision as a separate input. Canonical
+   intervals, checking the canonical facts and claiming against the current
+   calendar/occupancy revision. The scheduler already selected qualified
+   coverage when it published a bookable offer; do not ask the customer or
+   rerun instructor selection in checkout. Consume that existing evidence
+   under lock and pass its current revision as a separate input. Canonical
    setup and cleanup both form part of occupancy and must be covered by instructor
    qualification and availability. Evidence completeness and validity must be established
    by the authoritative adapter, not accepted from a client. If the coverage
    revision changes during claim, fail closed and recalculate.
 3. Under those locks, persist an expiring **reservation hold**, not a new
-   class, enrollment, or confirmation. Bind the exact priced course, student
-   count, instructional and occupied bounds, and canonical instructor and room.
+   class, enrollment, or confirmation. Bind the exact priced course, client, location, student count,
+   instructional and occupied bounds. Verify and protect qualified coverage and
+   physical room capacity under the resource locks, but do not assign a final
+   instructor to a nonexistent class. A provisional staff/room allocation is
+   private and may move only with an atomic coverage and collision recheck.
    An existing occurrence may supply a capacity target; a new time does not
    require an occurrence ID. Never require the customer or checkout route to
    decide anchor, adjacent class, or open day. A valid hold counts against the
@@ -50,7 +56,8 @@ inferred from the test fixtures.
    never a redirect or webhook metadata alone. Under the same resource/seat
    locks, claim the provider event idempotently, verify order, amount and
    currency, attach to an exact compatible existing occurrence or create
-   exactly one occurrence, then attach the enrollment(s). At this point the
+   exactly one occurrence, finalize the instructor assignment, then attach the
+   enrollment(s). At this point the
    scheduling system can record that the resulting class joined an existing
    anchor, filled an adjacent slot, or became the first class of an open day.
    Save confirmation and deduplicated customer/instructor outbox rows in the
@@ -85,19 +92,33 @@ inferred from the test fixtures.
 
 ## Offer ID handoff fixture
 
-`native-offer-handoff.mjs` documents a single opaque locator shape in code:
-`/register/?offer=lw-offer-v1-…`. The locator stays the same as a scheduling
-candidate becomes anchored or adjacent; course, exact instructional bounds,
-instructor or room changes produce a different locator. It never shares a URL
-with the existing `session=` path. Resolve only from the current server-side
-index and return no private identities or scheduling evidence. Pricing and
-coverage are checked against the looked-up record, not browser fields.
+The person-facing reference is `YYYYMMDD-HHMM-CourseNumber-ClientID-LocationID`
+in the canonical location time zone. The owner examples are
+`20261201-1000-210549-910CPR-4018`, `20261201-1000-210549-GE-ACE`, and
+`20261201-1000-210549-PSG-ILM`. These are fixture labels, not offers for
+purchase or evidence of any client's venue mapping.
 
-The read-only fixture does **not** own a transaction, publish an offer,
-advertise a live URL, enable payment, create a seat hold, or modify the
-incumbent checkout. The exact Dec 1, 10 a.m. HeartCode BLS course/date example
-uses synthetic qualification, room and price evidence. The real
-`public-registration` deployment's generic resolver is a separate integration
-target: existing native leases must be evaluated before adding a second
-mechanism. Do not use its dynamic model route as a read-only probe without
-review: the deployed resolver can release abandoned checkout state.
+`native-offer-handoff.mjs` uses the opaque, versioned locator
+`/register/?offer=lw-offer-v2-…`. It hashes the canonical client, published
+location, course and exact start instant as separate components. The instant
+disambiguates Eastern fall-back times without relying on the human label.
+Instructor, room allocation, end time and anchor classification are not part
+of this business identity. Use a distinct location ID only where customers
+are actually selecting different locations. Trusted snapshots must still agree
+on exact duration and consumption bounds. A changed price, duration, or scope
+must refresh/revalidate the quote and must not mutate an already held order.
+
+The link and email never need to expose client identifiers, private locations
+or staff. The server must scope lookup to the authorized client and venue,
+reject duplicate/ambiguous canonical rows, and reject out-of-scope refs even
+if the caller knows a valid ID. This test-only adapter requires a trusted
+authorized client and verifies capability for the exact client/location;
+customer subscription/access control and the transactional adapter are not
+implemented here. The handoff does not share a URL with existing `session=`.
+
+The read-only fixture does not own a transaction, publish an offer, advertise
+a live URL, enable payment, create a seat hold, or modify the incumbent checkout.
+The real deployed generic resolver is a separate integration target. Evaluate
+existing native leases before adding a second mechanism. Do not use its dynamic
+model route as a read-only probe without review: it can release abandoned
+checkout state.

@@ -1,6 +1,6 @@
 // Unwired reference policy. A passing decision is not a reservation.
 const KEY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
-const OFFER = /^lw-offer-v1-[a-f0-9]{64}$/;
+export const OFFER = /^lw-offer-v2-[a-f0-9]{64}$/;
 const MINUTE = 60_000;
 const HOLD_MS = 15 * MINUTE;
 const MAX_EVIDENCE_AGE_MS = 30 * MINUTE;
@@ -14,12 +14,32 @@ const validConflict = (x) => range(x) &&
   (id(x.room) || id(x.instructor));
 const fail = (reason) => ({ok: false, reason});
 
+// Local business references are for people. The key uses the exact instant
+// to distinguish the two identical wall-clock labels during the fall-back hour.
+function identity(offer) {
+  return [offer?.course, offer?.clientId, offer?.locationId].every(id) &&
+    safeTime(offer.start) && offer.start < 8.64e15 && offer.start % MINUTE === 0;
+}
+
+export function offerBusinessReference(offer) {
+  if (!identity(offer) || typeof offer.timeZone !== 'string' || !offer.timeZone) return null;
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: offer.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(offer.start).map(x => [x.type, x.value]));
+    return `${parts.year}${parts.month}${parts.day}-${parts.hour}${parts.minute}-${offer.course}-${offer.clientId}-${offer.locationId}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function offerRef(offer) {
-  if (![offer?.course, offer?.instructor, offer?.room].every(id) || !range(offer)) return null;
-  const versioned = JSON.stringify(['landerware-native-offer.v1', offer.course,
-    offer.instructor, offer.room, offer.start, offer.end]);
+  if (!identity(offer)) return null;
+  const versioned = JSON.stringify(['landerware-native-offer.v2', offer.course,
+    offer.clientId, offer.locationId, offer.start]);
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(versioned));
-  return 'lw-offer-v1-' + Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');
+  return 'lw-offer-v2-' + Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');
 }
 
 // These inputs are resolved by trusted server code, never accepted from a browser.
@@ -35,6 +55,8 @@ export async function admitNativeOffer({activation, offer, requestedRef, evidenc
 
   const {capability, qualification, coverage, conflicts} = evidence;
   if (capability?.mode !== 'test' || capability.course !== offer.course ||
+      capability.clientId !== offer.clientId || capability.locationId !== offer.locationId ||
+      !id(offer.instructor) || !id(offer.room) ||
       capability.room !== offer.room || !Array.isArray(capability.eligibleInstructors) ||
       !capability.eligibleInstructors.includes(offer.instructor) ||
       !Number.isSafeInteger(capability.priceCents) || capability.priceCents <= 0 ||
@@ -46,7 +68,7 @@ export async function admitNativeOffer({activation, offer, requestedRef, evidenc
   const occupied = {start: offer.start - capability.setupMinutes * MINUTE,
     end: offer.end + capability.turnMinutes * MINUTE};
   const earliestStart = now + capability.leadMinutes * MINUTE;
-  if (!range(occupied) || offer.end - offer.start !== capability.minutes * MINUTE ||
+  if (!range(offer) || offer.end >= 8.64e15 || !range(occupied) || offer.end - offer.start !== capability.minutes * MINUTE ||
       !safeTime(earliestStart) || offer.start < earliestStart || occupied.start <= now) return fail('invalid_timing');
   if (!range(qualification) || qualification.course !== offer.course ||
       qualification.instructor !== offer.instructor || qualification.start > occupied.start ||
@@ -61,7 +83,8 @@ export async function admitNativeOffer({activation, offer, requestedRef, evidenc
   // lifecycle operations owned by the future store, not inferred from equal times.
   const holdUntil = Math.min(now + HOLD_MS, occupied.start);
   return {ok: true, admission: {offerRef: requestedRef, revision: evidence.revision,
-    course: offer.course, instructor: offer.instructor, room: offer.room,
+    course: offer.course, clientId: offer.clientId, locationId: offer.locationId,
+    instructor: offer.instructor, room: offer.room,
     startsAt: offer.start, endsAt: offer.end, occupiedFrom: occupied.start, occupiedUntil: occupied.end,
     priceCents: capability.priceCents, seatLimit: capability.seatLimit, holdUntil}};
 }
