@@ -1,69 +1,101 @@
-"""No-publish rehearsal using the existing V2 selector and canonical packet."""
+"""Dry-run the existing V2 producer; export aggregate diagnostics, never release."""
+import argparse
 import json
-from pathlib import Path
 from datetime import datetime, timezone
-from scripts.block_start_time_selector import build_block_schedule_page, load_block_schedule_page_configs
-from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload, render_html
-from scripts.fetch_canonical_scheduling_demand import stable_hash
+from pathlib import Path
+
+from scripts.block_start_time_selector import (
+    apply_final_live_availability_guard, build_block_schedule_page,
+    load_block_schedule_page_configs,
+)
+from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload
 
 ROOT = Path(__file__).resolve().parents[1]
+FAMILIES = frozenset({"bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg-first-aid-cpr-aed"})
 
 
-def run():
-    output = ROOT / 'data/runtime/audit_previews/v2_release_probe'
+def count(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+def summarize(payload, feed):
+    counts = payload.get("counts", {})
+    return {
+        "input_windows": count(counts.get("input_windows")),
+        "evaluated_windows": count(counts.get("evaluated_windows")),
+        "reconciliation_issue_count": len(payload.get("reconciliationIssues", [])),
+        "rendered_choice_count": sum(len(slot.get("courses", []))
+                                     for day in feed.get("dates", [])
+                                     for slot in day.get("startTimes", [])),
+    }
+
+
+def operational_summary(payload):
+    audit = payload["canonicalOperationalAudit"]
+    return {
+        # Never serialize dict keys or source values supplied by the engine.
+        field: count(audit.get(field)) for field in (
+            "positive_source_rows", "positive_hard_rows",
+            "positive_seen_in_evaluated_windows",
+            "positive_gravity_seen_in_evaluated_windows",
+            "occupied_without_evaluated_window",
+        )
+    } | {"all_occupied_seen_by_engine": audit.get("audit_complete") is True,
+         "global_hard_projection_verified": audit.get("global_hard_projection_verified") is True}
+
+
+def run(*, operational=False):
+    output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
-    policy_path = ROOT / 'data/config/layered_scheduling_policy.json'
-    canonical_path = ROOT / 'data/runtime/canonical_scheduling_demand.json'
+    policy_path = ROOT / "data/config/layered_scheduling_policy.json"
     original = policy_path.read_bytes()
     policy = json.loads(original)
-    policy['mode'] = 'active_local_v2'
-    packet_bytes = canonical_path.read_bytes()
-    canonical = json.loads(packet_bytes)
-    allowed_issue_categories = {"unresolved_occupied_bounds", "invalid_resource_window"}
+    policy["mode"] = "active_local_v2"
     result = dict(observed_at=datetime.now(timezone.utc).isoformat(), published=False,
-                  release_passed=False, pages={}, canonical_packet_stable_hash=stable_hash(canonical))
+                  release_passed=False, phase="operational_diagnostic" if operational else "diagnostic_only", pages={})
     try:
-        policy_path.write_text(json.dumps(policy), encoding='utf-8')
-        for key, config in load_block_schedule_page_configs().items():
-            if canonical_path.read_bytes() != packet_bytes:
-                raise RuntimeError("Canonical packet changed during operational rehearsal")
-            payload = build_block_schedule_page(config, canonical_operational_probe=True)
-            feed, html = public_selector_availability_payload(payload), render_html(payload)
-            if any(slot.get("courses") for day in feed.get("dates", []) for slot in day.get("startTimes", [])):
-                raise RuntimeError("Operational rehearsal emitted a customer choice")
-            feed_text = json.dumps(feed, ensure_ascii=False)
-            for row in canonical.get("sessions", []):
-                if row.get("visibility") != "public":
-                    keys = (str(row.get(field) or "") for field in
-                            ("canonical_session_id", "external_class_id"))
-                    if any(ident and (ident in html or ident in feed_text) for ident in keys):
-                        raise RuntimeError("Operational rehearsal leaked an internal identity")
-            raw_counts = payload.get("counts", {})
-            issues = {}
-            for issue in payload.get("reconciliationIssues", []):
-                reason = str(issue.get("reason") or "")
-                category = (reason if reason in allowed_issue_categories else
-                            "unknown_directional_travel" if reason.startswith("missing directional travel") else "other")
-                issues[category] = issues.get(category, 0) + 1
-            result["pages"][key] = {
-                "occupancy": payload["canonicalOperationalAudit"], "issues": issues,
-                "input_windows": raw_counts.get("input_windows", 0),
-                "evaluated_windows": raw_counts.get("evaluated_windows", 0),
-                "published_offers": 0,
-            }
-        if canonical_path.read_bytes() != packet_bytes:
-            raise RuntimeError("Canonical packet changed during operational rehearsal")
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        snapshot = json.loads((ROOT / "data/audit/live_availability_snapshot_preview.json").read_text())
+        result["calendar_coverage_count"] = len(snapshot.get("layered_commitment_coverage", []))
+        canonical_path = ROOT / "data/runtime/canonical_scheduling_demand.json"
+        packet = canonical_path.read_bytes()
+        canonical = json.loads(packet)
+        result["canonical_session_count"] = len(canonical.get("sessions", []))
+        configs = load_block_schedule_page_configs()
+        if not set(configs).issubset(FAMILIES):
+            raise ValueError("Unexpected probe family key")
+        for key, config in sorted(configs.items()):
+            if operational and canonical_path.read_bytes() != packet:
+                raise RuntimeError("Canonical packet changed during operational calculation")
+            if operational:
+                raw = build_block_schedule_page(config, canonical_operational_probe=True)
+                if raw.get("offers"):
+                    raise RuntimeError("Operational calculation emitted a customer choice")
+            else:
+                raw = build_block_schedule_page(config)
+            payload = apply_final_live_availability_guard(raw)
+            page = summarize(payload, public_selector_availability_payload(payload))
+            if operational:
+                if page["rendered_choice_count"]:
+                    raise RuntimeError("Operational calculation rendered a customer choice")
+                page["operational"] = operational_summary(raw)
+            result["pages"][key] = page
+        if operational and canonical_path.read_bytes() != packet:
+            raise RuntimeError("Canonical packet changed during operational calculation")
         result["calculation_completed"] = bool(result["pages"])
-        result["operational_witness_complete"] = result["calculation_completed"] and all(
-            page["occupancy"]["audit_complete"]
-            and 0 < page["input_windows"] == page["evaluated_windows"]
-            for page in result["pages"].values())
+        result["all_configured_families_evaluated"] = set(result["pages"]) == FAMILIES
     finally:
         policy_path.write_bytes(original)
-        (output / 'proof.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+        (output / "proof.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if not result.get("calculation_completed"):
-        raise RuntimeError("Operational rehearsal could not calculate any configured family")
+        raise RuntimeError("No family diagnostics calculated")
 
 
-if __name__ == '__main__':
-    run()
+if __name__ == "__main__":
+    try:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--operational", action="store_true")
+        run(operational=parser.parse_args().operational)
+    except Exception:
+        # Exception text or tracebacks from builders can include protected fields.
+        raise SystemExit("Release probe calculation failed; see aggregate proof artifact.") from None

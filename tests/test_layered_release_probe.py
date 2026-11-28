@@ -11,8 +11,7 @@ class ProbeTests(unittest.TestCase):
             original=b'{"mode":"shadow"}';policy.write_bytes(original)
             snap=root/'data/audit/live_availability_snapshot_preview.json';snap.parent.mkdir(parents=True);snap.write_text('{"layered_commitment_coverage":[]}')
             canonical=root/'data/runtime/canonical_scheduling_demand.json';canonical.parent.mkdir(parents=True);canonical.write_text('{"sessions":[]}')
-            def fail(key, *, canonical_operational_probe=False):
-                self.assertTrue(canonical_operational_probe)
+            def fail(key):
                 self.assertIsInstance(key,dict)
                 self.assertEqual(json.loads(policy.read_bytes())["mode"],"active_local_v2")
                 raise ValueError("invalid source")
@@ -21,3 +20,86 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(policy.read_bytes(),original)
             result=json.loads((root/'data/runtime/audit_previews/v2_release_probe/proof.json').read_text())
             self.assertFalse(result['published']);self.assertNotIn('calculation_completed',result)
+
+    def test_proof_contains_counts_only_and_writes_no_source_previews(self):
+        private = 'private-customer-id@fixture.test'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy = root / 'data/config/layered_scheduling_policy.json'
+            policy.parent.mkdir(parents=True)
+            policy.write_text('{"mode":"shadow"}')
+            snap = root / 'data/audit/live_availability_snapshot_preview.json'
+            snap.parent.mkdir(parents=True)
+            snap.write_text(json.dumps({'layered_commitment_coverage':[private]}))
+            canonical = root / 'data/runtime/canonical_scheduling_demand.json'
+            canonical.parent.mkdir(parents=True)
+            canonical.write_text(json.dumps({'sessions':[{'private':private}], 'generated_at':private}))
+            payload = {
+                'counts': {'input_windows': 9, 'evaluated_windows': 9, 'instructor_id':private},
+                'reconciliationIssues': [{'reason': 'missing route for ' + private}],
+                'synthesisBlockedDates': [{private: 'date'}],
+                'rejectionReasonCounts': {private: 1},
+            }
+            feed = {'dates':[{'date': '2026-12-01', 'startTimes':[
+                {'startTime': '21:00', 'courses':[{'courseId':private}]}]}]}
+            with patch.object(probe, 'ROOT', root), \
+                 patch.object(probe, 'load_block_schedule_page_configs',
+                              return_value={key:{} for key in probe.FAMILIES}), \
+                 patch.object(probe, 'build_block_schedule_page', return_value=payload), \
+                 patch.object(probe, 'apply_final_live_availability_guard', return_value=payload), \
+                 patch.object(probe, 'public_selector_availability_payload', return_value=feed):
+                probe.run()
+            proof = root / 'data/runtime/audit_previews/v2_release_probe/proof.json'
+            self.assertEqual([path.name for path in proof.parent.iterdir()], ['proof.json'])
+            result = json.loads(proof.read_text())
+            self.assertNotIn(private, proof.read_text())
+            self.assertNotIn('21:00', proof.read_text())
+            self.assertFalse(result['release_passed'])
+            self.assertTrue(result['calculation_completed'])
+            self.assertTrue(result['all_configured_families_evaluated'])
+            self.assertEqual(result['pages']['bls'], {
+                'input_windows':9,'evaluated_windows':9,
+                'reconciliation_issue_count':1,'rendered_choice_count':1})
+
+    def test_operational_diagnostic_never_exports_raw_witness_or_customer_choices(self):
+        private = 'private-fixture-session-P7'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy = root / 'data/config/layered_scheduling_policy.json'
+            policy.parent.mkdir(parents=True)
+            policy.write_text('{"mode":"shadow"}')
+            snap = root / 'data/audit/live_availability_snapshot_preview.json'
+            snap.parent.mkdir(parents=True)
+            snap.write_text('{"layered_commitment_coverage":[]}')
+            canonical = root / 'data/runtime/canonical_scheduling_demand.json'
+            canonical.parent.mkdir(parents=True)
+            canonical.write_text(json.dumps({'sessions':[{'id':private}]}))
+            payload = {
+                'offers': [], 'counts': {'input_windows': 1, 'evaluated_windows': 1},
+                'canonicalOperationalAudit': {
+                    'positive_source_rows': 2, 'positive_hard_rows': 2,
+                    'positive_seen_in_evaluated_windows': 1,
+                    'occupied_without_evaluated_window': 1, 'audit_complete': False,
+                    'global_hard_projection_verified': True, private: private,
+                },
+            }
+            with patch.object(probe, 'ROOT', root), \
+                 patch.object(probe, 'load_block_schedule_page_configs', return_value={'bls': {}}), \
+                 patch.object(probe, 'build_block_schedule_page', return_value=payload) as builder, \
+                 patch.object(probe, 'apply_final_live_availability_guard', return_value=payload), \
+                 patch.object(probe, 'public_selector_availability_payload', return_value={'dates': []}):
+                probe.run(operational=True)
+                builder.assert_called_once_with({}, canonical_operational_probe=True)
+                proof = root / 'data/runtime/audit_previews/v2_release_probe/proof.json'
+                self.assertNotIn(private, proof.read_text())
+                result = json.loads(proof.read_text())
+                self.assertFalse(result['release_passed'])
+                self.assertFalse(result['all_configured_families_evaluated'])
+                self.assertTrue(result['pages']['bls']['operational']['global_hard_projection_verified'])
+                self.assertFalse(result['pages']['bls']['operational']['all_occupied_seen_by_engine'])
+                payload['offers'] = [{'id':private}]
+                with self.assertRaisesRegex(RuntimeError, 'emitted a customer choice'):
+                    probe.run(operational=True)
+                self.assertNotIn(private, proof.read_text())
+                self.assertEqual(json.loads(proof.read_text())['pages'], {})
+                self.assertEqual(json.loads(policy.read_bytes())['mode'], 'shadow')

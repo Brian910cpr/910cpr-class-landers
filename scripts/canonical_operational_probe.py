@@ -115,7 +115,12 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
             if pair == (None, None):
                 raise ValueError("Occupied relationship has invalid consumption bounds")
             raw[row["canonical_session_id"]] = pair
-    canon = {row["source_event_id"]: row for row in projected if row.get("strict_canonical_commitment")}
+    canonical_projections = [row for row in projected if row.get("strict_canonical_commitment")]
+    canon = {row["source_event_id"]: row for row in canonical_projections}
+    if len(canon) != len(canonical_projections):
+        raise ValueError("Duplicate projected canonical relationship")
+    if any(row.get("public_direct_booking") is not False for row in canonical_projections):
+        raise ValueError("Operational projection allowed public admission")
     if any(key not in canon or pair != (canon[key]["start"], canon[key]["end"]) for key, pair in raw.items()):
         raise ValueError("Operational projection lost an occupied canonical relationship")
     engine_seen, engine_gravity = set(), set()
@@ -143,6 +148,7 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
     return {
         "positive_source_rows": len(raw),
         "positive_hard_rows": len(raw),
+        "global_hard_projection_verified": True,
         "positive_seen_in_evaluated_windows": len(engine_seen),
         "positive_gravity_seen_in_evaluated_windows": len(engine_gravity),
         "occupied_without_evaluated_window": len(set(raw) - engine_seen),
