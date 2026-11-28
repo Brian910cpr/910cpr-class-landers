@@ -96,6 +96,21 @@ def source_commitments(canonical):
     return scoped, unassigned
 
 
+def audit_consumption(candidate, raw_window, hard_spans):
+    """Check the actual instruction and cleanup against independent raw bounds."""
+    whole = span(candidate.get("start"), candidate.get("cleanup_end"))
+    teaching = span(candidate.get("start"), candidate.get("instruction_end"))
+    duration = candidate.get("duration_minutes")
+    if (not whole or not teaching or teaching[1] > whole[1]
+            or candidate.get("end") != candidate.get("cleanup_end")
+            or type(duration) is not int
+            or whole[1] - whole[0] != timedelta(minutes=duration)):
+        raise ValueError("Invalid restricted candidate consumption")
+    if (whole[0] < raw_window[0] or whole[1] > raw_window[1]
+            or any(interval_conflict(*whole, *block) for block in hard_spans)):
+        raise ValueError("Restricted scheduler consumption overlaps a proved block or exceeds a raw window")
+
+
 class RenderedRouteAudit(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -211,6 +226,8 @@ def replay(calendar_config, people_payload, course_payload, rules_payload, resou
             disposition[reason] += 1
     hard_spans = [bounds for bounds, room, owner, bucket in scope.values()
                   if room or owner or bucket == "offsite_unassigned"]
+    oracle_spans = hard_spans + list(raw["blocks"])
+    window_by_id = {"restricted-"+str(i): bounds for i, bounds in enumerate(raw["windows"])}
     private_ids = {str(row[key]) for row in canonical["sessions"]
                    if row.get("visibility") in {"private", "internal", "unlisted"}
                    for key in ("canonical_session_id", "external_class_id") if row.get(key)}
@@ -230,9 +247,9 @@ def replay(calendar_config, people_payload, course_payload, rules_payload, resou
         reports = outcome["reports"]
         touched = {row[0] for report in reports for row in report["canonical_window_input"]}
         accepted = [row for report in reports for row in report["accepted"]]
-        if any(interval_conflict(row["start"], row["end"], a, b)
-               for row in accepted for a,b in hard_spans):
-            raise ValueError("Restricted scheduler candidate overlaps a proved block")
+        for report in reports:
+            for row in report["accepted"]:
+                audit_consumption(row, window_by_id[report["availability_window"]], oracle_spans)
         roles = Counter(str(row["mode"]) for row in accepted)
         page = publish(outcome, config, courses, windows, now,
             lambda *_: (None, None, None, "unverified_appointment_container_owner"),

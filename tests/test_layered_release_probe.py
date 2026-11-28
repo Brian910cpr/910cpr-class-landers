@@ -372,6 +372,23 @@ class RestrictedTimeWitnessTests(unittest.TestCase):
 
 
 class RestrictedOwnerEngineTests(unittest.TestCase):
+    def test_raw_consumption_rejects_collision_during_cleanup(self):
+        from datetime import datetime, timedelta, timezone
+        from scripts.replay_restricted_owner_engine import audit_consumption
+        base = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+        def at(minutes):
+            return base + timedelta(minutes=minutes)
+        row = dict(start=at(0), instruction_end=at(45), cleanup_end=at(60), end=at(60),
+                   duration_minutes=60)
+        audit_consumption(row, (at(0), at(60)), [(at(60), at(61))])
+        with self.assertRaisesRegex(ValueError, "overlaps a proved block"):
+            audit_consumption(row, (at(0), at(60)), [(at(50), at(51))])
+        with self.assertRaisesRegex(ValueError, "exceeds a raw window"):
+            audit_consumption(row, (at(0), at(59)), [])
+        with self.assertRaisesRegex(ValueError, "Invalid restricted candidate consumption"):
+            audit_consumption(dict(row, end=at(45)), (at(0), at(60)), [])
+
+
     def test_real_course_catalog_eight_renderers_and_private_room_conflict(self):
         import copy
         from datetime import datetime
