@@ -60,6 +60,35 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_operational_private_anchor_and_adjacent_hold_never_become_public_seats(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        raw = {"canonical_session_id": "private-exact-no-legacy-mirror", "session_status": "active",
+               "visibility": "private", "start_at": self.at(11, "12:00").isoformat(),
+               "end_at": self.at(11, "14:00").isoformat(),
+               "consumption_end_at": self.at(11, "14:30").isoformat(),
+               "catalog_course_id": "209809", "lead_instructor_id": "assignment",
+               "lead_instructor_identity": {"status": "verified", "catalog_external_id": "lead-1"},
+               "operational_has_active_seat": True, "count_available": False}
+        base = dict(source_event_id=raw["canonical_session_id"], resource=self.room,
+                    source_file="canonical_class_sessions", location_resolution="location_resource_map")
+        people = [{"display_name": "Brian Ennis", "external_ids": {"instructor_id": "lead-1"}}]
+        self.sources = [bind_commitment(base, raw, people, {"209809"})]
+        self.add(11, "11:30", "12:00", kind="hold")
+        calculation = self.calculation()
+        report = calculation["reports"][0]
+        audit = hard_block_audit([raw], calculation["projected_sources"], calculation["reports"])
+        self.assertEqual(audit["positive_hard_rows"], 1)
+        self.assertEqual(audit["positive_gravity_seen_in_evaluated_windows"], 1)
+        self.assertFalse(any(c["course"] == "209809" for c in report["accepted"]))
+        starts = {c["start"] for c in report["accepted"] if c["course"] == "210549"}
+        self.assertIn(self.at(11, "14:30"), starts)
+        self.assertNotIn(self.at(11, "11:00"), starts)
+        payload = publish(calculation, self.page, self.courses, self.windows, self.now,
+                          lambda *_: (None, None, None, "no_routes"), lambda *_: [])
+        self.assertFalse(payload["offers"])
+        self.assertNotIn(raw["canonical_session_id"], render_html(payload))
+        self.assertNotIn(raw["canonical_session_id"], repr(public_selector_availability_payload(payload)))
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public

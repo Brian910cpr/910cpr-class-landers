@@ -34,7 +34,8 @@ def project_sources(rows, course_metadata):
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
         try:
-            if row.get("start") and (not row.get("end") or aware(row["end"]) <= aware(row["start"])):
+            if (not row.get("strict_canonical_commitment") and row.get("start")
+                    and (not row.get("end") or aware(row["end"]) <= aware(row["start"]))):
                 meta = course_metadata.get(cid, {})
                 minutes = row.get("duration_minutes") or meta.get("scheduler_consumption_minutes") or meta.get("duration_minutes")
                 if isinstance(minutes, (int, float)) and minutes > 0:

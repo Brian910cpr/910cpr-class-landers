@@ -1,49 +1,65 @@
-"""Dry-run the existing V2 producer and customer renderer; never publish."""
+"""No-publish rehearsal using the existing V2 selector and canonical packet."""
 import json
 from pathlib import Path
-from collections import Counter
 from datetime import datetime, timezone
-from scripts.block_start_time_selector import build_block_schedule_page, load_block_schedule_page_configs, apply_final_live_availability_guard
+from scripts.block_start_time_selector import build_block_schedule_page, load_block_schedule_page_configs
 from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload, render_html
-ROOT=Path(__file__).resolve().parents[1]
+from scripts.fetch_canonical_scheduling_demand import stable_hash
+
+ROOT = Path(__file__).resolve().parents[1]
+
 
 def run():
-    output=ROOT/'data/runtime/audit_previews/v2_release_probe'
-    output.mkdir(parents=True,exist_ok=True)
-    policy_path=ROOT/'data/config/layered_scheduling_policy.json'
-    original=policy_path.read_bytes()
-    policy=json.loads(original);policy['mode']='active_local_v2'
-    result=dict(observed_at=datetime.now(timezone.utc).isoformat(),published=False,pages={})
+    output = ROOT / 'data/runtime/audit_previews/v2_release_probe'
+    output.mkdir(parents=True, exist_ok=True)
+    policy_path = ROOT / 'data/config/layered_scheduling_policy.json'
+    canonical_path = ROOT / 'data/runtime/canonical_scheduling_demand.json'
+    original = policy_path.read_bytes()
+    policy = json.loads(original)
+    policy['mode'] = 'active_local_v2'
+    packet_bytes = canonical_path.read_bytes()
+    canonical = json.loads(packet_bytes)
+    allowed_issue_categories = {"unresolved_occupied_bounds", "invalid_resource_window"}
+    result = dict(observed_at=datetime.now(timezone.utc).isoformat(), published=False,
+                  release_passed=False, pages={}, canonical_packet_stable_hash=stable_hash(canonical))
     try:
-        policy_path.write_text(json.dumps(policy),encoding='utf-8')
-        snapshot=json.loads((ROOT/'data/audit/live_availability_snapshot_preview.json').read_text())
-        result['calendar_coverage_count']=len(snapshot.get('layered_commitment_coverage',[]))
-        canonical=json.loads((ROOT/'data/runtime/canonical_scheduling_demand.json').read_text())
-        result['canonical_generated_at']=canonical.get('generated_at')
-        result['canonical_session_count']=len(canonical.get('sessions',[]))
+        policy_path.write_text(json.dumps(policy), encoding='utf-8')
         for key, config in load_block_schedule_page_configs().items():
-            payload=apply_final_live_availability_guard(build_block_schedule_page(config))
-            feed=public_selector_availability_payload(payload)
-            (output/(key+'.json')).write_text(json.dumps(feed,ensure_ascii=False),encoding='utf-8')
-            html=render_html(payload).replace('<body>','<body><aside>READ-ONLY RELEASE PROBE: not published.</aside>',1)
-            (output/(key+'.html')).write_text(html,encoding='utf-8')
-            offers=payload.get('offers',[])
-            patterns={}
-            for day in feed.get('dates',[]):
-                courses={}
-                for slot in day.get('startTimes',[]):
-                    for course in slot.get('courses',[]):
-                        role='anchor' if course.get('offerType')=='seated_class' else ('barnacle' if course.get('scheduleRole')=='barnacle' else 'open')
-                        courses.setdefault(course['courseId'],dict(anchor=[],barnacle=[],open=[]))[role].append(slot['startTime'])
-                patterns[day['date']]=courses
-            result['pages'][key]=dict(calculation_issue_counts=dict(Counter(issue.get('reason') or 'unclassified' for issue in payload.get('reconciliationIssues',[]))),day_patterns=patterns,counts=payload.get('counts'),offer_roles=dict(Counter(o.get('scheduleRole') or o.get('offerType') for o in offers)),rejection_reasons=payload.get('rejectionReasonCounts'),synthesis_blocked_dates=payload.get('synthesisBlockedDates'),model=payload.get('schedulingModel'),valid_until=feed.get('validUntil'))
-        result['calculation_completed']=True
-        result['release_passed']=all(not (row['counts'].get('input_windows',0)>0 and row['counts'].get('evaluated_windows',0)==0) for row in result['pages'].values())
+            if canonical_path.read_bytes() != packet_bytes:
+                raise RuntimeError("Canonical packet changed during operational rehearsal")
+            payload = build_block_schedule_page(config, canonical_operational_probe=True)
+            feed, html = public_selector_availability_payload(payload), render_html(payload)
+            if any(slot.get("courses") for day in feed.get("dates", []) for slot in day.get("startTimes", [])):
+                raise RuntimeError("Operational rehearsal emitted a customer choice")
+            feed_text = json.dumps(feed, ensure_ascii=False)
+            for row in canonical.get("sessions", []):
+                if row.get("visibility") != "public":
+                    keys = (str(row.get(field) or "") for field in
+                            ("canonical_session_id", "external_class_id"))
+                    if any(ident and (ident in html or ident in feed_text) for ident in keys):
+                        raise RuntimeError("Operational rehearsal leaked an internal identity")
+            raw_counts = payload.get("counts", {})
+            issues = {}
+            for issue in payload.get("reconciliationIssues", []):
+                reason = str(issue.get("reason") or "")
+                category = (reason if reason in allowed_issue_categories else
+                            "unknown_directional_travel" if reason.startswith("missing directional travel") else "other")
+                issues[category] = issues.get(category, 0) + 1
+            result["pages"][key] = {
+                "occupancy": payload["canonicalOperationalAudit"], "issues": issues,
+                "input_windows": raw_counts.get("input_windows", 0),
+                "evaluated_windows": raw_counts.get("evaluated_windows", 0),
+                "published_offers": 0,
+            }
+        if canonical_path.read_bytes() != packet_bytes:
+            raise RuntimeError("Canonical packet changed during operational rehearsal")
+        result["calculation_completed"] = bool(result["pages"])
     finally:
         policy_path.write_bytes(original)
-        (output/'proof.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
-    print(json.dumps(result,indent=2))
-    if not result.get("release_passed"):
-        raise RuntimeError("V2 could not evaluate current source windows; publication remains stopped")
+        (output / 'proof.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+    if not result.get("calculation_completed"):
+        raise RuntimeError("Operational rehearsal could not calculate any configured family")
 
-if __name__=='__main__':run()
+
+if __name__ == '__main__':
+    run()

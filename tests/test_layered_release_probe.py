@@ -11,7 +11,8 @@ class ProbeTests(unittest.TestCase):
             original=b'{"mode":"shadow"}';policy.write_bytes(original)
             snap=root/'data/audit/live_availability_snapshot_preview.json';snap.parent.mkdir(parents=True);snap.write_text('{"layered_commitment_coverage":[]}')
             canonical=root/'data/runtime/canonical_scheduling_demand.json';canonical.parent.mkdir(parents=True);canonical.write_text('{"sessions":[]}')
-            def fail(key):
+            def fail(key, *, canonical_operational_probe=False):
+                self.assertTrue(canonical_operational_probe)
                 self.assertIsInstance(key,dict)
                 self.assertEqual(json.loads(policy.read_bytes())["mode"],"active_local_v2")
                 raise ValueError("invalid source")

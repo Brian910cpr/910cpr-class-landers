@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from scripts import generate_dynamic_offers
 from scripts.anchor_state import anchor_promotion_reason
-from scripts.apply_anchor_policy import sessions_with_canonical_demand, resolve_selector_payload
+from scripts.apply_anchor_policy import apply_demand_projection, sessions_with_canonical_demand, resolve_selector_payload
 from scripts.canonical_scheduling_demand import load_publication_demand
 from scripts.build_seed_appointment_url_preview import (
     active_containers,
@@ -706,7 +706,8 @@ def normalize_live_calendar_block_occupancy(payload: Any, allow_unresolved: bool
     return out
 
 
-def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False) -> list[dict[str, Any]]:
+def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False,
+                    *, canonical_operational_probe=False) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
     sessions_current = apply_occupancy_duration_rules(
         generate_dynamic_offers.normalize_occupancy(loaded.get("sessions_current"), "data/sessions_current.json"),
@@ -753,6 +754,16 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "count_available": session.get("count_available") is True,
             "active_registration_count": session.get("active_registration_count"),
         })
+    if canonical_operational_probe:
+        from scripts.canonical_operational_probe import bind_commitment
+        people = generate_dynamic_offers.scheduler_enabled_people(loaded["people_catalog"])
+        raw = {session["canonical_session_id"]: session
+               for session in loaded["canonical_demand"]["sessions"]}
+        if len(raw) != len(loaded["canonical_demand"]["sessions"]):
+            raise BlockSelectorInputError("Duplicate canonical session identity in operational rehearsal")
+        catalog_ids = courses_by_id(loaded["course_catalog"]).keys()
+        canonical = [bind_commitment(row, raw[row["source_event_id"]], people, catalog_ids)
+                     for row in canonical]
     occupancy = sessions_current + schedule_future + calendar_blocks + canonical
     for block in occupancy:
         canonical, resource, normalized = generate_dynamic_offers.normalize_location_resource(
@@ -1158,7 +1169,7 @@ def contextual_course(course_id, option, catalog, rules):
     return {**course, "schedule_page_option": option}
 
 
-def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
+def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False) -> dict[str, Any]:
     page_key = normalize_key(page_config.get("page_key"))
     if not page_key:
         raise BlockSelectorInputError("Block schedule page config is missing page_key")
@@ -1180,9 +1191,12 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
     }
     # Candidate consolidation and final daily_anchor_stack_v1 must read the same
     # canonical demand snapshot. Legacy seat snapshots cannot create anchors here.
-    loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
-        loaded["schedule_future"].get("sessions", [])
-    )
+    if canonical_operational_probe:
+        loaded["schedule_future"]["sessions"], _demand_audit = apply_demand_projection(
+            loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"])
+    else:
+        loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
+            loaded["schedule_future"].get("sessions", []))
     course_rules = course_rules_by_id(read_required_json(COURSE_RULES_PATH))
     course_catalog = courses_by_id(loaded["course_catalog"])
     people = people_lookup(loaded["people_catalog"])
@@ -1195,7 +1209,10 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
     layered_policy_path = ROOT / "data" / "config" / "layered_scheduling_policy.json"
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
     from scripts.layered_publication_adapter import active as layered_active
-    occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy))
+    if canonical_operational_probe and not layered_active(layered_policy):
+        raise BlockSelectorInputError("Canonical rehearsal requires V2; never fall through to publication")
+    occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy),
+                                canonical_operational_probe=canonical_operational_probe)
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
     reference_now = selector_reference_datetime()
     anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
@@ -1255,7 +1272,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             lambda window, course: bool(people.get(normalize_key(window.get("person_id")))
                 and has_required_cert(people[normalize_key(window.get("person_id"))], course)),
             coverage, layered_policy.get("travel_minutes", {}),
-            cache_dir=ROOT / 'data/runtime/layered_day_cache' / page_key,
+            cache_dir=ROOT / ('data/runtime/operational_probe_cache' if canonical_operational_probe
+                            else 'data/runtime/layered_day_cache') / page_key,
             horizon_days=90)
         windows = calculation.pop('selected_windows')
         seated = seated_class_selector_offers(
@@ -1270,9 +1288,18 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             if course.get("appointment_eligible") is not True or course.get("appointment_allowed") is not True:
                 reasons.append("course_not_appointment_eligible")
             return reasons
-        result = publish(calculation, page_config, selected_courses, windows, reference_now,
-            lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
-            layered_public_reasons, seated)
+        if canonical_operational_probe:
+            from scripts.canonical_operational_probe import hard_block_audit
+            result = publish(calculation, page_config, selected_courses, windows, reference_now,
+                lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), ())
+            result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
+                calculation["projected_sources"], calculation["reports"])
+            if result.get("offers"):
+                raise BlockSelectorInputError("Operational rehearsal must not produce offers")
+        else:
+            result = publish(calculation, page_config, selected_courses, windows, reference_now,
+                lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
+                layered_public_reasons, seated)
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
         result["horizonDays"] = 90

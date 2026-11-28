@@ -120,7 +120,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         # Preserve real physical occupancy; source-provided travel buffers are
         # separate commitments and cannot move the paid block's actual edges.
         key = (instructor, location, start, end)
-        if key in source_keys:
+        if key in source_keys and not busy.get("strict_canonical_commitment"):
             continue
         source_keys.add(key)
         cid = str(busy.get("course_id") or "")

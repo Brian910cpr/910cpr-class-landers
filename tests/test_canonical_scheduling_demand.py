@@ -252,3 +252,38 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CanonicalOperationalProbeTests(unittest.TestCase):
+    def test_private_verified_seat_keeps_full_consumption_without_roster_or_route(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        raw = demand(source="confirmed_booking_intake", visibility="private",
+            session_status="active", consumption_end_at="2026-09-14T13:45:00-04:00",
+            lead_instructor_id="canonical-assignment", count_available=False,
+            active_registration_count=None, operational_has_active_seat=True,
+            lead_instructor_identity={"status": "verified", "catalog_external_id": "i1"})
+        person = {"display_name": "Verified Lead", "external_ids": {"instructor_id": "i1"}}
+        projected = bind_commitment({"source_event_id": raw["canonical_session_id"]},
+                                    raw, [person], {"359474"})
+        self.assertEqual(projected["kind"], "paid")
+        self.assertEqual(projected["instructor"], "Verified Lead")
+        self.assertEqual(projected["end"].isoformat(), "2026-09-14T17:45:00+00:00")
+        self.assertFalse(projected["public_direct_booking"])
+        self.assertEqual(hard_block_audit([raw], [projected], [])["gravity_dispositions"], {"candidate": 1})
+        with self.assertRaisesRegex(ValueError, "consumption bounds"):
+            hard_block_audit([raw], [projected], [{"normalized_occupancy": [{
+                "id": raw["canonical_session_id"], "start": projected["start"], "end": raw["end_at"]}]}])
+
+    def test_unverified_lead_and_empty_shell_are_hard_only(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        raw = demand(session_status="scheduled", operational_has_active_seat=True,
+                     lead_instructor_name="Exact-looking label",
+                     lead_instructor_identity={"status": "unresolved"})
+        projected = bind_commitment({}, raw, [], {"359474"})
+        self.assertTrue(projected["instructor_unassigned"])
+        self.assertEqual(projected["gravity_disposition"], "unresolved_lead")
+        self.assertEqual(projected["kind"], "hold")
+        zero = bind_commitment({}, dict(raw, operational_has_active_seat=False,
+                               active_registration_count=0, count_available=True), [], {"359474"})
+        self.assertEqual(zero["kind"], "hold")
+        self.assertEqual(zero["gravity_disposition"], "hard_only")
