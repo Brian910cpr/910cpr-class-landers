@@ -1,0 +1,96 @@
+import test from 'node:test';
+import {Worker} from 'node:worker_threads';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openFixture} from './helpers/offer-lifecycle-fixture.mjs';
+import {offerRef} from '../supabase/functions/_shared/native-offer-admission.mjs';
+const now=Date.parse('2026-11-28T23:00:00Z'), start=Date.parse('2026-12-01T15:00:00Z');
+const locationId='11111111-2222-4333-8444-555555555555',clientId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+async function admitted(edits={}){
+ const a={course:'210549',clientId,locationId,room:'Room-B',instructor:'fixture-qualified',start,
+  occupiedFrom:start,occupiedUntil:start+60*60_000,priceCents:5500,seatLimit:2,holdUntil:now+15*60_000,...edits};
+ return {...a, offerRef:await offerRef(a)};
+}
+function fixture(t) {
+ const d=mkdtempSync(join(tmpdir(),'lw-hold-'));
+ const f=openFixture(join(d,'fixture.db')), other=openFixture(join(d,'fixture.db'));
+ t.after(()=>{f.db.close();other.db.close();rmSync(d,{recursive:true,force:true});});
+ const tally=(table)=>f.db.prepare('SELECT COUNT(*) AS count FROM '+table).get().count;
+ return {...f,other,tally,filename:join(d,'fixture.db')};
+}
+const order=(intent,seats=1)=>({intent,seats,now});
+const paid=(provider,event='evt-'+provider)=>({provider,event,verified:true,status:'paid',amount:5500,currency:'usd'});
+function payable(f, intent, provider) {f.startProvider(intent,now); f.bindProvider(intent,provider);}
+
+test('UUID-keyed offer holds capacity without a class, then two paid seats share one class',async t=>{
+ const f=fixture(t), a=await admitted();
+ assert.match(a.offerRef,/^lw-offer-v2-[0-9a-f]{64}$/);
+ f.reserve(a,order('one')); f.other.reserve(a,order('two'));
+ assert.equal(f.tally('session'),0); assert.equal(f.tally('enrollment'),0); assert.equal(f.tally('outbox'),0);
+ assert.throws(()=>f.other.reserve(a,order('three')),/capacity/);
+ payable(f,'one','cs_1'); payable(f.other,'two','cs_2');
+ assert.deepEqual(f.finalize('one',paid('cs_1')),f.other.finalize('one',paid('cs_1')));
+ f.other.finalize('two',paid('cs_2'));
+ assert.equal(f.tally('session'),1); assert.equal(f.tally('enrollment'),2); assert.equal(f.tally('outbox'),4);
+});
+test('same room or instructor conflicts across clients, including while provider can still collect',async t=>{
+ const f=fixture(t), a=await admitted();
+ const b=await admitted({clientId:'another-tenant',locationId:'GE-ACE',room:'another-room'});
+ const c=await admitted({clientId:'another-tenant',locationId:'GE-ACE',instructor:'another-instructor'});
+ f.reserve(a,order('one')); payable(f,'one','cs_1');
+ for(const plan of [b,c])assert.throws(()=>f.other.reserve({...plan,holdUntil:now+17*60_000},{...order('two'),now:now+16*60_000}),/conflicting_offer/);
+ assert.throws(()=>f.closeUnpaid('one',{now:now+16*60_000}),/payment_may_still_arrive/);
+ f.finalize('one',paid('cs_1'));
+ assert.equal(f.tally('session'),1);
+});
+test('unopened hold expiry and conclusively unpaid provider timeout leave no class',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one',2));
+ const expired=now+16*60_000;
+ f.closeUnpaid('one',{now:expired});
+ assert.equal(f.held('one').state,'released');
+ f.reserve({...a,holdUntil:expired+60000},{...order('two'),now:expired});
+ f.startProvider('two',expired);
+ assert.throws(()=>f.closeUnpaid('two',{now:expired+120000}),/payment_may_still_arrive/);
+ f.bindProvider('two','cs_2');
+ f.closeUnpaid('two',{now:expired+120000,verified:true,status:'expired_unpaid',provider:'cs_2'});
+ assert.throws(()=>f.finalize('two',paid('cs_2')),/payment_reconciliation/);
+ for(const name of ['session','enrollment','outbox'])assert.equal(f.tally(name),0);
+});
+test('wrong amount, provider, or unverified payment cannot finalize; changed intent cannot reuse a hold',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one'));
+ assert.throws(()=>f.reserve(a,order('one',2)),/idempotency_conflict/);
+ assert.equal(f.reserve(a,order('one')).intent,'one');
+ payable(f,'one','cs_1');
+ for(const proof of [paid('cs_2'),{...paid('cs_1'),amount:1},{...paid('cs_1'),verified:false}])
+   assert.throws(()=>f.finalize('one',proof),/wrong_payment/);
+ assert.equal(f.tally('session'),0);
+});
+test('two separate concurrent writers cannot both hold the same constrained room',async t=>{
+ const f=fixture(t);
+ const fixtures=new URL('./helpers/offer-lifecycle-fixture.mjs',import.meta.url).href;
+ const source=`
+  import {workerData,parentPort} from 'node:worker_threads';
+  import {openFixture} from ${JSON.stringify(fixtures)};
+  const f=openFixture(workerData.filename);
+  parentPort.postMessage('ready');
+  parentPort.once('message',()=>{
+    try{f.reserve(workerData.offer,workerData.order);parentPort.postMessage('held')}
+    catch(e){parentPort.postMessage(e.message)}
+    finally{f.db.close()}
+  });
+ `;
+ const a=await admitted(), b=await admitted({course:'209806',instructor:'alternate'});
+ const workers=[a,b].map((offer,i)=>new Worker(new URL('data:text/javascript,'+encodeURIComponent(source)),
+  {workerData:{filename:f.filename,offer,order:order('race-'+i)}}));
+ t.after(async()=>{await Promise.all(workers.map(w=>w.terminate()));});
+ function receive(w){return new Promise((resolve,reject)=>{w.once('message',resolve);w.once('error',reject);});}
+ assert.deepEqual(await Promise.all(workers.map(receive)),['ready','ready']);
+ const results=Promise.all(workers.map(receive));
+ workers.forEach(w=>w.postMessage('run'));
+ assert.deepEqual((await results).sort(),['conflicting_offer','held']);
+ assert.equal(f.tally('session'),0);assert.equal(f.tally('hold'),1);
+});

@@ -122,3 +122,18 @@ The real deployed generic resolver is a separate integration target. Evaluate
 existing native leases before adding a second mechanism. Do not use its dynamic
 model route as a read-only probe without review: it can release abandoned
 checkout state.
+
+## Isolated hold/payment transaction witness
+
+Read-only production schema inspection confirmed `organizations.id` and
+`locations.id` are UUID columns. Use real canonical IDs; the readable labels
+are not looked up as database IDs and no integer directory is needed.
+
+`node --test tests/native-offer*.test.mjs` (Node 24) includes a local SQLite
+fixture using temporary files, transactions, and separate writers. It proves the
+intended invariant on the fixture: hold before class creation, same-slot seat
+capacity, same-resource overlap exclusion, provider-payable grace, no class on
+unpaid expiry, and exactly-once class/enrollment/outbox for verified payment.
+No Stripe call, live order, or production storage is involved. This fixture is
+not the deployed transaction or a substitute for testing the PostgreSQL
+implementation and real provider event handling.
