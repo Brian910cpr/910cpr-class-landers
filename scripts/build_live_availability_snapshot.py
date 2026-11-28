@@ -799,13 +799,35 @@ def verified_inverse_time_probe(calendar_payload, people_payload, course_payload
     if (not isinstance(evidence, dict) or evidence.get("calendar_id") != source["calendar_id"]
             or not isinstance(rows, list) or any(not isinstance(event, dict) for event in rows)):
         return empty
-    # Reuse the strict source freshness and completeness rule with a private
-    # witness. The generated intervals below are clipped to this evidence.
+    # Preserve elapsed time through offset changes, including distinct
+    # occurrences of the repeated local hour. Only this private proof opts in.
+    def local_bound(value):
+        first = value.replace(tzinfo=LOCAL_TZ, fold=0)
+        second = value.replace(tzinfo=LOCAL_TZ, fold=1)
+        if first.utcoffset() != second.utcoffset():
+            raise ValueError("Ambiguous or nonexistent local boundary")
+        return first
+
+    def utc(value):
+        if not isinstance(value, str) or not has_explicit_time(value):
+            raise ValueError("Missing explicit time bound")
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if at.tzinfo is None:
+            at = local_bound(at)
+        return at.astimezone(timezone.utc)
+
+    def event_bounds(event):
+        a = utc(event.get("start") or event.get("start_at") or event.get("start_datetime"))
+        b = utc(event.get("end") or event.get("end_at") or event.get("end_datetime"))
+        if b <= a:
+            raise ValueError("Invalid blocker interval")
+        return a, b
+
     seed = {"availability_status": "available", "source_calendar_id": key,
             "person_id": owner_id, "location_name": None}
     try:
         proof = layered_calendar_coverage(calendar_payload, people_payload, snapshot,
-                                          [seed], now=now, identity_policy=identity_policy)
+            [seed], now=now, identity_policy=identity_policy, validate_exact_blocker=event_bounds)
         if len(proof) != 1:
             return empty
         start = max(now, datetime.fromisoformat(proof[0]["start"]))
@@ -813,33 +835,30 @@ def verified_inverse_time_probe(calendar_payload, people_payload, course_payload
         horizon = source.get("inverse_expansion_horizon_days")
         if end <= start or type(horizon) is not int or not 1 <= horizon <= 90:
             return empty
-        # Copy only into this restricted call; the public producer still
-        # enforces its original container requirements.
-        working = dict(source, inverse_expansion_require_active_appointment_container=False,
-                       inverse_expansion_start_datetime=start.astimezone(LOCAL_TZ).replace(tzinfo=None).isoformat())
-        # An ambiguous local start is not safe for the legacy local parser.
+        # The course-aware engine, not calendar geometry or the retailer's
+        # default minimum, decides what fits.
+        start = start.astimezone(timezone.utc)
         local = start.astimezone(LOCAL_TZ)
-        if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
-            return empty
-        generated, issues, _ = expand_inverse_availability(
-            working, rows, people[owner_id], course_payload, {}, strict_container_owners={})
-        if any(issue["reason_code"] != "inverse_gap_shorter_than_minimum_consumption" for issue in issues):
-            return empty
-        stop = min(end, local + timedelta(days=horizon))
-        windows, blocks = [], []
-        for row in generated:
-            a = datetime.fromisoformat(row["start_datetime"]).replace(tzinfo=LOCAL_TZ)
-            b = datetime.fromisoformat(row["end_datetime"]).replace(tzinfo=LOCAL_TZ)
-            if any(t.replace(fold=0).utcoffset() != t.replace(fold=1).utcoffset() for t in (a, b)):
-                return empty
-            if row["availability_status"] == "blocked":
-                blocks.append((a.astimezone(timezone.utc), b.astimezone(timezone.utc)))
-                continue
-            a, b = max(a.astimezone(timezone.utc), start.astimezone(timezone.utc)), min(b.astimezone(timezone.utc), stop.astimezone(timezone.utc))
-            minimum = int_or_default(source.get("inverse_expansion_min_gap_minutes"),
-                                      shortest_course_consumption_minutes(people[owner_id], course_payload))
-            if b > a and b - a >= timedelta(minutes=minimum):
-                windows.append((a, b))
+        horizon_end = local_bound(local.replace(tzinfo=None) + timedelta(days=horizon))
+        stop = min(end.astimezone(timezone.utc), horizon_end.astimezone(timezone.utc))
+        day_start = datetime.strptime(source.get("inverse_expansion_day_start_time", "00:00"), "%H:%M").time()
+        day_end_text = source.get("inverse_expansion_day_end_time", "24:00")
+        day_end = time.min if day_end_text == "24:00" else datetime.strptime(day_end_text, "%H:%M").time()
+        def boundary(day, t):
+            return local_bound(datetime.combine(day, t)).astimezone(timezone.utc)
+
+        blocks = [event_bounds(event) for event in rows]
+
+        candidates = []
+        day = local.date()
+        while day <= stop.astimezone(LOCAL_TZ).date():
+            a = max(start, boundary(day, day_start))
+            b = min(stop, boundary(day + timedelta(days=1), time.min) if day_end_text == "24:00"
+                    else boundary(day, day_end))
+            if b > a:
+                candidates.append((a, b))
+            day += timedelta(days=1)
+        windows = subtract_intervals(candidates, blocks)
         return {"status": "verified_time_only", "windows": windows, "blocks": blocks}
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
         return empty
@@ -913,7 +932,7 @@ def calendar_identity_inputs(calendar_payload, people_payload, identity_policy):
 
 
 def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload, blocks, *, now=None,
-                              identity_policy=None):
+                              identity_policy=None, validate_exact_blocker=None):
     """Bound calendar coverage to complete successful exports, never room hours.
 
     Registration completeness is a separate canonical-demand publication gate.
@@ -962,8 +981,13 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
                 end = datetime.fromisoformat(item["date_range"]["end"].replace("Z", "+00:00"))
                 if any(value.tzinfo is None for value in (observed, start, end)) or not timedelta(0) <= current-observed < timedelta(minutes=15) or end <= start:
                     raise ValueError("invalid_export_bounds_or_clock")
-                if any(event_time_validation(source, event)[2] for event in events_for_source(snapshot_payload, key)):
-                    raise ValueError("unresolved_event")
+                events = events_for_source(snapshot_payload, key)
+                if validate_exact_blocker is None:
+                    if any(event_time_validation(source, event)[2] for event in events):
+                        raise ValueError("unresolved_event")
+                else:
+                    for event in events:
+                        validate_exact_blocker(event)
                 observations.append(observed); starts.append(start); ends.append(end)
             start, end = max(starts), min(ends)
             if not any(source_type(source) == "inverse_google_calendar" for source in sources):

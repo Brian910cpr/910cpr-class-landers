@@ -193,6 +193,32 @@ def compare_expected_outcomes(required_scopes, expected, observed, *,
     return result
 
 
+def restricted_time_witness(probe, canonical_occupancy):
+    """Aggregate same-packet time intersections; not room or instructor proof.
+
+    Do not pass these windows to the customer renderer. This witness is a
+    prerequisite for a future explicit person/resource replay.
+    """
+    from scripts.layered_scheduling_engine import interval_conflict
+    from datetime import timedelta
+    windows = probe["windows"]
+    counts = {"status": probe["status"], "candidate_window_count": len(windows),
+              "busy_block_count": len(probe["blocks"])}
+    if probe["status"] != "verified_time_only":
+        return counts
+    occupied = [bounds for _, bounds in canonical_occupancy.values()]
+    conflicts = [[interval_conflict(a, b, c, d) for c, d in occupied] for a, b in windows]
+    counts.update(
+        sub_hour_window_count=sum(b-a < timedelta(minutes=60) for a, b in windows),
+        sixty_to_eighty_nine_minute_window_count=sum(
+            timedelta(minutes=60) <= b-a < timedelta(minutes=90) for a, b in windows),
+        windows_intersecting_scoped_occupancy_count=sum(any(row) for row in conflicts),
+        scoped_occupied_intervals_intersecting_windows_count=sum(
+            any(row[i] for row in conflicts) for i in range(len(occupied))),
+    )
+    return counts
+
+
 def run(oracle_file=None):
     output=ROOT/'data/runtime/audit_previews/v2_release_probe'
     output.mkdir(parents=True,exist_ok=True)
@@ -232,11 +258,9 @@ def run(oracle_file=None):
             json.loads(time_source.PEOPLE_CATALOG_PATH.read_text()),
             json.loads(time_source.COURSE_CATALOG_PATH.read_text()),
             raw_calendar, policy, now=(now if frozen is not None else datetime.now(timezone.utc)))
-        result["restricted_inverse_time"] = {"status": time_probe["status"],
-            "candidate_window_count": len(time_probe["windows"]),
-            "busy_block_count": len(time_probe["blocks"])}
         canonical=load_publication_demand(ROOT)
         gate=OccupancyGate(canonical, active=True)
+        result["restricted_inverse_time"] = restricted_time_witness(time_probe, gate.expected)
         result['canonical_session_count']=len(canonical.get('sessions',[]))
         with clock:
             for key, config in configs.items():

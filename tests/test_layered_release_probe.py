@@ -347,3 +347,25 @@ class FrozenRunnerTests(unittest.TestCase):
                               case.expected | {case.target: {"offers":[offer]}})
         self.assertEqual(result["status"], "mismatch")
         self.assertEqual(result["invalid_offer_count"], 2)
+
+
+class RestrictedTimeWitnessTests(unittest.TestCase):
+    def test_half_open_distinct_canonical_rows_and_no_private_payload(self):
+        from scripts.run_layered_release_probe import restricted_time_witness
+        from datetime import datetime, timezone, timedelta
+        base = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+        def at(n):
+            return base + timedelta(minutes=n)
+        probe = dict(status="verified_time_only", windows=[(at(0), at(59)), (at(60), at(135))], blocks=[])
+        occupied = {"private-1": ("positive", (at(59), at(60))),
+                    "private-2": ("positive", (at(70), at(80))),
+                    "private-3": ("positive", (at(70), at(80)))}
+        output = restricted_time_witness(probe, occupied)
+        self.assertEqual(output["windows_intersecting_scoped_occupancy_count"], 1)
+        self.assertEqual(output["scoped_occupied_intervals_intersecting_windows_count"], 2)
+        self.assertEqual(output["sub_hour_window_count"], 1)
+        self.assertEqual(output["sixty_to_eighty_nine_minute_window_count"], 1)
+        self.assertNotIn("private-", repr(output))
+        self.assertNotIn(str(base), repr(output))
+        self.assertNotIn("windows_intersecting_scoped_occupancy_count",
+                         restricted_time_witness(dict(status="unverified", windows=[], blocks=[]), occupied))

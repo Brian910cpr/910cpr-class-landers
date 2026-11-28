@@ -71,3 +71,54 @@ class VerifiedInverseTimeProbeTests(unittest.TestCase):
                 else:
                     snapshot["events_by_source"].clear()
                 self.assertEqual(self.probe(snapshot=snapshot)["windows"], [])
+
+    def test_exact_59_60_75_minute_bookends_are_not_pre_filtered(self):
+        def event(a, b, i):
+            return dict(id=str(i), start="2026-11-28T"+a+"-05:00", end="2026-11-28T"+b+"-05:00")
+        # The 75-minute final interval is bounded by the export, not an event.
+        self.snapshot["events_by_source"]["inverse"] = [
+            event("06:30:00", "07:01:30", 1),
+            event("08:00:30", "08:15:30", 2),
+            event("09:15:30", "09:45:30", 3),
+        ]
+        self.snapshot["source_evidence"]["inverse"]["date_range"]["end"] = "2026-11-28T11:00:30-05:00"
+        got = self.probe()
+        self.assertEqual([int((b-a).total_seconds()) for a, b in got["windows"]],
+                         [59*60, 60*60, 75*60])
+        self.assertEqual(got["windows"][1][0].isoformat(), "2026-11-28T13:15:30+00:00")
+        self.assertEqual(got["windows"][-1][1].isoformat(), "2026-11-28T16:00:30+00:00")
+
+    def test_fall_back_uses_elapsed_time_and_preserves_distinct_instants(self):
+        self.now = datetime.fromisoformat("2026-11-01T04:00:00+00:00")
+        evidence = self.snapshot["source_evidence"]["inverse"]
+        evidence["generated_at"] = self.now.isoformat()
+        evidence["date_range"] = dict(start=self.now.isoformat(), end="2026-11-01T08:00:00+00:00")
+        self.snapshot["events_by_source"]["inverse"] = [dict(id="fold",
+            start="2026-11-01T01:10:00-04:00", end="2026-11-01T01:10:00-05:00")]
+        got = self.probe()
+        self.assertEqual(got["status"], "verified_time_only")
+        self.assertEqual([(b-a).total_seconds() for a, b in got["windows"]], [4200, 6600])
+        self.assertEqual([(b-a).total_seconds() for a, b in got["blocks"]], [3600])
+        self.snapshot["events_by_source"]["inverse"][0]["start"] = "2026-11-01T01:10:00"
+        self.assertEqual(self.probe()["status"], "unverified")
+
+    def test_course_engine_distinguishes_59_60_and_75_minutes(self):
+        from scripts.layered_selector_adapter import build_shadow
+        from tests.test_layered_selector_adapter import POLICY, RES, B, P
+        courses = [dict(course_id="skills", course_family="BLS", kind="skills"),
+                   dict(course_id="full", course_family="BLS", kind="full")]
+        for duration in (59, 60, 75):
+            with self.subTest(duration=duration):
+                from datetime import timedelta
+                window_start = self.now.replace(hour=15)
+                end = window_start + timedelta(minutes=duration)
+                self.snapshot["events_by_source"]["inverse"] = [dict(
+                    id="prefix", start=self.now.isoformat(), end=window_start.isoformat())]
+                self.snapshot["source_evidence"]["inverse"]["date_range"]["end"] = end.isoformat()
+                got = self.probe()
+                self.assertEqual(got["windows"], [(window_start, end)])
+                window = dict(instructor_name=B, person_id=P, location_name="Shipyard")
+                result = build_shadow([window], [], courses, POLICY, RES, self.now,
+                    lambda _: got["windows"][0], lambda *_: True, lead_minutes=0)
+                self.assertEqual({row["course"] for row in result["accepted"]},
+                                 {"skills"} if duration >= 60 else set())
