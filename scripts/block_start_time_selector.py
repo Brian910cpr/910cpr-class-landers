@@ -707,7 +707,7 @@ def normalize_live_calendar_block_occupancy(payload: Any, allow_unresolved: bool
 
 
 def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False,
-                    *, canonical_operational_probe=False) -> list[dict[str, Any]]:
+                    *, canonical_operational_probe=False, operational_policy=None) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
     sessions_current = apply_occupancy_duration_rules(
         generate_dynamic_offers.normalize_occupancy(loaded.get("sessions_current"), "data/sessions_current.json"),
@@ -756,13 +756,14 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
         })
     if canonical_operational_probe:
         from scripts.canonical_operational_probe import bind_commitment
-        people = generate_dynamic_offers.scheduler_enabled_people(loaded["people_catalog"])
+        people = [p for p in loaded["people_catalog"]["people"] if isinstance(p, dict)]
         raw = {session["canonical_session_id"]: session
                for session in loaded["canonical_demand"]["sessions"]}
         if len(raw) != len(loaded["canonical_demand"]["sessions"]):
             raise BlockSelectorInputError("Duplicate canonical session identity in operational rehearsal")
-        catalog_ids = courses_by_id(loaded["course_catalog"]).keys()
-        canonical = [bind_commitment(row, raw[row["source_event_id"]], people, catalog_ids)
+        catalog = courses_by_id(loaded["course_catalog"])
+        canonical = [bind_commitment(row, raw[row["source_event_id"]], people, catalog,
+                                     operational_policy, has_required_cert)
                      for row in canonical]
     occupancy = sessions_current + schedule_future + calendar_blocks + canonical
     for block in occupancy:
@@ -1212,7 +1213,7 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
     if canonical_operational_probe and not layered_active(layered_policy):
         raise BlockSelectorInputError("Canonical rehearsal requires V2; never fall through to publication")
     occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy),
-                                canonical_operational_probe=canonical_operational_probe)
+                                canonical_operational_probe=canonical_operational_probe, operational_policy=layered_policy)
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
     reference_now = selector_reference_datetime()
     anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
@@ -1293,7 +1294,7 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             result = publish(calculation, page_config, selected_courses, windows, reference_now,
                 lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), ())
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
-                calculation["projected_sources"], calculation["reports"])
+                calculation["projected_sources"], calculation["reports"], set(allowed_course_ids))
             if result.get("offers"):
                 raise BlockSelectorInputError("Operational rehearsal must not produce offers")
         else:

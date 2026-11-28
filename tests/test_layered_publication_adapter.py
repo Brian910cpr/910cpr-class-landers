@@ -68,7 +68,8 @@ class LayeredPublicationTests(unittest.TestCase):
                "consumption_end_at": self.at(11, "14:30").isoformat(),
                "catalog_course_id": "209809", "lead_instructor_id": "assignment",
                "lead_instructor_identity": {"status": "verified", "catalog_external_id": "lead-1"},
-               "operational_has_active_seat": True, "count_available": False}
+               "operational_commitment_state": "attested_active",
+               "canonical_recorded_registration_count": 1, "count_available": False}
         base = dict(source_event_id=raw["canonical_session_id"], resource=self.room,
                     source_file="canonical_class_sessions", location_resolution="location_resource_map")
         people = [{"display_name": "Brian Ennis", "external_ids": {"instructor_id": "lead-1"}}]

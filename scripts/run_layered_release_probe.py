@@ -54,6 +54,10 @@ def run():
         if canonical_path.read_bytes() != packet_bytes:
             raise RuntimeError("Canonical packet changed during operational rehearsal")
         result["calculation_completed"] = bool(result["pages"])
+        result["operational_witness_complete"] = result["calculation_completed"] and all(
+            page["occupancy"]["audit_complete"]
+            and 0 < page["input_windows"] == page["evaluated_windows"]
+            for page in result["pages"].values())
     finally:
         policy_path.write_bytes(original)
         (output / 'proof.json').write_text(json.dumps(result, indent=2), encoding='utf-8')

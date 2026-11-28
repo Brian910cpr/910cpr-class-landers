@@ -2,6 +2,9 @@
 from collections import Counter
 from datetime import datetime, timezone
 
+LIVE = {"scheduled", "active"}
+OCCUPIED = {"attested_active", "stale_external_hard_only", "unverified_external_hard_only"}
+
 
 def instant(value):
     try:
@@ -17,64 +20,95 @@ def bounds(raw):
     return (start, end) if start and end and start < end else (None, None)
 
 
-def positive(raw):
-    return raw.get("session_status") in {"scheduled", "active"} and (
-        raw.get("operational_has_active_seat") is True or (
-            raw.get("count_available") is True and type(raw.get("active_registration_count")) is int
-            and raw["active_registration_count"] > 0))
-
-
-def bind_commitment(canonical, raw, people, catalog_ids):
-    label = str(raw.get("lead_instructor_name") or "")
+def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None):
     identity = raw.get("lead_instructor_identity") or {}
     external = identity.get("catalog_external_id")
     candidates = [person for person in people
                   if str((person.get("external_ids") or {}).get("instructor_id") or "") == str(external)]
     lead = (candidates[0] if raw.get("lead_instructor_id") and external
             and identity.get("status") == "verified" and len(candidates) == 1 else None)
-    instructor = str(lead.get("display_name") or "") if lead else ""
-    course_claims = {str(raw[field]) for field in ("catalog_course_id", "external_course_id")
-                     if raw.get(field) and str(raw[field]) in catalog_ids}
-    course = next(iter(course_claims)) if len(course_claims) == 1 else None
+    exact_course = str(raw.get("catalog_course_id") or "")
+    alias = str(raw.get("external_course_id") or "")
+    course = exact_course if exact_course in catalog and (alias not in catalog or alias == exact_course) else None
+    unassigned = (identity.get("status") == "unassigned" and raw.get("lead_instructor_id") is None
+                  and not raw.get("lead_instructor_name"))
+    binding = "explicit_catalog_lead" if lead else "unresolved_lead"
+    if unassigned:
+        binding = "unassigned_no_verified_default"
+        owner_id = (policy or {}).get("brian_person_id")
+        owners = [p for p in people if owner_id and p.get("person_id") == owner_id]
+        if (len(owners) == 1 and course and qualified and qualified(owners[0], catalog[course])
+                and str(catalog[course].get("course_family") or catalog[course].get("family") or "")
+                not in (policy or {}).get("brian_excluded_families", [])):
+            lead, binding = owners[0], "qualified_owner_default"
+    instructor = str(lead.get("display_name") or "").strip() if lead else ""
     start, end = bounds(raw)
-    is_positive = positive(raw)
-    # An unresolved named lead is not an unassigned lead. Both conservatively
-    # block relevant resource time; neither gets guessed owner gravity.
-    role = ("explicit_catalog_lead" if instructor else
-            "unassigned_no_verified_default" if identity.get("status") == "unassigned"
-            and raw.get("lead_instructor_id") is None and not label else "unresolved_lead")
-    gravity = bool(is_positive and start and end and instructor and course)
+    state = raw.get("operational_commitment_state")
+    gravity = bool(state == "attested_active" and start and end and instructor and course)
+    disposition = (
+        "candidate" if gravity else state if state in OCCUPIED - {"attested_active"} else
+        "unresolved_course" if state == "attested_active" and not course else
+        binding if state == "attested_active" else "hard_only"
+    )
     canonical.update(start=start, end=end, instructor=instructor or "Unknown",
-                     instructor_unassigned=not instructor, course_id=course,
-                     kind="paid" if gravity else "hold",
-                     strict_canonical_commitment=True,
-                     gravity_disposition="candidate" if gravity else role if is_positive else "hard_only",
+                     instructor_unassigned=unassigned or not instructor, course_id=course,
+                     kind="paid" if gravity else "hold", strict_canonical_commitment=True,
+                     gravity_disposition=disposition, instructor_binding=binding,
                      public_direct_booking=False)
     return canonical
 
 
-def hard_block_audit(rows, projected, reports):
-    raw = {row["canonical_session_id"]: bounds(row) for row in rows if positive(row)}
-    if len(raw) != sum(positive(row) for row in rows):
-        raise ValueError("Duplicate positive canonical commitment identity")
+def hard_block_audit(rows, projected, reports, scoped_courses=None):
+    # Compare an independent relationship count to the endpoint's classified
+    # state. A legacy count/flag cannot silently shrink the denominator.
+    live = [r for r in rows if r.get("session_status") in LIVE]
+    if any(not r.get("canonical_session_id") for r in live):
+        raise ValueError("Live operational row is missing canonical identity")
+    if len({r["canonical_session_id"] for r in live}) != len(live):
+        raise ValueError("Duplicate canonical commitment identity")
+    raw = {}
+    for row in live:
+        count = row.get("canonical_recorded_registration_count")
+        state = row.get("operational_commitment_state")
+        if type(count) is not int or count < 0 or (
+                count > 0 and state not in OCCUPIED) or (count == 0 and state != "empty"):
+            raise ValueError("Operational endpoint contract missing or disagrees with relationship count")
+        if count > 0:
+            pair = bounds(row)
+            if pair == (None, None):
+                raise ValueError("Occupied relationship has invalid consumption bounds")
+            raw[row["canonical_session_id"]] = pair
     canon = {row["source_event_id"]: row for row in projected if row.get("strict_canonical_commitment")}
     if any(key not in canon or pair != (canon[key]["start"], canon[key]["end"]) for key, pair in raw.items()):
-        raise ValueError("Operational projection lost a positive canonical commitment")
+        raise ValueError("Operational projection lost an occupied canonical relationship")
     engine_seen, engine_gravity = set(), set()
     for report in reports:
         for source in report.get("normalized_occupancy", []):
-            if source.get("id") in raw:
-                key = source["id"]
-                pair = raw[key]
-                engine_seen.add(key)
-                if source.get("kind") in {"paid", "seated"} and source.get("course"):
-                    engine_gravity.add(key)
-                if instant(source["start"]) != pair[0] or instant(source["end"]) != pair[1]:
-                    raise ValueError("Operational calculation changed canonical consumption bounds")
+            key = source.get("id")
+            if key not in raw:
+                continue
+            pair = raw[key]
+            engine_seen.add(key)
+            if source.get("kind") in {"paid", "seated"} and source.get("course"):
+                engine_gravity.add(key)
+            if instant(source["start"]) != pair[0] or instant(source["end"]) != pair[1]:
+                raise ValueError("Operational calculation changed canonical consumption bounds")
+    declared_candidates = {key for key in raw if canon[key]["gravity_disposition"] == "candidate"}
+    candidates = {key for key in declared_candidates if scoped_courses is None
+                  or canon[key]["course_id"] in scoped_courses}
+    if engine_gravity - candidates:
+        raise ValueError("A hard-only relationship acquired demand gravity")
+    dispositions = Counter(canon[key]["gravity_disposition"] for key in raw)
+    dispositions.pop("candidate", None)
+    dispositions.update({"outside_evaluated_course_scope": len(declared_candidates - candidates),
+                         "gravity_observed": len(engine_gravity),
+                         "candidate_not_evaluated": len(candidates - engine_gravity)})
     return {
         "positive_source_rows": len(raw),
-        "positive_hard_rows": sum(pair != (None, None) for pair in raw.values()),
+        "positive_hard_rows": len(raw),
         "positive_seen_in_evaluated_windows": len(engine_seen),
         "positive_gravity_seen_in_evaluated_windows": len(engine_gravity),
-        "gravity_dispositions": dict(Counter(canon[key]["gravity_disposition"] for key in raw)),
+        "occupied_without_evaluated_window": len(set(raw) - engine_seen),
+        "audit_complete": bool(reports) and engine_seen == set(raw) and candidates == engine_gravity,
+        "gravity_dispositions": {key: n for key, n in dispositions.items() if n},
     }
