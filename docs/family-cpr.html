@@ -7,7 +7,7 @@
   <meta name="description" content="Hands-on CPR training for parents, grandparents, babysitters, caregivers, and community groups in Wilmington, North Carolina.">
   <link rel="canonical" href="https://www.910cpr.com/family-cpr.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261013.1">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
   <style>
     :root {
       color-scheme: light;
@@ -893,7 +893,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
   <script src="/assets/resolved-selector-availability.js?v=20261119-request-containment2"></script>
-  <script src="/assets/calendar-time-filters.js?v=20261013.1"></script>
+  <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
     const availabilityUrl = "/data/block-selector-availability/family_cpr.json?v=2026-11-28T22%3A27%3A53.984337%2B00%3A00";
@@ -1790,6 +1790,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     });
 
     const timingPreferences = CalendarTimeFilters.mount(byId('calendar-time-filters'), {
+      showShiftPrompt: true,
       today: () => businessNow().dateKey,
       onChange: () => {
         mobileMonthIndex = 0;

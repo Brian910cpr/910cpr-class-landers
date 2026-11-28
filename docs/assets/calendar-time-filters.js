@@ -12,6 +12,11 @@
     { id: "evening", label: "Evening", min: 1020, max: 1260, range: "5:00 PM–9:00 PM" },
     { id: "late-pm", label: "Late PM", min: 1260, max: 1440, range: "9:00 PM–12:00 AM" },
   ];
+  const SHIFT_PROMPTS = [
+    { image: "after-work", caption: "Off at five. Can I still make it?", filterLabel: "5 PM to midnight", buckets: ["evening", "late-pm"] },
+    { image: "morning", caption: "I clock in at three. Anything in the morning?", filterLabel: "Morning, 6 AM to noon", buckets: ["am"] },
+    { image: "overnight", caption: "Third shift here. Anything after midnight?", filterLabel: "Overnight, midnight to 6 AM", buckets: ["early-am"] },
+  ];
   const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const DAY_TOKEN = "(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?";
   const TIME_TOKEN = "(?:noon|midnight|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)|\\d{1,2}:\\d{2})";
@@ -193,7 +198,7 @@
   }
 
 
-  function mount(host, { today, onChange }) {
+  function mount(host, { today, onChange, showShiftPrompt = false }) {
     const doc = host.ownerDocument;
     host.className = "calendar-time-filters";
     host.setAttribute("aria-label", "Calendar timing preferences");
@@ -264,7 +269,38 @@
     const attentionHint = doc.createElement("p");
     attentionHint.className = "calendar-filter-attention-hint";
     attentionHint.textContent = "Too many choices? Narrow your options here.";
-    timingPill.append(heading, attentionHint, quick, row, hint, status);
+    const intro = doc.createElement("div");
+    intro.append(heading, attentionHint);
+    let suggestion;
+    let shift;
+    if (showShiftPrompt) {
+      shift = SHIFT_PROMPTS[Math.floor(Math.random() * SHIFT_PROMPTS.length)];
+      const portrait = doc.createElement("img");
+      portrait.src = `/images/characters/shift-filters/${shift.image}.webp`;
+      portrait.alt = "";
+      portrait.width = 84;
+      portrait.height = 84;
+      portrait.loading = "lazy";
+      portrait.decoding = "async";
+      suggestion = doc.createElement("button");
+      suggestion.type = "button";
+      suggestion.className = "calendar-shift-prompt";
+      suggestion.setAttribute("aria-pressed", "false");
+      const copy = doc.createElement("span");
+      const question = doc.createElement("span");
+      question.textContent = shift.caption;
+      const action = doc.createElement("strong");
+      action.textContent = `Show ${shift.filterLabel} classes`;
+      copy.append(question, action);
+      suggestion.append(portrait, copy);
+      const header = doc.createElement("div");
+      header.className = "calendar-shift-header";
+      header.append(intro, suggestion);
+      timingPill.append(header);
+    } else {
+      timingPill.append(intro);
+    }
+    timingPill.append(quick, row, hint, status);
     timingPill.classList.add("calendar-filter-attention");
     function stopAttention() {
       timingPill.classList.remove("calendar-filter-attention");
@@ -278,7 +314,11 @@
       clearTimeout(timer);
       constraints = compile(boxes.filter(box => box.checked).map(box => box.value), input.value, today());
       input.setAttribute("aria-invalid", String(!constraints.valid));
-      status.textContent = constraints.valid ? constraints.summary : `No matches shown. ${constraints.error}`;
+      const checked = boxes.filter(box => box.checked);
+      const usingPrompt = shift && !input.value.trim() &&
+        checked.length === shift.buckets.length && checked.every(box => shift.buckets.includes(box.value));
+      if (suggestion) suggestion.setAttribute("aria-pressed", String(Boolean(usingPrompt)));
+      status.textContent = constraints.valid ? (usingPrompt ? `Showing starts: ${shift.filterLabel} (Eastern).` : constraints.summary) : `No matches shown. ${constraints.error}`;
       status.hidden = !status.textContent;
       clear.disabled = !constraints.active;
       onChange();
@@ -293,6 +333,13 @@
       input.value = "";
       update();
       input.focus();
+    });
+    suggestion?.addEventListener("click", () => {
+      stopAttention();
+      const wasPressed = suggestion.getAttribute("aria-pressed") === "true";
+      input.value = "";
+      boxes.forEach(box => { box.checked = !wasPressed && shift.buckets.includes(box.value); });
+      update();
     });
     clear.disabled = true;
     status.hidden = true;
