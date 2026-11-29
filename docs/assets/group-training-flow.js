@@ -28,11 +28,43 @@
   const form = document.querySelector('[data-group-request]');
   if (!form) return;
   const field = name => form.elements.namedItem(name);
-  const defaults = {'#group-acls':'AHA ACLS Group','#group-pals':'AHA PALS Group',
+  const defaults = {'#group-other':'','#group-acls':'AHA ACLS Group','#group-pals':'AHA PALS Group',
     '#group-heartsaver':'AHA Heartsaver First Aid CPR AED','#group-hsi':'HSI Group Training','#group-arc':'American Red Cross Group Training'};
-  field('program').value = program || defaults[url.hash] || '';
+  const frame = document.querySelector('[data-bls-group-frame]');
+  if (frame?.dataset?.src) {
+    frame.addEventListener('load', () => {
+      try {
+        const main = frame.contentDocument.querySelector('main');
+        if (main && typeof ResizeObserver === 'function') {
+          new ResizeObserver(() => { frame.style.height = (main.offsetHeight + 24) + 'px'; }).observe(main);
+        }
+      } catch (_) { /* The standalone link remains available if the frame cannot load. */ }
+    });
+  }
+  const select = (hash, initial) => {
+    if (hash === '#group-bls' && frame?.dataset?.src && frame.hidden) {
+      frame.hidden = false;
+      frame.src = frame.dataset.src;
+    }
+    if (Object.hasOwn(defaults, hash)) field('program').value = defaults[hash];
+    else if (initial) field('program').value = program || '';
+  };
+  select(url.hash, true);
+  if (typeof window !== 'undefined') window.addEventListener('hashchange', () => select(location.hash, false));
   const count = read('headcount', 10);
   if (/^[1-9]\d{0,3}$|^10000$/.test(count)) field('headcount').value = count;
+  const dateChooser = document.querySelector('[data-group-date-selector]');
+  const calendarDate = dateChooser?.querySelector('input[type=date]');
+  const calendarTime = dateChooser?.querySelector('input[type=time]');
+  if (calendarDate && calendarTime) {
+    dateChooser.hidden = false;
+    const update = () => {
+      if (!calendarDate.value) return;
+      field('preferred_times').value = calendarDate.value + (calendarTime.value ? ' at '+calendarTime.value+' Eastern' : '');
+    };
+    calendarDate.addEventListener('change', update);
+    calendarTime.addEventListener('change', update);
+  }
   const date = read('preferred_date', 32);
   const time = read('preferred_time', 32);
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {

@@ -8,7 +8,7 @@ function visit(path){
   const fields={};
   const form={elements:{namedItem:key=> fields[key] ??= {value:''}}};
   const location={href:'https://www.910cpr.com'+path,replace(value){this.target=value}};
-  vm.runInNewContext(script,{location,URL,document:{querySelector:()=>form}});
+  vm.runInNewContext(script,{location,URL,document:{querySelector:selector=>selector==='[data-group-request]'?form:null}});
   return {target:location.target,fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))};
 }
 test('group legacy bookmarks preserve exact programs and dates without becoming reservations',()=>{
@@ -32,8 +32,45 @@ test('canonical form does not silently default to BLS and BLS carries quote sele
 test('public group chooser has six real paths and does not expose obsolete group package prices',()=>{
   const html=from('docs/group-training.html'), old=from('docs/request_group_session.html');
   assert.equal([...html.matchAll(/data-group-request/g)].length,1);
-  assert.match(html,/href="\/bls-group\/">Get BLS Group Quote/);
+  assert.match(html,/href="#group-bls">Get BLS Group Quote/);
   for(const slug of ['heartsaver','arc','hsi','acls','pals'])assert.match(html,new RegExp('id="group-'+slug+'"'));
   assert.doesNotMatch(old,/\$(?:700|999) for up to 12 participants/);
   assert.doesNotMatch(html,/request_group_session\.html/);
+});
+
+test('family pages target the selected Group Training bookmark, and BLS reuses its quote calendar in place',()=>{
+  const html=from('docs/group-training.html');
+  for(const slug of ['bls','heartsaver','arc','hsi','acls','pals']){
+    assert.match(from('docs/'+slug+'.html'),new RegExp('href="/group-training.html#group-'+slug+'"'));
+    assert.equal([...html.matchAll(new RegExp('id="group-'+slug+'"','g'))].length,1);
+    assert.match(html,new RegExp('href="#group-'+slug+'"'));
+  }
+  assert.match(html,/data-src="\/bls-group\/\?embedded=1"/);
+  assert.match(from('docs/bls-group/index.html'),/href="#group-calendar"/);
+});
+
+test('unpriced groups can open an optional date selector without implying a reservation',()=>{
+  const html=from('docs/group-training.html');
+  assert.match(html,/data-group-date-selector/);
+  assert.match(html,/preferred times, not open appointments/);
+  assert.equal(visit('/group-training.html#group-arc').fields.program,'American Red Cross Group Training');
+  assert.equal(visit('/group-training.html#group-hsi').fields.program,'HSI Group Training');
+  assert.equal(visit('/group-training.html#group-other').fields.program,'');
+});
+
+test('hash changes on the open page select the correct request or load the BLS group calendar',()=>{
+  const fields={};
+  const form={elements:{namedItem:key=>fields[key]??={value:''}}};
+  const frame={hidden:true,dataset:{src:'/bls-group/?embedded=1'},addEventListener(){}};
+  const location={href:'https://www.910cpr.com/group-training.html',hash:''};
+  let navigate;
+  const window={addEventListener(name,callback){if(name==='hashchange')navigate=callback;}};
+  const document={querySelector:s=>s==='[data-group-request]'?form:s==='[data-bls-group-frame]'?frame:null};
+  vm.runInNewContext(script,{location,URL,window,document});
+  assert.equal(frame.hidden,true);
+  location.hash='#group-pals';navigate();
+  assert.equal(fields.program.value,'AHA PALS Group');
+  location.hash='#group-bls';navigate();
+  assert.equal(frame.hidden,false);
+  assert.equal(frame.src,'/bls-group/?embedded=1');
 });

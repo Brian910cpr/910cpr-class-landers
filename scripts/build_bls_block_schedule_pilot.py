@@ -1153,8 +1153,17 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="bls-group-heading">BLS Group</h3>
             <p>Train your healthcare team together in American Heart Association BLS. Choose fully in-person training or HeartCode online with a hands-on skills session.</p>
           </div>
-          <a href="/bls-group/" aria-label="Get Quote for BLS Group">Get Quote</a>
+          <a href="/group-training.html#group-bls" aria-label="Get Quote for BLS Group">Get Quote</a>
         </section>''' if page_family == 'BLS' else ''
+    group_labels = {"Heartsaver":"Heartsaver","ARC":"Red Cross","HSI":"HSI","ACLS":"ACLS","PALS":"PALS"}
+    if page_family in group_labels:
+        group_label = group_labels[page_family]
+        group_slug = page_family.lower()
+        group_footer = f'''        <section class="section-box" id="group" aria-labelledby="family-group-heading">
+          <h3 id="family-group-heading">{group_label} Group Training</h3>
+          <p>Training your team? Explore on-site group options.</p>
+          <a href="/group-training.html#group-{group_slug}">Explore {group_label} Group Training</a>
+        </section>'''
     course_options_by_id: dict[str, dict[str, Any]] = {
         course_id: {
             "courseId": course_id,
