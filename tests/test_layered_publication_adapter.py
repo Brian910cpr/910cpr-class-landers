@@ -544,7 +544,27 @@ class LayeredPublicationTests(unittest.TestCase):
         row['duration_minutes']=60
         self.assertEqual(self.starts('329495'),{'11:00','13:00'})
 
-    def test_overnight_full_offer_preserves_next_date_end_and_free_day_thinning(self):
+    def test_clear_day_offers_all_qualified_courses_at_every_half_hour(self):
+        # Owner doctrine #16: an open ten-hour qualified window does not
+        # automatically thin a course's valid starts to an hourly cadence.
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        report = self.calculation()['reports'][0]
+        for course in self.courses:
+            cid = course['course_id']
+            last = 18 if course['kind'] == 'skills' else 15
+            expected = {(self.at(11, '08:00') + timedelta(minutes=30*i)).strftime('%H:%M')
+                        for i in range(last+1)}
+            with self.subTest(cid=cid):
+                calculated = {aware(c['start']).strftime('%H:%M') for c in report['accepted'] if c['course'] == cid}
+                self.assertEqual(calculated, expected)
+                self.assertEqual(self.starts(cid, day=11), expected)
+        self.assertTrue(all(x['step_minutes'] == 30
+            for report in self.calculation()['reports']
+            for x in report['free_intervals']))
+
+
+    def test_overnight_full_offer_preserves_next_date_end_and_free_day_grid(self):
         self.add(11,'20:00','21:30','359474')
         self.windows[0]['end']=self.at(12,'06:00').isoformat()
         self.coverage[0]['end']=self.windows[0]['end']
@@ -552,7 +572,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(full['occupiedUntil'].startswith('2026-10-12T00:00'))
         self.sources=[]
         self.assertIn('00:00',self.starts('210549'))
-        self.assertNotIn('00:30',self.starts('210549'))
+        self.assertIn('00:30',self.starts('210549'))
         self.windows=[];self.coverage=[];self.window(11,'03:00','05:00',next_day=False)
         self.assertEqual(self.starts('210549'),{'03:00','03:30','04:00'})
 
