@@ -7,17 +7,21 @@
   "To request an invoice, email brian@910cpr.com.",
   "This estimate does not reserve a date or collect payment."
 ];
-  const heading = '910CPR | Group Training Estimate';
+  const heading = 'Group Training Estimate';
+  const contact = 'Call 910-395-5193 and ask for Brian';
+  const website = 'brian@910cpr.com  |  910cpr.com/group-training.html';
+  const pay = ['Pay. Scheduling TBD.','Ask Brian for a secure payment link if you want to pay before choosing a date.'];
   const easternDate = value => new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'America/New_York'}).format(value);
   function pdf(lines) {
     const literal = value => value.replace(/×/g,'x').replace(/[^ -~]/g,'-').replace(/[\\()]/g,'\\$&');
     const wrap = value => value.match(/.{1,81}(?:\s|$)|.{1,81}/g)?.map(x=>x.trim()) || [''];
-    let body='BT /F1 20 Tf 56 750 Td ('+literal(heading)+') Tj /F1 11 Tf';
-    for (const line of [...lines,'',...terms].flatMap(wrap)) body+=' 0 -21 Td ('+literal(line)+') Tj';
+    let body='BT /F2 33 Tf 56 738 Td (910CPR) Tj /F2 20 Tf 0 -32 Td ('+literal(heading)+') Tj /F2 14 Tf 0 -24 Td ('+literal(contact)+') Tj /F1 10 Tf 0 -20 Td ('+literal(website)+') Tj /F1 11 Tf 0 -15 Td';
+    for (const line of [...lines,'',...pay,...terms].flatMap(wrap)) body+=' 0 -21 Td ('+literal(line)+') Tj';
     body+=' ET\n';
     const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
       `<< /Length ${body.length} >>\nstream\n${body}endstream`];
     let result='%PDF-1.4\n';
     const offsets=[0];
@@ -38,7 +42,10 @@
     const out=document.getElementById('group-quote-printout');
     if (!out) return;
     const node=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;return el;};
-    out.replaceChildren(node('h1',heading),...[...lines,...terms].map(line=>node('p',line)));
+    const brand=node('strong','910CPR');brand.className='quote-print-wordmark';
+    const phone=node('p',contact);phone.className='quote-print-phone';
+    out.replaceChildren(brand,node('h1',heading),phone,node('p',website),
+      node('hr',''),...[...lines,...pay,...terms].map(line=>node('p',line)));
     document.body.classList.add('group-quote-print');
     const reset = () => document.body.classList.remove('group-quote-print');
     window.addEventListener('afterprint',reset,{once:true});

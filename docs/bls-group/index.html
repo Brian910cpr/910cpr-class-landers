@@ -61,12 +61,19 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 #group-calendar-filters .calendar-time-smart input{min-width:0}
 #group-calendar .calendar-time-quick{flex-wrap:wrap}
 #group-calendar legend{margin-bottom:4px}
+.quote-print-brand{display:none}
 @media print{
   body,:root{background:#fff;color:#000}
   main{width:100%;margin:0;gap:18px}
-  header,.no-print{display:none!important}
-  .card{border:0;padding:0;break-inside:avoid}
-  .total{border-color:#444}
+  header,.no-print,.intro{display:none!important}
+  .quote-print-brand{display:block;color:#102d40!important;border-bottom:3pt solid #102d40;padding:0 0 12pt}
+  .quote-print-brand strong{display:block;font-size:30pt;line-height:1}
+  .quote-print-brand h1{font-size:19pt;margin:6pt 0 4pt}
+  .quote-print-brand p{font-size:11pt;margin:2pt 0}
+  .quote-print-brand .quote-phone{font-size:14pt;font-weight:800}
+  .card{border:0;padding:0;break-inside:avoid;color:#101820!important;background:white!important}
+  .card h2,.card output,.card .note,.quote-print-brand a{color:#102d40!important}
+  .total{border-color:#102d40}
 }
 a:focus-visible,input:focus-visible{outline:3px solid #bb5700;outline-offset:3px}
 a{color:#095474}
@@ -100,6 +107,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <header><a href="/" aria-label="910CPR home">910CPR</a> · <a href="/group-training.html">All group training</a></header>
 <main>
+  <div class="quote-print-brand">
+    <strong>910CPR</strong>
+    <h1>AHA BLS Group Training Estimate</h1>
+    <p class="quote-phone">Call <a href="tel:+19103955193">910-395-5193</a> and ask for Brian</p>
+    <p><a href="mailto:brian@910cpr.com">brian@910cpr.com</a> · <a href="/group-training.html#group-bls">910cpr.com/group-training.html#group-bls</a></p>
+  </div>
   <div class="intro">
     <p class="eyebrow">American Heart Association · Group training</p>
     <h1>BLS Group quote calculator</h1>
@@ -131,10 +144,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
     <p class="note">This calculator doesn’t check availability, reserve a time, or take payment. We’ll confirm staffing, location, and timing before booking.</p>
     <div class="quote-terms" aria-label="Quote terms">
+      <p class="note" id="quote-prepared"></p>
       <p class="note">Quote valid for 15 days from the date prepared.</p>
       <p class="note">Availability shown during your visit can change as other registrations are made.</p>
       <p class="note">Once a class date is confirmed, paid classes can be reserved well in advance.</p>
       <p class="note">To request an invoice, email <a href="mailto:brian@910cpr.com">brian@910cpr.com</a>.</p>
+      <p class="note"><strong>Pay. Scheduling TBD.</strong> To pay before choosing a date, ask Brian for a secure payment link. Your date is not reserved until confirmed.</p>
       <p class="note">This estimate does not reserve a date or collect payment.</p>
     </div>
     <div class="no-print" id="quote-actions-region" hidden>
@@ -239,13 +254,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function downloadPdf(lines) {
     // Quote lines are generated from fixed labels, picked format and validated numbers only.
     const literal = value => value.replace(/[^ -~]/g,'-').replace(/[\\()]/g,'\\$&');
-    let body='BT /F1 20 Tf 56 750 Td ('+literal(lines[0])+') Tj /F1 11 Tf';
-    for(const line of lines.slice(1)) body+=' 0 -22 Td ('+literal(line)+') Tj';
-    body+=' ET\n';
+    const asLine=(value,x,y,size,font='F1',color='0.05 0.13 0.19')=>
+      color+' rg BT /'+font+' '+size+' Tf '+x+' '+y+' Td ('+literal(value)+') Tj ET\n';
+    let body=asLine('910CPR',54,738,33,'F2')+
+      asLine('AHA BLS Group Training Estimate',54,706,20,'F2')+
+      asLine('Call 910-395-5193 and ask for Brian',54,682,14,'F2')+
+      asLine('brian@910cpr.com  |  910cpr.com/group-training.html#group-bls',54,662,10)+
+      '0.05 0.13 0.19 RG 2 w 54 647 m 558 647 l S\n';
+    let y=627;
+    for(const line of lines.slice(1)){
+      if(line.startsWith('910CPR |')||line.startsWith('Call 910-395-5193'))continue;
+      const prominent=/^(?:Split-group estimated total|Estimated total|Pay\. Scheduling TBD\.)/.test(line);
+      body+=asLine(line,54,y,prominent?14:11,prominent?'F2':'F1');
+      y-=prominent?24:19;
+    }
     const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-      `<< /Length ${body.length} >>\nstream\n${body}endstream`];
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
+      '<< /Length '+body.length+' >>\nstream\n'+body+'endstream'];
     let pdf='%PDF-1.4\n';
     const offsets=[0];
     objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${obj}\nendobj\n`;});
@@ -353,6 +380,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('supplies').textContent = money(count * pricing.supplies);
     get('material-label').textContent = `${material.title} · ${count} × ${money(material.cents)}`;
     get('material').textContent = money(count * material.cents);
+    get('quote-prepared').textContent='Prepared: '+printableDate.format(Date.now());
     const total=money(instructorTotal+count*(pricing.supplies+material.cents));
     get('total').textContent=total;
     const name=key==='book'?'Fully in-person BLS with print manuals':'HeartCode BLS Online with in-person skills';
@@ -369,8 +397,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       'Availability shown during your visit can change as other registrations are made.',
       'Once a class date is confirmed, paid classes can be reserved well in advance.',
       'To request an invoice, email brian@910cpr.com.',
+      'Pay. Scheduling TBD.',
+      'Ask Brian for a secure payment link if you want to pay before choosing a date.',
       'This estimate does not reserve a date or collect payment.',
-      '910CPR | 910-395-5193 | www.910cpr.com/bls-group/'
+      'Call 910-395-5193 and ask for Brian',
+      '910CPR | 910cpr.com/group-training.html#group-bls'
     ]};
     get('extra-instructors').hidden=!multiple;
     get('extra-instructors').href=requestHref(false,'instructor');
