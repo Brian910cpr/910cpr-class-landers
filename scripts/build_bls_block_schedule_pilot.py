@@ -524,6 +524,46 @@ def css() -> str:
       display: grid;
       gap: 14px;
     }
+    .course-selector-footer {
+      display: grid;
+      grid-template-columns: minmax(150px, 28%) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .course-selector-footer img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1.8;
+      object-fit: cover;
+      object-position: 75% 50%;
+      border-radius: 9px;
+      display: block;
+    }
+    .course-selector-footer h3 { margin: 0 0 4px; }
+    .course-selector-footer p { margin: 0; }
+    .course-selector-footer a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 16px;
+      border: 1px solid var(--accent-dark);
+      border-radius: 999px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-weight: 750;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .course-selector-footer a:hover,
+    .course-selector-footer a:focus-visible { text-decoration: underline; }
+    @media (max-width: 620px) {
+      .course-selector-footer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .course-selector-footer img { aspect-ratio: 2.05; }
+    }
     .course-selector-top {
       display: flex;
       align-items: end;
@@ -1095,9 +1135,14 @@ def render_html(payload: dict[str, Any]) -> str:
         if isinstance(option, dict) and option.get("course_id")
     }
     page_family = str(page_config.get("family") or "BLS")
-    group_footer = '''        <div class="course-selector-footer">
-          <a id="group" href="/bls-group/">BLS Group</a>
-        </div>''' if page_family == 'BLS' else ''
+    group_footer = '''        <section class="course-selector-footer" id="group" aria-labelledby="bls-group-heading">
+          <img src="/images/bls-group-medical-training.webp" width="1280" height="720" loading="lazy" alt="Illustration of a healthcare team practicing CPR and AED skills on a training manikin">
+          <div>
+            <h3 id="bls-group-heading">BLS Group</h3>
+            <p>Train your healthcare team together in American Heart Association BLS. Choose fully in-person training or HeartCode online with a hands-on skills session.</p>
+          </div>
+          <a href="/bls-group/" aria-label="Get Quote for BLS Group">Get Quote</a>
+        </section>''' if page_family == 'BLS' else ''
     course_options_by_id: dict[str, dict[str, Any]] = {
         course_id: {
             "courseId": course_id,
