@@ -55,7 +55,7 @@ def owned_registration(value, sid, course=''):
     except ValueError: return ''
 
 
-def registration_action(session):
+def registration_action(session, *, verified_only=False):
     sid=str(session.get('session_id') or session.get('id') or '')
     course=str(session.get('course_number') or session.get('course_id') or '')
     start=session.get('start_at') or session.get('start_sort') or ''
@@ -71,6 +71,10 @@ def registration_action(session):
                 and location.strip().lstrip(': ').casefold()==cap['location'].lstrip(': ').casefold())
         except (ValueError,TypeError): matches=False
         if matches: native=ORIGIN+'/register/?'+urlencode({'session':sid})
+    elif not cap and eligible and not verified_only:
+        # Standalone native landers are validated by their dedicated backend.
+        # Public schedule publication always requests verified_only.
+        native=owned_registration(session.get('registration_url') or session.get('register_url'),sid,course)
     if native: return dict(mode='native',href=native,label='Register',notice='')
     return dict(mode='unavailable',href='/classes/',label='Browse bookable classes',notice='Online registration is not available for this class.')
 
