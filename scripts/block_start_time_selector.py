@@ -1231,7 +1231,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
     occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy),
                                 canonical_operational_probe=canonical_operational_probe, operational_policy=layered_policy)
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
-    reference_now = selector_reference_datetime(probe_reference_time)
+    reference_now = (selector_reference_datetime() if probe_reference_time is None
+                     else selector_reference_datetime(probe_reference_time))
     selected_courses: list[dict[str, Any]] = []
     config_course_options = {
         clean_text(option.get("course_id")): option
