@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../docs/bls-group/index.html', import.meta.url), 'utf8');
+const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+const clock=Date.parse('2026-11-30T14:01:00Z');
+function calculator({payload=null}={}) {
+  let now=clock, printed=0, downloaded=null, fetched=0;
+  const nodes = Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id,{
+    textContent:'', value:'', hidden:id==='group-calendar', listeners:{},
+    addEventListener(event, callback){this.listeners[event]=callback;this.update=callback;},
+    setAttribute(key,value){this[key]=value;},focus(){this.focused=true;},
+    replaceChildren(option){this.options=[option];this.value='';},add(option){this.options.push(option);}
+  }]));
+  Object.assign(nodes.headcount,{max:'10000',valueAsNumber:12});
+  const selected={value:'book'},location={hash:'',href:''};
+  nodes.format.querySelector=()=>selected;
+  nodes['training-location'].value='facility';
+  const document={
+    getElementById:id=>nodes[id],body:{append(){}},createElement:()=>({click(){},remove(){}})
+  };
+  vm.runInNewContext(js,{document,Intl,Number,Object,location,URLSearchParams,
+    Date:class extends Date{static now(){return now;}},
+    window:{addEventListener(){},setTimeout(){},print(){printed++;}},
+    URL:{createObjectURL(blob){downloaded=blob;return 'blob:test';},revokeObjectURL(){}},Blob,
+    AbortSignal:{timeout(){}},Option:class{constructor(label,value){Object.assign(this,{label,value});}},
+    fetch:async (url,options)=>{
+      fetched++;assert.equal(url,'/data/bls-group-windows.json'); assert.equal(options.credentials,'omit');
+      return {ok:!!payload,headers:{get:()=> 'application/json'},json:async()=>payload};
+    }
+  });
+  return {nodes,selected,location,printed:()=>printed,downloaded:()=>downloaded,fetched:()=>fetched,tick: n=>now+=n};
+}
+
+test('published calculator itemizes approved rates and responds to format and count',()=>{
+  const {nodes,selected}=calculator();
+  assert.equal(nodes.total.textContent,'$832.40');
+  assert.equal(nodes.instructor.textContent,'$350.00');
+  assert.equal(nodes.supplies.textContent,'$240.00');
+  assert.equal(nodes.material.textContent,'$242.40');
+  selected.value='heartcode';
+  nodes.format.update();
+  assert.equal(nodes.total.textContent,'$1,046.00');
+  assert.equal(nodes.material.textContent,'$456.00');
+  nodes.headcount.valueAsNumber=8;
+  nodes.headcount.update();
+  assert.equal(nodes.total.textContent,'$814.00');
+});
+
+test('invalid headcounts never show a total and the page cannot book or charge',()=>{
+  const {nodes}=calculator();
+  for (const count of [0,-1,1.5,10001,NaN]) {
+    nodes.headcount.valueAsNumber=count;
+    nodes.headcount.update();
+    assert.equal(nodes.estimate.hidden,true);
+    assert.equal(nodes['estimate-message'].hidden,false);
+  }
+  assert.doesNotMatch(html,/<form\b|stripe\.com|XMLHttpRequest|sendBeacon|method:\s*['"]POST/i);
+});
+
+test('email draft, printing and PDF use the current itemized quote; nothing sends on its own',async()=>{
+  const x=calculator();const {nodes,selected}=x;
+  assert.equal(x.fetched(),0);
+  assert.match(nodes['email-quote'].href,/^mailto:\?/);
+  assert.match(decodeURIComponent(nodes['email-quote'].href),/Estimated total: \$832\.40/);
+  selected.value='heartcode';nodes.format.update();
+  assert.match(decodeURIComponent(nodes['email-quote'].href),/Estimated total: \$1,046\.00/);
+  nodes['print-quote'].listeners.click();
+  nodes['download-quote'].listeners.click();
+  assert.equal(x.printed(),1);
+  assert.equal(x.downloaded().type,'application/pdf');
+  const pdf=await x.downloaded().text();
+  assert.match(pdf,/^%PDF-1.4/);
+  assert.match(pdf,/Estimated total: \$1,046\.00/);
+  assert.match(pdf,/Class length: 2 to 2\.5 hours/);
+  assert.doesNotMatch(pdf,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?/i);
+  const startxref=Number(pdf.match(/startxref\n(\d+)/)[1]);
+  assert.equal(pdf.slice(startxref,startxref+4),'xref');
+  assert.equal(x.location.href,'');
+});
+test('Schedule Now opens the BLS Group calendar and start controls and a missing feed remains request-only',async()=>{
+  const x=calculator(),{nodes}=x;
+  nodes['schedule-now'].listeners.click();
+  assert.equal(nodes['group-calendar'].hidden,false);
+  assert.equal(nodes['training-date'].min,'2026-11-30');
+  assert.equal(nodes['calendar-heading'].focused,true);
+  assert.equal(nodes['verified-time-wrap'].hidden,true);
+  assert.match(nodes['calendar-status'].textContent,/No confirmed openings/);
+  nodes['training-date'].value='2026-12-10'; nodes['training-time'].value='13:30';
+  nodes['request-time'].listeners.click({preventDefault(){}});
+  const handoff = new URL(x.location.href,'https://www.910cpr.com');
+  assert.equal(handoff.pathname,'/group-training.html');
+  assert.equal(handoff.hash,'#request-form');
+  assert.deepEqual(Object.fromEntries(handoff.searchParams),{program:'AHA BLS Group',headcount:'12',format:'book',setting:'facility',preferred_date:'2026-12-10',preferred_time:'13:30'});
+  nodes['request-without-time'].listeners.click({preventDefault(){}});
+  const withoutTime = new URL(x.location.href,'https://www.910cpr.com');
+  assert.equal(withoutTime.pathname,'/group-training.html');
+  assert.equal(withoutTime.searchParams.get('format'),'book');
+  assert.equal(withoutTime.searchParams.has('preferred_date'),false);
+});
+const snapshot={schemaVersion:'bls-group-windows.v1',publishedAt:'2026-11-30T14:00:00Z',
+  validUntil:'2026-11-30T14:04:00Z',windows:[
+    {start:'2026-12-10T15:00:00Z',end:'2026-12-10T20:00:00Z',format:'book',setting:'facility',maxPeople:12},
+    {start:'2026-12-10T13:00:00Z',end:'2026-12-10T18:00:00Z',format:'heartcode',setting:'bus',maxPeople:8},
+  ]};
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+test('only exact format, venue and capacity get fresh verified five-hour suggestions',async()=>{
+  const x=calculator({payload:snapshot}),{nodes,selected}=x;
+  nodes['training-date'].value='2026-12-10';nodes['schedule-now'].listeners.click();
+  await settle();
+  assert.equal(nodes['verified-date-wrap'].hidden,false);
+  assert.equal(nodes['verified-date'].options[1].value,'2026-12-10');
+  assert.equal(nodes['verified-time-wrap'].hidden,false);
+  assert.equal(nodes['verified-time'].options[1].label,'10:00 AM ET');
+  nodes.headcount.valueAsNumber=13;nodes.headcount.update();
+  assert.equal(nodes['verified-time-wrap'].hidden,true);
+  nodes.headcount.valueAsNumber=8;selected.value='heartcode';nodes.format.update();
+  assert.equal(nodes['verified-time-wrap'].hidden,true);
+  nodes['training-location'].value='bus';nodes['training-location'].update();
+  assert.equal(nodes['verified-time'].options[1].label,'8:00 AM ET');
+  x.tick(180001);nodes['training-location'].update();
+  assert.equal(nodes['verified-time-wrap'].hidden,true);
+});
+test('incorrect duration and generic availability schema never show bookable-looking windows',async()=>{
+  for(const payload of [{...snapshot,schemaVersion:'group-request-windows.v1'},
+    {...snapshot,windows:[{...snapshot.windows[0],end:'2026-12-10T19:00:00Z'}]}]){
+    const {nodes}=calculator({payload});
+    nodes['training-date'].value='2026-12-10';nodes['schedule-now'].listeners.click();
+    await settle();assert.equal(nodes['verified-time-wrap'].hidden,true);
+  }
+});
+
+test('the public page never presents the internal availability span as class duration',()=>{
+  assert.doesNotMatch(html,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?\b/i);
+  assert.match(html,/Allow 2 to 2½ hours for your group class/);
+});
