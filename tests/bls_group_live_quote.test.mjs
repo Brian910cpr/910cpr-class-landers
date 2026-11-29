@@ -134,5 +134,33 @@ test('incorrect duration and generic availability schema never show bookable-loo
 
 test('the public page never presents the internal availability span as class duration',()=>{
   assert.doesNotMatch(html,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?\b/i);
-  assert.match(html,/Allow 2 to 2½ hours for your group class/);
+  assert.match(html,/Allow 2 to 2½ hours for each group class/);
+});
+
+test('15 still gets standard pricing; 16 and 31 quote additional groups and offer instructor review',async()=>{
+  const x=calculator(),{nodes,selected}=x;
+  const update=n=>{nodes.headcount.valueAsNumber=n;nodes.headcount.update();};
+  update(15);
+  assert.equal(nodes.total.textContent,'$953.00');
+  assert.equal(nodes['extra-instructors'].hidden,true);
+  update(16);
+  assert.equal(nodes.instructor.textContent,'$700.00');
+  assert.equal(nodes.total.textContent,'$1,343.20');
+  assert.equal(nodes['extra-instructors'].hidden,false);
+  const together=new URL(nodes['extra-instructors'].href,'https://www.910cpr.com');
+  assert.equal(together.searchParams.get('group_layout'),'instructor');
+  assert.equal(together.searchParams.get('headcount'),'16');
+  nodes['schedule-now'].listeners.click();
+  assert.match(nodes['calendar-status'].textContent,/confirm timing for the additional groups/);
+  nodes['request-without-time'].listeners.click({preventDefault(){}});
+  assert.equal(new URL(x.location.href,'https://www.910cpr.com').searchParams.get('group_layout'),'split');
+  nodes['download-quote'].listeners.click();
+  assert.match(await x.downloaded().text(),/Split-group estimated total: \$1,343.20/);
+  selected.value='heartcode';
+  update(31);
+  assert.equal(nodes.instructor.textContent,'$1,050.00');
+  assert.equal(nodes.total.textContent,'$2,848.00');
+  update(15);
+  assert.equal(nodes['extra-instructors'].hidden,true);
+  assert.equal(nodes['schedule-now'].textContent,'Schedule Now');
 });

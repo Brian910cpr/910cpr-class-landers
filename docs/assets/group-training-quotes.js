@@ -27,16 +27,18 @@
   };
   const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
   const safeCount = count => /^[1-9][0-9]{0,3}$|^10000$/.test(String(count)) ? Number(count) : null;
+  const standardGroupMax = 15;
   function estimate(course, count, selected) {
     if (!course) return null;
     const people = safeCount(count);
     if (people === null && (course.rate > 0 || Object.entries(course.addons).some(([key,a])=>a.perPerson&&selected.has(key)))) return null;
-    const rows = [['Group training fee',course.base]];
+    const groups = people === null ? 1 : Math.ceil(people/standardGroupMax);
+    const rows = [[groups===1?'Group training fee':`Group training fee: ${groups} groups × ${money.format(course.base)}`,groups*course.base]];
     if (course.rate) rows.push([`Participants: ${people} × ${money.format(course.rate)}`,people*course.rate]);
     for (const [key,a] of Object.entries(course.addons)) {
       if (selected.has(key)) rows.push([a.perPerson ? `${a.label}: ${people} × ${money.format(a.amount)}` : a.label,a.amount*(a.perPerson?people:1)]);
     }
-    return {rows,total:rows.reduce((sum,row)=>sum+row[1],0)};
+    return {rows,groups,total:rows.reduce((sum,row)=>sum+row[1],0)};
   }
   if (typeof module !== 'undefined' && module.exports) {module.exports={catalog,estimate};return;}
   const form = document.querySelector('[data-group-request]');
@@ -48,6 +50,9 @@
   const lines = panel.querySelector('[data-group-quote-lines]');
   const total = panel.querySelector('[data-group-quote-total]');
   const actions = panel.querySelector('[data-group-quote-actions]');
+  const large = panel.querySelector('[data-group-quote-large]');
+  const split = panel.querySelector('[data-group-quote-split]');
+  const layout = panel.querySelector('[data-group-quote-layout]');
   const dates = form.querySelector('[data-group-date-selector]');
   let current = null, quote = null;
   function exportQuote(print) {
@@ -56,7 +61,8 @@
     const lines = [current.name,`Prepared: ${window.GroupQuoteDocument.easternDate(Date.now())}`,
       count===null?'Participant count: to be confirmed':`Participants: ${count}`,
       ...quote.rows.map(([label,amount])=>label+': '+money.format(amount)),
-      'Estimated total: '+money.format(quote.total)];
+      (quote.groups>1?'Split-group estimated total: ':'Estimated total: ')+money.format(quote.total),
+      ...(quote.groups>1?['One combined class with additional instructors requires separate pricing.']:[])];
     if (print) window.GroupQuoteDocument.print(lines);
     else window.GroupQuoteDocument.download(lines);
   }
@@ -68,7 +74,10 @@
     quote = estimate(current,field('headcount').value,checked);
     lines.replaceChildren(...(quote?.rows||[]).flatMap(([label,amt])=>[node('dt',label),node('dd',money.format(amt))]));
     if (actions) actions.hidden = !quote;
-    total.textContent = quote ? 'Estimated total: '+money.format(quote.total) : 'Enter your headcount to see a total.';
+    const multiple = (quote?.groups||0)>1;
+    if (large) large.hidden = !multiple;
+    if (split && multiple) split.textContent = `This estimate covers ${quote.groups} groups, with no more than 15 per group.`;
+    total.textContent = quote ? (multiple?'Split-group estimated total: ':'Estimated total: ')+money.format(quote.total) : 'Enter your headcount to see a total.';
   }
   function showVariant(family) {
     current = family[select.value];
@@ -86,6 +95,7 @@
     panel.hidden = !family;
     field('program').readOnly = Boolean(family);
     current = quote = null;
+    if (layout) layout.value = 'split';
     if (!family) return;
     if (dates) dates.open = true;
     select.replaceChildren(...Object.entries(family).map(([key,v])=>{const option=node('option',v.name);option.value=key;return option;}));
@@ -97,7 +107,10 @@
   form.addEventListener('formdata',event=>{
     if (panel.hidden || !current) return;
     const chosen=[...addons.querySelectorAll('input:checked')].map(el=>current.addons[el.value]?.label).filter(Boolean);
-    const summary=[chosen.length?'Selected options: '+chosen.join('; '):'',quote?'Website estimate (not a confirmed price): '+money.format(quote.total):''].filter(Boolean).join('\n');
+    const plan=quote?.groups>1 ? (layout?.value==='instructor'
+      ? 'Requested plan: one combined class with additional instructors; please provide a custom quote.'
+      : 'Requested plan: split into '+quote.groups+' groups (up to 15 per group).') : '';
+    const summary=[plan,chosen.length?'Selected options: '+chosen.join('; '):'',quote?(quote.groups>1?'Website split-group estimate (not a confirmed price): ':'Website estimate (not a confirmed price): ')+money.format(quote.total):''].filter(Boolean).join('\n');
     if (summary) {
       const existing=String(event.formData.get('comments')||'').trim();
       event.formData.set('comments',summary+(existing?'\n\n'+existing:''));
