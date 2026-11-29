@@ -18,7 +18,7 @@ def aware(value):
 
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
-                 shared_room_edges=False):
+                 shared_room_edges=False, *, verified_demand_only=False):
     """All room assignments are explicit or conservatively use the primary room.
 
     The selector's existing freshness/roster/booking guards remain separate.
@@ -102,7 +102,19 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
     source_keys = set()
-    for index, busy in enumerate(occupancy):
+    def identities(row):
+        return {str(row[key]) for key in ("source_event_id", "external_class_id")
+                if row.get(key) is not None and str(row[key]).strip()}
+    canonical_ids = set()
+    ordered_occupancy = list(enumerate(occupancy))
+    if verified_demand_only:
+        for row in occupancy:
+            if row.get("strict_canonical_commitment"):
+                canonical_ids.update(identities(row))
+        # Canonical identity wins over a public-looking exact-geometry mirror.
+        # Nonidentical geometry is still conservatively retained as occupancy.
+        ordered_occupancy.sort(key=lambda pair: not pair[1].get("strict_canonical_commitment"))
+    for index, busy in ordered_occupancy:
         if not busy.get("start") or not busy.get("end"):
             raise ValueError("unresolved occupied interval")
         start, end = aware(busy["start"]), aware(busy["end"])
@@ -126,7 +138,18 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
-        if isinstance(count, int) and count > 0 and kind == "planted":
+        if verified_demand_only:
+            if busy.get("strict_canonical_commitment"):
+                verified = busy.get("gravity_disposition") == "candidate"
+            else:
+                verified = not identities(busy).intersection(canonical_ids) and (
+                    busy.get("operational_has_active_seat") is True or
+                    (busy.get("count_available") is True and type(count) is int and count > 0))
+            if kind in {"paid", "seated", "planted"}:
+                # A hard interval is not necessarily a settled class. Only
+                # attested demand may enter the engine's bookend/day gravity.
+                kind = "paid" if verified else "commitment"
+        elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),

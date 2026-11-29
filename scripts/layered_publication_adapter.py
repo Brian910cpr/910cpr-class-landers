@@ -155,7 +155,7 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             report = build_shadow([window], relevant, courses, policy, resources, now,
                 interval, qualified, lead_minutes=policy.get("lead_minutes", 1440),
                 travel_minutes=travel_minutes, commitment_coverage=fresh,
-                shared_room_edges=True)
+                shared_room_edges=True, verified_demand_only=strict_source_identity)
             report["adapter_mode"] = "active_local_v2"
             report["availability_window"] = window.get("source_availability_window", str(index))
             # Coverage lease must survive both publication and browser rendering.

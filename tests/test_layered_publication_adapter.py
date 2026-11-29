@@ -60,6 +60,53 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_strict_rehearsal_hard_only_shell_and_hold_do_not_create_day_gravity(self):
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        def calculate_strict():
+            return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                self.policy.get('travel_minutes'),strict_source_identity=True)['reports'][0]
+        expected = { (self.at(11, '08:00') + timedelta(minutes=30*i)).strftime('%H:%M')
+                     for i in range(19) } - {'11:30','12:00','12:30'}
+        for count, kind in ((None, 'planted'), (0, 'planted'), (0, 'hold')):
+            with self.subTest(count=count,kind=kind):
+                self.sources=[]
+                self.add(11,'12:00','13:00',count=count,kind=kind)
+                report=calculate_strict()
+                choices=[c for c in report['accepted'] if c['course']=='210549']
+                self.assertEqual({aware(c['start']).strftime('%H:%M') for c in choices},expected)
+                self.assertTrue(all(c['mode']=='free' for c in choices))
+                self.assertEqual(len(report['normalized_occupancy']),1)
+                self.assertFalse(report['blocks'])
+        # The same physical commitment with an attested private seat is a
+        # real Anchor; exact legal adjacent skill starts survive.
+        self.sources=[]
+        self.add(11,'12:00','13:00',count=1,kind='paid',visibility='private',
+                 strict_canonical_commitment=True,gravity_disposition='candidate',
+                 public_direct_booking=False)
+        report=calculate_strict()
+        choices=[c for c in report['accepted'] if c['course']=='210549']
+        self.assertEqual({aware(c['start']).strftime('%H:%M') for c in choices},{'11:00','13:00'})
+        self.assertTrue(all(c['mode']=='barnacle' for c in choices))
+
+    def test_strict_rehearsal_canonical_hard_only_wins_over_paid_mirror(self):
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11,'08:00','18:00',next_day=False)
+        mirror=self.add(11,'12:00','13:00',count=1,external_class_id='shared-fixture',kind='paid')
+        self.sources.append(dict(mirror,source_event_id='hard-only-canonical',
+            strict_canonical_commitment=True,gravity_disposition='stale_external_hard_only',
+            kind='hold',public_direct_booking=False))
+        result=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+            self.policy.get('travel_minutes'),strict_source_identity=True)['reports'][0]
+        self.assertEqual([o['id'] for o in result['normalized_occupancy']],['hard-only-canonical'])
+        self.assertFalse(result['blocks'])
+        choices=[c for c in result['accepted'] if c['course']=='210549']
+        self.assertIn('08:00',{aware(c['start']).strftime('%H:%M') for c in choices})
+        self.assertTrue(all(c['end'] <= self.at(11,'12:00') or c['start'] >= self.at(11,'13:00')
+                            for c in choices))
+
     def test_strict_rehearsal_rejects_fabricated_and_duplicate_source_window_ids(self):
         from scripts import block_start_time_selector as selector
         first = dict(source_type="google_calendar", source_event_id="fixture-source-1")
