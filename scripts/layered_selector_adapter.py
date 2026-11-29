@@ -47,6 +47,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         "require_commitment_coverage": True,
         "paid_full_positions_per_family_day": policy["full_family_paid_positions_per_day"],
         "full_class_consolidation_scope": policy.get("full_class_consolidation_scope", "family"),
+        # Strict rehearsal only: owner full-course +/- 24h rule; skills exempt.
+        "full_course_repeat_gap_minutes": 1440 if verified_demand_only else 0,
         "travel_minutes": {}, "instructor_family_eligibility": {},
         "shared_room_edges": shared_room_edges,
         "reject_unknown_full_family_count": commitment_coverage is not None})

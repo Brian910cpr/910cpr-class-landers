@@ -290,6 +290,10 @@ def run(fixture):
         raise ValueError('invalid full class consolidation scope')
     def consolidation_identity(course_id):
         return course_id if consolidation_scope == 'course' else courses[course_id]['family']
+    repeat_minutes = policy.get('full_course_repeat_gap_minutes', 0)
+    if type(repeat_minutes) is not int or repeat_minutes < 0:
+        raise ValueError('invalid full-course repeat gap')
+    paid_full_starts = {}
     zone = ZoneInfo(policy['business_timezone']) if policy.get('business_timezone') else datetime.fromisoformat(fixture['availability'][0]['start'].replace('Z', '+00:00')).tzinfo
     for busy in occupied:
         meta = courses.get(busy.get('course'), {})
@@ -301,6 +305,7 @@ def run(fixture):
             continue
         group = (busy['instructor'], busy['start'].astimezone(zone).date().isoformat(), consolidation_identity(busy['course']))
         seating_positions.setdefault(group, {}).setdefault((busy['start'], busy['location']), []).append(busy['id'])
+        paid_full_starts.setdefault((busy['instructor'], consolidation_identity(busy['course'])), set()).add(busy['start'])
     for group, positions in seating_positions.items(): family_counts[group] = len(positions)
     for c in sorted(candidates, key=lambda x: (x["start"], x["course"])):
         reasons = []
@@ -334,6 +339,12 @@ def run(fixture):
         key = (c["instructor"], day, consolidation_identity(c['course']))
         if meta["kind"] == "full" and family_counts[key] >= policy.get("paid_full_positions_per_family_day", 1):
             reasons.append("full_course_already_paid_seated" if consolidation_scope == 'course' else "full_family_already_paid_seated")
+        # The owner rule is elapsed time, not a calendar-day boundary. Only
+        # confirmed full-course demand counts; hypothetical offers do not.
+        if meta["kind"] == "full" and repeat_minutes and any(
+                abs(c["start"] - start) < minutes(repeat_minutes)
+                for start in paid_full_starts.get((c["instructor"], consolidation_identity(c["course"])), ())):
+            reasons.append("full_course_repeat_gap")
         if meta["kind"] == "full" and policy.get("reject_unknown_full_family_count") and key in uncertain_family_groups:
             reasons.append("full_course_count_unknown" if consolidation_scope == 'course' else "full_family_count_unknown")
         c["reasons"] = reasons

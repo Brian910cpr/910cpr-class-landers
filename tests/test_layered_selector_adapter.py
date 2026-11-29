@@ -172,6 +172,33 @@ class LayeredAdapterTests(unittest.TestCase):
         for cid in ['210549','209808','329495']:
             self.assertEqual(self.starts(report,cid),{'13:00','16:30'})
 
+    def test_strict_repeat_gap_crosses_dates_in_both_directions(self):
+        for busy_day, offer_day, expected_blocked, expected_allowed in [
+                (9, 10, '11:30', '12:00'),
+                (11, 10, '12:30', '12:00')]:
+            with self.subTest(busy_day=busy_day):
+                self.busy = [dict(start=self.at('12:00', busy_day),
+                    end=self.at('14:30', busy_day), instructor='Brian',
+                    course_id='209806', resource=self.policy['primary_resource'],
+                    location_resolution='location_resource_map',
+                    source_event_id='confirmed-full', active_registration_count=1,
+                    count_available=True, kind='paid')]
+                def calc(strict):
+                    return build_shadow([self.window], self.busy, self.courses,
+                        self.policy, self.resources, self.at('00:00', 1),
+                        lambda w: (self.at('08:00', offer_day), self.at('18:00', offer_day)),
+                        lambda w,c: False, verified_demand_only=strict)
+                report = calc(True)
+                self.assertNotIn(expected_blocked, self.starts(report, '209806'))
+                self.assertIn(expected_allowed, self.starts(report, '209806'))
+                self.assertIn(expected_blocked, self.starts(report, '210549'))
+                self.assertIn(expected_blocked, self.starts(report, '209809'))
+                self.assertIn(expected_blocked, self.starts(calc(False), '209806'))
+                self.assertTrue(any('full_course_repeat_gap' in c['reasons']
+                                    for c in report['rejected']))
+                self.busy[0].update(kind='planted', active_registration_count=0)
+                self.assertIn(expected_blocked, self.starts(calc(True), '209806'))
+
     def test_unknown_instructor_venue_is_not_assigned_to_shipyard(self):
         self.window['location_name']='unknown venue'
         with self.assertRaisesRegex(ValueError,'known Shipyard venue'):
