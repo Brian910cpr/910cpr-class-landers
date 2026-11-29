@@ -47,7 +47,7 @@
     const nav=make('div','','group-calendar-nav');nav.append(prev,label,next);
     const grid=make('div','','group-calendar-grid');
     const times=make('div','','group-calendar-starts');
-    datePanel.append(make('h3','Calendar'),nav,grid,make('p','Marked dates have recently checked starts. Other dates are preferences only.','note'));
+    datePanel.append(make('h3','Calendar'),nav,grid,make('p','Choose a highlighted date to see its start times.','note'));
     startPanel.append(make('h3','Start Times'),times);
     host.replaceChildren(datePanel,startPanel);
     let view, data;
@@ -60,10 +60,10 @@
       grid.replaceChildren(...headings,...monthDates(view).map(key=>{
         if(!key)return make('span');
         const date=button(String(Number(key.slice(-2))),()=>{onDate(key);grid.querySelector('[aria-pressed="true"]')?.focus();});
-        date.disabled=key<data.minDay||key>data.maxDay;
+        date.disabled=key<data.minDay||key>data.maxDay||!data.days.has(key);
         const marked=data.days.has(key);
         date.classList.toggle('has-starts',marked);
-        date.setAttribute('aria-label',dateLabel.format(parseDay(key))+(marked?', checked start times':', preference only'));
+        date.setAttribute('aria-label',dateLabel.format(parseDay(key))+(marked?', checked start times':', no start times'));
         date.setAttribute('aria-pressed',String(key===data.selectedDay));return date;
       }));
     }
@@ -75,7 +75,7 @@
       drawGrid();
       times.replaceChildren();
       if(!state.selectedDay){times.append(make('p','Choose a date first.','note'));return;}
-      if(!state.starts.length){times.append(make('p','No verified starts match this date and filters. You can enter a preferred time below.','note'));return;}
+      if(!state.starts.length){times.append(make('p','No starts match this date and filters.','note'));return;}
       for(const [part,rows] of [['AM',state.starts.filter(x=>x.time<'12:00')],['PM',state.starts.filter(x=>x.time>='12:00')]]){
         if(!rows.length)continue;
         const column=make('div','','group-calendar-time-column');column.append(make('h4',part));
