@@ -164,9 +164,12 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             report["valid_until"] = min((aware(p["valid_until"]).astimezone(timezone.utc) for p in matched), default=now)
             reports.append(report)
         except ValueError as error:
-            issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
+            message = str(error)
+            issues.append(dict(reason=message, instructor=window.get("instructor_name"),
                 resource=room, start=ws.isoformat(), end=we.isoformat()))
-            close(window, "missing_directional_travel_rule" if str(error).startswith("missing directional travel rule")
+            missing_route = message.startswith(("missing directional travel rule: ",
+                                                "missing directional travel assumption: "))
+            close(window, "missing_directional_travel_rule" if missing_route
                   else "calculation_error", ws, we)
     result = dict(schema=SCHEMA, reports=reports, issues=issues, projected_sources=projected,
         counts=dict(input_sources=len(occupancy), normalized_sources=len(projected),
