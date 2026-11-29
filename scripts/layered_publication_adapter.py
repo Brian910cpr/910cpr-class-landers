@@ -53,7 +53,7 @@ def project_sources(rows, course_metadata):
 
 
 def calculate(windows, occupancy, courses, policy, resources, now, interval,
-              qualified, coverage, travel_minutes=None):
+              qualified, coverage, travel_minutes=None, *, strict_source_identity=False):
     """Partition normalization errors by window, retaining all relevant occupancy.
 
     A bad source cannot be removed to manufacture free space. Unknown offsite
@@ -70,7 +70,12 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
     projected.sort(key=lambda row: row.get("source_file") != "canonical_class_sessions")
     known_rooms = {r["resource_name"] for location in resources.get("locations", [])
                    for r in location.get("internal_resources", [])}
-    reports, issues = [], []
+    reports, issues, closed_windows = [], [], []
+    def close(window, reason, start=None, end=None):
+        if strict_source_identity:
+            closed_windows.append(dict(window_id=window.get("source_availability_window"),
+                person_id=window.get("person_id"), instructor=window.get("instructor_name"),
+                resource=policy["primary_resource"], start=start, end=end, reason=reason))
     for index, window in enumerate(windows):
         try:
             ws, we = map(aware, interval(window))
@@ -79,6 +84,7 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
         except (ValueError, TypeError, KeyError) as error:
             issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
                 resource=policy["primary_resource"], window_id=window.get("source_availability_window")))
+            close(window, "invalid_resource_window")
             continue
         name = str(window.get("instructor_name") or "").casefold().strip()
         room = policy["primary_resource"]
@@ -143,6 +149,7 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                 continue  # Invalid evidence cannot open a window.
         if invalid:
             issues.extend(invalid)
+            close(window, "unresolved_occupied_bounds", ws, we)
             continue
         try:
             report = build_shadow([window], relevant, courses, policy, resources, now,
@@ -159,10 +166,15 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
         except ValueError as error:
             issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
                 resource=room, start=ws.isoformat(), end=we.isoformat()))
-    return dict(schema=SCHEMA, reports=reports, issues=issues, projected_sources=projected,
+            close(window, "missing_directional_travel_rule" if str(error).startswith("missing directional travel rule")
+                  else "calculation_error", ws, we)
+    result = dict(schema=SCHEMA, reports=reports, issues=issues, projected_sources=projected,
         counts=dict(input_sources=len(occupancy), normalized_sources=len(projected),
                     input_windows=len(windows), evaluated_windows=len(reports),
                     failed_windows=len(windows)-len(reports), uncertainty_issues=len(issues)))
+    if strict_source_identity:
+        result["closed_windows"] = closed_windows
+    return result
 
 
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,

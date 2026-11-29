@@ -76,10 +76,12 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
     travel=max([0]+[int(v) for v in (travel_minutes or {}).values() if isinstance(v,(int,float)) and v>=0])
     code=digest([Path(__file__).read_text(), *[Path(__file__).with_name(name).read_text() for name in
         ('layered_publication_adapter.py','layered_selector_adapter.py','layered_scheduling_engine.py','layered_resource_readiness.py')]])
-    reports=[];issues=[];hits=0;rebuilt=[];selected=[]
+    reports=[];issues=[];closed=[];hits=0;rebuilt=[];selected=[]
     seen_ids=set()
     for index,original in enumerate(windows):
         start,end=map(aware,interval(original))
+        if strict_source_identity and end.astimezone(timezone.utc)<=start.astimezone(timezone.utc):
+            raise ValueError('Invalid raw availability window bounds')
         if end<=horizon_start or start>=horizon_end: continue
         window=dict(original)
         # Clipping only at rolling horizon boundaries; preserve ordinary windows.
@@ -101,7 +103,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
             except (KeyError,ValueError,TypeError): pass
             proofs.append(proof)
         qualifications=[bool(qualified(window,c)) for c in courses]
-        signature=digest([VERSION,code,window,rows,courses,policy,resources,proofs,travel_minutes,qualifications])
+        signature=digest([VERSION,code,window,rows,courses,policy,resources,proofs,travel_minutes,qualifications,strict_source_identity])
         identity=digest([window['source_availability_window'],start.isoformat(),end.isoformat()])[:24]
         path=cache_dir/(start.astimezone(ZONE).date().isoformat()+'-'+identity+'.json')
         cached=None
@@ -114,7 +116,8 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         except (OSError,ValueError,KeyError,TypeError): pass
         if cached is None:
             cached=calculate([window],rows,courses,policy,resources,now,
-                lambda w:(w['start'],w['end']),qualified,proofs,travel_minutes)
+                lambda w:(w['start'],w['end']),qualified,proofs,travel_minutes,
+                strict_source_identity=strict_source_identity)
             deadlines=[now+timedelta(minutes=5)]  # Failed/unknown proof retries remain bounded.
             leases=[r['valid_until'] for r in cached['reports'] if r['valid_until']>now]
             if leases: deadlines=[min(leases)]
@@ -136,14 +139,30 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
             # Check the same identity on cache hits and fresh calculations. One
             # window may produce one report or fail closed with diagnostics.
             window_reports=cached['reports']
-            if (len(window_reports)>1 or (window_reports and
-                    window_reports[0].get('availability_window')!=window['source_availability_window'])
-                    or (not window_reports and not cached['issues'])):
+            window_closures=cached.get('closed_windows', [])
+            if (len(window_reports)+len(window_closures)!=1 or (window_reports and
+                    window_reports[0].get('availability_window')!=window['source_availability_window'])):
                 raise ValueError('Availability window lacks a unique calculation disposition')
+            if window_closures:
+                witness=window_closures[0]
+                if (witness.get('window_id')!=window['source_availability_window']
+                        or witness.get('person_id')!=window.get('person_id')
+                        or witness.get('instructor')!=window.get('instructor_name')
+                        or witness.get('resource')!=policy['primary_resource']
+                        or witness.get('reason') not in ('unresolved_occupied_bounds','missing_directional_travel_rule')
+                        or not cached['issues']
+                        or witness.get('start') is None or witness.get('end') is None
+                        or aware(witness['start']).timestamp()!=start.timestamp()
+                        or aware(witness['end']).timestamp()!=end.timestamp()):
+                    raise ValueError('Availability window closure lacks matching classified evidence')
+                closed.append(witness)
         reports.extend(cached['reports']);issues.extend(cached['issues'])
     projected=project_sources(occupancy,{str(c['course_id']):c for c in courses})
-    return dict(schema=SCHEMA,reports=reports,issues=issues,projected_sources=projected,
+    result=dict(schema=SCHEMA,reports=reports,issues=issues,projected_sources=projected,
         counts=dict(input_sources=len(occupancy),normalized_sources=len(projected),input_windows=len(selected),
             evaluated_windows=len(reports),failed_windows=len(selected)-len(reports),uncertainty_issues=len(issues)),
         incremental_cache=dict(version=VERSION,horizon_days=horizon_days,hits=hits,rebuilt=rebuilt),
         selected_windows=selected)
+    if strict_source_identity:
+        result['closed_windows']=closed
+    return result

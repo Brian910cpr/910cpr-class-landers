@@ -107,6 +107,35 @@ class LayeredPublicationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing"):
                 run(directory)
 
+    def test_strict_cache_requires_exact_classified_window_closure(self):
+        import tempfile
+        from scripts import layered_day_cache as cache
+        self.sources.append(dict(source_event_id='offsite', start=self.at(11,'09:00').isoformat(),
+            end=self.at(11,'11:00').isoformat(), instructor='Brian Ennis', location='offsite',
+            course_id='210549'))
+        def run(directory):
+            return cache.cached_calculate(self.windows, self.sources, self.courses, self.policy,
+                self.resources, self.now, lambda w:(w['start'],w['end']), lambda w,c:True,
+                self.coverage, self.policy.get('travel_minutes'), cache_dir=directory,
+                strict_source_identity=True)
+        with tempfile.TemporaryDirectory() as directory:
+            first = run(directory)
+            second = run(directory)
+            self.assertFalse(first['reports'])
+            self.assertEqual(first['closed_windows'][0]['reason'], 'missing_directional_travel_rule')
+            self.assertEqual(second['closed_windows'][0]['window_id'],
+                             self.windows[0]['source_availability_window'])
+            self.assertEqual(second['incremental_cache']['hits'], 1)
+        with tempfile.TemporaryDirectory() as directory, patch.object(cache, 'calculate',
+                return_value=dict(reports=[], issues=[dict(reason='unrelated warning')])):
+            with self.assertRaisesRegex(ValueError, 'unique calculation disposition'):
+                run(directory)
+        bad = copy.deepcopy(first)
+        bad['closed_windows'][0]['window_id'] = 'wrong-source-id'
+        with tempfile.TemporaryDirectory() as directory, patch.object(cache, 'calculate', return_value=bad):
+            with self.assertRaisesRegex(ValueError, 'matching classified evidence'):
+                run(directory)
+
     def test_operational_page_never_calls_legacy_route_or_v1_consolidation(self):
         from scripts import block_start_time_selector as selector
         from scripts import layered_day_cache, layered_publication_adapter, canonical_operational_probe
