@@ -29,7 +29,7 @@
   if (!form) return;
   const field = name => form.elements.namedItem(name);
   const defaults = {'#group-other':'','#group-acls':'AHA ACLS Group','#group-pals':'AHA PALS Group',
-    '#group-heartsaver':'AHA Heartsaver First Aid CPR AED','#group-hsi':'HSI Group Training','#group-arc':'American Red Cross Group Training'};
+    '#group-family-cpr':'AHA Family & Friends CPR Group','#group-heartsaver':'AHA Heartsaver First Aid CPR AED','#group-hsi':'HSI Group Training','#group-arc':'American Red Cross Group Training'};
   const frame = document.querySelector('[data-bls-group-frame]');
   if (frame?.dataset?.src) {
     frame.addEventListener('load', () => {

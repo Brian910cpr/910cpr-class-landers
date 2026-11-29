@@ -29,18 +29,18 @@ test('canonical form does not silently default to BLS and BLS carries quote sele
     program:'AHA BLS Group',headcount:'8',preferred_times:'2026-12-07 at 10:00 Eastern',comments:'Format: HeartCode BLS Online plus hands-on skills\nSetting: 910CPR mobile classroom'
   });
 });
-test('public group chooser has six real paths and does not expose obsolete group package prices',()=>{
+test('public group chooser has seven real paths and does not expose obsolete group package prices',()=>{
   const html=from('docs/group-training.html'), old=from('docs/request_group_session.html');
   assert.equal([...html.matchAll(/data-group-request/g)].length,1);
   assert.match(html,/href="#group-bls">Get BLS Group Quote/);
-  for(const slug of ['heartsaver','arc','hsi','acls','pals'])assert.match(html,new RegExp('id="group-'+slug+'"'));
+  for(const slug of ['heartsaver','arc','hsi','acls','pals','family-cpr'])assert.match(html,new RegExp('id="group-'+slug+'"'));
   assert.doesNotMatch(old,/\$(?:700|999) for up to 12 participants/);
   assert.doesNotMatch(html,/request_group_session\.html/);
 });
 
 test('family pages target the selected Group Training bookmark, and BLS reuses its quote calendar in place',()=>{
   const html=from('docs/group-training.html');
-  for(const slug of ['bls','heartsaver','arc','hsi','acls','pals']){
+  for(const slug of ['bls','heartsaver','arc','hsi','acls','pals','family-cpr']){
     assert.match(from('docs/'+slug+'.html'),new RegExp('href="/group-training.html#group-'+slug+'"'));
     assert.equal([...html.matchAll(new RegExp('id="group-'+slug+'"','g'))].length,1);
     assert.match(html,new RegExp('href="#group-'+slug+'"'));
@@ -73,4 +73,16 @@ test('hash changes on the open page select the correct request or load the BLS g
   location.hash='#group-bls';navigate();
   assert.equal(frame.hidden,false);
   assert.equal(frame.src,'/bls-group/?embedded=1');
+});
+
+test('all family selectors end with an illustrated Group Training card and CTA',()=>{
+  for(const slug of ['bls','heartsaver','arc','hsi','acls','pals','family-cpr']){
+    const page=from('docs/'+slug+'.html');
+    const card=page.match(/<section class="course-selector-footer" id="group"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(card,slug);
+    assert.match(card,/<img src="\/images\/[^"]+"[^>]+alt="[^"]+"/);
+    assert.match(card,new RegExp('href="/group-training.html#group-'+slug+'"'));
+    assert.ok(page.indexOf(card)<page.indexOf('<div id="skills-course-option-list"'),slug);
+  }
+  assert.equal(visit('/group-training.html#group-family-cpr').fields.program,'AHA Family & Friends CPR Group');
 });
