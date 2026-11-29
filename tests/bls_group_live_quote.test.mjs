@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../docs/bls-group/index.html', import.meta.url), 'utf8');
-const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
 const clock=Date.parse('2026-11-30T14:01:00Z');
 function calculator({payload=null}={}) {
   let now=clock, printed=0, downloaded=null, fetched=0;
@@ -21,7 +21,7 @@ function calculator({payload=null}={}) {
   const document={
     getElementById:id=>nodes[id],body:{append(){}},createElement:()=>({click(){},remove(){}})
   };
-  vm.runInNewContext(js,{document,Intl,Number,Object,location,
+  vm.runInNewContext(js,{document,Intl,Number,Object,location,URLSearchParams,
     Date:class extends Date{static now(){return now;}},
     window:{addEventListener(){},setTimeout(){},print(){printed++;}},
     URL:{createObjectURL(blob){downloaded=blob;return 'blob:test';},revokeObjectURL(){}},Blob,
@@ -90,13 +90,15 @@ test('Schedule Now opens the BLS Group calendar and start controls and a missing
   assert.match(nodes['calendar-status'].textContent,/No confirmed openings/);
   nodes['training-date'].value='2026-12-10'; nodes['training-time'].value='13:30';
   nodes['request-time'].listeners.click({preventDefault(){}});
-  const draft=decodeURIComponent(x.location.href);
-  assert.match(draft,/^mailto:brian@910cpr\.com/);
-  assert.match(draft,/2026-12-10 at 13:30/);
-  assert.match(draft,/request a BLS Group class/);
-  assert.match(draft,/Class length: 2 to 2\.5 hours/);
-  assert.doesNotMatch(draft,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?/i);
-  assert.match(draft,/Estimated total: \$832\.40/);
+  const handoff = new URL(x.location.href,'https://www.910cpr.com');
+  assert.equal(handoff.pathname,'/group-training.html');
+  assert.equal(handoff.hash,'#request-form');
+  assert.deepEqual(Object.fromEntries(handoff.searchParams),{program:'AHA BLS Group',headcount:'12',format:'book',setting:'facility',preferred_date:'2026-12-10',preferred_time:'13:30'});
+  nodes['request-without-time'].listeners.click({preventDefault(){}});
+  const withoutTime = new URL(x.location.href,'https://www.910cpr.com');
+  assert.equal(withoutTime.pathname,'/group-training.html');
+  assert.equal(withoutTime.searchParams.get('format'),'book');
+  assert.equal(withoutTime.searchParams.has('preferred_date'),false);
 });
 const snapshot={schemaVersion:'bls-group-windows.v1',publishedAt:'2026-11-30T14:00:00Z',
   validUntil:'2026-11-30T14:04:00Z',windows:[

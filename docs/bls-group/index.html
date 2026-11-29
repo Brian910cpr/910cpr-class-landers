@@ -75,7 +75,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
 
-<header><a href="/" aria-label="910CPR home">910CPR</a></header>
+<header><a href="/" aria-label="910CPR home">910CPR</a> · <a href="/group-training.html">All group training</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">American Heart Association · Group training</p>
@@ -140,7 +140,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
     <p id="calendar-feedback" role="status"></p>
     <a class="request-time" id="request-time" href="/group-training.html#request-form">Request this time</a>
-    <p class="note">Choosing a time is not a reservation. <a href="/group-training.html#request-form">Ask about another date or request without a date.</a></p>
+    <p class="note">Choosing a time is not a reservation. <a id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Ask about another date or request without a date.</a></p>
   </section>
 </main>
 <script>
@@ -171,6 +171,20 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   const suggested = get('verified-time'), availableDays = get('verified-date'), calendar = get('group-calendar');
   const status = get('calendar-status'), feedback = get('calendar-feedback');
   let currentQuote = null, slots = [], validUntil = 0;
+  const selected = new URLSearchParams(location.search || '');
+  if (/^[1-9]\d{0,3}$|^10000$/.test(selected.get('headcount')||'')) headcount.value=selected.get('headcount');
+  if (selected.get('format')==='heartcode') formats.querySelector('[value="heartcode"]').checked=true;
+  if (selected.get('setting')==='bus') path.value='bus';
+  const requestHref = withTime => {
+    const params = new URLSearchParams({program:'AHA BLS Group'});
+    if (currentQuote) {
+      params.set('headcount',String(headcount.valueAsNumber));
+      params.set('format',formats.querySelector('input:checked')?.value==='heartcode'?'heartcode':'book');
+      params.set('setting',path.value==='bus'?'bus':'facility');
+    }
+    if (withTime) { params.set('preferred_date',day.value);params.set('preferred_time',start.value); }
+    return '/group-training.html?'+params.toString()+'#request-form';
+  };
   function downloadPdf(lines) {
     // Quote lines are generated from fixed labels, picked format and validated numbers only.
     const literal = value => value.replace(/[^ -~]/g,'-').replace(/[\\()]/g,'\\$&');
@@ -308,12 +322,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       feedback.textContent='Choose a future date and preferred start time, or use the option to request without a date.';
       return;
     }
-    location.href=mailDraft('brian@910cpr.com','BLS Group scheduling request',[
-      'I would like to request a BLS Group class:',
-      `Preferred start (Eastern): ${day.value} at ${start.value}`,
-      `Setting: ${path.value==='bus'?'910CPR training bus':'Our facility'}`,
-      'Training address or city:','Name and best contact:','',...currentQuote.lines
-    ]);
+    location.href=requestHref(true);
+  });
+  get('request-without-time').addEventListener('click',event=>{
+    event.preventDefault();
+    location.href=requestHref(false);
   });
   update();
   if(location.hash==='#group-calendar')openCalendar();
