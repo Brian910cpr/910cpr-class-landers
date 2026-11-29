@@ -1095,6 +1095,9 @@ def render_html(payload: dict[str, Any]) -> str:
         if isinstance(option, dict) and option.get("course_id")
     }
     page_family = str(page_config.get("family") or "BLS")
+    group_footer = '''        <div class="course-selector-footer">
+          <a id="group" href="/bls-group/">BLS Group</a>
+        </div>''' if page_family == 'BLS' else ''
     course_options_by_id: dict[str, dict[str, Any]] = {
         course_id: {
             "courseId": course_id,
@@ -1516,6 +1519,7 @@ def render_html(payload: dict[str, Any]) -> str:
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
         </div>
+{group_footer}
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
       <div id="calendar-time-filters"></div>
