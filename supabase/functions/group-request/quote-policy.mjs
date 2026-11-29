@@ -3,6 +3,28 @@
 const manual = reason => ({type: 'manual_quote', reason, booked: false});
 const cents = value => Number.isSafeInteger(value) && value >= 0;
 
+const BLS_GROUP = Object.freeze({courseKey:'aha-bls-group', durationMinutes:300, instructorCents:35000});
+const AHA_BLS_MATERIALS = Object.freeze({book:'25-1102', heartcode:'25-3553'});
+
+function configuredBlsGroup(input, rule, policy) {
+  if (!Object.hasOwn(AHA_BLS_MATERIALS, input.materialOption)) return manual('material_selection');
+  const sku = AHA_BLS_MATERIALS[input.materialOption];
+  const rates = Array.isArray(rule.materialRates) ? rule.materialRates.filter(rate => rate?.sku === sku) : [];
+  if (rule.courseKey !== BLS_GROUP.courseKey || rule.durationMinutes !== BLS_GROUP.durationMinutes
+      || rule.instructorCents !== BLS_GROUP.instructorCents || !cents(rule.maxPeople) || rule.maxPeople < 1
+      || rates.length !== 1 || !cents(rates[0].unitCents) || rates[0].unitCents <= 0) {
+    return manual('rates_unavailable');
+  }
+  if (input.headcount > rule.maxPeople) return manual('headcount_review');
+  const materialsCents = input.headcount * rates[0].unitCents;
+  const subtotalCents = rule.instructorCents + materialsCents;
+  if (!cents(subtotalCents)) return manual('rates_unavailable');
+  return {type:'estimate', booked:false, ...BLS_GROUP, subtotalCents, currency:'USD',
+    headcount:input.headcount, provider:input.provider, family:input.family,
+    materialOption:input.materialOption, materialSku:sku, materialUnitCents:rates[0].unitCents,
+    materialsCents, priceVersion:policy.version, expiresAtMs:policy.expiresAtMs};
+}
+
 export function calculateGroupQuote(input, policy, nowMs) {
   if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(policy?.expiresAtMs)
       || policy.expiresAtMs <= nowMs || typeof policy?.version !== 'string'
@@ -17,6 +39,7 @@ export function calculateGroupQuote(input, policy, nowMs) {
   const matches = policy.rules.filter(rule => rule?.provider === input.provider && rule.family === input.family && rule?.setting === input.setting);
   if (matches.length !== 1) return manual('package_review');
   const r = matches[0];
+  if (input.provider === 'aha' && input.family === 'bls') return configuredBlsGroup(input, r, policy);
   if (!cents(r.baseCents) || !cents(r.additionalPersonCents) || !cents(r.included)
       || !cents(r.maxPeople) || r.maxPeople < 1 || r.included > r.maxPeople) return manual('rates_unavailable');
   if (input.headcount > r.maxPeople) return manual('headcount_review');

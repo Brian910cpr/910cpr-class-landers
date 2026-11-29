@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {calculateGroupQuote as quote} from '../supabase/functions/group-request/quote-policy.mjs';
 
 const now = 1000;
-const input = {provider:'aha', family:'bls', setting:'facility', headcount:12, verifiedServiceZone:true};
-const testPackage = {provider:'aha', family:'bls', setting:'facility', baseCents:12345, additionalPersonCents:1000, included:8,maxPeople:12};
+const input = {provider:'aha', family:'heartsaver', setting:'facility', headcount:12, verifiedServiceZone:true};
+const testPackage = {provider:'aha', family:'heartsaver', setting:'facility', baseCents:12345, additionalPersonCents:1000, included:8,maxPeople:12};
 const fixture = {version:'synthetic-only', expiresAtMs:1200, currency:'USD',rules:[testPackage]};
 test('server-supplied rate computes exact cents without a date, slot hold, or payment',()=>{
   assert.deepEqual(quote({...input, price:1},fixture,now),{type:'estimate',booked:false,subtotalCents:16345,
-    currency:'USD',headcount:12,provider:'aha',family:'bls',priceVersion:'synthetic-only',expiresAtMs:1200});
+    currency:'USD',headcount:12,provider:'aha',family:'heartsaver',priceVersion:'synthetic-only',expiresAtMs:1200});
   assert.equal(quote({...input,headcount:4},fixture,now).subtotalCents,12345);
 });
 test('unsupported family, bus, unknown service zone, excess headcount, and stale pricing request review',()=>{
@@ -39,4 +39,34 @@ test('each certifier and course requires its own rate, never the AHA rate by def
     assert.equal(priced.provider,provider);
     assert.equal(priced.family,family);
   }
+});
+
+const bls = {...input, family:'bls', materialOption:'book'};
+const blsRule = {provider:'aha', family:'bls', setting:'facility', courseKey:'aha-bls-group',
+  durationMinutes:300, instructorCents:35000, maxPeople:12,
+  materialRates:[{sku:'25-1102',unitCents:2234},{sku:'25-3553',unitCents:4040}]};
+const blsPolicy = {...fixture, rules:[testPackage,blsRule]};
+
+test('trusted BLS Group rates yield one instructor charge and exactly one selected item per participant', ()=>{
+  const result = quote({...bls, price:1, instructorCents:1, materialSku:'wrong', durationMinutes:60},blsPolicy,now);
+  assert.deepEqual(result,{type:'estimate',booked:false,courseKey:'aha-bls-group',durationMinutes:300,
+    instructorCents:35000,subtotalCents:61808,currency:'USD',headcount:12,provider:'aha',family:'bls',
+    materialOption:'book',materialSku:'25-1102',materialUnitCents:2234,materialsCents:26808,
+    priceVersion:'synthetic-only',expiresAtMs:1200});
+  assert.equal(quote({...bls,materialOption:'heartcode'},blsPolicy,now).subtotalCents,83480);
+  assert.equal(quote({...bls,headcount:1},blsPolicy,now).subtotalCents,37234);
+});
+test('BLS Group refuses missing material prices, invalid course mapping, capacity, or cross-setting rates', ()=>{
+  for (const materialOption of ['', '__proto__', 'BLS Provider Manual', null]) {
+    assert.equal(quote({...bls,materialOption},blsPolicy,now).reason,'material_selection');
+  }
+  const oldBls = {...testPackage,family:'bls'};
+  for (const rule of [oldBls,{...blsRule,instructorCents:34000},{...blsRule,durationMinutes:120},
+    {...blsRule,materialRates:[blsRule.materialRates[0],blsRule.materialRates[0]]},
+    {...blsRule,materialRates:[blsRule.materialRates[1]]}, {...blsRule,materialRates:[{sku:'25-1102',unitCents:0}]}]) {
+    assert.equal(quote(bls,{...fixture,rules:[rule]},now).reason,'rates_unavailable');
+  }
+  assert.equal(quote({...bls,headcount:13},blsPolicy,now).reason,'headcount_review');
+  assert.equal(quote({...bls,setting:'bus'},blsPolicy,now).reason,'package_review');
+  assert.equal(quote(bls,blsPolicy,1200).reason,'rates_unavailable');
 });
