@@ -218,6 +218,46 @@
       display: grid;
       gap: 14px;
     }
+    .course-selector-footer {
+      display: grid;
+      grid-template-columns: minmax(150px, 28%) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .course-selector-footer img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1.8;
+      object-fit: cover;
+      object-position: 75% 50%;
+      border-radius: 9px;
+      display: block;
+    }
+    .course-selector-footer h3 { margin: 0 0 4px; }
+    .course-selector-footer p { margin: 0; }
+    .course-selector-footer a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 16px;
+      border: 1px solid var(--accent-dark);
+      border-radius: 999px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-weight: 750;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .course-selector-footer a:hover,
+    .course-selector-footer a:focus-visible { text-decoration: underline; }
+    @media (max-width: 620px) {
+      .course-selector-footer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .course-selector-footer img { aspect-ratio: 2.05; }
+    }
     .course-selector-top {
       display: flex;
       align-items: end;
@@ -847,6 +887,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
         </div>
+
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
       <div id="calendar-time-filters"></div>
@@ -896,7 +937,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/family_cpr.json?v=2026-11-29T02%3A43%3A29.353133%2B00%3A00";
+    const availabilityUrl = "/data/block-selector-availability/family_cpr.json?v=2026-11-29T03%3A01%3A05.022966%2B00%3A00";
     const courseOptions = [{"courseId": "252737", "courseName": "Family & Friends CPR", "family": "Heartsaver", "variant": "family-cpr", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["family-cpr", "family", "family-friends", "family-and-friends", "friends"], "iconLabel": "CPR", "imageUrl": "/images/FF-CPR-2.jpg", "imageFit": "contain", "imageAlt": "Family CPR practice with an infant CPR manikin", "deliveryBadge": "IN-PERSON", "clarification": "Relaxed, hands-on CPR practice for families and community members. No certification card is included.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 45, "fullWidth": false, "skillsContexts": [], "details": {}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const optionGroups = {"Heartsaver": {"family": "Heartsaver", "label": "Family & Friends CPR", "courseIds": ["252737"]}};
