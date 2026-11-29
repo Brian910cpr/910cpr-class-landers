@@ -182,6 +182,13 @@ def selected_public_page_live_windows(live_payload: dict[str, Any], location_res
     seen_source_ids = set()
     for index, window in enumerate(raw_blocks, start=1):
         if not generate_dynamic_offers.valid_available_window(window):
+            # In restricted proof, malformed eligible source rows are missing
+            # evidence, not a smaller denominator. Ordinary publication is unchanged.
+            if (strict_source_identity and window.get("availability_status") == "available"
+                    and window.get("source_type") in {"google_calendar", "inverse_google_calendar"}
+                    and (window.get("inverse_generated") is not True or clean_text(window.get("source_calendar_id"))
+                         in APPROVED_INVERSE_AVAILABILITY_SOURCE_CALENDAR_IDS)):
+                raise BlockSelectorInputError("Invalid eligible raw availability window bounds")
             continue
         block_id = live_snapshot_block_id(window, index)
         if window.get('source_type') not in {'google_calendar', 'inverse_google_calendar'}:

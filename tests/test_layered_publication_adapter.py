@@ -80,6 +80,20 @@ class LayeredPublicationTests(unittest.TestCase):
             windows, _ = selector.selected_public_page_live_windows({}, {})
             self.assertEqual(windows[0]["source_availability_window"], "live_availability_snapshot[1]")
 
+    def test_strict_rehearsal_does_not_silently_drop_malformed_eligible_raw_window(self):
+        from scripts import block_start_time_selector as selector
+        malformed = dict(source_type="google_calendar", availability_status="available",
+                         source_event_id="fixture-invalid-bounds")
+        payload = {"availability_blocks": [malformed]}
+        with self.assertRaisesRegex(selector.BlockSelectorInputError, "Invalid eligible raw"):
+            selector.selected_public_page_live_windows(payload, {}, strict_source_identity=True)
+        windows, _ = selector.selected_public_page_live_windows(payload, {})
+        self.assertEqual(windows, [])
+        # A closed block is not a claimed availability window.
+        malformed["availability_status"] = "unavailable"
+        windows, _ = selector.selected_public_page_live_windows(payload, {}, strict_source_identity=True)
+        self.assertEqual(windows, [])
+
     def test_strict_cache_checks_identity_on_hits_and_rejects_duplicates(self):
         import tempfile
         from scripts.layered_day_cache import cached_calculate
