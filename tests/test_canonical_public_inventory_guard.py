@@ -10,6 +10,20 @@ from scripts.build_index_and_sitemap import schedule_future_to_public_session
 
 
 class CanonicalPublicInventoryGuardTests(unittest.TestCase):
+    def setUp(self):
+        with tempfile.NamedTemporaryFile(mode="w", delete=False) as proof:
+            row = self.row()
+            json.dump({"sessions": {row["session_id"]: {"course_id": row["course_id"],
+                       "starts_at": row["start_at"], "location": row["location_display"]}}}, proof)
+        path = Path(proof.name)
+        self.addCleanup(path.unlink)
+        guard = patch("scripts.class_registration_routing.CAPABILITIES", path)
+        guard.start()
+        self.addCleanup(guard.stop)
+
+    def test_unverified_upcoming_class_is_withheld(self):
+        self.assertIsNone(schedule_future_to_public_session(
+            self.row(session_id="98760000", registration_url="/register/?session=98760000")))
     def row(self, **overrides):
         source = {
             "session_id": "98765432",

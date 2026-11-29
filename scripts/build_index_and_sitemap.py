@@ -556,6 +556,13 @@ def schedule_future_to_public_session(session: dict) -> dict | None:
     if not course_allows_classes_inventory(visibility_token, visibility_policy):
         return None
 
+    # Require a verified native checkout identity in addition to a public time.
+    action = registration_action({**session, "session_id": session_id, "start_at": start_sort,
+                                  "location_display": session.get("location_display") or session.get("location_name") or location_name}, verified_only=True)
+    if action["mode"] != "native":
+        return None
+    register_url = action["href"]
+
     return {
         "session_id": session_id,
         "course_id": course_id if is_valid_course_token(course_id) else "",
