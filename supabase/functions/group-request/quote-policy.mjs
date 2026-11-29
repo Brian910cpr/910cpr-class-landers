@@ -7,11 +7,14 @@ export function calculateGroupQuote(input, policy, nowMs) {
   if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(policy?.expiresAtMs)
       || policy.expiresAtMs <= nowMs || typeof policy?.version !== 'string'
       || !policy.version || policy.currency !== 'USD' || !Array.isArray(policy.rules)) return manual('rates_unavailable');
+  const autoFamilies = new Map([['aha', ['bls', 'heartsaver']],
+    ['arc', ['bls', 'cpr-aed']], ['hsi', ['bls', 'cpr-aed']]]);
+  if (!autoFamilies.get(input?.provider)?.includes(input.family)) return manual('custom_program');
   if (!['facility', 'bus'].includes(input?.setting) || input?.verifiedServiceZone !== true)
     return manual('location_review');
   if (!Number.isSafeInteger(input.headcount) || input.headcount <= 0 || input.headcount > 10000)
     return manual('headcount_review');
-  const matches = policy.rules.filter(rule => rule?.family === input.family && rule?.setting === input.setting);
+  const matches = policy.rules.filter(rule => rule?.provider === input.provider && rule.family === input.family && rule?.setting === input.setting);
   if (matches.length !== 1) return manual('package_review');
   const r = matches[0];
   if (!cents(r.baseCents) || !cents(r.additionalPersonCents) || !cents(r.included)
@@ -21,5 +24,5 @@ export function calculateGroupQuote(input, policy, nowMs) {
   if (!cents(subtotalCents) || subtotalCents <= 0) return manual('rates_unavailable');
   // A missing/requested date may receive an estimate, never a reservation.
   return {type:'estimate', booked:false, subtotalCents, currency:'USD',
-    headcount:input.headcount, priceVersion:policy.version, expiresAtMs:policy.expiresAtMs};
+    headcount:input.headcount, provider:input.provider, family:input.family, priceVersion:policy.version, expiresAtMs:policy.expiresAtMs};
 }

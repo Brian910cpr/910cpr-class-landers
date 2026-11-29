@@ -32,6 +32,20 @@
   const industryContext = form.querySelector('[data-group-industry-context]');
   const neutralProgram = 'Not sure / help us choose';
   const originLine = industry ? `Industry page: ${industry}` : '';
+  const keys = new URLSearchParams(window.location.search).getAll('group');
+  const sourcePrograms = new Map([
+    ['bls', 'BLS On-Site'], ['heartsaver', 'First Aid / CPR / AED'],
+    ['acls', 'ACLS'], ['pals', 'PALS'],
+  ]);
+  const linkedPrograms = new Map([
+    ['arc-bls', 'American Red Cross BLS'], ['arc-cpr', 'American Red Cross CPR / AED'],
+    ['hsi-bls', 'HSI BLS'], ['hsi-cpr', 'HSI CPR / AED'],
+  ]);
+  for (const [key, name] of linkedPrograms) {
+    sourcePrograms.set(key, name);
+    if (program.tagName === 'SELECT') program.add(new Option(name, name));
+  }
+  const sourceProgram = keys.length === 1 ? sourcePrograms.get(keys[0]) : undefined;
   if (industry) {
     // The generic tab script initializes asynchronously; do not let it override neutral intake.
     document.querySelector('#slug-tabs-group-training')?.removeAttribute('data-sync-program');
@@ -42,6 +56,16 @@
       industryContext.hidden = false;
       industryContext.textContent = `Request for ${industry}. Choose a course family or select Help us choose.`;
     }
+  }
+
+  if (sourceProgram) {
+    document.querySelector('#slug-tabs-group-training')?.removeAttribute('data-sync-program');
+    program.value = sourceProgram;
+  }
+  const quoteButtonLabel = () => ['ACLS', 'PALS'].includes(program.value)
+    ? 'Request a written quote' : 'Request my quote';
+  function updateQuoteButton() {
+    if (!sending && !received && !frozenBody) button.textContent = quoteButtonLabel();
   }
 
   const started = Date.now();
@@ -136,6 +160,8 @@
     void loadWindows();
   }
 
+  updateQuoteButton();
+  program.addEventListener('change', updateQuoteButton);
   button.disabled = false;
   form.addEventListener('submit', async event => {
     event.preventDefault();

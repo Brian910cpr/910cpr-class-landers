@@ -35,6 +35,7 @@ async function setup({query='',snapshot=positive,post=[],valid=true,hostname='ww
   const buttons = new Field({type:'submit'});
   const status = new Field();
   const named = Object.fromEntries(Object.entries(baseFields).map(([k,value])=>[k,new Field({value})]));
+  named.program.tagName='SELECT';
   const date = new Field({type:'date'}), picker = new Field({hidden:true}), selection = new Field({tagName:'SELECT'});
   const windowStatus = new Field(), industryContext = new Field({hidden:true}), setting = new Field({tagName:'SELECT'});
   const timers = [], requests = [], generatedIds = [];
@@ -237,4 +238,18 @@ test('public branch preview can validate fields but never sends a group request'
   await x.submit();
   assert.equal(x.posts().length,0);
   assert.match(x.status.textContent,/Preview validated.*No group request, booking, or payment/);
+});
+
+test('group bookmarks preselect only the exact course family and make ACLS/PALS request-only',async()=>{
+  for(const [family,program] of [['bls','BLS On-Site'],['heartsaver','First Aid / CPR / AED'],['acls','ACLS'],['pals','PALS'],['arc-bls','American Red Cross BLS'],['arc-cpr','American Red Cross CPR / AED'],['hsi-bls','HSI BLS'],['hsi-cpr','HSI CPR / AED']]){
+    const x=await setup({query:'?group='+family});
+    assert.equal(x.named.program.value,program);
+    assert.equal(x.buttons.textContent,['acls','pals'].includes(family)?'Request a written quote':'Request my quote');
+    await x.submit();
+    assert.equal(x.postBody().program,program);
+    assert.equal(x.postBody().preferred_times,'');
+  }
+  for(const query of ['?group=__proto__','?group=BLS','?group=acls&group=pals']){
+    assert.equal((await setup({query})).named.program.value,'BLS On-Site');
+  }
 });

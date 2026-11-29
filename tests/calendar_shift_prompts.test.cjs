@@ -73,3 +73,17 @@ test("Mounts without opt-in keep existing controls and do not load artwork", () 
   assert.equal(host.find(e => e.className === "calendar-shift-prompt").length, 0);
   assert.equal(host.find(e => e.type === "checkbox").length, BUCKETS.length);
 });
+
+test('direct family #group link scrolls to a real alternate path without filtering or booking',()=>{
+  let scrolls=0;
+  const groupDoc={...doc,defaultView:{location:{pathname:'/bls',hash:'#group'},requestAnimationFrame:fn=>fn()},
+    getElementById:()=>null,createElement:tag=>{
+      const item=new Element(tag,groupDoc);item.scrollIntoView=()=>scrolls++;return item;
+    }};
+  const host=new Element('div',groupDoc);Object.assign(host,{ownerDocument:groupDoc,dataset:{}});
+  const app=mount(host,{today:()=> '2026-11-30',onChange:()=>assert.fail('Group browsing must not change individual filters')});
+  const group=host.find(el=>el.id==='group')[0];
+  assert.equal(group.find(el=>el.tag==='a')[0].href,'/group-training.html?group=bls#request-form');
+  assert.equal(scrolls,1);
+  assert.equal(app.constraints.active,false);
+});
