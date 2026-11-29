@@ -38,6 +38,12 @@ for (const {random, image, ranges, times} of cases) {
     assert.deepEqual(extras, []);
     const [photo] = button.find(e => e.tag === "img");
     assert.equal(photo.alt, "");
+    assert.equal(button.children[0].className, "calendar-shift-picture");
+    assert.equal(button.children[1].className, "calendar-shift-copy");
+    const quotes = button.find(e => e.className === "calendar-shift-quote").map(e => e.textContent);
+    assert.equal(new Set(quotes).size, 3);
+    assert.ok(quotes.every(q => q.startsWith("“") && q.endsWith("”")));
+    assert.match(button.getAttribute("aria-label"), /^Show .+ classes$/);
     assert.ok(fs.statSync("docs" + photo.src).size < 4096);
     assert.match(photo.src, new RegExp(`/${image}\\.webp$`));
     assert.equal(controller.constraints.active, false);

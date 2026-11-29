@@ -13,9 +13,9 @@
     { id: "late-pm", label: "Late PM", min: 1260, max: 1440, range: "9:00 PM–12:00 AM" },
   ];
   const SHIFT_PROMPTS = [
-    { image: "after-work", caption: "Off at five. Can I still make it?", filterLabel: "5 PM to midnight", buckets: ["evening", "late-pm"] },
-    { image: "morning", caption: "I clock in at three. Anything in the morning?", filterLabel: "Morning, 6 AM to noon", buckets: ["am"] },
-    { image: "overnight", caption: "Third shift here. Anything after midnight?", filterLabel: "Overnight, midnight to 6 AM", buckets: ["early-am"] },
+    { image: "after-work", quotes: ["Off at five. Can I still make it?", "Anything after dinner?", "My day shift rules out mornings."], filterLabel: "5 PM to midnight", buckets: ["evening", "late-pm"] },
+    { image: "morning", quotes: ["I clock in at three.", "Can I knock this out before lunch?", "Coffee first. CPR right after."], filterLabel: "Morning, 6 AM to noon", buckets: ["am"] },
+    { image: "overnight", quotes: ["Third shift here.", "Anything after midnight?", "Can I get it done before sunrise?"], filterLabel: "Overnight, midnight to 6 AM", buckets: ["early-am"] },
   ];
   const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const DAY_TOKEN = "(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?";
@@ -270,7 +270,8 @@
     attentionHint.className = "calendar-filter-attention-hint";
     attentionHint.textContent = "Too many choices? Narrow your options here.";
     const intro = doc.createElement("div");
-    intro.append(heading, attentionHint);
+    intro.className = "calendar-shift-controls";
+    intro.append(heading, attentionHint, quick, row, hint, status);
     let suggestion;
     let shift;
     if (showShiftPrompt) {
@@ -278,29 +279,35 @@
       const portrait = doc.createElement("img");
       portrait.src = `/images/characters/shift-filters/${shift.image}.webp`;
       portrait.alt = "";
-      portrait.width = 84;
-      portrait.height = 84;
+      portrait.width = 112;
+      portrait.height = 112;
       portrait.loading = "lazy";
       portrait.decoding = "async";
       suggestion = doc.createElement("button");
       suggestion.type = "button";
       suggestion.className = "calendar-shift-prompt";
       suggestion.setAttribute("aria-pressed", "false");
+      const picture = doc.createElement("span");
+      picture.className = "calendar-shift-picture";
+      picture.append(portrait);
       const copy = doc.createElement("span");
-      const question = doc.createElement("span");
-      question.textContent = shift.caption;
+      copy.className = "calendar-shift-copy";
+      for (const quote of shift.quotes) {
+        const line = doc.createElement("span");
+        line.className = "calendar-shift-quote";
+        line.textContent = `“${quote}”`;
+        copy.append(line);
+      }
       const action = doc.createElement("strong");
       action.textContent = `Show ${shift.filterLabel} classes`;
-      copy.append(question, action);
-      suggestion.append(portrait, copy);
-      const header = doc.createElement("div");
-      header.className = "calendar-shift-header";
-      header.append(intro, suggestion);
-      timingPill.append(header);
+      suggestion.setAttribute("aria-label", action.textContent);
+      copy.append(action);
+      suggestion.append(picture, copy);
+      timingPill.classList.add("calendar-shift-layout");
+      timingPill.append(intro, suggestion);
     } else {
       timingPill.append(intro);
     }
-    timingPill.append(quick, row, hint, status);
     timingPill.classList.add("calendar-filter-attention");
     function stopAttention() {
       timingPill.classList.remove("calendar-filter-attention");
