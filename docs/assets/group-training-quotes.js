@@ -27,12 +27,12 @@
   };
   const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
   const safeCount = count => /^[1-9][0-9]{0,3}$|^10000$/.test(String(count)) ? Number(count) : null;
-  const standardGroupMax = 15;
+  const standardGroupMax = 15, splitGroupSize = 12;
   function estimate(course, count, selected) {
     if (!course) return null;
     const people = safeCount(count);
     if (people === null && (course.rate > 0 || Object.entries(course.addons).some(([key,a])=>a.perPerson&&selected.has(key)))) return null;
-    const groups = people === null ? 1 : Math.ceil(people/standardGroupMax);
+    const groups = people === null || people <= standardGroupMax ? 1 : Math.ceil(people/splitGroupSize);
     const rows = [[groups===1?'Group training fee':`Group training fee: ${groups} groups × ${money.format(course.base)}`,groups*course.base]];
     if (course.rate) rows.push([`Participants: ${people} × ${money.format(course.rate)}`,people*course.rate]);
     for (const [key,a] of Object.entries(course.addons)) {
@@ -62,7 +62,7 @@
       count===null?'Participant count: to be confirmed':`Participants: ${count}`,
       ...quote.rows.map(([label,amount])=>label+': '+money.format(amount)),
       (quote.groups>1?'Split-group estimated total: ':'Estimated total: ')+money.format(quote.total),
-      ...(quote.groups>1?['One combined class with additional instructors requires separate pricing.']:[])];
+      ...(quote.groups>1?['Split-group pricing uses up to 12 people per group.','One combined class with additional instructors requires separate pricing.']:[])];
     if (print) window.GroupQuoteDocument.print(lines);
     else window.GroupQuoteDocument.download(lines);
   }
@@ -76,7 +76,7 @@
     if (actions) actions.hidden = !quote;
     const multiple = (quote?.groups||0)>1;
     if (large) large.hidden = !multiple;
-    if (split && multiple) split.textContent = `This estimate covers ${quote.groups} groups, with no more than 15 per group.`;
+    if (split && multiple) split.textContent = `This estimate covers ${quote.groups} groups, with up to 12 per group.`;
     total.textContent = quote ? (multiple?'Split-group estimated total: ':'Estimated total: ')+money.format(quote.total) : 'Enter your headcount to see a total.';
   }
   function showVariant(family) {
@@ -109,7 +109,7 @@
     const chosen=[...addons.querySelectorAll('input:checked')].map(el=>current.addons[el.value]?.label).filter(Boolean);
     const plan=quote?.groups>1 ? (layout?.value==='instructor'
       ? 'Requested plan: one combined class with additional instructors; please provide a custom quote.'
-      : 'Requested plan: split into '+quote.groups+' groups (up to 15 per group).') : '';
+      : 'Requested plan: split into '+quote.groups+' groups (up to 12 per group).') : '';
     const summary=[plan,chosen.length?'Selected options: '+chosen.join('; '):'',quote?(quote.groups>1?'Website split-group estimate (not a confirmed price): ':'Website estimate (not a confirmed price): ')+money.format(quote.total):''].filter(Boolean).join('\n');
     if (summary) {
       const existing=String(event.formData.get('comments')||'').trim();
