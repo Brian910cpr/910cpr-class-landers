@@ -234,3 +234,24 @@ test('printed BLS quote identifies 910CPR and Brian before the estimate',()=>{
   assert.match(html,/quote-print-brand[\s\S]*<strong>910CPR<\/strong>[\s\S]*Call Brian · 910-395-5193<\/a>/);
   assert.match(html,/Pay\. Scheduling TBD\.[\s\S]*A date is reserved only once confirmed/);
 });
+
+test('bus scheduling caps at eight even if the feed supplies more seats; facility and requests are unaffected',async()=>{
+  const payload={...snapshot, windows:[
+    {...snapshot.windows[0],maxPeople:12},
+    {...snapshot.windows[0],setting:'bus',maxPeople:12}
+  ]};
+  const x=calculator({payload}),{nodes}=x;
+  nodes.headcount.valueAsNumber=8;nodes.headcount.update();
+  nodes['schedule-now'].listeners.click();await settle();
+  nodes['training-location'].value='bus';nodes['training-location'].update();
+  nodes['verified-date'].value='2026-12-10';nodes['verified-date'].update();
+  assert.equal(nodes['verified-date-wrap'].hidden,false);
+  assert.equal(nodes['verified-time-wrap'].hidden,false);
+  nodes.headcount.valueAsNumber=9;nodes.headcount.update();
+  assert.equal(nodes['verified-date-wrap'].hidden,true);
+  assert.equal(nodes['verified-time-wrap'].hidden,true);
+  assert.equal(nodes['group-checkout-summary'].hidden,true);
+  assert.match(nodes['request-without-time'].href,/headcount=9.*setting=bus/);
+  nodes['training-location'].value='facility';nodes['training-location'].update();
+  assert.equal(nodes['verified-date-wrap'].hidden,false);
+});
