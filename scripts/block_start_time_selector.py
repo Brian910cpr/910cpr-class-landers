@@ -1277,10 +1277,6 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                             else 'data/runtime/layered_day_cache') / page_key,
             horizon_days=90)
         windows = calculation.pop('selected_windows')
-        seated = seated_class_selector_offers(
-            schedule_future_payload=loaded.get("schedule_future"), selected_courses=selected_courses,
-            selected_course_ids=set(allowed_course_ids), course_rules=course_rules,
-            minimum_enrollment=0) if page_config.get("include_seated_classes", True) else []
         def layered_public_reasons(start, course):
             reasons = public_policy_reasons(start, str(course["course_id"]),
                 str(course.get("course_family") or course.get("family") or ""),
@@ -1298,6 +1294,11 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             if result.get("offers"):
                 raise BlockSelectorInputError("Operational rehearsal must not produce offers")
         else:
+            # Route admission is intentionally outside the canonical occupancy rehearsal.
+            seated = seated_class_selector_offers(
+                schedule_future_payload=loaded.get("schedule_future"), selected_courses=selected_courses,
+                selected_course_ids=set(allowed_course_ids), course_rules=course_rules,
+                minimum_enrollment=0) if page_config.get("include_seated_classes", True) else []
             result = publish(calculation, page_config, selected_courses, windows, reference_now,
                 lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
                 layered_public_reasons, seated)
