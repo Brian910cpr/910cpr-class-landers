@@ -190,7 +190,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <section class="section-box" id="group-bls" aria-labelledby="bls-group-quote-heading">
     <h2 id="bls-group-quote-heading">AHA BLS Group Quote &amp; Schedule</h2>
     <p><a href="/bls-group/">Open the standalone quote and calendar</a></p>
-    <iframe data-bls-group-frame data-src="/bls-group/?embedded=1&amp;calendar=filters-1&amp;quote=call-2" title="BLS Group quote and date and time selector" hidden style="display:block;width:100%;border:0;border-radius:12px;min-height:52rem"></iframe>
+    <iframe data-bls-group-frame data-src="/bls-group/?embedded=1&amp;calendar=filters-1&amp;quote=choose-or-request-1" title="BLS Group quote and date and time selector" hidden style="display:block;width:100%;border:0;border-radius:12px;min-height:52rem"></iframe>
   </section>
   <section class="request-form-grid group-training-request-grid">
     <section class="section-box request-form-card" id="request-form">
@@ -216,8 +216,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <label class="field"><span>City</span><input type="text" name="city" autocomplete="address-level2"></label>
           <label class="field"><span>On-site address</span><input type="text" name="address" autocomplete="street-address"></label>
           <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" name="headcount"></label>
-          <label class="field"><span>Desired dates / times</span><input type="text" name="preferred_times" placeholder="Any Thursday in May could work"></label>
         </div>
+        <label class="field"><span>What dates or times work for your team? (optional)</span><textarea name="preferred_times" rows="3" maxlength="500" placeholder="For example: Any Tuesday or Thursday after 2 p.m., or December 16 in the morning."></textarea></label>
         <label class="field"><span>Program</span><input id="program" type="text" name="program" required maxlength="200" placeholder="Course or credential your team needs"></label>
         <fieldset class="section-box group-price-options" data-group-price-options hidden>
           <legend>Group quote</legend>
@@ -243,14 +243,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </div>
           <p class="muted">This is an estimate. Sending a request doesn’t reserve a time or charge you.</p>
         </fieldset>
-        <details class="section-box" data-group-date-selector hidden>
-          <summary>Group date and time</summary>
-          <p class="muted">These are preferred times, not open appointments. We’ll confirm instructor availability. You can ask for any date or leave timing blank.</p>
-          <div class="grid-2">
-            <label class="field"><span>Preferred date</span><input type="date" data-group-preferred-date></label>
-            <label class="field"><span>Preferred start (Eastern)</span><input type="time" data-group-preferred-time></label>
-          </div>
-        </details>
         <label class="field"><span>Comments / special requests</span><textarea name="comments" placeholder="Tell us about course requirements, staff roles, timing constraints, and anything else we should know."></textarea></label>
         <div class="request-submit-row">
           <button class="button primary" type="submit" disabled>Send Request</button>
