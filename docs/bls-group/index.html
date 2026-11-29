@@ -161,10 +161,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   'use strict';
   const get = id => document.getElementById(id);
   const pricing = Object.freeze({
-    instructor: 35000,
     supplies: 2000,
-    book: Object.freeze({ cents: 2020, title: 'Print manuals', note: 'Each participant gets a print manual and completes the full course in person.' }),
-    heartcode: Object.freeze({ cents: 3800, title: 'HeartCode access codes', note: 'Each participant completes HeartCode BLS Online before attending the in-person skills session. No print manual is included.' })
+    book: Object.freeze({ groupRate: 35000, cents: 2020, title: 'Print manuals', note: 'Each participant gets a print manual and completes the full course in person.' }),
+    heartcode: Object.freeze({ groupRate: 25000, cents: 3800, title: 'HeartCode access codes', note: 'Each participant completes HeartCode BLS Online before attending the in-person skills session. No print manual is included.' })
   });
   const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   const money = cents => currency.format(cents / 100);
@@ -302,8 +301,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     }
     const groups=count<=standardGroupMax?1:Math.ceil(count/splitGroupSize);
     const multiple=groups>1;
-    const instructorTotal=groups*pricing.instructor;
-    const instructorLabel=multiple?'Instructor fee: '+groups+' groups x '+money(pricing.instructor):'Instructor fee';
+    const instructorTotal=groups*material.groupRate;
+    const instructorLabel=multiple?'Instructor fee: '+groups+' groups x '+money(material.groupRate):'Instructor fee';
     get('instructor-label').textContent=instructorLabel;
     get('instructor').textContent = money(instructorTotal);
     get('total-label').textContent=multiple?'Split-group estimated total':'Estimated total';

@@ -42,11 +42,12 @@ test('published calculator itemizes approved rates and responds to format and co
   assert.equal(nodes.material.textContent,'$242.40');
   selected.value='heartcode';
   nodes.format.update();
-  assert.equal(nodes.total.textContent,'$1,046.00');
+  assert.equal(nodes.instructor.textContent,'$250.00');
+  assert.equal(nodes.total.textContent,'$946.00');
   assert.equal(nodes.material.textContent,'$456.00');
   nodes.headcount.valueAsNumber=8;
   nodes.headcount.update();
-  assert.equal(nodes.total.textContent,'$814.00');
+  assert.equal(nodes.total.textContent,'$714.00');
 });
 
 test('invalid headcounts never show a total and the page cannot book or charge',()=>{
@@ -66,14 +67,14 @@ test('email draft, printing and PDF use the current itemized quote; nothing send
   assert.match(nodes['email-quote'].href,/^mailto:\?/);
   assert.match(decodeURIComponent(nodes['email-quote'].href),/Estimated total: \$832\.40/);
   selected.value='heartcode';nodes.format.update();
-  assert.match(decodeURIComponent(nodes['email-quote'].href),/Estimated total: \$1,046\.00/);
+  assert.match(decodeURIComponent(nodes['email-quote'].href),/Estimated total: \$946\.00/);
   nodes['print-quote'].listeners.click();
   nodes['download-quote'].listeners.click();
   assert.equal(x.printed(),1);
   assert.equal(x.downloaded().type,'application/pdf');
   const pdf=await x.downloaded().text();
   assert.match(pdf,/^%PDF-1.4/);
-  assert.match(pdf,/Estimated total: \$1,046\.00/);
+  assert.match(pdf,/Estimated total: \$946\.00/);
   assert.match(pdf,/Class length: 2 to 2\.5 hours/);
   assert.doesNotMatch(pdf,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?/i);
   const startxref=Number(pdf.match(/startxref\n(\d+)/)[1]);
@@ -158,13 +159,13 @@ test('15 still gets standard pricing; 16 and 31 quote additional groups and offe
   assert.match(await x.downloaded().text(),/Split-group estimated total: \$1,343.20/);
   selected.value='heartcode';
   update(24);
-  assert.equal(nodes.instructor.textContent,'$700.00');
+  assert.equal(nodes.instructor.textContent,'$500.00');
   update(25);
-  assert.equal(nodes.instructor.textContent,'$1,050.00');
+  assert.equal(nodes.instructor.textContent,'$750.00');
   assert.match(nodes['calendar-help'].textContent,/3 groups, with up to 12 per group/);
   update(31);
-  assert.equal(nodes.instructor.textContent,'$1,050.00');
-  assert.equal(nodes.total.textContent,'$2,848.00');
+  assert.equal(nodes.instructor.textContent,'$750.00');
+  assert.equal(nodes.total.textContent,'$2,548.00');
   update(15);
   assert.equal(nodes['extra-instructors'].hidden,true);
   assert.equal(nodes['schedule-now'].textContent,'Schedule Now');
