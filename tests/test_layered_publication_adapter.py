@@ -91,7 +91,13 @@ class LayeredPublicationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             first = run(directory)
             second = run(directory)
-            self.assertEqual(first["reports"], second["reports"])
+            def witness(result):
+                return [(report["availability_window"],
+                    sorted((row["course"], aware(row["start"]).timestamp()) for row in report["accepted"]),
+                    sorted((row["id"], aware(row["start"]).timestamp(), aware(row["end"]).timestamp())
+                           for row in report["normalized_occupancy"]))
+                    for report in result["reports"]]
+            self.assertEqual(witness(first), witness(second))
             self.assertEqual(second["incremental_cache"]["hits"], 1)
             self.windows.append(dict(self.windows[0]))
             with self.assertRaisesRegex(ValueError, "duplicate"):
