@@ -43,6 +43,9 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 .calendar-inputs label{display:grid;gap:5px}
 .calendar-inputs input,.calendar-inputs select{font:inherit;max-width:100%;padding:8px;border:1px solid #7f9ba9;border-radius:6px;background:#fff;color:#172c3a}
 #group-calendar{scroll-margin-top:12px;min-width:0}
+.group-alternative,.group-checkout-summary{margin-top:16px;padding-top:14px;border-top:1px solid #819cac}
+.group-alternative h3,.group-checkout-summary h3{margin:0 0 6px}
+.group-alternative p{margin:6px 0 10px}
 .group-calendar-selectors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px}
 .group-calendar-panel{min-width:0;padding:12px;border:1px solid #819cac;border-radius:10px}
 .group-calendar-panel h3,.group-calendar-panel h4{margin:0 0 6px}
@@ -170,34 +173,32 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </section>
   <section class="card no-print" id="group-calendar" aria-labelledby="calendar-heading" hidden>
     <h2 id="calendar-heading" tabindex="-1">BLS Group course calendar</h2>
-    <p class="note" id="calendar-status" role="status">No confirmed openings are shown here yet. Choose a preferred date and start time to request a class.</p>
-    <div id="group-calendar-filters"></div>
-    <div class="group-calendar-selectors" id="group-calendar-selectors"></div>
     <fieldset class="calendar-inputs">
-      <legend>Request preferences (Eastern)</legend>
+      <legend>Where will we train?</legend>
       <label for="training-location">Training location
         <select id="training-location"><option value="facility">Your facility</option><option value="bus">910CPR training bus</option></select>
       </label>
-      <label for="verified-date" id="verified-date-wrap" hidden>Available dates
-        <select id="verified-date"></select>
-      </label>
-      <label for="training-date">Preferred date
-        <input type="date" id="training-date">
-      </label>
-      <label for="training-time">Preferred start time (Eastern)
-        <input type="time" id="training-time">
-      </label>
-      <label for="verified-time" id="verified-time-wrap" hidden>Available start times (Eastern)
-        <select id="verified-time"></select>
-      </label>
     </fieldset>
-    <p id="calendar-feedback" role="status"></p>
-    <a class="request-time" id="request-time" href="/group-training.html#request-form">Request this time</a>
-    <p class="note">Choosing a time is not a reservation. <a id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Ask about another date or request without a date.</a></p>
+    <h3>Pick a date and time</h3>
+    <p class="note" id="calendar-status" role="status">Checking online scheduling availability.</p>
+    <div id="group-calendar-filters"></div>
+    <div class="group-calendar-selectors" id="group-calendar-selectors"></div>
+    <label for="verified-date" id="verified-date-wrap" hidden>Available dates <select id="verified-date"></select></label>
+    <label for="verified-time" id="verified-time-wrap" hidden>Available start times (Eastern) <select id="verified-time"></select></label>
+    <section id="group-checkout-summary" class="group-checkout-summary" hidden>
+      <h3>Selected date and time</h3>
+      <p id="selected-group-start"></p>
+      <p>Online registration and payment aren’t available for this selection yet. No time has been reserved.</p>
+    </section>
+    <section class="group-alternative" aria-labelledby="group-alternative-heading">
+      <h3 id="group-alternative-heading">None of these times work?</h3>
+      <p>Tell us which dates, days of the week, or times work for your team. You don’t need to pick a date on the calendar.</p>
+      <a class="request-time" id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Request other times</a>
+    </section>
   </section>
 </main>
 <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
-<script src="/assets/group-calendar-picker.js?v=1"></script>
+<script src="/assets/group-calendar-picker.js?v=2"></script>
 <script>
 (() => {
   'use strict';
@@ -222,13 +223,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     return `${parts.year}-${parts.month}-${parts.day}`;
   };
   const mailDraft = (address,subject,body) => `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.join('\r\n'))}`;
-  const path = get('training-location'), day = get('training-date'), start = get('training-time');
+  const path = get('training-location');
+  let selectedDay='', selectedTime='';
   const embedded = document.documentElement?.classList.contains('group-embedded');
   if(embedded){
     document.querySelectorAll('a[href^="/group-training.html"]').forEach(link=>{link.target='_top';});
   }
   const suggested = get('verified-time'), availableDays = get('verified-date'), calendar = get('group-calendar');
-  const status = get('calendar-status'), feedback = get('calendar-feedback');
+  const status = get('calendar-status');
   let currentQuote = null, slots = [], validUntil = 0;
   const sharedFilters=globalThis.CalendarTimeFilters;
   const pickerApi=globalThis.GroupCalendarPicker;
@@ -236,14 +238,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     today:()=>localDay(Date.now()), onChange:updateCalendar
   });
   const picker=pickerApi?.mount(get('group-calendar-selectors'),{
-    onDate:value=>{day.value=value;start.value='';feedback.textContent='';updateCalendar();},
-    onStart:value=>{start.value=value;feedback.textContent='';updateCalendar();}
+    onDate:value=>{selectedDay=value;selectedTime='';updateCalendar();},
+    onStart:value=>{selectedTime=value;updateCalendar();}
   });
   const selected = new URLSearchParams(location.search || '');
   if (/^[1-9]\d{0,3}$|^10000$/.test(selected.get('headcount')||'')) headcount.value=selected.get('headcount');
   if (selected.get('format')==='heartcode') formats.querySelector('[value="heartcode"]').checked=true;
   if (selected.get('setting')==='bus') path.value='bus';
-  const requestHref = (withTime, layout='split') => {
+  const requestHref = (layout='split') => {
     const params = new URLSearchParams({program:'AHA BLS Group'});
     if (currentQuote) {
       params.set('headcount',String(headcount.valueAsNumber));
@@ -251,7 +253,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       params.set('setting',path.value==='bus'?'bus':'facility');
       if(currentQuote.groups>1)params.set('group_layout',layout);
     }
-    if (withTime) { params.set('preferred_date',day.value);params.set('preferred_time',start.value); }
     return '/group-training.html?'+params.toString()+'#request-form';
   };
   function downloadPdf(lines) {
@@ -290,34 +291,38 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   function updateCalendar() {
     if (calendar.hidden) return;
-    day.min=localDay(Date.now());
+    const minDay=localDay(Date.now());
     const compatible=Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
       s.start>Date.now() && s.format===currentQuote.key &&
       s.setting===path.value && s.maxPeople>=currentQuote.count).sort((a,b)=>a.start-b.start) : [];
     const eligible=pickerApi?.filterSlots(compatible,timing?.constraints,sharedFilters,
       localDay,value=>easternTime.format(value))??compatible;
-    const horizon=new Date(day.min+'T12:00:00Z');horizon.setUTCFullYear(horizon.getUTCFullYear()+1);
+    const horizon=new Date(minDay+'T12:00:00Z');horizon.setUTCFullYear(horizon.getUTCFullYear()+1);
     const days=new Map(eligible.map(slot=>[localDay(slot.start),publicDate.format(slot.start)]));
+    if(!days.has(selectedDay)) { selectedDay=''; selectedTime=''; }
     availableDays.replaceChildren(new Option('Choose an available date',''));
     for(const [date,label] of days) availableDays.add(new Option(label,date));
-    if(days.has(day.value)) availableDays.value=day.value;
+    if(selectedDay) availableDays.value=selectedDay;
     get('verified-date-wrap').hidden=!!picker||!days.size;
-    const matches=day.value?eligible.filter(s=>localDay(s.start)===day.value):[];
-    const previous=suggested.value;
+    const matches=selectedDay?eligible.filter(s=>localDay(s.start)===selectedDay):[];
+    const choice=matches.find(s=>easternTime.format(s.start)===selectedTime);
+    if(!choice) selectedTime='';
     suggested.replaceChildren(new Option('Choose a start time',''));
     for(const value of new Set(matches.map(s=>s.start))) {
       suggested.add(new Option(`${publicTime.format(value)} ET`,String(value)));
     }
-    if(matches.some(s=>String(s.start)===previous)) suggested.value=previous;
+    if(choice) suggested.value=String(choice.start);
     get('verified-time-wrap').hidden=!!picker||!matches.length;
-    picker?.render({minDay:day.min,maxDay:horizon.toISOString().slice(0,10),selectedDay:day.value,
-      selectedTime:start.value,days,starts:[...new Set(matches.map(row=>row.start))].map(instant=>({
+    picker?.render({minDay,maxDay:horizon.toISOString().slice(0,10),selectedDay,
+      selectedTime,days,starts:[...new Set(matches.map(row=>row.start))].map(instant=>({
         time:easternTime.format(instant),label:publicTime.format(instant)
       }))});
-    status.textContent=currentQuote?.groups>1?'Choose a preferred start. We’ll confirm timing for the additional groups.':matches.length?'These start times were recently checked. Your time is not reserved until confirmed.'
-      :days.size?'Choose a marked date to see checked start times, or request another date.'
-      :compatible.length&&timing?.constraints.active?'No checked starts match these filters. Change the filters or request a preferred time.'
-      :'No confirmed openings are shown for this selection. You can request a preferred time instead.';
+    get('group-checkout-summary').hidden=!choice;
+    get('selected-group-start').textContent=choice?`${publicDate.format(choice.start)}, ${publicTime.format(choice.start)} Eastern`:'';
+    get('request-without-time').href=requestHref();
+    status.textContent=currentQuote?.groups>1?'For split groups, tell us what times work for your team.':days.size?'Choose a highlighted date, then a start time.'
+      :compatible.length&&timing?.constraints.active?'No times match these filters. Try changing the filters or request other times.'
+      :'No times are available to book online for this selection. You can still request other times.';
   }
   function parseWindows(payload,now) {
     // This BLS Group-specific feed is emitted only after verification of format,
@@ -363,6 +368,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('estimate').hidden = !valid;
     get('estimate-message').hidden = valid;
     currentQuote=null;
+    selectedDay='';selectedTime='';
     get('split-note').hidden=!(valid && count>standardGroupMax);
     for(const id of ['quote-sharing','quote-actions-region','share-note','quote-summary']) get(id).hidden=!valid;
     if (!valid) {
@@ -407,39 +413,27 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       '910CPR | 910cpr.com/group-training.html#group-bls'
     ]};
     get('extra-instructors').hidden=!multiple;
-    get('extra-instructors').href=requestHref(false,'instructor');
+    get('extra-instructors').href=requestHref('instructor');
     get('email-quote').href=mailDraft('','910CPR BLS Group Estimate',currentQuote.lines);
     updateCalendar();
   };
   headcount.addEventListener('input', update);
   formats.addEventListener('change', update);
-  availableDays.addEventListener('change',()=>{
-    if(availableDays.value){day.value=availableDays.value;start.value='';feedback.textContent='';updateCalendar();}
-  });
-  day.addEventListener('change',()=>{start.value='';feedback.textContent='';updateCalendar();});
-  start.addEventListener('change',updateCalendar);
-  path.addEventListener('change',()=>{feedback.textContent='';updateCalendar();if(currentQuote?.groups>1)get('extra-instructors').href=requestHref(false,'instructor');});
+  availableDays.addEventListener('change',()=>{selectedDay=availableDays.value;selectedTime='';updateCalendar();});
+  path.addEventListener('change',()=>{selectedDay='';selectedTime='';updateCalendar();if(currentQuote?.groups>1)get('extra-instructors').href=requestHref('instructor');});
   suggested.addEventListener('change',()=>{
     const choice=slots.find(s=>String(s.start)===suggested.value);
-    if (choice) start.value=easternTime.format(choice.start);
+    selectedTime=choice?easternTime.format(choice.start):'';
+    updateCalendar();
   });
   get('schedule-now').addEventListener('click',openCalendar);
   window.addEventListener('hashchange',()=>{if(location.hash==='#group-calendar'&&calendar.hidden)openCalendar();});
   get('print-quote').addEventListener('click',()=>{if(currentQuote)window.print();});
   get('download-quote').addEventListener('click',()=>{if(currentQuote)downloadPdf(currentQuote.lines);});
   const openRequest = href => { (embedded ? window.top.location : location).href = href; };
-  get('request-time').addEventListener('click',event=>{
-    event.preventDefault();
-    if(!currentQuote||!day.value||day.value<day.min||!start.value||
-       (day.value===day.min&&start.value<=easternTime.format(Date.now()))){
-      feedback.textContent='Choose a future date and preferred start time, or use the option to request without a date.';
-      return;
-    }
-    openRequest(requestHref(true));
-  });
   get('request-without-time').addEventListener('click',event=>{
     event.preventDefault();
-    openRequest(requestHref(false));
+    openRequest(requestHref());
   });
   update();
   if(location.hash==='#group-calendar')openCalendar();
