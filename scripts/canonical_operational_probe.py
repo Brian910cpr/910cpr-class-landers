@@ -62,6 +62,7 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
     lead = (candidates[0] if raw.get("lead_instructor_id") and external
             and identity.get("status") == "verified" and len(candidates) == 1 else None)
     course, course_evidence = course_binding(raw, catalog)
+    state = raw.get("operational_commitment_state")
     unassigned = (identity.get("status") == "unassigned" and raw.get("lead_instructor_id") is None
                   and not raw.get("lead_instructor_name"))
     binding = "explicit_catalog_lead" if lead else "unresolved_lead"
@@ -69,13 +70,13 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
         binding = "unassigned_no_verified_default"
         owner_id = (policy or {}).get("brian_person_id")
         owners = [p for p in people if owner_id and p.get("person_id") == owner_id]
-        if (len(owners) == 1 and course and qualified and qualified(owners[0], catalog[course])
+        if (state == "attested_active" and len(owners) == 1
+                and course and qualified and qualified(owners[0], catalog[course])
                 and str(catalog[course].get("course_family") or catalog[course].get("family") or "")
                 not in (policy or {}).get("brian_excluded_families", [])):
             lead, binding = owners[0], "qualified_owner_default"
     instructor = str(lead.get("display_name") or "").strip() if lead else ""
     start, end = bounds(raw)
-    state = raw.get("operational_commitment_state")
     gravity = bool(state == "attested_active" and start and end and instructor and course)
     disposition = (
         "candidate" if gravity else state if state in OCCUPIED - {"attested_active"} else
@@ -88,7 +89,8 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
             and raw_location.casefold() == SHIPYARD_INTAKE_LABEL):
         canonical["location"] = joined_location
     canonical.update(start=start, end=end, instructor=instructor or "Unknown",
-                     instructor_unassigned=unassigned or not instructor, course_id=course,
+                     source_lead_unassigned=unassigned,
+                     instructor_unassigned=not instructor, course_id=course,
                      kind="paid" if gravity else "hold", strict_canonical_commitment=True,
                      gravity_disposition=disposition, instructor_binding=binding, course_binding=course_evidence,
                      public_direct_booking=False)

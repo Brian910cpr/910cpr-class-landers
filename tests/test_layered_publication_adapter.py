@@ -90,6 +90,55 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn(raw["canonical_session_id"], render_html(payload))
         self.assertNotIn(raw["canonical_session_id"], repr(public_selector_availability_payload(payload)))
 
+    def test_owner_default_reserves_owner_and_verified_room_without_cloning_other_instructor(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+
+        self.window(11, name="Other Qualified Instructor")
+        alternate_room = next(resource["resource_name"]
+            for location in self.resources["locations"] for resource in location["internal_resources"]
+            if resource["resource_name"].endswith("Shipyard Blvd - C"))
+        raw = dict(canonical_session_id="attested-class", session_status="active",
+            start_at=self.at(11, "12:00").isoformat(), end_at=self.at(11, "14:00").isoformat(),
+            consumption_end_at=self.at(11, "14:30").isoformat(), catalog_course_id="209809",
+            lead_instructor_id=None, lead_instructor_identity={"status": "unassigned"},
+            operational_commitment_state="attested_active", canonical_recorded_registration_count=1)
+        base = dict(source_event_id=raw["canonical_session_id"], resource=alternate_room,
+            source_file="canonical_class_sessions", location_resolution="location_resource_map")
+        owner = dict(person_id=self.policy["brian_person_id"], display_name="Brian Ennis")
+        catalog = {course["course_id"]:course for course in self.courses}
+        self.sources = [bind_commitment(base.copy(), raw, [owner], catalog, self.policy, lambda *_: True)]
+        allocation = self.sources[0]
+        self.assertTrue(allocation["source_lead_unassigned"])
+        self.assertFalse(allocation["instructor_unassigned"])
+        self.assertEqual(allocation["instructor_binding"], "qualified_owner_default")
+        actual = self.calculation()
+        self.assertEqual(len(actual["reports"]), 2)
+        self.assertTrue(hard_block_audit([raw], actual["projected_sources"], actual["reports"])["audit_complete"])
+        owner_report, other_report = actual["reports"]
+        (occupied,) = owner_report["normalized_occupancy"]
+        self.assertEqual((occupied["instructor"], occupied["location"]), ("Brian Ennis", alternate_room))
+        self.assertEqual(other_report["normalized_occupancy"], [])
+        self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in owner_report["accepted"]))
+        self.assertTrue(any(c["start"] == self.at(11, "12:00") for c in other_report["accepted"]))
+
+        # Sharing the actual room must still block a different instructor.
+        self.sources = [dict(allocation, resource=self.room)]
+        shared = self.calculation()
+        self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in shared["reports"][1]["accepted"]))
+        external = bind_commitment(base.copy(), dict(raw, operational_commitment_state="unverified_external_hard_only"),
+                                   [owner], catalog, self.policy, lambda *_: True)
+        self.assertTrue(external["instructor_unassigned"])
+        self.assertEqual(external["kind"], "hold")
+
+        self.sources = [bind_commitment(base.copy(), raw, [owner], catalog, self.policy, lambda *_: False)]
+        self.assertTrue(self.sources[0]["source_lead_unassigned"])
+        self.assertTrue(self.sources[0]["instructor_unassigned"])
+        self.assertEqual(self.sources[0]["kind"], "hold")
+        unresolved = self.calculation()
+        self.assertTrue(any(row["instructor"] == "Other Qualified Instructor" and row["kind"] == "hold"
+                            for row in unresolved["reports"][1]["normalized_occupancy"]))
+        self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in unresolved["reports"][1]["accepted"]))
+
     def test_verified_same_venue_intake_does_not_create_a_phantom_travel_pair(self):
         from scripts.canonical_operational_probe import bind_commitment
         from scripts.generate_dynamic_offers import normalize_location_resource
