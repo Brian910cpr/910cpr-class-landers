@@ -178,7 +178,7 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
 
 
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
-            seated_offers=(), *, verified_demand_only=False):
+            seated_offers=(), *, verified_demand_only=False, seated_route_verified=None):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
     from scripts.apply_anchor_policy import _rebuild_dates
     now = aware(now).astimezone(timezone.utc)
@@ -285,6 +285,36 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             rejected.append(dict(original, reasons=["nonpublic_occupied_not_joinable"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
+        elif verified_demand_only:
+            # The restricted rehearsal has no hosted route authority by default.
+            # A paid operational interval is not itself public admission.
+            reason = None
+            if not verified(source):
+                reason = "seated_demand_not_verified"
+            elif (str(source.get("visibility") or "").strip().casefold() != "public"
+                    or source.get("public_direct_booking") is not True):
+                reason = "seated_public_joinability_not_verified"
+            else:
+                try:
+                    start = aware(source.get("instruction_start") or source["start"])
+                    exact = (str(original.get("courseId")) == str(source.get("course_id"))
+                             and original.get("date") == start.date().isoformat()
+                             and original.get("startTime") == start.strftime("%H:%M")
+                             and bool(original.get("instructor"))
+                             and str(original["instructor"]).strip().casefold() ==
+                                 str(source.get("instructor") or "").strip().casefold()
+                             and not source.get("instructor_unassigned"))
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    exact = False
+                if not exact:
+                    reason = "seated_source_geometry_mismatch"
+                elif (not original.get("registrationUrl") or seated_route_verified is None
+                      or seated_route_verified(source, original) is not True):
+                    reason = "seated_hosted_route_not_verified"
+            if reason:
+                rejected.append(dict(original, reasons=[reason]))
+            else:
+                accepted.append(deepcopy(original))
         else:
             accepted.append(deepcopy(original))
     # Every retained existing class is that exact course's day anchor,

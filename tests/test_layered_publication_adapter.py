@@ -60,6 +60,40 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_strict_seated_admission_requires_exact_source_and_independent_route(self):
+        row = self.add(11,'12:00','13:00',count=1,visibility='public',
+                       public_direct_booking=True,kind='paid',
+                       strict_canonical_commitment=True,gravity_disposition='candidate')
+        offer = dict(session_id=row['source_event_id'],date='2026-10-11',
+                     startTime='12:00',courseId='210549',courseName='fixture',
+                     offerType='seated_class',instructor='Brian Ennis',
+                     registrationUrl='https://fixture.invalid/verified')
+        def verifier(source, choice):
+            return (source['source_event_id'] == choice['session_id']
+                    and choice['registrationUrl'] == 'https://fixture.invalid/verified')
+        def run(source, choice, verify=None):
+            return publish(dict(reports=[],projected_sources=source),self.page,self.courses,
+                self.windows,self.now,lambda *args: (None,None,None,None),lambda *args: [],
+                [choice],verified_demand_only=True,seated_route_verified=verify)
+        cases = [
+            ([],offer,verifier,'seated_demand_not_verified'),
+            ([dict(row,gravity_disposition='hard_only')],offer,verifier,'seated_demand_not_verified'),
+            ([dict(row,visibility='private')],offer,verifier,'nonpublic_occupied_not_joinable'),
+            ([dict(row,visibility='')],offer,verifier,'seated_public_joinability_not_verified'),
+            ([row],dict(offer,courseId='329495'),verifier,'seated_source_geometry_mismatch'),
+            ([row],dict(offer,startTime='12:30'),verifier,'seated_source_geometry_mismatch'),
+            ([row],dict(offer,instructor='Other'),verifier,'seated_source_geometry_mismatch'),
+            ([row],offer,None,'seated_hosted_route_not_verified'),
+            ([row],dict(offer,registrationUrl='https://fixture.invalid/wrong'),verifier,
+             'seated_hosted_route_not_verified'),
+        ]
+        for source,choice,verify,reason in cases:
+            with self.subTest(reason=reason,choice=choice):
+                result=run(source,choice,verify)
+                self.assertFalse(result['offers'])
+                self.assertIn(reason,result['rejectionReasonCounts'])
+        self.assertEqual(run([row],offer,verifier)['offers'],[offer])
+
     def test_strict_publication_preserves_legal_open_choices_around_hard_only_mirror(self):
         self.windows=[]; self.coverage=[]; self.sources=[]
         self.window(11, '08:00', '18:00', next_day=False)
