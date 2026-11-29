@@ -558,7 +558,7 @@ def schedule_future_to_public_session(session: dict) -> dict | None:
 
     # Require a verified native checkout identity in addition to a public time.
     action = registration_action({**session, "session_id": session_id, "start_at": start_sort,
-                                  "location_display": session.get("location_display") or session.get("location_name") or location_name})
+                                  "location_display": session.get("location_display") or session.get("location_name") or location_name}, verified_only=True)
     if action["mode"] != "native":
         return None
     register_url = action["href"]
