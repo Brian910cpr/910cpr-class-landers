@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-11-29T20:01:53.118245+00:00",
+  "generated_at": "2026-11-29T20:13:11.389677+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,23 +8,23 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-11-29T20:01:51.756780+00:00",
-      "event_count": 1
+      "generated_at": "2026-11-29T20:13:09.920010+00:00",
+      "event_count": 0
     },
     {
       "source_key": "brian_do_not_schedule",
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-11-29T20:01:53.118245+00:00",
-      "event_count": 90
+      "generated_at": "2026-11-29T20:13:11.389677+00:00",
+      "event_count": 93
     },
     {
       "source_key": "nick_availability",
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-11-29T20:01:52.475359+00:00",
+      "generated_at": "2026-11-29T20:13:10.533381+00:00",
       "event_count": 0
     }
   ],
@@ -430,10 +430,32 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
+      "title": "Closed",
+      "start": "2026-12-24T05:15:00+00:00",
+      "end": "2026-12-25T05:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
       "title": "CFA Drop Off",
       "start": "2026-12-24T06:30:00-05:00",
       "end": "2026-12-24T07:30:00-05:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Closed",
+      "start": "2026-12-25T05:15:00+00:00",
+      "end": "2026-12-26T05:00:00+00:00",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -448,15 +470,15 @@
       "status": "CONFIRMED"
     },
     {
-      "source_key": "amy_availability",
-      "display_name": "910CPR - Amy Availability",
-      "source_type": "google_calendar",
-      "instructor_key": "amy",
-      "title": "Busy",
-      "start": "2026-12-26T18:00:00+00:00",
-      "end": "2026-12-26T23:00:00+00:00",
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Closed",
+      "start": "2026-12-26T05:15:00+00:00",
+      "end": "2026-12-27T04:45:00+00:00",
       "location": "",
-      "status": "UNKNOWN"
+      "status": "CONFIRMED"
     },
     {
       "source_key": "brian_do_not_schedule",
