@@ -560,6 +560,18 @@ def css() -> str:
     }
     .course-selector-footer a:hover,
     .course-selector-footer a:focus-visible { text-decoration: underline; }
+    .course-selector-footer a:focus-visible {
+      outline: 3px solid #0a66a5;
+      outline-offset: 3px;
+    }
+    html[data-theme="dark"] .course-selector-footer a {
+      background: #8fd0f7 !important;
+      border-color: #8fd0f7 !important;
+      color: #09283d !important;
+    }
+    html[data-theme="dark"] .course-selector-footer a:focus-visible {
+      outline-color: #8fd0f7;
+    }
     @media (max-width: 620px) {
       .course-selector-footer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
       .course-selector-footer img { aspect-ratio: 2.05; }
