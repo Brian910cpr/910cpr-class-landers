@@ -71,14 +71,8 @@ def registration_action(session):
                 and location.strip().lstrip(': ').casefold()==cap['location'].lstrip(': ').casefold())
         except (ValueError,TypeError): matches=False
         if matches: native=ORIGIN+'/register/?'+urlencode({'session':sid})
-    elif not cap and eligible:
-        # Preserve an explicit owned session route; never convert a foreign host.
-        native=owned_registration(session.get('registration_url') or session.get('register_url'),sid,course)
     if native: return dict(mode='native',href=native,label='Register',notice='')
-    title=str(session.get('course_name') or session.get('title') or 'this class')
-    body='I would like to ask about this class. This is a request, not a confirmed reservation.\n\nCourse: '+title+'\nDate/time: '+str(start)+'\nLocation: '+public_location_display(location)+'\nClass: '+ORIGIN+'/classes/'+sid+'.html'
-    href='mailto:brian@910cpr.com?'+urlencode({'subject':'Class request '+sid,'body':body})
-    return dict(mode='request',href=href,label='Request this class',notice='Request only. No seat is reserved until 910CPR confirms registration.')
+    return dict(mode='unavailable',href='/classes/',label='Browse bookable classes',notice='Online registration is not available for this class.')
 
 
 def rewrite_detail_routes(html, session, sessions=None):
@@ -92,6 +86,8 @@ def rewrite_detail_routes(html, session, sessions=None):
         href=unescape(href_match[1]);u=urlsplit(href)
         label=re.sub('<[^>]*>','',tag.split('>',1)[1].rsplit('</a>',1)[0]).strip()
         target=None
+        if u.scheme == 'mailto' and parse_qs(u.query).get('subject', [''])[0].startswith('Class request'):
+            return re.sub(r'href="[^"]*"', 'href="/classes/"',tag,1).replace(label,'Browse bookable classes')
         if u.hostname=='coastalcprtraining.enrollware.com':
             if u.path=='/enroll':
                 sid=parse_qs(u.query).get('id',[''])[0]
@@ -107,19 +103,19 @@ def rewrite_detail_routes(html, session, sessions=None):
             tag=tag.replace(label,target['label'])
         return tag
     html=re.sub(r'<a\b[^>]*>.*?</a>',anchor,html,flags=re.S)
-    if action['mode']=='request':
-        html=html.replace('View details and continue to secure registration with 910CPR.', 'View class details and contact 910CPR about this class.')
+    if action['mode']=='unavailable':
+        html=html.replace('View details and continue to secure registration with 910CPR.', 'View other bookable classes.')
         html=re.sub(
             r'(<p class="subhead">)([^<]*?) with direct registration after the class details below\.(</p>)',
-            lambda m:m[1]+m[2]+'. Contact 910CPR to request class details; no seat is reserved until confirmed.'+m[3],
+            lambda m:m[1]+m[2]+'. Online registration is not available for this class.'+m[3],
             html,count=1,
         )
     if active and '<div class="cta-panel">' in html:
         start=html.index('<div class="cta-panel">');end=html.index('</div>',html.index('<div class="cta-row">',start))
         panel=html[start:end]
         panel=re.sub(r'(<a[^>]*class="button primary"[^>]*href=")[^"]*("[^>]*>).*?(</a>)',lambda m:m[1]+escape(action['href'],quote=True)+m[2]+('Continue to Registration' if action['mode']=='native' else action['label'])+m[3],panel,count=1,flags=re.S)
-        if action['mode']=='request':
-            panel=re.sub(r'(<p class="cta-panel-label">).*?(</p>)',r'\1Request class details\2',panel,flags=re.S)
+        if action['mode']=='unavailable':
+            panel=re.sub(r'(<p class="cta-panel-label">).*?(</p>)',r'\1Online registration unavailable\2',panel,flags=re.S)
             panel=re.sub(r'(<p class="cta-panel-copy">).*?(</p>)',lambda m:m[1]+action['notice']+m[2],panel,flags=re.S)
         html=html[:start]+panel+html[end:]
     html=re.sub(r'(register_url:\s*")[^"]*(")',lambda m:m[1]+action['href']+m[2],html,count=1)
