@@ -129,7 +129,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 @media print {
   body.group-quote-print > :not(#group-quote-printout) {display:none!important}
   body.group-quote-print #group-quote-printout {display:block!important;margin:0;color:#000;background:#fff;font:12pt/1.45 system-ui,sans-serif}
-  #group-quote-printout h1 {font-size:23pt}
+  #group-quote-printout h1 {font-size:20pt;margin:4pt 0;color:#102d40!important}
+  #group-quote-printout .quote-print-wordmark{display:block;font-size:30pt;line-height:1;color:#102d40!important}
+  #group-quote-printout .quote-print-phone{font-size:14pt;font-weight:800;color:#102d40!important}
   #group-quote-printout p {margin:0 0 8pt}
 }
 .group-bookmark {display:block;scroll-margin-top:16px}
@@ -188,7 +190,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <section class="section-box" id="group-bls" aria-labelledby="bls-group-quote-heading">
     <h2 id="bls-group-quote-heading">AHA BLS Group Quote &amp; Schedule</h2>
     <p><a href="/bls-group/">Open the standalone quote and calendar</a></p>
-    <iframe data-bls-group-frame data-src="/bls-group/?embedded=1&amp;calendar=filters-1" title="BLS Group quote and date and time selector" hidden style="display:block;width:100%;border:0;border-radius:12px;min-height:52rem"></iframe>
+    <iframe data-bls-group-frame data-src="/bls-group/?embedded=1&amp;calendar=filters-1&amp;quote=brand-1" title="BLS Group quote and date and time selector" hidden style="display:block;width:100%;border:0;border-radius:12px;min-height:52rem"></iframe>
   </section>
   <section class="request-form-grid group-training-request-grid">
     <section class="section-box request-form-card" id="request-form">
@@ -313,7 +315,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="/assets/live-sessions.js"></script>
 <script src="/assets/session-expiry.js"></script>
 <script src="/assets/hybrid-inventory.js"></script>
-<script defer src="/assets/group-training-flow.js?v=5"></script><script defer src="/assets/group-quote-document.js?v=1"></script><script defer src="/assets/group-training-quotes.js?v=4"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
+<script defer src="/assets/group-training-flow.js?v=5"></script><script defer src="/assets/group-quote-document.js?v=2"></script><script defer src="/assets/group-training-quotes.js?v=4"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
 <article id="group-quote-printout" hidden aria-label="Printable group quote"></article>
 </body>
 </html>
