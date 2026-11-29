@@ -11,7 +11,7 @@ const clock=Date.parse('2026-11-30T14:01:00Z');
 function calculator({payload=null,embedded=false,withPicker=false}={}) {
   let now=clock, printed=0, downloaded=null, fetched=0;
   const nodes = Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id,{
-    textContent:'', value:'', hidden:id==='group-calendar', listeners:{},
+    textContent:'', value:'', hidden:id==='group-calendar'||id==='group-checkout-summary', listeners:{},
     addEventListener(event, callback){this.listeners[event]=callback;this.update=callback;},
     setAttribute(key,value){this[key]=value;},focus(){this.focused=true;},
     replaceChildren(option){this.options=[option];this.value='';},add(option){this.options.push(option);}
@@ -91,25 +91,25 @@ test('email draft, printing and PDF use the current itemized quote; nothing send
   assert.equal(pdf.slice(startxref,startxref+4),'xref');
   assert.equal(x.location.href,'');
 });
-test('Schedule Now opens the BLS Group calendar and start controls and a missing feed remains request-only',async()=>{
+test('no feed leaves no start to pick and the alternate path carries quote details, not a date',async()=>{
   const x=calculator(),{nodes}=x;
   nodes['schedule-now'].listeners.click();
+  await settle();
   assert.equal(nodes['group-calendar'].hidden,false);
-  assert.equal(nodes['training-date'].min,'2026-11-30');
   assert.equal(nodes['calendar-heading'].focused,true);
   assert.equal(nodes['verified-time-wrap'].hidden,true);
-  assert.match(nodes['calendar-status'].textContent,/No confirmed openings/);
-  nodes['training-date'].value='2026-12-10'; nodes['training-time'].value='13:30';
-  nodes['request-time'].listeners.click({preventDefault(){}});
-  const handoff = new URL(x.location.href,'https://www.910cpr.com');
-  assert.equal(handoff.pathname,'/group-training.html');
-  assert.equal(handoff.hash,'#request-form');
-  assert.deepEqual(Object.fromEntries(handoff.searchParams),{program:'AHA BLS Group',headcount:'12',format:'book',setting:'facility',preferred_date:'2026-12-10',preferred_time:'13:30'});
+  assert.equal(nodes['group-checkout-summary'].hidden,true);
+  assert.match(nodes['calendar-status'].textContent,/No times are available to book online/);
+  assert.equal(nodes['training-date'],undefined);
+  assert.equal(nodes['request-time'],undefined);
   nodes['request-without-time'].listeners.click({preventDefault(){}});
-  const withoutTime = new URL(x.location.href,'https://www.910cpr.com');
-  assert.equal(withoutTime.pathname,'/group-training.html');
-  assert.equal(withoutTime.searchParams.get('format'),'book');
-  assert.equal(withoutTime.searchParams.has('preferred_date'),false);
+  const request=new URL(x.location.href,'https://www.910cpr.com');
+  assert.equal(request.pathname,'/group-training.html');
+  assert.equal(request.hash,'#request-form');
+  assert.deepEqual(Object.fromEntries(request.searchParams),{program:'AHA BLS Group',headcount:'12',format:'book',setting:'facility'});
+  const main=readFileSync(new URL('../docs/group-training.html',import.meta.url),'utf8');
+  assert.match(main,/<textarea name="preferred_times" rows="3" maxlength="500"/);
+  assert.doesNotMatch(main,/data-group-preferred-date/);
 });
 const snapshot={schemaVersion:'bls-group-windows.v1',publishedAt:'2026-11-30T14:00:00Z',
   validUntil:'2026-11-30T14:04:00Z',windows:[
@@ -119,8 +119,9 @@ const snapshot={schemaVersion:'bls-group-windows.v1',publishedAt:'2026-11-30T14:
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('only exact format, venue and capacity get fresh verified five-hour suggestions',async()=>{
   const x=calculator({payload:snapshot}),{nodes,selected}=x;
-  nodes['training-date'].value='2026-12-10';nodes['schedule-now'].listeners.click();
+  nodes['schedule-now'].listeners.click();
   await settle();
+  nodes['verified-date'].value='2026-12-10';nodes['verified-date'].update();
   assert.equal(nodes['verified-date-wrap'].hidden,false);
   assert.equal(nodes['verified-date'].options[1].value,'2026-12-10');
   assert.equal(nodes['verified-time-wrap'].hidden,false);
@@ -130,6 +131,7 @@ test('only exact format, venue and capacity get fresh verified five-hour suggest
   nodes.headcount.valueAsNumber=8;selected.value='heartcode';nodes.format.update();
   assert.equal(nodes['verified-time-wrap'].hidden,true);
   nodes['training-location'].value='bus';nodes['training-location'].update();
+  nodes['verified-date'].value='2026-12-10';nodes['verified-date'].update();
   assert.equal(nodes['verified-time'].options[1].label,'8:00 AM ET');
   x.tick(180001);nodes['training-location'].update();
   assert.equal(nodes['verified-time-wrap'].hidden,true);
@@ -138,7 +140,7 @@ test('incorrect duration and generic availability schema never show bookable-loo
   for(const payload of [{...snapshot,schemaVersion:'group-request-windows.v1'},
     {...snapshot,windows:[{...snapshot.windows[0],end:'2026-12-10T19:00:00Z'}]}]){
     const {nodes}=calculator({payload});
-    nodes['training-date'].value='2026-12-10';nodes['schedule-now'].listeners.click();
+    nodes['schedule-now'].listeners.click();
     await settle();assert.equal(nodes['verified-time-wrap'].hidden,true);
   }
 });
@@ -162,7 +164,7 @@ test('15 still gets standard pricing; 16 and 31 quote additional groups and offe
   assert.equal(together.searchParams.get('group_layout'),'instructor');
   assert.equal(together.searchParams.get('headcount'),'16');
   nodes['schedule-now'].listeners.click();
-  assert.match(nodes['calendar-status'].textContent,/confirm timing for the additional groups/);
+  assert.match(nodes['calendar-status'].textContent,/For split groups/);
   nodes['request-without-time'].listeners.click({preventDefault(){}});
   assert.equal(new URL(x.location.href,'https://www.910cpr.com').searchParams.get('group_layout'),'split');
   nodes['download-quote'].listeners.click();
@@ -201,12 +203,15 @@ test('calendar picker uses the shared timing filter without expanding group avai
   x.filter(filters.compile(['evening'],'','2026-11-30'));
   assert.equal(x.rendered().days.size,0);
   assert.equal(x.rendered().starts.length,0);
-  assert.match(x.nodes['calendar-status'].textContent,/no checked starts match/i);
+  assert.match(x.nodes['calendar-status'].textContent,/no times match/i);
   x.filter(filters.compile([],'Thursday morning','2026-11-30'));
+  x.pickerActions.onDate('2026-12-10');
   assert.equal(x.rendered().starts[0].time,'10:00');
   x.pickerActions.onStart('10:00');
-  x.nodes['request-time'].listeners.click({preventDefault(){}});
-  assert.match(x.topLocation.href,/preferred_date=2026-12-10&preferred_time=10%3A00/);
+  assert.equal(x.nodes['group-checkout-summary'].hidden,false);
+  assert.match(x.nodes['selected-group-start'].textContent,/Dec 10.*10:00 AM Eastern/);
+  x.nodes['request-without-time'].listeners.click({preventDefault(){}});
+  assert.doesNotMatch(x.topLocation.href,/preferred_date|preferred_time/);
   x.tick(180001);x.nodes['training-location'].update();
   assert.equal(x.rendered().starts.length,0);
 });
@@ -215,12 +220,12 @@ test('calendar grid survives year changes and shows correct February lengths',()
   assert.equal(pickerCore.monthDates('2028-02-01').filter(Boolean).length,29);
   assert.equal(pickerCore.monthDates('2027-02-01').filter(Boolean).length,28);
 });
-test('missing live group feed still shows a date preference calendar but no checked starts',async()=>{
+test('missing live group feed does not accept a made-up date',async()=>{
   const x=calculator({withPicker:true});
   x.nodes['schedule-now'].listeners.click();
   await settle();
   x.pickerActions.onDate('2026-12-05');
-  assert.equal(x.rendered().selectedDay,'2026-12-05');
+  assert.equal(x.rendered().selectedDay,'');
   assert.equal(x.rendered().days.size,0);
   assert.equal(x.rendered().starts.length,0);
 });
