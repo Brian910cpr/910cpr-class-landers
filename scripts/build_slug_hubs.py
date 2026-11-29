@@ -2990,6 +2990,42 @@ def render_group_request_form(page: dict[str, Any]) -> str:
       <form data-group-request>
         <label hidden aria-hidden="true">Website<input name="companyWebsite" tabindex="-1" autocomplete="off"></label>
         <input id="request_type" type="hidden" name="request_type" value="group">
+        <fieldset class="group-quote-step" style="min-width:0;margin:0 0 14px;padding:8px 12px 12px;border:1px solid var(--line,#a5b4bf);border-radius:8px">
+          <legend>1. Choose a course family</legend>
+          <label class="field"><span>Course family</span><select id="program" name="program">
+            <option value="">Help us choose</option>
+            <option value="First Aid / CPR / AED">Workplace First Aid, CPR &amp; AED</option>
+            <option value="Pediatric First Aid / CPR / AED">Pediatric First Aid, CPR &amp; AED</option>
+            <option value="BLS On-Site">BLS</option>
+            <option value="ACLS">ACLS</option>
+            <option value="PALS">PALS</option>
+          </select></label>
+          <p data-group-industry-context class="muted" hidden></p>
+        </fieldset>
+        <fieldset class="group-quote-step" style="min-width:0;margin:0 0 14px;padding:8px 12px 12px;border:1px solid var(--line,#a5b4bf);border-radius:8px">
+          <legend>2. Choose a date or ask for another time</legend>
+          <div class="grid-2">
+            <label class="field"><span>Preferred date (optional)</span><input type="date" data-group-preferred-date aria-describedby="group-request-timing-help"></label>
+            <div data-group-window-picker hidden>
+              <label class="field"><span>Suggested five-hour window (optional)</span><select data-group-window aria-describedby="group-request-timing-help"><option value="">No suggested window selected</option></select></label>
+            </div>
+          </div>
+          <label class="field"><span>Request another time (optional)</span><input type="text" name="preferred_times" maxlength="500" placeholder="For example, Tuesday at 10 a.m., or any Thursday afternoon"></label>
+          <p id="group-request-timing-help" class="muted">A five-hour window is for scheduling, not the length of every class. No window is held until confirmed. You can request a quote without picking a time.</p>
+          <p data-group-window-status role="status" aria-live="polite"></p>
+        </fieldset>
+        <fieldset class="group-quote-step" style="min-width:0;margin:0 0 14px;padding:8px 12px 12px;border:1px solid var(--line,#a5b4bf);border-radius:8px">
+          <legend>3. Tell us how many</legend>
+          <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" step="1" name="headcount" required></label>
+          <label class="field"><span>Where should we teach?</span><select data-group-setting>
+            <option value="">Help us choose</option>
+            <option value="Your facility">Your facility</option>
+            <option value="910CPR training bus">910CPR training bus</option>
+          </select></label>
+        </fieldset>
+        <fieldset class="group-quote-step" style="min-width:0;margin:0 0 14px;padding:8px 12px 12px;border:1px solid var(--line,#a5b4bf);border-radius:8px">
+          <legend>4. Request your quote</legend>
+          <p class="muted">Give us your contact details and training location. We’ll confirm the course, total price, and time before you pay.</p>
         <div class="grid-2">
           <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" required></label>
           <label class="field"><span>Organization</span><input type="text" name="organization" autocomplete="organization"></label>
@@ -2997,13 +3033,11 @@ def render_group_request_form(page: dict[str, Any]) -> str:
           <label class="field"><span>Mobile</span><input type="tel" name="mobile" autocomplete="tel"></label>
           <label class="field"><span>City</span><input type="text" name="city" autocomplete="address-level2"></label>
           <label class="field"><span>On-site address</span><input type="text" name="address" autocomplete="street-address"></label>
-          <label class="field"><span>Estimated headcount</span><input type="number" min="1" name="headcount"></label>
-          <label class="field"><span>Desired dates / times</span><input type="text" name="preferred_times" placeholder="Any Thursday in May could work"></label>
         </div>
-        <label class="field"><span>Program</span><input id="program" type="text" name="program" value="BLS On-Site"></label>
-        <label class="field"><span>Comments / special requests</span><textarea name="comments" placeholder="Tell us about course requirements, staff roles, timing constraints, and anything else we should know."></textarea></label>
+        <label class="field"><span>Comments / special requests</span><textarea name="comments" maxlength="2500" placeholder="Tell us about course requirements, staff roles, timing constraints, and anything else we should know."></textarea></label>
+        </fieldset>
         <div class="request-submit-row">
-          <button class="button primary" type="submit" disabled>Send Request</button>
+          <button class="button primary" type="submit" disabled>Request my quote</button>
           <a class="button secondary" href="/#class-finder">Compare individual seat options</a>
         </div>
         <p id="group-request-status" role="status" aria-live="polite"></p>
@@ -3815,7 +3849,7 @@ def render_page(
 <script src="assets/live-sessions.js"></script>
 <script src="assets/session-expiry.js"></script>
 <script src="assets/hybrid-inventory.js"></script>
-{'<script defer src="/assets/group-request.js?v=20260913-1"></script>' if group_mode else ''}
+{'<script defer src="/assets/group-request.js?v=20261129-group-quote1"></script>' if group_mode else ''}
 </body>
 </html>"""
 

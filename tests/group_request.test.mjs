@@ -12,11 +12,28 @@ function database(t,{failQueue=false}={}) {
   t.mock.method(globalThis,'fetch',async(url,options={})=>{
     assert.ok(String(url).startsWith('https://database.invalid/rest/v1/'),'no emails or other outbound services');
     const u=new URL(url),table=u.pathname.split('/').at(-1),body=options.body?JSON.parse(options.body):null;
+    const method=options.method||'GET';
     if(table==='requirement_inquiries'){
-      if(body){if(!inquiries.has(body.id))inquiries.set(body.id,body);return new Response(null,{status:201});}
-      const id=u.searchParams.get('id')?.slice(3);return Response.json(id?(inquiries.has(id)?[inquiries.get(id)]:[]):[]);
+      const filter=u.searchParams.get('id');
+      const id=filter?.startsWith('eq.')?filter.slice(3):null;
+      if(method==='GET')return Response.json(id?(inquiries.has(id)?[inquiries.get(id)]:[]):[]);
+      if(method==='POST'){
+        assert.ok(body?.id,'inquiry insert requires an ID');
+        if(!inquiries.has(body.id))inquiries.set(body.id,body);
+        return new Response(null,{status:201});
+      }
+      if(method==='PATCH'){
+        assert.ok(id&&inquiries.has(id),'delivery status must update the existing inquiry');
+        assert.equal(Object.hasOwn(body,'id'),false,'delivery status may not replace inquiry identity');
+        const row={...inquiries.get(id),...body};
+        inquiries.set(id,row);
+        return Response.json([row]);
+      }
+      assert.fail(`unexpected inquiry method ${method}`);
     }
     if(table==='production_board_cards'){
+      assert.equal(method,'POST');
+      assert.ok(body?.id,'board insert requires an ID');
       if(failQueue)return new Response('{}',{status:503});
       if(!cards.has(body.id))cards.set(body.id,body);return new Response(null,{status:201});
     }
@@ -25,6 +42,6 @@ function database(t,{failQueue=false}={}) {
   return {inquiries,cards,setQueueHealthy:()=>{failQueue=false;}};
 }
 const request=(body=input,origin='https://www.910cpr.com')=>new Request('https://edge.invalid/group-request',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
-test('a receipt requires both a saved inquiry and a Brian action prompt, with safe retries',async t=>{const db=database(t);const first=await handler(request());assert.equal(first.status,200);const receipt=await first.json();assert.equal(receipt.received,true);assert.equal(db.inquiries.size,1);assert.equal(db.cards.size,1);assert.equal([...db.inquiries.values()][0].page_url,'https://www.910cpr.com/group-training.html');const prompt=boardPrompts([...db.cards.values()]);assert.equal(prompt.length,1);assert.equal(prompt[0].label,'See the exact step');assert.match(prompt[0].title,/Contact Test Office/);assert.match(prompt[0].href,/production\.html\?card=/);const second=await (await handler(request())).json();assert.equal(second.reference,receipt.reference);assert.equal(db.inquiries.size,1);assert.equal(db.cards.size,1);});
+test('a receipt requires both a saved inquiry and a Brian action prompt, with safe retries',async t=>{const db=database(t);const first=await handler(request());assert.equal(first.status,200);const receipt=await first.json();assert.equal(receipt.received,true);assert.equal(db.inquiries.size,1);assert.equal(db.cards.size,1);assert.equal(db.inquiries.get(receipt.reference).page_url,'https://www.910cpr.com/group-training.html');assert.equal(db.inquiries.get(receipt.reference).delivery_status,'configuration_error');assert.ok(db.cards.has(receipt.reference));const prompt=boardPrompts([...db.cards.values()]);assert.equal(prompt.length,1);assert.equal(prompt[0].label,'See the exact step');assert.equal(prompt[0].title,"Reply to Test Office about group training");assert.match(prompt[0].href,/production\.html\?card=/);const second=await (await handler(request())).json();assert.equal(second.reference,receipt.reference);assert.equal(db.inquiries.size,1);assert.equal(db.cards.size,1);});
 test('queue failures show a retry instead of false success; a retry recovers the saved request',async t=>{const db=database(t,{failQueue:true});assert.equal((await handler(request())).status,503);assert.equal(db.inquiries.size,1);assert.equal(db.cards.size,0);db.setQueueHealthy();assert.equal((await handler(request())).status,200);assert.equal(db.inquiries.size,1);assert.equal(db.cards.size,1);});
 test('unapproved origins and invalid submissions cannot write data',async t=>{t.mock.method(globalThis,'fetch',()=>assert.fail('must not write'));assert.equal((await handler(request(input,'https://example.com'))).status,403);assert.equal((await handler(request({...input,email:'invalid'}))).status,400);});
