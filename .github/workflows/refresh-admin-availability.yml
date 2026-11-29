@@ -319,13 +319,16 @@ jobs:
           python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
-      - name: Calculate existing V2 and customer previews
-        run: python -B -m scripts.run_layered_release_probe
+      - name: Compare ordinary and strict V2 without publication
+        run: python -B -m scripts.run_layered_release_probe --paired
       - name: Upload public-safe proof only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v2-release-probe-${{ github.run_id }}
-          path: data/runtime/audit_previews/v2_release_probe/proof.json
+          path: |
+            data/runtime/audit_previews/v2_release_probe/ordinary.json
+            data/runtime/audit_previews/v2_release_probe/operational.json
+            data/runtime/audit_previews/v2_release_probe/paired.json
           if-no-files-found: warn
           retention-days: 7

@@ -1,6 +1,7 @@
 """Dry-run the existing V2 producer; export aggregate diagnostics, never release."""
 import argparse
 import json
+import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -68,7 +69,7 @@ def operational_summary(payload):
          "global_hard_projection_verified": audit.get("global_hard_projection_verified") is True}
 
 
-def run(*, operational=False):
+def run(*, operational=False, reference_time=None, proof_name='proof.json'):
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
     policy_path = ROOT / "data/config/layered_scheduling_policy.json"
@@ -88,15 +89,18 @@ def run(*, operational=False):
         configs = load_block_schedule_page_configs()
         if not set(configs).issubset(FAMILIES):
             raise ValueError("Unexpected probe family key")
+        builder_kwargs = {} if reference_time is None else {'probe_reference_time': reference_time}
+        if reference_time is not None:
+            result['reference_time'] = reference_time.isoformat()
         for key, config in sorted(configs.items()):
             if operational and canonical_path.read_bytes() != packet:
                 raise RuntimeError("Canonical packet changed during operational calculation")
             if operational:
-                raw = build_block_schedule_page(config, canonical_operational_probe=True)
+                raw = build_block_schedule_page(config, canonical_operational_probe=True, **builder_kwargs)
                 if raw.get("offers"):
                     raise RuntimeError("Operational calculation emitted a customer choice")
             else:
-                raw = build_block_schedule_page(config)
+                raw = build_block_schedule_page(config, **builder_kwargs)
             payload = apply_final_live_availability_guard(raw)
             page = summarize(payload, public_selector_availability_payload(payload))
             page["calculation"] = calculation_summary(raw)
@@ -111,16 +115,68 @@ def run(*, operational=False):
         result["all_configured_families_evaluated"] = set(result["pages"]) == FAMILIES
     finally:
         policy_path.write_bytes(original)
-        (output / "proof.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        (output / proof_name).write_text(json.dumps(result, indent=2), encoding="utf-8")
     if not result.get("calculation_completed"):
         raise RuntimeError("No family diagnostics calculated")
+
+
+def input_fingerprint():
+    """Compare local inputs without exporting filenames, hashes, or raw data."""
+    data = ROOT / "data"
+    excluded = ("runtime/audit_previews/v2_release_probe/",
+                "runtime/layered_day_cache/", "runtime/operational_probe_cache/")
+    digest = hashlib.sha256()
+    for path in sorted(data.rglob("*")):
+        name = path.relative_to(data).as_posix()
+        if path.is_file() and not name.startswith(excluded):
+            digest.update(name.encode())
+            digest.update(b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.digest()
+
+
+def run_paired():
+    """Both modes use one selector clock and the same fetched, immutable inputs."""
+    reference = datetime.now(timezone.utc)
+    baseline = input_fingerprint()
+    output = ROOT / "data/runtime/audit_previews/v2_release_probe"
+    output.mkdir(parents=True, exist_ok=True)
+    dispositions = {}
+    for operational, name in ((False, "ordinary"), (True, "operational")):
+        proof = output / (name + ".json")
+        proof.unlink(missing_ok=True)
+        unchanged_before = input_fingerprint() == baseline
+        completed = False
+        try:
+            if unchanged_before:
+                run(operational=operational, reference_time=reference, proof_name=proof.name)
+                completed = True
+        except Exception:
+            # A failure must not prevent the independent second mode.
+            pass
+        dispositions[name] = {
+            "calculation_completed": completed,
+            "inputs_unchanged": unchanged_before and input_fingerprint() == baseline,
+            "proof_present": proof.is_file(),
+        }
+    result = {"published": False, "release_passed": False,
+              "reference_time": reference.isoformat(), "modes": dispositions}
+    (output / "paired.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if not all(all(mode.values()) for mode in dispositions.values()):
+        raise RuntimeError("Paired diagnostic incomplete or input mutation detected")
 
 
 if __name__ == "__main__":
     try:
         parser = argparse.ArgumentParser()
-        parser.add_argument("--operational", action="store_true")
-        run(operational=parser.parse_args().operational)
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument("--operational", action="store_true")
+        mode.add_argument("--paired", action="store_true")
+        args = parser.parse_args()
+        if args.paired:
+            run_paired()
+        else:
+            run(operational=args.operational)
     except Exception:
         # Exception text or tracebacks from builders can include protected fields.
         raise SystemExit("Release probe calculation failed; see aggregate proof artifact.") from None

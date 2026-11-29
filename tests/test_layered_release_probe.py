@@ -123,3 +123,44 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn(private, json.dumps(summary))
         del payload["layeredDiagnostics"]["closed_windows"]
         self.assertIsNone(probe.calculation_summary(payload)["classified_closed_windows"])
+
+    def test_paired_probe_preserves_both_reports_after_one_mode_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'data/config/source.json'
+            source.parent.mkdir(parents=True)
+            source.write_text('{}')
+            calls = []
+            def calculate(**kwargs):
+                calls.append(kwargs)
+                output = root / 'data/runtime/audit_previews/v2_release_probe'
+                (output / kwargs['proof_name']).write_text('{}')
+                if not kwargs['operational']:
+                    raise ValueError('fixture private failure')
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run', side_effect=calculate):
+                with self.assertRaisesRegex(RuntimeError, 'incomplete'):
+                    probe.run_paired()
+            self.assertEqual([c['operational'] for c in calls], [False, True])
+            self.assertEqual(calls[0]['reference_time'], calls[1]['reference_time'])
+            self.assertEqual([c['proof_name'] for c in calls], ['ordinary.json', 'operational.json'])
+            proof = root / 'data/runtime/audit_previews/v2_release_probe/paired.json'
+            result = json.loads(proof.read_text())
+            self.assertFalse(result['release_passed'])
+            self.assertFalse(result['modes']['ordinary']['calculation_completed'])
+            self.assertTrue(result['modes']['operational']['calculation_completed'])
+            self.assertNotIn('fixture private failure', proof.read_text())
+
+    def test_paired_probe_refuses_comparison_when_source_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'data/config/source.json'
+            source.parent.mkdir(parents=True)
+            source.write_text('{}')
+            def mutate(**kwargs):
+                source.write_text('{"changed": true}')
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run', side_effect=mutate) as builder:
+                with self.assertRaisesRegex(RuntimeError, 'input mutation'):
+                    probe.run_paired()
+                self.assertEqual(builder.call_count, 1)
+            proof = root / 'data/runtime/audit_previews/v2_release_probe/paired.json'
+            self.assertFalse(json.loads(proof.read_text())['modes']['ordinary']['inputs_unchanged'])
