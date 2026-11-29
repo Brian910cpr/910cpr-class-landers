@@ -211,7 +211,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   const money = cents => currency.format(cents / 100);
   const headcount = get('headcount');
-  const standardGroupMax = 15, splitGroupSize = 12;
+  const standardGroupMax = 15, splitGroupSize = 12, busBookingMax = 8;
   const formats = get('format');
   const printableDate = new Intl.DateTimeFormat('en-US', {dateStyle:'medium',timeZone:'America/New_York'});
   const easternDate = new Intl.DateTimeFormat('en-CA', {year:'numeric', month:'2-digit', day:'2-digit', timeZone:'America/New_York'});
@@ -292,7 +292,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function updateCalendar() {
     if (calendar.hidden) return;
     const minDay=localDay(Date.now());
-    const compatible=Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
+    const busOverLimit=path.value==='bus' && currentQuote?.count>busBookingMax;
+    get('group-calendar-filters').hidden=busOverLimit;
+    get('group-calendar-selectors').hidden=busOverLimit;
+    const compatible=!busOverLimit && Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
       s.start>Date.now() && s.format===currentQuote.key &&
       s.setting===path.value && s.maxPeople>=currentQuote.count).sort((a,b)=>a.start-b.start) : [];
     const eligible=pickerApi?.filterSlots(compatible,timing?.constraints,sharedFilters,
@@ -320,7 +323,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('group-checkout-summary').hidden=!choice;
     get('selected-group-start').textContent=choice?`${publicDate.format(choice.start)}, ${publicTime.format(choice.start)} Eastern`:'';
     get('request-without-time').href=requestHref();
-    status.textContent=currentQuote?.groups>1?'For split groups, tell us what times work for your team.':days.size?'Choose a highlighted date, then a start time.'
+    status.textContent=busOverLimit?'For this group size, choose your facility or request other times.':currentQuote?.groups>1?'For split groups, tell us what times work for your team.':days.size?'Choose a highlighted date, then a start time.'
       :compatible.length&&timing?.constraints.active?'No times match these filters. Try changing the filters or request other times.'
       :'No times are available to book online for this selection. You can still request other times.';
   }
