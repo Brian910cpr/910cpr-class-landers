@@ -124,6 +124,11 @@ body {{ margin: 0; font-family: Arial, sans-serif; color: #17324a; background: #
     <h1>Choose a course before viewing dates</h1>
     <p>The old all-class schedule list has been replaced with course-specific paths. Start with the requirement you need, choose the delivery format on that course page, then pick a matching date. Current schedule source contains {count} records.</p>
   </section>
+  <section class="schedule-route-card" id="group" aria-label="Group Training">
+    <h2>Group Training</h2>
+    <p>Training a team? Explore five-hour scheduling options or request a time that works for you. ACLS and PALS groups are by request.</p>
+    <div class="actions"><a class="button" href="/group-training.html#request-form">Explore group training</a></div>
+  </section>
   <section class="schedule-route-grid" aria-label="Course selection paths">
 {cards}
   </section>

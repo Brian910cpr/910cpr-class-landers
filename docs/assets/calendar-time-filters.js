@@ -198,6 +198,51 @@
   }
 
 
+  const GROUP_FAMILIES = new Map([
+    ['bls', 'BLS'], ['heartsaver', 'Heartsaver'], ['acls', 'ACLS'], ['pals', 'PALS'],
+    ['arc', 'American Red Cross'], ['hsi', 'HSI'],
+  ]);
+
+  function groupOffer(path) {
+    const match = /^\/(bls|heartsaver|acls|pals|arc|hsi)(?:\.html|\/)?$/i.exec(path || '');
+    if (!match) return null;
+    const family = match[1].toLowerCase();
+    const requestOnly = family === 'acls' || family === 'pals';
+    const keys = family === 'arc' || family === 'hsi'
+      ? [[family + '-bls', 'Explore group BLS'], [family + '-cpr', 'Explore group CPR / AED']]
+      : [[family, requestOnly ? 'Request group training' : 'Explore group training']];
+    return { family, requestOnly, label: GROUP_FAMILIES.get(family),
+      links: keys.map(([key, text]) => ({text, href: `/group-training.html?group=${key}#request-form`})) };
+  }
+
+  function mountGroupOffer(host, doc) {
+    const page = doc.defaultView;
+    const offer = groupOffer(page?.location.pathname);
+    if (!offer || doc.getElementById('group')) return;
+    const section = doc.createElement('section');
+    section.className = 'calendar-filter-pill';
+    section.id = 'group';
+    const title = doc.createElement('h2');
+    title.textContent = `${offer.label} Group Training`;
+    title.className = 'calendar-availability-heading';
+    const text = doc.createElement('p');
+    text.textContent = offer.requestOnly
+      ? 'Need a private class for your team? Request a written quote and tell us what timing works.'
+      : 'Training more than one person? Check five-hour scheduling options or ask for another time. We can teach at your facility or bring the training bus.';
+    const links = doc.createElement('div');
+    links.className = 'calendar-time-quick';
+    for (const action of offer.links) {
+      const link = doc.createElement('a');
+      link.href = action.href;
+      link.textContent = action.text;
+      links.append(link);
+    }
+    section.append(title, text, links);
+    host.append(section);
+    if (page.location.hash.toLowerCase() === '#group')
+      page.requestAnimationFrame(() => section.scrollIntoView());
+  }
+
   function mount(host, { today, onChange, showShiftPrompt = false }) {
     const doc = host.ownerDocument;
     host.className = "calendar-time-filters";
@@ -315,6 +360,7 @@
     timingPill.addEventListener("animationend", stopAttention, { once: true });
     pillRow.append(timingPill);
     host.append(pillRow);
+    mountGroupOffer(host, doc);
     let constraints = compile([], "", today());
     let timer;
     function update() {
@@ -355,5 +401,5 @@
     };
   }
 
-  return { BUCKETS, compile, parseSmart, filterDates, mount };
+  return { BUCKETS, compile, parseSmart, filterDates, groupOffer, mount };
 });
