@@ -9,7 +9,6 @@
   // Native capabilities are a server-maintained allow-list projected by the page generator.
   function registrationAction(course, context = {}, capabilities = {}) {
     course = course || {};
-    const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 400);
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
     // Preserve only the explicitly selected Heartsaver Skills variants. This is
@@ -75,15 +74,7 @@
         course.location === cap.location) {
       return {mode:'native',href:'https://www.910cpr.com/register/?session='+encodeURIComponent(sid),label:'Register',notice:''};
     }
-    const body = ['I would like to ask about this class. This is a request, not a confirmed reservation.',
-      '', 'Course: '+clean(course.courseName || 'Class option'), 'Course ID: '+clean(course.courseId),
-      'Date: '+clean(date || 'Not selected'), 'Start: '+clean(time || course.displayStartTime || 'Not selected'),
-      'Duration: '+clean(course.durationMinutes || 'Not supplied')+' minutes', 'Location: '+clean(course.location || 'Not supplied')];
-    if (sid) body.push('Class reference: '+sid);
-    const path = String(context.pagePath || '');
-    if (/^\/(?:courses\/)?[a-z0-9_-]+[.]html$/.test(path)) body.push('Page: https://www.910cpr.com'+path);
-    const query = new URLSearchParams({subject:'Class request'+(sid?' '+sid:''),body:body.join('\n')});
-    return {mode:'request',href:'mailto:brian@910cpr.com?'+query,label:'Request this class',notice:'Request only. No seat is reserved until 910CPR confirms registration.'};
+    return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
   }
 
   function registrationDestination(course, context, capabilities) {
@@ -194,12 +185,16 @@
     throw lastError;
   }
 
-  function datesForPublication(dates, validUntil, instant = Date.now()) {
+  function datesForPublication(dates, validUntil, instant = Date.now(), capabilities) {
     const live = value => Number.isFinite(Date.parse(value)) && Date.parse(value) > instant;
+    // Existing classic-script family pages supply the verified capabilities.
+    const cap = capabilities ?? (typeof nativeClassCapabilities !== 'undefined' ? nativeClassCapabilities : null);
     return (Array.isArray(dates) ? dates : []).map(day => ({...day,
       startTimes: (day.startTimes || []).map(slot => ({...slot,
-        courses: (slot.courses || []).filter(course => course.offerType === 'seated_class' ||
-          (live(validUntil) && (!course.validUntil || live(course.validUntil)))),
+        courses: (slot.courses || []).filter(course => {
+          if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
+          return !cap || registrationAction(course, {date:day.date,startTime:slot.startTime}, cap).mode === 'native';
+        }),
       })).filter(slot => slot.courses.length),
     })).filter(day => day.startTimes.length);
   }
