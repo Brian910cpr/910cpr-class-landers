@@ -262,6 +262,27 @@ def parse_ical_events(text: str) -> list[dict[str, Any]]:
     return events
 
 
+def require_publisher_ical_events(text: str) -> list[dict[str, Any]]:
+    """Reject missing or unverifiable coverage before changing published inventory."""
+    calendar = text.lstrip("\ufeff")
+    lines = [line for line in unfold_ical_lines(calendar) if line.strip()]
+    if (not lines or lines[0] != "BEGIN:VCALENDAR" or lines[-1] != "END:VCALENDAR"
+            or lines.count("BEGIN:VCALENDAR") != 1 or lines.count("END:VCALENDAR") != 1):
+        raise ValueError("Enrollware iCal unavailable: invalid or incomplete VCALENDAR")
+    events = parse_ical_events(calendar)
+    if (lines.count("BEGIN:VEVENT") != len(events)
+            or lines.count("END:VEVENT") != len(events)):
+        raise ValueError("Enrollware iCal unavailable: incomplete VEVENT")
+    if not events:
+        # Empty does not distinguish a genuinely empty feed from revoked account coverage.
+        raise ValueError("Enrollware iCal coverage unverified: no events")
+    if any(not event.get("dtstart") for event in events):
+        # Even with healthy rows present, silently dropping one occupied interval
+        # can expose false availability. Do not echo raw event data in logs.
+        raise ValueError("Enrollware iCal coverage unverified: event has no usable start")
+    return events
+
+
 def enrollware_tls_context() -> ssl.SSLContext:
     # Use the maintained CA bundle instead of local trust-store chain selection.
     # Missing/invalid trust must fail closed; never retry without verification.
@@ -600,7 +621,7 @@ def build_sessions_from_enrollware_ical(
     previous_by_id = previous_sessions_by_id(output_path)
     now_iso = datetime.now(TZ).isoformat()
     text = fetch_ical_text(ical_url)
-    events = parse_ical_events(text)
+    events = require_publisher_ical_events(text)
     sessions: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     unmapped_rows: list[dict[str, Any]] = []
