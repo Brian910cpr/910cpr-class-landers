@@ -186,6 +186,17 @@ def run(fixture):
             return cleanup, cleanup  # Shared room; another instructor's commute is not ours.
         return transition(location, busy['location']), transition(busy['location'], location)
 
+    directional = policy.get('directional_travel_on_relevant_side', False)
+
+    def relevant_buffers(busy, instructor, location, start, end):
+        if not directional or busy['instructor'] != instructor:
+            return buffers(busy, instructor, location)
+        # An occupied interval's side outside the window cannot expose any
+        # free time inside it. Do not require a route on that side.
+        before = transition(location, busy['location']) if start < busy['start'] else 0
+        after = transition(busy['location'], location) if busy['end'] < end else 0
+        return before, after
+
     # Calculate resource free time first, independently of course selection or gravity.
     resource_availability = []
     for window in fixture['availability']:
@@ -196,7 +207,7 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, window['instructor'], window['location']):
                 continue
-            before, after = buffers(busy, window['instructor'], window['location'])
+            before, after = relevant_buffers(busy, window['instructor'], window['location'], ws, we)
             left, right = busy['start'] - minutes(before), busy['end'] + minutes(after)
             if left < we and right > ws:
                 blockers.append({'source_id': busy['id'], 'start': left, 'end': right,
@@ -252,8 +263,19 @@ def run(fixture):
                         edges.append(edge)
                     for course, meta in courses.items():
                         boundary_location = block["start_location" if side == "left" else "end_location"]
-                        gap = transition(location, boundary_location) if side == "left" else transition(boundary_location, location)
+                        if directional:
+                            # Nonnegative travel cannot rescue these impossible
+                            # edges. Avoid requiring a route for them.
+                            if side == "left" and edge["time"] - minutes(meta["duration_minutes"]) < ws:
+                                continue
+                            if side == "right" and edge["time"] + minutes(meta["duration_minutes"]) > we:
+                                continue
+                        gap = (cleanup if directional and block["instructor"] != instructor
+                               else transition(location, boundary_location) if side == "left"
+                               else transition(boundary_location, location))
                         start = edge["time"] - minutes(gap + meta["duration_minutes"]) if side == "left" else edge["time"] + minutes(gap)
+                        if directional and not (ws <= start and start + minutes(meta["duration_minutes"]) <= we):
+                            continue
                         candidate(course, start, instructor, location,
                                   {"mode": "barnacle", "edge_id": edge["id"], "source_ids": edge["source_ids"]})
         else:
@@ -328,9 +350,21 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, c['instructor'], c['location']):
                 continue
-            before, after = buffers(busy, c['instructor'], c['location'])
-            if interval_conflict(c["start"], c["end"], busy["start"], busy["end"],
-                                 before, after):
+            if directional:
+                # Physical overlap is already a conflict; only an actually
+                # preceding or following interval requires a transition.
+                if c["end"] <= busy["start"]:
+                    before, _ = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"])
+                    conflict = c["end"] + minutes(before) > busy["start"]
+                elif c["start"] >= busy["end"]:
+                    _, after = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"])
+                    conflict = c["start"] < busy["end"] + minutes(after)
+                else:
+                    conflict = True
+            else:
+                before, after = buffers(busy, c['instructor'], c['location'])
+                conflict = interval_conflict(c["start"], c["end"], busy["start"], busy["end"], before, after)
+            if conflict:
                 reasons.append("conflict_or_transition:" + busy["id"])
                 if busy['kind'] == 'uncertain':
                     reasons.append('commitment_coverage_unknown:' + busy['id'])

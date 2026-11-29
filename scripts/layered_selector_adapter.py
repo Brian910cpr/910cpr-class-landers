@@ -49,6 +49,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         "full_class_consolidation_scope": policy.get("full_class_consolidation_scope", "family"),
         # Strict rehearsal only: owner full-course +/- 24h rule; skills exempt.
         "full_course_repeat_gap_minutes": 1440 if verified_demand_only else 0,
+        "directional_travel_on_relevant_side": verified_demand_only,
         "travel_minutes": {}, "instructor_family_eligibility": {},
         "shared_room_edges": shared_room_edges,
         "reject_unknown_full_family_count": commitment_coverage is not None})
@@ -178,6 +179,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             else:
                 gap = (travel_minutes or {}).get(left+"->"+right)
                 if gap is None:
+                    if verified_demand_only:
+                        continue  # The engine requires only geometrically relevant directions.
                     raise ValueError("missing directional travel rule: "+left+"->"+right)
             fixture["policy"]["travel_minutes"][left+"->"+right] = gap
     report = run(fixture)

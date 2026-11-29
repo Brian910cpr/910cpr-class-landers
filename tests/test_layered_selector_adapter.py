@@ -199,6 +199,52 @@ class LayeredAdapterTests(unittest.TestCase):
                 self.busy[0].update(kind='planted', active_registration_count=0)
                 self.assertIn(expected_blocked, self.starts(calc(True), '209806'))
 
+    def test_strict_travel_uses_only_relevant_side_and_preserves_occupancy(self):
+        room = self.policy['primary_resource']
+        def calc(rules, strict=True):
+            return build_shadow([self.window], self.busy, self.courses,
+                self.policy, self.resources, self.at('00:00', 1),
+                lambda w: (self.at('08:00'), self.at('18:00')),
+                lambda w,c: False, travel_minutes=rules, verified_demand_only=strict)
+        for start, end, rule, expected in [
+                ('06:00', '08:00', 'offsite->'+room, '09:00'),
+                ('18:00', '20:00', room+'->offsite', '16:00')]:
+            with self.subTest(rule=rule):
+                self.busy = [dict(start=self.at(start), end=self.at(end),
+                    instructor='Brian', location='offsite', kind='commitment',
+                    source_event_id='occupied-offsite')]
+                report = calc({rule:60})
+                self.assertEqual(len(report['normalized_occupancy']), 1)
+                self.assertIn(expected, self.starts(report))
+                self.assertNotIn('08:00' if start=='06:00' else '17:00', self.starts(report))
+                with self.assertRaisesRegex(ValueError, 'missing directional travel'):
+                    calc({})
+                with self.assertRaisesRegex(ValueError, 'missing directional travel'):
+                    calc({rule:60}, strict=False)
+
+        self.busy[0].update(start=self.at('12:00'), end=self.at('13:00'))
+        with self.assertRaisesRegex(ValueError, 'missing directional travel'):
+            calc({'offsite->'+room:60})
+        report = calc({'offsite->'+room:60, room+'->offsite':30})
+        self.assertNotIn('12:00', self.starts(report))
+        self.assertNotIn('11:00', self.starts(report))
+        self.assertIn('14:00', self.starts(report))
+        # Another instructor at an unrelated venue does not require our commute.
+        self.busy[0].update(instructor='another instructor')
+        self.assertIn('12:00', self.starts(calc({})))
+
+    def test_strict_travel_ignores_impossible_bookend_not_required_direction(self):
+        room = self.policy['primary_resource']
+        self.busy = [dict(start=self.at('06:00'), end=self.at('08:00'),
+            instructor='Brian', location='offsite', kind='paid', count_available=True,
+            active_registration_count=1, course_id='210549', source_event_id='real-anchor')]
+        report = build_shadow([self.window], self.busy, self.courses,
+            self.policy, self.resources, self.at('00:00', 1),
+            lambda w: (self.at('08:00'), self.at('18:00')), lambda w,c: False,
+            travel_minutes={'offsite->'+room:60}, shared_room_edges=True, verified_demand_only=True)
+        self.assertEqual(self.starts(report), {'09:00'})
+        self.assertEqual(len(report['normalized_occupancy']), 1)
+
     def test_unknown_instructor_venue_is_not_assigned_to_shipyard(self):
         self.window['location_name']='unknown venue'
         with self.assertRaisesRegex(ValueError,'known Shipyard venue'):
