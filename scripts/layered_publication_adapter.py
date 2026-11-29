@@ -312,7 +312,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                       or seated_route_verified(source, original) is not True):
                     reason = "seated_hosted_route_not_verified"
             if reason:
-                rejected.append(dict(original, reasons=[reason]))
+                # An unverified listing may itself describe a private session.
+                rejected.append(dict(reasons=[reason]))
             else:
                 accepted.append(deepcopy(original))
         else:

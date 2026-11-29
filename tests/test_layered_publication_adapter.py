@@ -72,7 +72,7 @@ class LayeredPublicationTests(unittest.TestCase):
             return (source['source_event_id'] == choice['session_id']
                     and choice['registrationUrl'] == 'https://fixture.invalid/verified')
         def run(source, choice, verify=None):
-            return publish(dict(reports=[],projected_sources=source),self.page,self.courses,
+            return publish(dict(reports=[],projected_sources=source,issues=[],counts={}),self.page,self.courses,
                 self.windows,self.now,lambda *args: (None,None,None,None),lambda *args: [],
                 [choice],verified_demand_only=True,seated_route_verified=verify)
         cases = [
@@ -92,6 +92,7 @@ class LayeredPublicationTests(unittest.TestCase):
                 result=run(source,choice,verify)
                 self.assertFalse(result['offers'])
                 self.assertIn(reason,result['rejectionReasonCounts'])
+                self.assertEqual(result['rejectedCourseStartTimes'],[{'reasons':[reason]}])
         self.assertEqual(run([row],offer,verifier)['offers'],[offer])
 
     def test_strict_publication_preserves_legal_open_choices_around_hard_only_mirror(self):
