@@ -82,7 +82,7 @@ test('email draft, printing and PDF use the current itemized quote; nothing send
   const pdf=await x.downloaded().text();
   assert.match(pdf,/^%PDF-1.4/);
   assert.match(pdf,/Estimated total: \$946\.00/);
-  assert.match(pdf,/Call 910-395-5193 and ask for Brian/);
+  assert.match(pdf,/Call Brian: 910-395-5193/);
   assert.match(pdf,/Pay\. Scheduling TBD\./);
   assert.match(pdf,/910cpr\.com\/group-training\.html#group-bls/);
   assert.match(pdf,/Class length: 2 to 2\.5 hours/);
@@ -226,6 +226,6 @@ test('missing live group feed still shows a date preference calendar but no chec
 });
 
 test('printed BLS quote identifies 910CPR and Brian before the estimate',()=>{
-  assert.match(html,/quote-print-brand[\s\S]*<strong>910CPR<\/strong>[\s\S]*910-395-5193<\/a> and ask for Brian/);
-  assert.match(html,/Pay\. Scheduling TBD\.[\s\S]*Your date is not reserved until confirmed/);
+  assert.match(html,/quote-print-brand[\s\S]*<strong>910CPR<\/strong>[\s\S]*Call Brian · 910-395-5193<\/a>/);
+  assert.match(html,/Pay\. Scheduling TBD\.[\s\S]*A date is reserved only once confirmed/);
 });

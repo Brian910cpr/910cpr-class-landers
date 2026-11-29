@@ -62,6 +62,9 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 #group-calendar .calendar-time-quick{flex-wrap:wrap}
 #group-calendar legend{margin-bottom:4px}
 .quote-print-brand{display:none}
+.quote-call{font:800 1.05rem/1.25 system-ui,sans-serif;display:flex;justify-content:center;align-items:center;gap:.5rem;
+  min-height:50px;width:100%;margin-top:8px;padding:9px 14px;border:2px solid #185883;border-radius:8px;text-align:center;text-decoration:none;color:#07456b;background:white}
+.quote-call:hover{background:#edf4f8}
 @media print{
   body,:root{background:#fff;color:#000}
   main{width:100%;margin:0;gap:18px}
@@ -70,7 +73,7 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
   .quote-print-brand strong{display:block;font-size:30pt;line-height:1}
   .quote-print-brand h1{font-size:19pt;margin:6pt 0 4pt}
   .quote-print-brand p{font-size:11pt;margin:2pt 0}
-  .quote-print-brand .quote-phone{font-size:14pt;font-weight:800}
+  .quote-print-brand .quote-phone{font-size:20pt;line-height:1.1;font-weight:850;margin:5pt 0}
   .card{border:0;padding:0;break-inside:avoid;color:#101820!important;background:white!important}
   .card h2,.card output,.card .note,.quote-print-brand a{color:#102d40!important}
   .total{border-color:#102d40}
@@ -110,7 +113,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="quote-print-brand">
     <strong>910CPR</strong>
     <h1>AHA BLS Group Training Estimate</h1>
-    <p class="quote-phone">Call <a href="tel:+19103955193">910-395-5193</a> and ask for Brian</p>
+    <p class="quote-phone"><a href="tel:+19103955193">Call Brian · 910-395-5193</a></p>
     <p><a href="mailto:brian@910cpr.com">brian@910cpr.com</a> · <a href="/group-training.html#group-bls">910cpr.com/group-training.html#group-bls</a></p>
   </div>
   <div class="intro">
@@ -148,12 +151,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <p class="note">Quote valid for 15 days from the date prepared.</p>
       <p class="note">Availability shown during your visit can change as other registrations are made.</p>
       <p class="note">Once a class date is confirmed, paid classes can be reserved well in advance.</p>
-      <p class="note">To request an invoice, email <a href="mailto:brian@910cpr.com">brian@910cpr.com</a>.</p>
-      <p class="note"><strong>Pay. Scheduling TBD.</strong> To pay before choosing a date, ask Brian for a secure payment link. Your date is not reserved until confirmed.</p>
+      <p class="note"><strong>Pay. Scheduling TBD.</strong> For a payment link, email <a href="mailto:brian@910cpr.com">brian@910cpr.com</a>. A date is reserved only once confirmed.</p>
       <p class="note">This estimate does not reserve a date or collect payment.</p>
     </div>
     <div class="no-print" id="quote-actions-region" hidden>
       <a class="primary-action" id="schedule-now" href="#group-calendar" aria-expanded="false" aria-controls="group-calendar">Schedule Now</a>
+      <a class="quote-call no-print" href="tel:+19103955193">Call Brian · 910-395-5193</a>
       <p class="note" id="calendar-help">Browse the BLS Group course calendar for a date and time that works for your team.</p>
       <a class="request-time" id="extra-instructors" href="/group-training.html#request-form" hidden>Request a quote with additional instructors</a>
     </div>
@@ -258,7 +261,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       color+' rg BT /'+font+' '+size+' Tf '+x+' '+y+' Td ('+literal(value)+') Tj ET\n';
     let body=asLine('910CPR',54,738,33,'F2')+
       asLine('AHA BLS Group Training Estimate',54,706,20,'F2')+
-      asLine('Call 910-395-5193 and ask for Brian',54,682,14,'F2')+
+      asLine('Call Brian: 910-395-5193',54,678,20,'F2')+
       asLine('brian@910cpr.com  |  910cpr.com/group-training.html#group-bls',54,662,10)+
       '0.05 0.13 0.19 RG 2 w 54 647 m 558 647 l S\n';
     let y=627;
