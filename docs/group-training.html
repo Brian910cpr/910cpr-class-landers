@@ -154,13 +154,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <section class="section-box slug-tabs-block" id="slug-tabs-group-training" data-tabs data-sync-program="#program">
     <div class="tabs hub-tabs">
-      <button class='tab-btn active' data-program='BLS On-Site' data-tab-target='#group-bls' type='button'><img class="hub-tab-icon" src="images/tab_classroom.png" alt="" loading="lazy" onerror="this.style.display='none'"><span class="hub-tab-copy"><span class="hub-tab-label">BLS On-Site</span></span></button><button class='tab-btn' data-program='ACLS' data-tab-target='#group-acls' type='button'><img class="hub-tab-icon" src="images/tab_classroom.png" alt="" loading="lazy" onerror="this.style.display='none'"><span class="hub-tab-copy"><span class="hub-tab-label">ACLS</span></span></button><button class='tab-btn' data-program='PALS' data-tab-target='#group-pals' type='button'><img class="hub-tab-icon" src="images/tab_classroom.png" alt="" loading="lazy" onerror="this.style.display='none'"><span class="hub-tab-copy"><span class="hub-tab-label">PALS</span></span></button>
+      <button class='tab-btn active' data-program='BLS Group' data-tab-target='#group-bls' type='button'><img class="hub-tab-icon" src="images/tab_classroom.png" alt="" loading="lazy" onerror="this.style.display='none'"><span class="hub-tab-copy"><span class="hub-tab-label">BLS Group</span></span></button><button class='tab-btn' data-program='ACLS' data-tab-target='#group-acls' type='button'><img class="hub-tab-icon" src="images/tab_classroom.png" alt="" loading="lazy" onerror="this.style.display='none'"><span class="hub-tab-copy"><span class="hub-tab-label">ACLS</span></span></button><button class='tab-btn' data-program='PALS' data-tab-target='#group-pals' type='button'><img class="hub-tab-icon" src="images/tab_classroom.png" alt="" loading="lazy" onerror="this.style.display='none'"><span class="hub-tab-copy"><span class="hub-tab-label">PALS</span></span></button>
     </div>
     <section class="tab-panel active" id="group-bls" data-banner="{&quot;url&quot;: &quot;/request_group_session.html?program=BLS%20On-Site%20Group%20Training&amp;request_type=group&quot;, &quot;label&quot;: &quot;Request on-site BLS group training&quot;}">
   <div class="slug-panel-card">
     <div class="slug-panel-head">
       <div>
-        <h2>BLS On-Site</h2>
+        <h2>BLS Group</h2>
         <p class="slug-panel-copy">Private BLS training delivered at your office for healthcare and clinical teams that want everyone certified together.</p>
       </div>
     </div>
@@ -168,7 +168,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="slug-pill-list">
         <article class="slug-pill slug-group-request-pill">
           <div class="slug-pill-main">
-            <div class="slug-pill-title">BLS On-Site</div>
+            <div class="slug-pill-title">BLS Group</div>
             <div class="slug-pill-subtitle">Private request-based training at your location. Share your preferred date, location, and group size and we’ll confirm availability.</div>
           </div>
           <div class="slug-pill-actions">
@@ -241,7 +241,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <option value="">Help us choose</option>
             <option value="First Aid / CPR / AED">Workplace First Aid, CPR &amp; AED</option>
             <option value="Pediatric First Aid / CPR / AED">Pediatric First Aid, CPR &amp; AED</option>
-            <option value="BLS On-Site">BLS</option>
+            <option value="BLS Group">BLS Group (AHA)</option>
             <option value="ACLS">ACLS</option>
             <option value="PALS">PALS</option>
           </select></label>
@@ -262,6 +262,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <fieldset class="group-quote-step" style="min-width:0;margin:0 0 14px;padding:8px 12px 12px;border:1px solid var(--line,#a5b4bf);border-radius:8px">
           <legend>3. Tell us how many</legend>
           <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" step="1" name="headcount" required></label>
+          <div data-bls-group-options hidden>
+            <label class="field"><span>BLS Group format and materials</span><select data-bls-group-format disabled>
+              <option value="">Choose one option</option>
+              <option value="book">Fully in person + BLS Provider print manual</option>
+              <option value="heartcode">HeartCode BLS Online + in-person skills</option>
+            </select></label>
+            <p class="muted">BLS Group uses a five-hour calendar block. With HeartCode, participants complete the online course before the group skills session.</p>
+            <p data-bls-group-estimate role="status" aria-live="polite"></p>
+          </div>
           <label class="field"><span>Where should we teach?</span><select data-group-setting>
             <option value="">Help us choose</option>
             <option value="Your facility">Your facility</option>
@@ -345,6 +354,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="assets/live-sessions.js"></script>
 <script src="assets/session-expiry.js"></script>
 <script src="assets/hybrid-inventory.js"></script>
-<script defer src="/assets/group-request.js?v=20261129-group-quote1"></script>
+<script defer src="/assets/group-request.js?v=20261129-bls-group1"></script>
 </body>
 </html>

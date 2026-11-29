@@ -38,8 +38,9 @@ async function setup({query='',snapshot=positive,post=[],valid=true,hostname='ww
   named.program.tagName='SELECT';
   const date = new Field({type:'date'}), picker = new Field({hidden:true}), selection = new Field({tagName:'SELECT'});
   const windowStatus = new Field(), industryContext = new Field({hidden:true}), setting = new Field({tagName:'SELECT'});
+  const blsBox = new Field({hidden:true}), material = new Field({tagName:'SELECT',value:'book'}), estimate = new Field();
   const timers = [], requests = [], generatedIds = [];
-  const handles = new Map(Object.entries({'[type="submit"]':buttons,'[data-group-preferred-date]':date,'[data-group-window-picker]':picker,'[data-group-window]':selection,'[data-group-window-status]':windowStatus,'[data-group-industry-context]':industryContext,'[data-group-setting]':setting}));
+  const handles = new Map(Object.entries({'[type="submit"]':buttons,'[data-group-preferred-date]':date,'[data-group-window-picker]':picker,'[data-group-window]':selection,'[data-group-window-status]':windowStatus,'[data-group-industry-context]':industryContext,'[data-group-setting]':setting,'[data-bls-group-options]':blsBox,'[data-bls-group-format]':material,'[data-bls-group-estimate]':estimate}));
   const elements = [...Object.values(named),buttons,date,selection,setting];
   elements.namedItem = k => named[k];
   const form = new Field({elements,reportValidity:()=>valid,querySelector:k=>handles.get(k)});
@@ -71,7 +72,7 @@ async function setup({query='',snapshot=positive,post=[],valid=true,hostname='ww
   now += 1800;
   const posts=()=>requests.filter(x=>x.url===endpoint);
   return {
-    status, named, date, picker, selection, windowStatus, industryContext, setting, requests, generatedIds, buttons, posts,
+    status, named, date, picker, selection, windowStatus, industryContext, setting, blsBox, material, estimate, requests, generatedIds, buttons, posts,
     postBody:()=>JSON.parse(posts().at(-1).options.body),
     selectDate(value){date.value=value;date.listeners.change();},
     submit(){return form.listeners.submit({preventDefault(){}});},
@@ -84,8 +85,8 @@ async function setup({query='',snapshot=positive,post=[],valid=true,hostname='ww
 test('HTML and authoritative generator stay aligned; preferences are optional and only existing transport fields have names', () => {
   const form = s=>s.match(/<form data-group-request>[\s\S]*?<\/form>/)[0];
   assert.equal(form(html),form(generator));
-  assert.match(html,/\/assets\/group-request\.js\?v=20261129-group-quote1/);
-  assert.match(generator,/\/assets\/group-request\.js\?v=20261129-group-quote1/);
+  assert.match(html,/\/assets\/group-request\.js\?v=20261129-bls-group1/);
+  assert.match(generator,/\/assets\/group-request\.js\?v=20261129-bls-group1/);
   assert.doesNotMatch(form(html), /<[^>]*name="(?:industry|date|selectedWindow|start|end)"/);
   assert.match(form(html),/website<input name="companyWebsite"/i);
 });
@@ -241,7 +242,7 @@ test('public branch preview can validate fields but never sends a group request'
 });
 
 test('group bookmarks preselect only the exact course family and make ACLS/PALS request-only',async()=>{
-  for(const [family,program] of [['bls','BLS On-Site'],['heartsaver','First Aid / CPR / AED'],['acls','ACLS'],['pals','PALS'],['arc-bls','American Red Cross BLS'],['arc-cpr','American Red Cross CPR / AED'],['hsi-bls','HSI BLS'],['hsi-cpr','HSI CPR / AED']]){
+  for(const [family,program] of [['bls','BLS Group'],['heartsaver','First Aid / CPR / AED'],['acls','ACLS'],['pals','PALS'],['arc-bls','American Red Cross BLS'],['arc-cpr','American Red Cross CPR / AED'],['hsi-bls','HSI BLS'],['hsi-cpr','HSI CPR / AED']]){
     const x=await setup({query:'?group='+family});
     assert.equal(x.named.program.value,program);
     assert.equal(x.buttons.textContent,['acls','pals'].includes(family)?'Request a written quote':'Request my quote');
@@ -252,4 +253,34 @@ test('group bookmarks preselect only the exact course family and make ACLS/PALS 
   for(const query of ['?group=__proto__','?group=BLS','?group=acls&group=pals']){
     assert.equal((await setup({query})).named.program.value,'BLS On-Site');
   }
+});
+
+test('BLS Group has a five-hour block and charges one instructor fee plus one material per person', async () => {
+  const x = await setup({query:'?group=bls'});
+  assert.equal(x.blsBox.hidden,false);
+  assert.equal(x.material.required,true);
+  x.named.headcount.value = '12';
+  x.named.headcount.listeners.input();
+  assert.match(x.estimate.textContent,/\$592\.40.*\$350\.00.*12 × \$20\.20/);
+  x.material.value='heartcode';
+  x.material.listeners.change();
+  assert.match(x.estimate.textContent,/\$806\.00.*\$350\.00.*12 × \$38\.00/);
+  await x.submit();
+  assert.equal(x.postBody().headcount,'12');
+  assert.match(x.postBody().comments,/300-minute.*HeartCode.*25-3553/);
+  assert.doesNotMatch(x.postBody().comments,/\$806/);
+});
+test('BLS Group rejects unknown material and does not affect another provider', async () => {
+  const x = await setup({query:'?group=bls'});
+  x.material.value='__proto__';
+  await x.submit();
+  assert.equal(x.posts().length,0);
+  assert.match(x.status.textContent,/Choose a BLS Group format/);
+  x.named.program.value='HSI BLS';
+  x.named.program.listeners.change();
+  assert.equal(x.blsBox.hidden,true);
+  assert.equal(x.material.required,false);
+  assert.equal(x.estimate.textContent,'');
+  await x.submit();
+  assert.doesNotMatch(x.postBody().comments,/BLS Group|AHA item/);
 });

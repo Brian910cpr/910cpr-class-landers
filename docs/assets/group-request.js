@@ -23,6 +23,35 @@
   const status = document.getElementById('group-request-status');
   const program = form.elements.namedItem('program');
   const comments = form.elements.namedItem('comments');
+  const headcount = form.elements.namedItem('headcount');
+  const blsOptions = form.querySelector('[data-bls-group-options]');
+  const blsFormat = form.querySelector('[data-bls-group-format]');
+  const blsEstimate = form.querySelector('[data-bls-group-estimate]');
+  const blsGroup = Object.freeze({
+    name: 'BLS Group', durationMinutes: 300, instructorCents: 35000,
+    // ShopCPR list prices, verified 2026-11-29. Estimate only; not checkout rates.
+    materials: Object.freeze({
+      book: Object.freeze({sku: '25-1102', name: 'BLS Provider print manual', cents: 2020}),
+      heartcode: Object.freeze({sku: '25-3553', name: 'HeartCode BLS Online access code', cents: 3800}),
+    }),
+  });
+  const money = cents => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(cents / 100);
+  function selectedMaterial(key) {
+    return Object.hasOwn(blsGroup.materials, key) ? blsGroup.materials[key] : null;
+  }
+  function updateBlsGroup() {
+    if (!blsOptions || !blsFormat || !blsEstimate || !headcount || frozenBody) return;
+    const active = program.value === blsGroup.name;
+    blsOptions.hidden = !active;
+    blsFormat.disabled = !active;
+    blsFormat.required = active;
+    if (!active) { blsEstimate.textContent = ''; return; }
+    const selected = selectedMaterial(blsFormat.value);
+    const count = Number(headcount.value);
+    blsEstimate.textContent = selected && Number.isSafeInteger(count) && count > 0 && count <= 10000
+      ? `Estimated subtotal: ${money(blsGroup.instructorCents + count * selected.cents)}. ${money(blsGroup.instructorCents)} instructor fee + ${count} × ${money(selected.cents)} for ${selected.name}. Based on current AHA list prices; final quote and availability to be confirmed.`
+      : 'Choose materials and enter the participant count to see an estimate.';
+  }
   const trainingSetting = form.querySelector('[data-group-setting]');
   const allowedSettings = new Set(['Your facility', '910CPR training bus']);
   const preferredDate = form.querySelector('[data-group-preferred-date]');
@@ -34,7 +63,7 @@
   const originLine = industry ? `Industry page: ${industry}` : '';
   const keys = new URLSearchParams(window.location.search).getAll('group');
   const sourcePrograms = new Map([
-    ['bls', 'BLS On-Site'], ['heartsaver', 'First Aid / CPR / AED'],
+    ['bls', 'BLS Group'], ['heartsaver', 'First Aid / CPR / AED'],
     ['acls', 'ACLS'], ['pals', 'PALS'],
   ]);
   const linkedPrograms = new Map([
@@ -156,12 +185,16 @@
 
   if (hasPicker) {
     preferredDate.addEventListener('change', () => renderWindows());
-    window.addEventListener('pageshow', () => renderWindows(true));
+    window.addEventListener('pageshow', () => { renderWindows(true); updateBlsGroup(); });
     void loadWindows();
   }
 
   updateQuoteButton();
-  program.addEventListener('change', updateQuoteButton);
+  program.addEventListener('change', () => { updateQuoteButton(); updateBlsGroup(); });
+  document.querySelector('#slug-tabs-group-training')?.addEventListener?.('click', () => queueMicrotask(updateBlsGroup));
+  headcount?.addEventListener('input', updateBlsGroup);
+  blsFormat?.addEventListener('change', updateBlsGroup);
+  updateBlsGroup();
   button.disabled = false;
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -176,7 +209,13 @@
       fields.program = (fields.program || '').trim() || neutralProgram;
       const setting = trainingSetting?.value;
       const trainingLine = allowedSettings.has(setting) ? `Training setting: ${setting}` : '';
-      fields.comments = [originLine, trainingLine, (fields.comments || '').trim()].filter(Boolean).join('\n\n');
+      const material = fields.program === blsGroup.name && blsFormat ? selectedMaterial(blsFormat.value) : null;
+      if (fields.program === blsGroup.name && !material) {
+        status.textContent = 'Choose a BLS Group format and materials before requesting your quote.';
+        return;
+      }
+      const materialLine = material ? `BLS Group: ${blsGroup.durationMinutes}-minute calendar block; one ${material.name} per participant (AHA item ${material.sku}).` : '';
+      fields.comments = [originLine, trainingLine, materialLine, (fields.comments || '').trim()].filter(Boolean).join('\n\n');
       const date = preferredDate?.value || '';
       const requestedKey = windowChoice?.value || '';
       const selected = matchingWindows().find(row => row.key === requestedKey);

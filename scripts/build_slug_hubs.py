@@ -2996,7 +2996,7 @@ def render_group_request_form(page: dict[str, Any]) -> str:
             <option value="">Help us choose</option>
             <option value="First Aid / CPR / AED">Workplace First Aid, CPR &amp; AED</option>
             <option value="Pediatric First Aid / CPR / AED">Pediatric First Aid, CPR &amp; AED</option>
-            <option value="BLS On-Site">BLS</option>
+            <option value="BLS Group">BLS Group (AHA)</option>
             <option value="ACLS">ACLS</option>
             <option value="PALS">PALS</option>
           </select></label>
@@ -3017,6 +3017,15 @@ def render_group_request_form(page: dict[str, Any]) -> str:
         <fieldset class="group-quote-step" style="min-width:0;margin:0 0 14px;padding:8px 12px 12px;border:1px solid var(--line,#a5b4bf);border-radius:8px">
           <legend>3. Tell us how many</legend>
           <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" step="1" name="headcount" required></label>
+          <div data-bls-group-options hidden>
+            <label class="field"><span>BLS Group format and materials</span><select data-bls-group-format disabled>
+              <option value="">Choose one option</option>
+              <option value="book">Fully in person + BLS Provider print manual</option>
+              <option value="heartcode">HeartCode BLS Online + in-person skills</option>
+            </select></label>
+            <p class="muted">BLS Group uses a five-hour calendar block. With HeartCode, participants complete the online course before the group skills session.</p>
+            <p data-bls-group-estimate role="status" aria-live="polite"></p>
+          </div>
           <label class="field"><span>Where should we teach?</span><select data-group-setting>
             <option value="">Help us choose</option>
             <option value="Your facility">Your facility</option>
@@ -3761,6 +3770,8 @@ def render_page(
     panels: list[str] = []
 
     for index, (tab, matched) in enumerate(visible_tabs):
+        if group_mode and tab.get("id") == "group-bls":
+            tab = {**tab, "label": "BLS Group", "program": "BLS Group"}
         buttons.append(render_tab_button(tab, active=index == 0))
         panels.append(
             render_tab_panel(
@@ -3849,7 +3860,7 @@ def render_page(
 <script src="assets/live-sessions.js"></script>
 <script src="assets/session-expiry.js"></script>
 <script src="assets/hybrid-inventory.js"></script>
-{'<script defer src="/assets/group-request.js?v=20261129-group-quote1"></script>' if group_mode else ''}
+{'<script defer src="/assets/group-request.js?v=20261129-bls-group1"></script>' if group_mode else ''}
 </body>
 </html>"""
 
