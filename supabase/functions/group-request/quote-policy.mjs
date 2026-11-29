@@ -4,16 +4,21 @@ const manual = reason => ({type: 'manual_quote', reason, booked: false});
 const cents = value => Number.isSafeInteger(value) && value >= 0;
 
 const BLS_GROUP = Object.freeze({courseKey:'aha-bls-group', durationMinutes:300, instructorCents:35000, cardsAndSuppliesUnitCents:2000});
-const AHA_BLS_MATERIALS = Object.freeze({book:'25-1102', heartcode:'25-3553'});
+// Approved BLS Group quote amounts. A current trusted catalog still has to
+// attest the exact rate; a mismatch must stay manual instead of silently repricing.
+const AHA_BLS_MATERIALS = Object.freeze({
+  book:Object.freeze({sku:'25-1102',unitCents:2020}),
+  heartcode:Object.freeze({sku:'25-3553',unitCents:3800}),
+});
 
 function configuredBlsGroup(input, rule, policy) {
   if (!Object.hasOwn(AHA_BLS_MATERIALS, input.materialOption)) return manual('material_selection');
-  const sku = AHA_BLS_MATERIALS[input.materialOption];
+  const {sku, unitCents} = AHA_BLS_MATERIALS[input.materialOption];
   const rates = Array.isArray(rule.materialRates) ? rule.materialRates.filter(rate => rate?.sku === sku) : [];
   if (rule.courseKey !== BLS_GROUP.courseKey || rule.durationMinutes !== BLS_GROUP.durationMinutes
       || rule.instructorCents !== BLS_GROUP.instructorCents
       || rule.cardsAndSuppliesUnitCents !== BLS_GROUP.cardsAndSuppliesUnitCents || !cents(rule.maxPeople) || rule.maxPeople < 1
-      || rates.length !== 1 || !cents(rates[0].unitCents) || rates[0].unitCents <= 0) {
+      || rates.length !== 1 || rates[0].unitCents !== unitCents) {
     return manual('rates_unavailable');
   }
   if (input.headcount > rule.maxPeople) return manual('headcount_review');
