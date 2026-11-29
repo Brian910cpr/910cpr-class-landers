@@ -19,7 +19,7 @@ class GrowthSeoSurfaceTests(unittest.TestCase):
         self.assertIn('"@type": "LocalBusiness"', html)
         self.assertIn('"@type": "FAQPage"', html)
 
-    def test_group_training_keeps_existing_hub_design_and_adds_service_schema(self):
+    def test_group_training_keeps_service_schema_and_unifies_requests(self):
         payload = json.loads(build_slug_hubs.MANIFEST_PATH.read_text(encoding="utf-8"))
         pages = payload.get("pages", payload)
         banners = payload.get("guidance_banners", {}) if isinstance(payload, dict) else {}
@@ -33,7 +33,7 @@ class GrowthSeoSurfaceTests(unittest.TestCase):
             universal_offers=[],
         )
         self.assertIn('class="card slug-hub-shell"', html)
-        self.assertIn('class="section-box slug-tabs-block"', html)
+        self.assertIn('id="group-paths-heading"', html)
         self.assertIn('"@type": "Service"', html)
         self.assertIn("Healthcare and dental teams", html)
         self.assertIn("Schools and childcare", html)
@@ -41,7 +41,8 @@ class GrowthSeoSurfaceTests(unittest.TestCase):
         self.assertIn("Wilmington and Coastal North Carolina", html)
         self.assertIn('id="request-form"', html)
         self.assertIn('data-group-request', html)
-        self.assertIn('data-sync-program="#program"', html)
+        self.assertIn('href="/bls-group/"', html)
+        self.assertNotIn("request_group_session.html", html)
         self.assertIn('href="#request-form"', html)
 
     def test_group_legacy_alias_consolidates_search_authority(self):
