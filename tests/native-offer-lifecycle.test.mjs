@@ -94,3 +94,40 @@ test('two separate concurrent writers cannot both hold the same constrained room
  assert.deepEqual((await results).sort(),['conflicting_offer','held']);
  assert.equal(f.tally('session'),0);assert.equal(f.tally('hold'),1);
 });
+
+test('alternate verified paid events are recorded but never redeliver enrollment or outbox',async t=>{
+ const f=fixture(t), a=await admitted();
+ for (const id of ['one','two']) {
+   f.reserve(a,order(id));
+   payable(f,id,'cs_'+id);
+ }
+ const first=f.finalize('one',paid('cs_one','evt_first'));
+ assert.deepEqual(f.other.finalize('one',paid('cs_one','evt_later')),first);
+ assert.equal(f.tally('session'),1);
+ assert.equal(f.tally('enrollment'),1);
+ assert.equal(f.tally('outbox'),2);
+ assert.equal(f.tally('event'),2);
+ assert.throws(()=>f.finalize('two',paid('cs_two','evt_later')),/duplicate_event_conflict/);
+ assert.equal(f.held('two').state,'payable');
+ f.finalize('two',paid('cs_two','evt_two'));
+ assert.equal(f.tally('session'),1);
+ assert.equal(f.tally('enrollment'),2);
+ assert.equal(f.tally('outbox'),4);
+});
+
+test('failed instructor outbox insert rolls back class and payment event; provider retry completes once',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one'));
+ payable(f,'one','cs_1');
+ f.db.exec(`CREATE TRIGGER fail_instructor BEFORE INSERT ON outbox
+   WHEN NEW.kind='instructor' BEGIN SELECT RAISE(ABORT,'fixture_outbox_failure'); END;`);
+ assert.throws(()=>f.finalize('one',paid('cs_1')),/fixture_outbox_failure/);
+ for(const name of ['session','event','enrollment','outbox']) assert.equal(f.tally(name),0);
+ assert.equal(f.other.held('one').state,'payable');
+ f.db.exec('DROP TRIGGER fail_instructor');
+ assert.deepEqual(f.other.finalize('one',paid('cs_1')),f.finalize('one',paid('cs_1')));
+ assert.equal(f.tally('event'),1);
+ assert.equal(f.tally('session'),1);
+ assert.equal(f.tally('enrollment'),1);
+ assert.equal(f.tally('outbox'),2);
+});

@@ -94,7 +94,12 @@ export function openFixture(filename) {
       const event=get("SELECT intent FROM event WHERE provider_event=?",proof.event);
       if(event && event.intent!==intent)reject('duplicate_event_conflict');
       if(h.state==='released')reject('payment_reconciliation');
-      if(h.state==='paid')return get("SELECT * FROM enrollment WHERE intent=?",intent);
+      if(h.state==='paid') {
+        const enrollment=get("SELECT * FROM enrollment WHERE intent=?",intent);
+        if(!enrollment)reject('payment_reconciliation');
+        if(!event)write("INSERT INTO event VALUES(?,?)",proof.event,intent);
+        return enrollment;
+      }
       if(h.state!=='payable')reject('payment_reconciliation');
       const s=get("SELECT * FROM session WHERE ref=?",h.ref);
       if(s && (s.room!==h.room||s.instructor!==h.instructor||s.starts!==h.starts||s.ends!==h.ends||s.max_seats!==h.max_seats))reject('payment_reconciliation');
