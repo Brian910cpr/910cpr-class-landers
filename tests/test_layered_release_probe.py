@@ -59,7 +59,8 @@ class ProbeTests(unittest.TestCase):
             self.assertTrue(result['all_configured_families_evaluated'])
             self.assertEqual(result['pages']['bls'], {
                 'input_windows':9,'evaluated_windows':9,
-                'reconciliation_issue_count':1,'rendered_choice_count':1})
+                'reconciliation_issue_count':1,'rendered_choice_count':1,
+                'calculation': {'available': False}})
 
     def test_operational_diagnostic_never_exports_raw_witness_or_customer_choices(self):
         private = 'private-fixture-session-P7'
@@ -103,3 +104,22 @@ class ProbeTests(unittest.TestCase):
                 self.assertNotIn(private, proof.read_text())
                 self.assertEqual(json.loads(proof.read_text())['pages'], {})
                 self.assertEqual(json.loads(policy.read_bytes())['mode'], 'shadow')
+
+    def test_pre_route_counts_and_closures_do_not_export_source_fields(self):
+        private = "fixture-private-source"
+        payload = {"layeredDiagnostics": {
+            "counts": {"failed_windows": 2, private: 123},
+            "reports": [{"accepted": [{"id": private}, {"route": private}],
+                         "rejected": [{"id": private}]}],
+            "closed_windows": [{"reason": "missing_directional_travel_rule", "id": private},
+                               {"reason": private}],
+        }}
+        summary = probe.calculation_summary(payload)
+        self.assertEqual(summary["pre_route_accepted"], 2)
+        self.assertEqual(summary["pre_route_rejected"], 1)
+        self.assertEqual(summary["failed_windows"], 2)
+        self.assertEqual(summary["classified_closed_windows"]["missing_directional_travel_rule"], 1)
+        self.assertEqual(summary["classified_closed_windows"]["other"], 1)
+        self.assertNotIn(private, json.dumps(summary))
+        del payload["layeredDiagnostics"]["closed_windows"]
+        self.assertIsNone(probe.calculation_summary(payload)["classified_closed_windows"])

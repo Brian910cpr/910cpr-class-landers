@@ -30,6 +30,30 @@ def summarize(payload, feed):
     }
 
 
+def calculation_summary(payload):
+    """Fixed-schema counts only: no raw source, route, date or identity."""
+    diagnostics = payload.get("layeredDiagnostics")
+    if not isinstance(diagnostics, dict):
+        return {"available": False}
+    reports = diagnostics.get("reports", [])
+    closures = diagnostics.get("closed_windows")
+    allowed_reasons = ("missing_directional_travel_rule", "unresolved_occupied_bounds",
+                       "invalid_resource_window", "calculation_error")
+    closed = None if closures is None else {
+        reason: sum(row.get("reason") == reason for row in closures)
+        for reason in allowed_reasons
+    }
+    if closed is not None:
+        closed["other"] = len(closures) - sum(closed.values())
+    return {
+        "available": True,
+        "pre_route_accepted": sum(len(report.get("accepted", [])) for report in reports),
+        "pre_route_rejected": sum(len(report.get("rejected", [])) for report in reports),
+        "failed_windows": count(diagnostics.get("counts", {}).get("failed_windows")),
+        "classified_closed_windows": closed,
+    }
+
+
 def operational_summary(payload):
     audit = payload["canonicalOperationalAudit"]
     return {
@@ -75,6 +99,7 @@ def run(*, operational=False):
                 raw = build_block_schedule_page(config)
             payload = apply_final_live_availability_guard(raw)
             page = summarize(payload, public_selector_availability_payload(payload))
+            page["calculation"] = calculation_summary(raw)
             if operational:
                 if page["rendered_choice_count"]:
                     raise RuntimeError("Operational calculation rendered a customer choice")
