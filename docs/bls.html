@@ -218,6 +218,27 @@
       display: grid;
       gap: 14px;
     }
+    .course-selector-footer {
+      display: flex;
+      justify-content: flex-end;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+    .course-selector-footer a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+      padding: 5px 14px;
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      color: var(--accent-dark);
+      font-weight: 750;
+      text-decoration: none;
+    }
+    .course-selector-footer a:hover,
+    .course-selector-footer a:focus-visible {
+      text-decoration: underline;
+    }
     .course-selector-top {
       display: flex;
       align-items: end;
@@ -846,6 +867,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <span id="bls-provider" class="deep-link-anchor" aria-hidden="true"></span><span id="bls-renewal" class="deep-link-anchor" aria-hidden="true"></span><span id="heartcode" class="deep-link-anchor" aria-hidden="true"></span><span id="heartcode-bls" class="deep-link-anchor" aria-hidden="true"></span><span id="initial" class="deep-link-anchor" aria-hidden="true"></span><span id="provider" class="deep-link-anchor" aria-hidden="true"></span><span id="provider-renewal" class="deep-link-anchor" aria-hidden="true"></span><span id="renewal" class="deep-link-anchor" aria-hidden="true"></span>
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
+        </div>
+        <div class="course-selector-footer">
+          <a id="group" href="/bls-group/">BLS Group</a>
         </div>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
