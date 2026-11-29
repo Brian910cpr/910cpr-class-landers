@@ -3038,7 +3038,7 @@ def render_group_legacy_alias() -> str:
 <script src="/assets/group-training-flow.js?v=1"></script>
 </head>
 <body>
-<main><p>This group-training page has moved. <a href="/group-training.html">Open Group Training</a>.</p></main>
+<main><p>This group-training page has moved. <a href="/group-training.html#request-form">Open Group Training</a>.</p></main>
 </body>
 </html>
 """
@@ -3755,6 +3755,7 @@ def render_page(
         tabs_html = """
   <section class="section-box" id="slug-tabs-group-training" aria-labelledby="group-paths-heading">
     <h2 id="group-paths-heading">Choose training for your team</h2>
+    <p><a href="#request-form">Ask about another program</a></p>
     <p>We come to you. Train at your facility or ask us to bring the 910CPR mobile classroom.</p>
     <div class="training-option-grid">
       <article class="training-option-card" id="group-bls"><h3>AHA BLS Group</h3><p>For healthcare and dental teams. Compare fully in-person training with HeartCode online plus hands-on skills. See your estimate and choose a preferred start.</p><a class="button primary" href="/bls-group/">Get BLS Group Quote</a></article>
