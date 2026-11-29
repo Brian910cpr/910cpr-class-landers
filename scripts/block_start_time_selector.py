@@ -1282,7 +1282,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         if canonical_operational_probe:
             from scripts.canonical_operational_probe import hard_block_audit
             result = publish(calculation, page_config, selected_courses, windows, reference_now,
-                lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), ())
+                lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), (),
+                verified_demand_only=True)
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
                 calculation["projected_sources"], calculation["reports"], set(allowed_course_ids))
             if result.get("offers"):

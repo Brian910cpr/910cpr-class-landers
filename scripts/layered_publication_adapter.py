@@ -178,7 +178,7 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
 
 
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
-            seated_offers=()):
+            seated_offers=(), *, verified_demand_only=False):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
     from scripts.apply_anchor_policy import _rebuild_dates
     now = aware(now).astimezone(timezone.utc)
@@ -232,7 +232,31 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # only from this projection; their occupied interval remains in calculation.
     counts = {}
     nonpublic_identities = set()
-    for source in calculation["projected_sources"]:
+    sources = calculation["projected_sources"]
+    def identities(row):
+        return {str(row[k]) for k in ("source_event_id", "external_class_id")
+                if row.get(k) is not None and str(row[k]).strip()}
+    canonical_ids = set()
+    if verified_demand_only:
+        for source in sources:
+            if source.get("strict_canonical_commitment"):
+                canonical_ids.update(identities(source))
+        sources = sorted(sources, key=lambda row: not row.get("strict_canonical_commitment"))
+    def verified(source):
+        if not source:
+            return False
+        if source.get("strict_canonical_commitment"):
+            return source.get("gravity_disposition") == "candidate"
+        if identities(source).intersection(canonical_ids):
+            return False
+        count = source.get("active_registration_count")
+        return (source.get("operational_has_active_seat") is True or
+                (source.get("count_available") is True and type(count) is int and count > 0))
+    def matched_source(offer):
+        identity = (offer.get("session_id") or offer.get("sourceSessionId")
+                    or offer.get("sourceAvailabilityBlock", {}).get("sessionId"))
+        return counts.get(str(identity))
+    for source in sources:
         # Multiple canonical/legacy representations can share an external
         # container ID. First-match lookup is useful for seat evidence, but
         # must never let a public-looking mirror hide a later private source.
@@ -266,21 +290,28 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # Every retained existing class is that exact course's day anchor,
     # including when its roster count is unknown. Consolidate across separate
     # Google availability gaps without suppressing different course formats.
-    day_anchors = {(o['date'], str(o['courseId'])) for o in accepted
-                   if o.get('offerType') == 'seated_class'}
     def instructor_key(name):
         key = str(name or '').strip().casefold()
         return 'brian ennis' if key == 'brian' else key
+    def course_day(offer):
+        key = (offer['date'], str(offer['courseId']))
+        return key + (instructor_key(offer.get('instructor')),) if verified_demand_only else key
+    day_anchors = {course_day(o) for o in accepted
+                   if o.get('offerType') == 'seated_class' and
+                   (not verified_demand_only or (o.get('instructor') and verified(matched_source(o))))}
     # Class occupancy comes from every program, not just the page's selected
     # courses. A second calendar gap does not reset an instructor's anchored day.
     anchored_days = set()
     for source in calculation['projected_sources']:
-        if (source.get('course_id') and source.get('start') and source.get('end') and
+        if ((verified(source) and source.get('instructor') and not source.get('instructor_unassigned')
+                if verified_demand_only else source.get('course_id'))
+                and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
             anchored_days.add((aware(source['start']).date().isoformat(),
                                instructor_key(source.get('instructor'))))
     for offer in accepted:
-        if offer.get('offerType') == 'seated_class':
+        if offer.get('offerType') == 'seated_class' and (not verified_demand_only or
+                (offer.get('instructor') and verified(matched_source(offer)))):
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
     retained = []
     for offer in accepted:
@@ -290,7 +321,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         # A retained skills seat occupies its actual interval; it does not consume
         # the whole day's eligible skills edges. Calculation already checks each
         # candidate's 45-minute instruction plus 15-minute cleanup and conflicts.
-        if offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
+        if offer.get('offerType') != 'seated_class' and course_day(offer) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
                 (offer['date'], instructor_key(offer.get('instructor'))) in anchored_days or

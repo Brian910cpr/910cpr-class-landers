@@ -60,6 +60,38 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_strict_publication_preserves_legal_open_choices_around_hard_only_mirror(self):
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        mirror=self.add(11,'12:00','13:00',count=1,external_class_id='shared-fixture',kind='paid')
+        self.sources.append(dict(mirror,source_event_id='hard-only-canonical',
+            strict_canonical_commitment=True,gravity_disposition='stale_external_hard_only',
+            kind='hold',public_direct_booking=False))
+        calc=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+            self.policy.get('travel_minutes'),strict_source_identity=True)
+        def publish_fixture():
+            return publish(calc,self.page,self.courses,self.windows,self.now,
+                lambda w,s,c:('fixture-day','fixture-container','https://fixture.invalid/test',None),
+                lambda s,c:[],verified_demand_only=True)
+        result=publish_fixture()
+        expected={(self.at(11,'08:00')+timedelta(minutes=30*i)).strftime('%H:%M')
+                  for i in range(19)}-{'11:30','12:00','12:30'}
+        choices=[o for o in result['offers'] if o['courseId']=='210549']
+        self.assertEqual({o['startTime'] for o in choices},expected)
+        self.assertTrue(all(o['scheduleRole']=='open_day' for o in choices))
+        self.assertNotIn('anchored_day_requires_attached_offer',result['rejectionReasonCounts'])
+        # A real private seat, in contrast, retains only the engine's legal bookends.
+        self.sources=[dict(self.sources[1],kind='paid',gravity_disposition='candidate',
+                           course_id='329495',visibility='private')]
+        calc=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+            self.policy.get('travel_minutes'),strict_source_identity=True)
+        result=publish_fixture()
+        self.assertEqual({o['startTime'] for o in result['offers'] if o['courseId']=='210549'},
+                         {'11:00','13:00'})
+        self.assertFalse(any(o['offerType']=='seated_class' for o in result['offers']))
+
     def test_strict_rehearsal_hard_only_shell_and_hold_do_not_create_day_gravity(self):
         self.windows=[]; self.coverage=[]; self.sources=[]
         self.window(11, '08:00', '18:00', next_day=False)
