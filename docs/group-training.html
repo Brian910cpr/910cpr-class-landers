@@ -126,6 +126,12 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 .group-price-options dd {margin:0;text-align:right}
 .group-price-options [data-group-quote-addons] label {display:block;margin:6px 0}
 .group-price-options[hidden] {display:none!important}
+@media print {
+  body.group-quote-print > :not(#group-quote-printout) {display:none!important}
+  body.group-quote-print #group-quote-printout {display:block!important;margin:0;color:#000;background:#fff;font:12pt/1.45 system-ui,sans-serif}
+  #group-quote-printout h1 {font-size:23pt}
+  #group-quote-printout p {margin:0 0 8pt}
+}
 .group-bookmark {display:block;scroll-margin-top:16px}
 #group-bls {scroll-margin-top:16px}
 [data-bls-group-frame][hidden] {display:none!important}
@@ -217,10 +223,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div data-group-quote-addons></div>
           <dl data-group-quote-lines></dl>
           <p><strong data-group-quote-total role="status" aria-live="polite"></strong></p>
+          <div class="request-submit-row" data-group-quote-actions hidden>
+            <button type="button" class="button secondary" data-group-print-quote>Print Quote</button>
+            <button type="button" class="button secondary" data-group-download-quote>Download PDF</button>
+          </div>
           <p class="muted">This is an estimate. Sending a request doesn’t reserve a time or charge you.</p>
         </fieldset>
         <details class="section-box" data-group-date-selector hidden>
-          <summary>Choose a preferred date and time</summary>
+          <summary>Group date and time</summary>
           <p class="muted">These are preferred times, not open appointments. We’ll confirm instructor availability. You can ask for any date or leave timing blank.</p>
           <div class="grid-2">
             <label class="field"><span>Preferred date</span><input type="date" data-group-preferred-date></label>
@@ -292,6 +302,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="/assets/live-sessions.js"></script>
 <script src="/assets/session-expiry.js"></script>
 <script src="/assets/hybrid-inventory.js"></script>
-<script defer src="/assets/group-training-flow.js?v=3"></script><script defer src="/assets/group-training-quotes.js?v=1"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
+<script defer src="/assets/group-training-flow.js?v=3"></script><script defer src="/assets/group-quote-document.js?v=1"></script><script defer src="/assets/group-training-quotes.js?v=2"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
+<article id="group-quote-printout" hidden aria-label="Printable group quote"></article>
 </body>
 </html>

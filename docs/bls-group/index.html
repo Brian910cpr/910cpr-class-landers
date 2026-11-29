@@ -110,6 +110,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="total"><span>Estimated total</span><output id="total" for="headcount format" aria-live="polite"></output></div>
     </div>
     <p class="note">This calculator doesn’t check availability, reserve a time, or take payment. We’ll confirm staffing, location, and timing before booking.</p>
+    <div class="quote-terms" aria-label="Quote terms">
+      <p class="note">Quote valid for 15 days from the date prepared.</p>
+      <p class="note">Availability shown during your visit can change as other registrations are made.</p>
+      <p class="note">Once a class date is confirmed, paid classes can be reserved well in advance.</p>
+      <p class="note">To request an invoice, email <a href="mailto:brian@910cpr.com">brian@910cpr.com</a>.</p>
+      <p class="note">This estimate does not reserve a date or collect payment.</p>
+    </div>
     <div class="no-print" id="quote-actions-region" hidden>
       <a class="primary-action" id="schedule-now" href="#group-calendar" aria-expanded="false" aria-controls="group-calendar">Schedule Now</a>
       <p class="note">Browse the BLS Group course calendar for a date and time that works for your team.</p>
@@ -302,7 +309,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       `Cards and supplies: ${count} x ${money(pricing.supplies)} = ${money(count*pricing.supplies)}`,
       `${material.title}: ${count} x ${money(material.cents)} = ${money(count*material.cents)}`,
       `Estimated total: ${total}`,'Class length: 2 to 2.5 hours. No booking or payment yet.',
-      '910CPR will confirm staffing, location, availability and final price.','910CPR | 910-395-5193 | www.910cpr.com/bls-group/'
+      '910CPR will confirm staffing, location, availability and final price.',
+      'Quote valid for 15 days from the date prepared.',
+      'Availability shown during your visit can change as other registrations are made.',
+      'Once a class date is confirmed, paid classes can be reserved well in advance.',
+      'To request an invoice, email brian@910cpr.com.',
+      'This estimate does not reserve a date or collect payment.',
+      '910CPR | 910-395-5193 | www.910cpr.com/bls-group/'
     ]};
     get('email-quote').href=mailDraft('','910CPR BLS Group Estimate',currentQuote.lines);
     updateCalendar();

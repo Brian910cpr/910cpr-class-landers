@@ -47,12 +47,27 @@
   const addons = panel.querySelector('[data-group-quote-addons]');
   const lines = panel.querySelector('[data-group-quote-lines]');
   const total = panel.querySelector('[data-group-quote-total]');
+  const actions = panel.querySelector('[data-group-quote-actions]');
+  const dates = form.querySelector('[data-group-date-selector]');
   let current = null, quote = null;
+  function exportQuote(print) {
+    if (!quote || !current || !window.GroupQuoteDocument) return;
+    const count = safeCount(field('headcount').value);
+    const lines = [current.name,`Prepared: ${window.GroupQuoteDocument.easternDate(Date.now())}`,
+      count===null?'Participant count: to be confirmed':`Participants: ${count}`,
+      ...quote.rows.map(([label,amount])=>label+': '+money.format(amount)),
+      'Estimated total: '+money.format(quote.total)];
+    if (print) window.GroupQuoteDocument.print(lines);
+    else window.GroupQuoteDocument.download(lines);
+  }
+  actions?.querySelector('[data-group-print-quote]')?.addEventListener('click',()=>exportQuote(true));
+  actions?.querySelector('[data-group-download-quote]')?.addEventListener('click',()=>exportQuote(false));
   const node = (tag, text) => {const el=document.createElement(tag);el.textContent=text;return el;};
   function showQuote() {
     const checked = new Set([...addons.querySelectorAll('input:checked')].map(el=>el.value));
     quote = estimate(current,field('headcount').value,checked);
     lines.replaceChildren(...(quote?.rows||[]).flatMap(([label,amt])=>[node('dt',label),node('dd',money.format(amt))]));
+    if (actions) actions.hidden = !quote;
     total.textContent = quote ? 'Estimated total: '+money.format(quote.total) : 'Enter your headcount to see a total.';
   }
   function showVariant(family) {
@@ -72,6 +87,7 @@
     field('program').readOnly = Boolean(family);
     current = quote = null;
     if (!family) return;
+    if (dates) dates.open = true;
     select.replaceChildren(...Object.entries(family).map(([key,v])=>{const option=node('option',v.name);option.value=key;return option;}));
     showVariant(family);
   }
