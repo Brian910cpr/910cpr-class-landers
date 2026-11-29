@@ -10,7 +10,7 @@ test('print and downloadable quote terms agree with BLS and disclaim a hold',()=
     assert.ok(p.includes(term),term);
   }
   assert.match(p,/^%PDF-1\.4/);
-  assert.match(p,/910CPR[\s\S]*Call 910-395-5193 and ask for Brian/);
+  assert.match(p,/910CPR[\s\S]*Call Brian: 910-395-5193/);
   assert.match(p,/Pay\. Scheduling TBD\./);
   assert.match(p,/Estimated total: \$750\.00/);
   const xref=Number(p.match(/startxref\n(\d+)/)[1]);
