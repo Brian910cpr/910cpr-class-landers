@@ -72,5 +72,8 @@ test('standard quotes include 15; higher counts add base fees without multiplyin
   assert.equal(cost('family-cpr','practice',16,'book'),764);
   assert.equal(cost('arc','inperson',16,'manual'),1740);
   assert.equal(cost('hsi','blended',16,'firstaid'),1060);
+  assert.equal(cost('heartsaver','cpr',24),1420);
+  assert.equal(cost('heartsaver','cpr',25),1800);
+  assert.equal(cost('family-cpr','practice',25,'book'),1150);
   assert.equal(cost('hsi','challenge',31),1525);
 });

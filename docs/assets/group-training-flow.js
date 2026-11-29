@@ -78,7 +78,7 @@
   const plan=read('group_layout',20);
   if (/^AHA BLS Group$/i.test(program) && Number(count)>15) {
     if (plan==='instructor') context.push('Requested plan: one combined class with additional instructors; please provide a custom quote.');
-    if (plan==='split') context.push('Requested plan: split into '+Math.ceil(Number(count)/15)+' groups (up to 15 per group).');
+    if (plan==='split') context.push('Requested plan: split into '+Math.ceil(Number(count)/12)+' groups (up to 12 per group).');
   }
   if (context.length) field('comments').value = context.join('\n');
 })();

@@ -157,6 +157,11 @@ test('15 still gets standard pricing; 16 and 31 quote additional groups and offe
   nodes['download-quote'].listeners.click();
   assert.match(await x.downloaded().text(),/Split-group estimated total: \$1,343.20/);
   selected.value='heartcode';
+  update(24);
+  assert.equal(nodes.instructor.textContent,'$700.00');
+  update(25);
+  assert.equal(nodes.instructor.textContent,'$1,050.00');
+  assert.match(nodes['calendar-help'].textContent,/3 groups, with up to 12 per group/);
   update(31);
   assert.equal(nodes.instructor.textContent,'$1,050.00');
   assert.equal(nodes.total.textContent,'$2,848.00');
