@@ -74,11 +74,13 @@ test('email draft, printing and PDF use the current itemized quote; nothing send
   const pdf=await x.downloaded().text();
   assert.match(pdf,/^%PDF-1.4/);
   assert.match(pdf,/Estimated total: \$1,046\.00/);
+  assert.match(pdf,/Class length: 2 to 2\.5 hours/);
+  assert.doesNotMatch(pdf,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?/i);
   const startxref=Number(pdf.match(/startxref\n(\d+)/)[1]);
   assert.equal(pdf.slice(startxref,startxref+4),'xref');
   assert.equal(x.location.href,'');
 });
-test('Schedule Now opens actual date and start controls and a missing feed remains request-only',async()=>{
+test('Schedule Now opens the BLS Group calendar and start controls and a missing feed remains request-only',async()=>{
   const x=calculator(),{nodes}=x;
   nodes['schedule-now'].listeners.click();
   assert.equal(nodes['group-calendar'].hidden,false);
@@ -91,7 +93,9 @@ test('Schedule Now opens actual date and start controls and a missing feed remai
   const draft=decodeURIComponent(x.location.href);
   assert.match(draft,/^mailto:brian@910cpr\.com/);
   assert.match(draft,/2026-12-10 at 13:30/);
-  assert.match(draft,/five-hour BLS Group block/);
+  assert.match(draft,/request a BLS Group class/);
+  assert.match(draft,/Class length: 2 to 2\.5 hours/);
+  assert.doesNotMatch(draft,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?/i);
   assert.match(draft,/Estimated total: \$832\.40/);
 });
 const snapshot={schemaVersion:'bls-group-windows.v1',publishedAt:'2026-11-30T14:00:00Z',
@@ -104,14 +108,16 @@ test('only exact format, venue and capacity get fresh verified five-hour suggest
   const x=calculator({payload:snapshot}),{nodes,selected}=x;
   nodes['training-date'].value='2026-12-10';nodes['schedule-now'].listeners.click();
   await settle();
+  assert.equal(nodes['verified-date-wrap'].hidden,false);
+  assert.equal(nodes['verified-date'].options[1].value,'2026-12-10');
   assert.equal(nodes['verified-time-wrap'].hidden,false);
-  assert.equal(nodes['verified-time'].options[1].label,'10:00 to 15:00 ET');
+  assert.equal(nodes['verified-time'].options[1].label,'10:00 AM ET');
   nodes.headcount.valueAsNumber=13;nodes.headcount.update();
   assert.equal(nodes['verified-time-wrap'].hidden,true);
   nodes.headcount.valueAsNumber=8;selected.value='heartcode';nodes.format.update();
   assert.equal(nodes['verified-time-wrap'].hidden,true);
   nodes['training-location'].value='bus';nodes['training-location'].update();
-  assert.equal(nodes['verified-time'].options[1].label,'08:00 to 13:00 ET');
+  assert.equal(nodes['verified-time'].options[1].label,'8:00 AM ET');
   x.tick(180001);nodes['training-location'].update();
   assert.equal(nodes['verified-time-wrap'].hidden,true);
 });
@@ -122,4 +128,9 @@ test('incorrect duration and generic availability schema never show bookable-loo
     nodes['training-date'].value='2026-12-10';nodes['schedule-now'].listeners.click();
     await settle();assert.equal(nodes['verified-time-wrap'].hidden,true);
   }
+});
+
+test('the public page never presents the internal availability span as class duration',()=>{
+  assert.doesNotMatch(html,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?\b/i);
+  assert.match(html,/Allow 2 to 2½ hours for your group class/);
 });
