@@ -1179,13 +1179,11 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         raise BlockSelectorInputError(f"Block schedule page {page_key} has no allowed course IDs")
 
     live_availability_snapshot = require_current_live_availability_snapshot()
-    consolidation_groups = course_consolidation_groups(load_block_schedule_page_configs())
     loaded = {
         "live_availability_snapshot": live_availability_snapshot,
         "location_resource_map": read_required_json(LOCATION_RESOURCE_MAP_PATH),
         "course_catalog": read_required_json(COURSE_CATALOG_PATH),
         "people_catalog": read_required_json(PEOPLE_CATALOG_PATH),
-        "appointment_containers": read_required_json(APPOINTMENT_CONTAINERS_PATH),
         "sessions_current": read_required_json(SESSIONS_CURRENT_PATH),
         "schedule_future": read_required_json(SCHEDULE_FUTURE_PATH),
         "canonical_demand": load_publication_demand(ROOT),
@@ -1203,9 +1201,11 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
     people = people_lookup(loaded["people_catalog"])
     public_location_policy = read_required_json(PUBLIC_LOCATION_POLICY_PATH)
     public_offer_policy = read_required_json(PUBLIC_OFFER_POLICY_PATH)
-    containers = active_containers(loaded["appointment_containers"])
-    if not containers:
-        raise BlockSelectorInputError(f"{APPOINTMENT_CONTAINERS_PATH} has no active appointment containers")
+    if not canonical_operational_probe:
+        loaded["appointment_containers"] = read_required_json(APPOINTMENT_CONTAINERS_PATH)
+        containers = active_containers(loaded["appointment_containers"])
+        if not containers:
+            raise BlockSelectorInputError(f"{APPOINTMENT_CONTAINERS_PATH} has no active appointment containers")
     windows, availability_stats = selected_public_page_live_windows(live_availability_snapshot, loaded["location_resource_map"])
     layered_policy_path = ROOT / "data" / "config" / "layered_scheduling_policy.json"
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
@@ -1216,28 +1216,6 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                                 canonical_operational_probe=canonical_operational_probe, operational_policy=layered_policy)
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
     reference_now = selector_reference_datetime()
-    anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
-    same_day_anchors = seated_family_anchors(
-        schedule_future_payload=loaded.get("schedule_future"),
-        selected_course_ids=set(allowed_course_ids),
-        minimum_enrollment=anchor_minimum_enrollment,
-        location_resource_map=loaded["location_resource_map"],
-    ) if page_config.get("consolidate_after_seated_family_anchor") is True else []
-    scheduled_day_anchors = seated_family_anchors(
-        schedule_future_payload=loaded.get("schedule_future"),
-        selected_course_ids=set(),
-        minimum_enrollment=0,
-        location_resource_map=loaded["location_resource_map"],
-    )
-    scheduled_day_anchors.extend(confirmed_calendar_training_anchors(live_availability_snapshot))
-    shared_cooldown_days = int(page_config.get("shared_cooldown_days_after_booking") or 0)
-    shared_cooldown_anchors = seated_family_anchors(
-        schedule_future_payload=loaded.get("schedule_future"),
-        selected_course_ids=set(allowed_course_ids),
-        minimum_enrollment=max(1, int(page_config.get("shared_cooldown_minimum_enrollment") or 1)),
-        location_resource_map=loaded["location_resource_map"],
-    ) if shared_cooldown_days > 0 else []
-
     selected_courses: list[dict[str, Any]] = []
     config_course_options = {
         clean_text(option.get("course_id")): option
@@ -1307,6 +1285,30 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         result["horizonDays"] = 90
         result["minimumLeadHours"] = int(public_offer_policy.get("minimum_lead_hours") or 0)
         return result
+
+    # V1-only consolidation is not an input to the V2 calculation.
+    consolidation_groups = course_consolidation_groups(load_block_schedule_page_configs())
+    anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
+    same_day_anchors = seated_family_anchors(
+        schedule_future_payload=loaded.get("schedule_future"),
+        selected_course_ids=set(allowed_course_ids),
+        minimum_enrollment=anchor_minimum_enrollment,
+        location_resource_map=loaded["location_resource_map"],
+    ) if page_config.get("consolidate_after_seated_family_anchor") is True else []
+    scheduled_day_anchors = seated_family_anchors(
+        schedule_future_payload=loaded.get("schedule_future"),
+        selected_course_ids=set(),
+        minimum_enrollment=0,
+        location_resource_map=loaded["location_resource_map"],
+    )
+    scheduled_day_anchors.extend(confirmed_calendar_training_anchors(live_availability_snapshot))
+    shared_cooldown_days = int(page_config.get("shared_cooldown_days_after_booking") or 0)
+    shared_cooldown_anchors = seated_family_anchors(
+        schedule_future_payload=loaded.get("schedule_future"),
+        selected_course_ids=set(allowed_course_ids),
+        minimum_enrollment=max(1, int(page_config.get("shared_cooldown_minimum_enrollment") or 1)),
+        location_resource_map=loaded["location_resource_map"],
+    ) if shared_cooldown_days > 0 else []
 
     rejections: list[dict[str, Any]] = []
     rejection_counts_by_date: dict[str, Counter[str]] = defaultdict(Counter)

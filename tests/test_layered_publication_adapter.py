@@ -60,7 +60,7 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
-    def test_operational_page_never_calls_legacy_seated_route_admission(self):
+    def test_operational_page_never_calls_legacy_route_or_v1_consolidation(self):
         from scripts import block_start_time_selector as selector
         from scripts import layered_day_cache, layered_publication_adapter, canonical_operational_probe
         config = {"page_key": "fixture", "allowed_course_ids": ["209809"],
@@ -68,23 +68,29 @@ class LayeredPublicationTests(unittest.TestCase):
         course = {"course_id": "209809", "course_family": "Heartsaver"}
         inputs = {"sessions": [], "locations": [], **self.policy}
         calculation = {"selected_windows": [], "projected_sources": [], "reports": []}
+        def reject_legacy(*args, **kwargs):
+            raise AssertionError("legacy-only input called")
+        def read_without_routes(path):
+            if path == selector.APPOINTMENT_CONTAINERS_PATH:
+                raise AssertionError("legacy container read called")
+            return dict(inputs)
         with patch.multiple(selector,
                 require_current_live_availability_snapshot=lambda: {},
-                load_block_schedule_page_configs=lambda: {},
-                course_consolidation_groups=lambda _: {},
-                read_required_json=lambda _: dict(inputs),
+                load_block_schedule_page_configs=reject_legacy,
+                course_consolidation_groups=reject_legacy,
+                read_required_json=read_without_routes,
                 load_publication_demand=lambda _: {"sessions": []},
                 apply_demand_projection=lambda *_: ([], {}),
                 sessions_with_canonical_demand=lambda *_: ([], {}),
                 course_rules_by_id=lambda _: {"209809": course},
                 courses_by_id=lambda _: {"209809": course},
                 people_lookup=lambda _: {},
-                active_containers=lambda _: [object()],
+                active_containers=reject_legacy,
                 selected_public_page_live_windows=lambda *_: ([], {}),
                 build_occupancy=lambda *args, **kwargs: [],
                 selector_reference_datetime=lambda: self.now,
-                seated_family_anchors=lambda **kwargs: [],
-                confirmed_calendar_training_anchors=lambda _: [],
+                seated_family_anchors=reject_legacy,
+                confirmed_calendar_training_anchors=reject_legacy,
                 contextual_course=lambda *_: course), \
              patch.object(layered_publication_adapter, "active", return_value=True), \
              patch.object(layered_day_cache, "cached_calculate", side_effect=lambda *a, **k: dict(calculation)), \
@@ -96,8 +102,12 @@ class LayeredPublicationTests(unittest.TestCase):
             self.assertEqual([], result["offers"])
             self.assertEqual((), publish_mock.call_args.args[-1])
             legacy.assert_not_called()
-            with self.assertRaisesRegex(AssertionError, "legacy route admission called"):
+            with self.assertRaisesRegex(AssertionError, "legacy container read called"):
                 selector.build_block_schedule_page(config)
+            with patch.object(selector, "read_required_json", return_value=dict(inputs)), \
+                 patch.object(selector, "active_containers", return_value=[object()]):
+                with self.assertRaisesRegex(AssertionError, "legacy route admission called"):
+                    selector.build_block_schedule_page(config)
 
     def test_operational_private_anchor_and_adjacent_hold_never_become_public_seats(self):
         from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
