@@ -132,6 +132,29 @@ def rewrite_detail_routes(html, session, sessions=None):
     return re.sub(r'https://coastalcprtraining\.enrollware\.com/[^\s"<>]+',legacy_url,html)
 
 
+def course_checkout_id(row):
+    ids={str(row.get(k) or '').strip() for k in ('course_id','course_number') if row.get(k) not in (None,'')}
+    if len(ids)!=1:
+        return ''
+    value=ids.pop()
+    return value if re.fullmatch(r'[1-9][0-9]{0,15}',value) else ''
+
+
+def course_checkout_section(rows):
+    labels={}
+    for row in rows:
+        course_id=course_checkout_id(row)
+        title=str(row.get('course_name') or '').strip()
+        if course_id and title and course_id not in labels:
+            labels[course_id]=title
+    if not labels:
+        return ''
+    links=''.join(f'<li><a href="/register/?course={key}">{escape(label)}</a></li>' for key,label in sorted(labels.items(),key=lambda item:item[1].casefold()))
+    return ('<section class="class-course-checkout" aria-label="Register by course">'
+            '<h2>Start with your course</h2><p>Pick a course, then choose a date, time and location.</p>'
+            '<ul>'+links+'</ul></section>')
+
+
 def rewrite_directory_routes(html,sessions):
     def card(m):
         text=m[0];sid=re.search(r'class="class-finder-secondary" href="/classes/(\d+)\.html"',text)[1]

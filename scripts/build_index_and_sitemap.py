@@ -14,7 +14,7 @@ from scripts.build_status import BuildStatusReporter
 from scripts.build_course_landers import COURSE_SESSION_ALIASES, TITLE_OVERRIDES
 from scripts.stale_class_link_fallbacks import infer_current_public_destination
 from scripts.public_class_eligibility import session_has_public_class_location
-from scripts.class_registration_routing import registration_action, owned_registration, public_location_display
+from scripts.class_registration_routing import course_checkout_id, course_checkout_section, registration_action, owned_registration, public_location_display
 from supervisor.status_snapshot import write_status_snapshot
 from scripts.ensure_analytics_tags import ATTRIBUTION_SCRIPT_SNIPPET, GTM_HEAD_SNIPPET, GTM_NOSCRIPT_SNIPPET
 
@@ -830,7 +830,7 @@ def render_classes_finder_index(
         detail_link = f'<a class="class-finder-secondary" href="{html_escape(s["local_path"])}">Details</a>'
         register_link = (
             f'<a class="class-finder-primary" href="{html_escape(action["href"])}">{html_escape(action["label"])}</a>'
-            if s.get("register_url")
+            if s.get("register_url") and not course_checkout_id(s)
             else ""
         )
         result_cards.append(
@@ -1048,6 +1048,9 @@ def render_classes_finder_index(
   color: #475569;
   font-weight: 700;
 }
+.class-course-checkout { margin: 22px 0; }
+.class-course-checkout ul { display: flex; flex-wrap: wrap; gap: 8px 14px; list-style: none; padding: 0; }
+.class-course-checkout a { display: inline-block; padding: 7px 11px; border: 1px solid currentColor; border-radius: 8px; }
 .class-finder-results {
   display: grid;
   gap: 12px;
@@ -1262,6 +1265,7 @@ def render_classes_finder_index(
     )
     inventory_section = (
         f"""
+{course_checkout_section(sessions)}
 <section class="class-filter-panel" aria-label="Class filters">
   <div class="class-filter-field">
     <label for="class-filter-course">Course</label>
