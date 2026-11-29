@@ -13,12 +13,12 @@ class ClassRoutingTests(unittest.TestCase):
  def test_mismatch_missing_closed_and_ambiguous_fields_fail_closed(self):
   row=self.records()['15026275']
   for change in ({'start_at':''},{'start_at':'2026-11-20T11:30:00-05:00'},{'course_number':'359474'},{'course_id':'359474'},{'location_display':'Another site'},{'registration_status':'closed'},{'is_full':True}):
-   with self.subTest(change=change):self.assertEqual(registration_action(dict(row,**change))['mode'],'request')
- def test_request_preserves_selected_class_not_confirmation(self):
+   with self.subTest(change=change):self.assertEqual(registration_action(dict(row,**change))['mode'],'unavailable')
+ def test_unknown_slot_does_not_generate_an_email():
   row=dict(session_id='999',course_id='359474',course_name='BLS Renewal',start_at='2026-12-01T10:00:00-05:00',location_display='Shipyard')
-  action=registration_action(row);self.assertEqual(action['label'],'Request this class')
-  body=parse_qs(urlsplit(action['href']).query)['body'][0]
-  for value in ['BLS Renewal','2026-12-01T10:00:00-05:00','Shipyard','/classes/999.html','not a confirmed reservation']:self.assertIn(value,body)
+  action=registration_action(row)
+  self.assertEqual(action['mode'],'unavailable')
+  self.assertEqual(action['href'],'/classes/')
  def test_owned_routes_validate_host_identity_course_and_duplicates(self):
   good='/register/?session=999&course=359474'
   self.assertEqual(owned_registration(good,'999','359474'),'https://www.910cpr.com'+good)
@@ -28,7 +28,7 @@ class ClassRoutingTests(unittest.TestCase):
   row=dict(session_id='999',course_id='359474',course_name='BLS Renewal',start_at='2026-12-01T10:00:00-05:00',location_display='Shipyard')
   original='''<script type="application/ld+json">{"offers":{"price":"75.00","url":"https://coastalcprtraining.enrollware.com/enroll?id=999"}}</script><div class="cta-panel"><p class="cta-panel-label">Reserve your seat</p><p class="cta-panel-copy">Direct registration</p><div class="cta-row"><a class="button primary" href="/register/?session=999">Continue to Registration</a></div></div><a href="https://coastalcprtraining.enrollware.com/schedule#ct359474">Full schedule</a><script>const pageContext={register_url: "/register/?session=999",schedule_url: "external",class_status: "scheduled"};if (!shouldForward || !pageContext.register_url) return;</script>'''
   output=rewrite_detail_routes(original,row,{'999':row})
-  self.assertIn('Request this class',output);self.assertNotIn('Reserve your seat',output)
+  self.assertIn('Browse bookable classes',output);self.assertNotIn('Reserve your seat',output)
   self.assertNotIn('coastalcprtraining.enrollware.com',output)
   self.assertIn('href="/classes/"',output)
   self.assertIn('startsWith("https://www.910cpr.com/register/")',output)
@@ -61,10 +61,7 @@ class ClassRoutingTests(unittest.TestCase):
    self.assertEqual(clean_location_display(raw),'Wilmington; Shipyard Blvd')
   self.assertEqual(public_location_display('Another offsite venue'),'Another offsite venue')
   row=dict(session_id='999',course_id='359474',course_name='BLS Renewal',start_at='2026-12-01T10:00:00-05:00',location_display='Wilmington; Shipyard Blvd - B')
-  body=parse_qs(urlsplit(registration_action(row)['href']).query)['body'][0]
-  self.assertIn('Location: Wilmington; Shipyard Blvd',body)
-  self.assertNotIn('Room B',body)
-  self.assertNotIn('Shipyard Blvd - B',body)
+  self.assertNotIn('Shipyard Blvd - B',str(registration_action(row)))
   for sid,existing in self.records().items():
    self.assertEqual(registration_action(existing)['mode'],'native',sid)
  def test_unlisted_heartsaver_detail_is_nonpublic_tombstone(self):
@@ -85,8 +82,8 @@ class ClassRoutingTests(unittest.TestCase):
   body='<p class="subhead">Morning session in Wilmington with direct registration after the class details below.</p><div class="cta-panel"><p class="cta-panel-label">Reserve your seat</p><p class="cta-panel-copy">Direct registration</p><div class="cta-row"><a class="button primary" href="/register/?session=999">Continue to Registration</a></div></div><script>const pageContext={register_url: "/register/?session=999",class_status: "scheduled"};</script>'
   output=rewrite_detail_routes(body,row,{'999':row})
   self.assertNotIn('with direct registration after the class details below',output)
-  self.assertIn('no seat is reserved until confirmed',output)
-  self.assertIn('Request this class',output)
+  self.assertIn('Online registration is not available',output)
+  self.assertIn('Browse bookable classes',output)
   self.assertEqual(output,rewrite_detail_routes(output,row,{'999':row}))
   sid='15026275'
   native=self.records()[sid]
