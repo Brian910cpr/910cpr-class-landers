@@ -233,21 +233,21 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     counts = {}
     nonpublic_identities = set()
     sources = calculation["projected_sources"]
-    def identities(row):
+    def source_identities(row):
         return {str(row[k]) for k in ("source_event_id", "external_class_id")
                 if row.get(k) is not None and str(row[k]).strip()}
     canonical_ids = set()
     if verified_demand_only:
         for source in sources:
             if source.get("strict_canonical_commitment"):
-                canonical_ids.update(identities(source))
+                canonical_ids.update(source_identities(source))
         sources = sorted(sources, key=lambda row: not row.get("strict_canonical_commitment"))
     def verified(source):
         if not source:
             return False
         if source.get("strict_canonical_commitment"):
             return source.get("gravity_disposition") == "candidate"
-        if identities(source).intersection(canonical_ids):
+        if source_identities(source).intersection(canonical_ids):
             return False
         count = source.get("active_registration_count")
         return (source.get("operational_has_active_seat") is True or
