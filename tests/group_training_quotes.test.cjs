@@ -36,7 +36,7 @@ test('on-page options update the request and estimate while keeping existing cus
     append(...children){this.children.push(...children);}
     querySelectorAll(){return this.children.flatMap(x=>x.children||[]).filter(x=>x.checked);}
   }
-  const selectors=Object.fromEntries(['variant','addons','lines','total'].map(k=>['[data-group-quote-'+k+']',new Element()]));
+  const selectors=Object.fromEntries(['variant','addons','lines','total','large','split','layout'].map(k=>['[data-group-quote-'+k+']',new Element()]));
   const panel=new Element();panel.querySelector=k=>selectors[k];
   const form=new Element();form.querySelector=()=>panel;
   const program=new Element(),headcount=new Element();headcount.value='10';
@@ -54,7 +54,23 @@ test('on-page options update the request and estimate while keeping existing cus
   const formData=new Map([['comments','Bring equipment upstairs']]);
   form.listeners.formdata({formData});
   assert.match(formData.get('comments'),/Bloodborne Pathogens[\s\S]*\$750\.00[\s\S]*Bring equipment upstairs/);
+  headcount.value='16';headcount.listeners.input();
+  assert.equal(total.textContent,'Split-group estimated total: $1,280.00');
+  const layout=selectors['[data-group-quote-layout]'];
+  layout.value='instructor';
+  const customRequest=new Map([['comments','Keep all staff together']]);
+  form.listeners.formdata({formData:customRequest});
+  assert.match(customRequest.get('comments'),/additional instructors.*custom quote[\s\S]*split-group estimate[\s\S]*Keep all staff together/);
   location.hash='#group-acls';window.listeners.hashchange();
   assert.equal(panel.hidden,true);
   assert.equal(program.readOnly,false);
+});
+
+test('standard quotes include 15; higher counts add base fees without multiplying per-person materials twice',()=>{
+  assert.equal(cost('heartsaver','cpr',15,'bloodborne'),900);
+  assert.equal(cost('heartsaver','cpr',16,'bloodborne'),1280);
+  assert.equal(cost('family-cpr','practice',16,'book'),764);
+  assert.equal(cost('arc','inperson',16,'manual'),1740);
+  assert.equal(cost('hsi','blended',16,'firstaid'),1060);
+  assert.equal(cost('hsi','challenge',31),1525);
 });

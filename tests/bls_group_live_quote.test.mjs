@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const html = readFileSync(new URL('../docs/bls-group/index.html', import.meta.url), 'utf8');
 const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
 const clock=Date.parse('2026-11-30T14:01:00Z');
-function calculator({payload=null}={}) {
+function calculator({payload=null,embedded=false}={}) {
   let now=clock, printed=0, downloaded=null, fetched=0;
   const nodes = Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id,{
     textContent:'', value:'', hidden:id==='group-calendar', listeners:{},
@@ -15,15 +15,15 @@ function calculator({payload=null}={}) {
     replaceChildren(option){this.options=[option];this.value='';},add(option){this.options.push(option);}
   }]));
   Object.assign(nodes.headcount,{max:'10000',valueAsNumber:12});
-  const selected={value:'book'},location={hash:'',href:''};
+  const selected={value:'book'},location={hash:'',href:''},topLocation={href:''};
   nodes.format.querySelector=()=>selected;
   nodes['training-location'].value='facility';
   const document={
-    getElementById:id=>nodes[id],body:{append(){}},createElement:()=>({click(){},remove(){}})
+    getElementById:id=>nodes[id],documentElement:{classList:{contains:()=>embedded}},querySelectorAll:()=>[],body:{append(){}},createElement:()=>({click(){},remove(){}})
   };
   vm.runInNewContext(js,{document,Intl,Number,Object,location,URLSearchParams,
     Date:class extends Date{static now(){return now;}},
-    window:{addEventListener(){},setTimeout(){},print(){printed++;}},
+    window:{top:{location:topLocation},addEventListener(){},setTimeout(){},print(){printed++;}},
     URL:{createObjectURL(blob){downloaded=blob;return 'blob:test';},revokeObjectURL(){}},Blob,
     AbortSignal:{timeout(){}},Option:class{constructor(label,value){Object.assign(this,{label,value});}},
     fetch:async (url,options)=>{
@@ -31,7 +31,7 @@ function calculator({payload=null}={}) {
       return {ok:!!payload,headers:{get:()=> 'application/json'},json:async()=>payload};
     }
   });
-  return {nodes,selected,location,printed:()=>printed,downloaded:()=>downloaded,fetched:()=>fetched,tick: n=>now+=n};
+  return {nodes,selected,location,topLocation,printed:()=>printed,downloaded:()=>downloaded,fetched:()=>fetched,tick: n=>now+=n};
 }
 
 test('published calculator itemizes approved rates and responds to format and count',()=>{
@@ -134,5 +134,43 @@ test('incorrect duration and generic availability schema never show bookable-loo
 
 test('the public page never presents the internal availability span as class duration',()=>{
   assert.doesNotMatch(html,/(?:\\bfive|(?<![\\d.])\\b5)[ -]+hours?\b/i);
-  assert.match(html,/Allow 2 to 2½ hours for your group class/);
+  assert.match(html,/Allow 2 to 2½ hours for each group class/);
+});
+
+test('15 still gets standard pricing; 16 and 31 quote additional groups and offer instructor review',async()=>{
+  const x=calculator(),{nodes,selected}=x;
+  const update=n=>{nodes.headcount.valueAsNumber=n;nodes.headcount.update();};
+  update(15);
+  assert.equal(nodes.total.textContent,'$953.00');
+  assert.equal(nodes['extra-instructors'].hidden,true);
+  update(16);
+  assert.equal(nodes.instructor.textContent,'$700.00');
+  assert.equal(nodes.total.textContent,'$1,343.20');
+  assert.equal(nodes['extra-instructors'].hidden,false);
+  const together=new URL(nodes['extra-instructors'].href,'https://www.910cpr.com');
+  assert.equal(together.searchParams.get('group_layout'),'instructor');
+  assert.equal(together.searchParams.get('headcount'),'16');
+  nodes['schedule-now'].listeners.click();
+  assert.match(nodes['calendar-status'].textContent,/confirm timing for the additional groups/);
+  nodes['request-without-time'].listeners.click({preventDefault(){}});
+  assert.equal(new URL(x.location.href,'https://www.910cpr.com').searchParams.get('group_layout'),'split');
+  nodes['download-quote'].listeners.click();
+  assert.match(await x.downloaded().text(),/Split-group estimated total: \$1,343.20/);
+  selected.value='heartcode';
+  update(31);
+  assert.equal(nodes.instructor.textContent,'$1,050.00');
+  assert.equal(nodes.total.textContent,'$2,848.00');
+  update(15);
+  assert.equal(nodes['extra-instructors'].hidden,true);
+  assert.equal(nodes['schedule-now'].textContent,'Schedule Now');
+});
+
+test('split-group handoff from the embedded quote opens the main request page',()=>{
+  const x=calculator({embedded:true});
+  x.nodes.headcount.valueAsNumber=16;
+  x.nodes.headcount.update();
+  x.nodes['request-without-time'].listeners.click({preventDefault(){}});
+  assert.match(x.topLocation.href,/group_layout=split/);
+  assert.match(x.topLocation.href,/#request-form$/);
+  assert.equal(x.location.href,'');
 });
