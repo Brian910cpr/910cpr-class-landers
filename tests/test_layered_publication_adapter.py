@@ -376,6 +376,32 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertEqual(self.starts(),set())
         self.assertTrue(self.calculation()['reports'][0]['rejected'])
 
+    def test_restricted_canonical_mirror_never_admitted_even_with_public_first_match(self):
+        from scripts.layered_publication_adapter import public_rejection_diagnostics
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.add(11, '12:00', '14:30', cid='209809', count=1,
+                 external_class_id='shared-fixture', visibility='public')
+        private = dict(self.sources[0], source_event_id='restricted-fixture',
+                       visibility='private', strict_canonical_commitment=True,
+                       kind='paid', gravity_disposition='candidate',
+                       public_direct_booking=False)
+        self.sources.append(private)
+        seated = dict(session_id='shared-fixture', date='2026-10-11',
+                      startTime='12:00', courseId='209809', courseName='restricted-fixture',
+                      offerType='seated_class', instructor='Brian Ennis')
+        for visibility in ('private', 'unlisted', 'internal', 'public'):
+            with self.subTest(visibility=visibility):
+                private['visibility'] = visibility
+                result = self.payload([seated])
+                self.assertFalse(any(o['offerType']=='seated_class' for o in result['offers']))
+                self.assertTrue(any(o['id']=='restricted-fixture'
+                                    for report in result['layeredDiagnostics']['reports']
+                                    for o in report['normalized_occupancy']))
+                rejected = public_rejection_diagnostics(result['rejectedCourseStartTimes'])
+                restricted = [r for r in rejected if 'nonpublic_occupied_not_joinable' in r.get('reasons', [])]
+                self.assertEqual(restricted, [{'reasons': ['nonpublic_occupied_not_joinable']}])
+
     def test_positive_count_changes_keep_occupied_edges_and_zero_does_not_free_room(self):
         row=self.add(11,'12:00','13:00',count=1)
         before=self.starts('329495');row['active_registration_count']=2
