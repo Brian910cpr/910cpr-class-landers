@@ -65,6 +65,28 @@ def scoped_sources(rows, start, end, travel):
     return [chosen[i] for i in sorted(chosen)]
 
 
+def repeat_scope(rows, start, end):
+    """Elapsed-time lookaround for demand only, never a physical travel scope."""
+    lower = start.astimezone(timezone.utc) - timedelta(hours=24)
+    upper = end.astimezone(timezone.utc) + timedelta(hours=24)
+    chosen = []
+    for row in rows:
+        try:
+            instant = aware(row['start']).astimezone(timezone.utc)
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue  # Existing physical scope retains unresolved bounds.
+        if lower <= instant <= upper:
+            chosen.append(row)
+    # A canonical identity may have moved outside the lookaround; retain its
+    # precedence over a stale legacy mirror without adding physical occupancy.
+    def identities(row):
+        return {str(row[k]) for k in ('source_event_id', 'external_class_id')
+                if row.get(k) is not None and str(row[k]).strip()}
+    ids = set().union(*(identities(row) for row in chosen))
+    return chosen + [row for row in rows if row.get('strict_canonical_commitment')
+                     and identities(row) & ids and row not in chosen]
+
+
 def cached_calculate(windows, occupancy, courses, policy, resources, now, interval,
                      qualified, coverage, travel_minutes=None, *, cache_dir, horizon_days=90, strict_source_identity=False):
     # Cache expiry is an instant; repeated local-clock hours must not extend it.
@@ -96,6 +118,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
             window.setdefault('source_availability_window',str(index))
         selected.append(window)
         rows=scoped_sources(occupancy,start,end,travel)
+        repeat_rows=repeat_scope(occupancy,start,end) if strict_source_identity else []
         proofs=[]
         for proof in coverage or []:
             try:
@@ -103,7 +126,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
             except (KeyError,ValueError,TypeError): pass
             proofs.append(proof)
         qualifications=[bool(qualified(window,c)) for c in courses]
-        signature=digest([VERSION,code,window,rows,courses,policy,resources,proofs,travel_minutes,qualifications,strict_source_identity])
+        signature=digest([VERSION,code,window,rows,courses,policy,resources,proofs,travel_minutes,qualifications,strict_source_identity,repeat_rows])
         identity=digest([window['source_availability_window'],start.isoformat(),end.isoformat()])[:24]
         path=cache_dir/(start.astimezone(ZONE).date().isoformat()+'-'+identity+'.json')
         cached=None
@@ -117,7 +140,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         if cached is None:
             cached=calculate([window],rows,courses,policy,resources,now,
                 lambda w:(w['start'],w['end']),qualified,proofs,travel_minutes,
-                strict_source_identity=strict_source_identity)
+                strict_source_identity=strict_source_identity, repeat_occupancy=repeat_rows)
             deadlines=[now+timedelta(minutes=5)]  # Failed/unknown proof retries remain bounded.
             leases=[r['valid_until'] for r in cached['reports'] if r['valid_until']>now]
             if leases: deadlines=[min(leases)]

@@ -53,7 +53,7 @@ def project_sources(rows, course_metadata):
 
 
 def calculate(windows, occupancy, courses, policy, resources, now, interval,
-              qualified, coverage, travel_minutes=None, *, strict_source_identity=False):
+              qualified, coverage, travel_minutes=None, *, strict_source_identity=False, repeat_occupancy=()):
     """Partition normalization errors by window, retaining all relevant occupancy.
 
     A bad source cannot be removed to manufacture free space. Unknown offsite
@@ -155,7 +155,8 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             report = build_shadow([window], relevant, courses, policy, resources, now,
                 interval, qualified, lead_minutes=policy.get("lead_minutes", 1440),
                 travel_minutes=travel_minutes, commitment_coverage=fresh,
-                shared_room_edges=True, verified_demand_only=strict_source_identity)
+                shared_room_edges=True, verified_demand_only=strict_source_identity,
+                repeat_occupancy=project_sources(repeat_occupancy, metadata) if strict_source_identity else ())
             report["adapter_mode"] = "active_local_v2"
             report["availability_window"] = window.get("source_availability_window", str(index))
             # Coverage lease must survive both publication and browser rendering.

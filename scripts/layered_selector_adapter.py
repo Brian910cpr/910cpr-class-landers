@@ -18,7 +18,7 @@ def aware(value):
 
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
-                 shared_room_edges=False, *, verified_demand_only=False):
+                 shared_room_edges=False, *, verified_demand_only=False, repeat_occupancy=()):
     """All room assignments are explicit or conservatively use the primary room.
 
     The selector's existing freshness/roster/booking guards remain separate.
@@ -165,6 +165,41 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             for name in fixture["capabilities"]:
                 fixture["sources"].append(dict(fixture["sources"][-1],
                     id="unassigned-"+str(index)+"-"+name, instructor=name, kind="hold"))
+    # Separate confirmed full-course starts from physical intervals. Cache
+    # lookaround must not create extra routes, room blockers or Anchor edges.
+    if verified_demand_only:
+        repeat_canonical_ids = set(canonical_ids)
+        for row in repeat_occupancy:
+            if row.get("strict_canonical_commitment"):
+                repeat_canonical_ids.update(identities(row))
+        repeat_demand = []
+        for row in repeat_occupancy:
+            cid = str(row.get("course_id") or "")
+            if (fixture["courses"].get(cid, {}).get("kind") != "full"
+                    or row.get("instructor_unassigned") or not row.get("instructor")
+                    or row.get("normalization_issue")):
+                continue
+            kind = row.get("kind") or ("commitment" if "blocked" in str(row.get("source_file")) else "planted")
+            count = row.get("active_registration_count")
+            verified = (row.get("gravity_disposition") == "candidate"
+                        if row.get("strict_canonical_commitment") else
+                        not identities(row).intersection(repeat_canonical_ids) and
+                        (row.get("operational_has_active_seat") is True or
+                         (row.get("count_available") is True and type(count) is int and count > 0)))
+            if not verified or kind not in {"paid", "seated", "planted"}:
+                continue
+            try:
+                start, end = aware(row["start"]), aware(row["end"])
+                if end.timestamp() <= start.timestamp():
+                    continue
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            instructor = str(row["instructor"]).strip().casefold()
+            for name in fixture["capabilities"]:
+                if (instructor == name.strip().casefold() or
+                        (name in brian_names and instructor in {"brian", "brian ennis"})):
+                    repeat_demand.append(dict(instructor=name, course=cid, start=start.isoformat()))
+        fixture["repeat_demand"] = repeat_demand
     locations = {s["location"] for s in fixture["sources"]} | {primary}
     for left in locations:
         for right in locations:

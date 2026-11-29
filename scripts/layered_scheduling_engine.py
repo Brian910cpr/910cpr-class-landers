@@ -317,6 +317,12 @@ def run(fixture):
         raise ValueError('invalid full-course repeat gap')
     paid_full_starts = {}
     zone = ZoneInfo(policy['business_timezone']) if policy.get('business_timezone') else datetime.fromisoformat(fixture['availability'][0]['start'].replace('Z', '+00:00')).tzinfo
+    if repeat_minutes:
+        for demand in fixture.get('repeat_demand', []):
+            cid = demand['course']
+            if courses.get(cid, {}).get('kind') != 'full':
+                raise ValueError('repeat demand requires a known full course')
+            paid_full_starts.setdefault((demand['instructor'], consolidation_identity(cid)), set()).add(stamp(demand['start']))
     for busy in occupied:
         meta = courses.get(busy.get('course'), {})
         if meta.get('kind') != 'full': continue
