@@ -182,7 +182,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   };
   const mailDraft = (address,subject,body) => `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.join('\r\n'))}`;
   const path = get('training-location'), day = get('training-date'), start = get('training-time');
-  if(document.documentElement?.classList.contains('group-embedded')){
+  const embedded = document.documentElement?.classList.contains('group-embedded');
+  if(embedded){
     document.querySelectorAll('a[href^="/group-training.html"]').forEach(link=>{link.target='_top';});
   }
   const suggested = get('verified-time'), availableDays = get('verified-date'), calendar = get('group-calendar');
@@ -302,7 +303,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     const groups=Math.ceil(count/standardGroupMax);
     const multiple=groups>1;
     const instructorTotal=groups*pricing.instructor;
-    const instructorLabel=multiple?'Instructor fee: '+groups+' groups × '+money(pricing.instructor):'Instructor fee';
+    const instructorLabel=multiple?'Instructor fee: '+groups+' groups x '+money(pricing.instructor):'Instructor fee';
     get('instructor-label').textContent=instructorLabel;
     get('instructor').textContent = money(instructorTotal);
     get('total-label').textContent=multiple?'Split-group estimated total':'Estimated total';
@@ -351,6 +352,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   window.addEventListener('hashchange',()=>{if(location.hash==='#group-calendar'&&calendar.hidden)openCalendar();});
   get('print-quote').addEventListener('click',()=>{if(currentQuote)window.print();});
   get('download-quote').addEventListener('click',()=>{if(currentQuote)downloadPdf(currentQuote.lines);});
+  const openRequest = href => { (embedded ? window.top.location : location).href = href; };
   get('request-time').addEventListener('click',event=>{
     event.preventDefault();
     if(!currentQuote||!day.value||day.value<day.min||!start.value||
@@ -358,11 +360,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       feedback.textContent='Choose a future date and preferred start time, or use the option to request without a date.';
       return;
     }
-    location.href=requestHref(true);
+    openRequest(requestHref(true));
   });
   get('request-without-time').addEventListener('click',event=>{
     event.preventDefault();
-    location.href=requestHref(false);
+    openRequest(requestHref(false));
   });
   update();
   if(location.hash==='#group-calendar')openCalendar();
