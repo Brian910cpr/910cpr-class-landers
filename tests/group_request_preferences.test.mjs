@@ -85,8 +85,8 @@ async function setup({query='',snapshot=positive,post=[],valid=true,hostname='ww
 test('HTML and authoritative generator stay aligned; preferences are optional and only existing transport fields have names', () => {
   const form = s=>s.match(/<form data-group-request>[\s\S]*?<\/form>/)[0];
   assert.equal(form(html),form(generator));
-  assert.match(html,/\/assets\/group-request\.js\?v=20261129-bls-group1/);
-  assert.match(generator,/\/assets\/group-request\.js\?v=20261129-bls-group1/);
+  assert.match(html,/\/assets\/group-request\.js\?v=20261129-bls-group2/);
+  assert.match(generator,/\/assets\/group-request\.js\?v=20261129-bls-group2/);
   assert.doesNotMatch(form(html), /<[^>]*name="(?:industry|date|selectedWindow|start|end)"/);
   assert.match(form(html),/website<input name="companyWebsite"/i);
 });
@@ -261,14 +261,14 @@ test('BLS Group has a five-hour block and charges one instructor fee plus one ma
   assert.equal(x.material.required,true);
   x.named.headcount.value = '12';
   x.named.headcount.listeners.input();
-  assert.match(x.estimate.textContent,/\$592\.40.*\$350\.00.*12 × \$20\.20/);
+  assert.match(x.estimate.textContent,/\$832\.40.*\$350\.00.*12 × \$20\.00 for cards and supplies.*12 × \$20\.20/);
   x.material.value='heartcode';
   x.material.listeners.change();
-  assert.match(x.estimate.textContent,/\$806\.00.*\$350\.00.*12 × \$38\.00/);
+  assert.match(x.estimate.textContent,/\$1,046\.00.*\$350\.00.*12 × \$20\.00 for cards and supplies.*12 × \$38\.00/);
   await x.submit();
   assert.equal(x.postBody().headcount,'12');
   assert.match(x.postBody().comments,/300-minute.*HeartCode.*25-3553/);
-  assert.doesNotMatch(x.postBody().comments,/\$806/);
+  assert.doesNotMatch(x.postBody().comments,/\$1,046/);
 });
 test('BLS Group rejects unknown material and does not affect another provider', async () => {
   const x = await setup({query:'?group=bls'});

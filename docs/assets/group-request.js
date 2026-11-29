@@ -28,7 +28,7 @@
   const blsFormat = form.querySelector('[data-bls-group-format]');
   const blsEstimate = form.querySelector('[data-bls-group-estimate]');
   const blsGroup = Object.freeze({
-    name: 'BLS Group', durationMinutes: 300, instructorCents: 35000,
+    name: 'BLS Group', durationMinutes: 300, instructorCents: 35000, cardsAndSuppliesUnitCents: 2000,
     // ShopCPR list prices, verified 2026-11-29. Estimate only; not checkout rates.
     materials: Object.freeze({
       book: Object.freeze({sku: '25-1102', name: 'BLS Provider print manual', cents: 2020}),
@@ -49,7 +49,7 @@
     const selected = selectedMaterial(blsFormat.value);
     const count = Number(headcount.value);
     blsEstimate.textContent = selected && Number.isSafeInteger(count) && count > 0 && count <= 10000
-      ? `Estimated subtotal: ${money(blsGroup.instructorCents + count * selected.cents)}. ${money(blsGroup.instructorCents)} instructor fee + ${count} × ${money(selected.cents)} for ${selected.name}. Based on current AHA list prices; final quote and availability to be confirmed.`
+      ? `Estimated subtotal: ${money(blsGroup.instructorCents + count * (blsGroup.cardsAndSuppliesUnitCents + selected.cents))}. ${money(blsGroup.instructorCents)} instructor fee + ${count} × ${money(blsGroup.cardsAndSuppliesUnitCents)} for cards and supplies + ${count} × ${money(selected.cents)} for ${selected.name}. Materials use AHA list prices; final quote and availability to be confirmed.`
       : 'Choose materials and enter the participant count to see an estimate.';
   }
   const trainingSetting = form.querySelector('[data-group-setting]');

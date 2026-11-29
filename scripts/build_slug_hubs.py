@@ -3860,7 +3860,7 @@ def render_page(
 <script src="assets/live-sessions.js"></script>
 <script src="assets/session-expiry.js"></script>
 <script src="assets/hybrid-inventory.js"></script>
-{'<script defer src="/assets/group-request.js?v=20261129-bls-group1"></script>' if group_mode else ''}
+{'<script defer src="/assets/group-request.js?v=20261129-bls-group2"></script>' if group_mode else ''}
 </body>
 </html>"""
 

@@ -43,25 +43,25 @@ test('each certifier and course requires its own rate, never the AHA rate by def
 
 const bls = {...input, family:'bls', materialOption:'book'};
 const blsRule = {provider:'aha', family:'bls', setting:'facility', courseKey:'aha-bls-group',
-  durationMinutes:300, instructorCents:35000, maxPeople:12,
+  durationMinutes:300, instructorCents:35000, cardsAndSuppliesUnitCents:2000, maxPeople:12,
   materialRates:[{sku:'25-1102',unitCents:2234},{sku:'25-3553',unitCents:4040}]};
 const blsPolicy = {...fixture, rules:[testPackage,blsRule]};
 
 test('trusted BLS Group rates yield one instructor charge and exactly one selected item per participant', ()=>{
-  const result = quote({...bls, price:1, instructorCents:1, materialSku:'wrong', durationMinutes:60},blsPolicy,now);
+  const result = quote({...bls, price:1, instructorCents:1, cardsAndSuppliesUnitCents:0, materialSku:'wrong', durationMinutes:60},blsPolicy,now);
   assert.deepEqual(result,{type:'estimate',booked:false,courseKey:'aha-bls-group',durationMinutes:300,
-    instructorCents:35000,subtotalCents:61808,currency:'USD',headcount:12,provider:'aha',family:'bls',
-    materialOption:'book',materialSku:'25-1102',materialUnitCents:2234,materialsCents:26808,
+    instructorCents:35000,cardsAndSuppliesUnitCents:2000,subtotalCents:85808,currency:'USD',headcount:12,provider:'aha',family:'bls',
+    materialOption:'book',materialSku:'25-1102',materialUnitCents:2234,materialsCents:26808,cardsAndSuppliesCents:24000,
     priceVersion:'synthetic-only',expiresAtMs:1200});
-  assert.equal(quote({...bls,materialOption:'heartcode'},blsPolicy,now).subtotalCents,83480);
-  assert.equal(quote({...bls,headcount:1},blsPolicy,now).subtotalCents,37234);
+  assert.equal(quote({...bls,materialOption:'heartcode'},blsPolicy,now).subtotalCents,107480);
+  assert.equal(quote({...bls,headcount:1},blsPolicy,now).subtotalCents,39234);
 });
 test('BLS Group refuses missing material prices, invalid course mapping, capacity, or cross-setting rates', ()=>{
   for (const materialOption of ['', '__proto__', 'BLS Provider Manual', null]) {
     assert.equal(quote({...bls,materialOption},blsPolicy,now).reason,'material_selection');
   }
   const oldBls = {...testPackage,family:'bls'};
-  for (const rule of [oldBls,{...blsRule,instructorCents:34000},{...blsRule,durationMinutes:120},
+  for (const rule of [oldBls,{...blsRule,cardsAndSuppliesUnitCents:0},{...blsRule,cardsAndSuppliesUnitCents:undefined},{...blsRule,instructorCents:34000},{...blsRule,durationMinutes:120},
     {...blsRule,materialRates:[blsRule.materialRates[0],blsRule.materialRates[0]]},
     {...blsRule,materialRates:[blsRule.materialRates[1]]}, {...blsRule,materialRates:[{sku:'25-1102',unitCents:0}]}]) {
     assert.equal(quote(bls,{...fixture,rules:[rule]},now).reason,'rates_unavailable');
