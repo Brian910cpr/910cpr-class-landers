@@ -66,7 +66,7 @@ def scoped_sources(rows, start, end, travel):
 
 
 def cached_calculate(windows, occupancy, courses, policy, resources, now, interval,
-                     qualified, coverage, travel_minutes=None, *, cache_dir, horizon_days=90):
+                     qualified, coverage, travel_minutes=None, *, cache_dir, horizon_days=90, strict_source_identity=False):
     # Cache expiry is an instant; repeated local-clock hours must not extend it.
     now=aware(now).astimezone(timezone.utc)
     horizon_start=now.astimezone(ZONE).replace(hour=0,minute=0,second=0,microsecond=0)
@@ -77,6 +77,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
     code=digest([Path(__file__).read_text(), *[Path(__file__).with_name(name).read_text() for name in
         ('layered_publication_adapter.py','layered_selector_adapter.py','layered_scheduling_engine.py','layered_resource_readiness.py')]])
     reports=[];issues=[];hits=0;rebuilt=[];selected=[]
+    seen_ids=set()
     for index,original in enumerate(windows):
         start,end=map(aware,interval(original))
         if end<=horizon_start or start>=horizon_end: continue
@@ -84,7 +85,13 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         # Clipping only at rolling horizon boundaries; preserve ordinary windows.
         start,end=max(start,horizon_start),min(end,horizon_end)
         window.update(start=start.isoformat(),end=end.isoformat())
-        window.setdefault('source_availability_window',str(index))
+        if strict_source_identity:
+            identity=window.get('source_availability_window')
+            if not isinstance(identity,str) or not identity.strip() or identity in seen_ids:
+                raise ValueError('Missing or duplicate eligible availability source identity')
+            seen_ids.add(identity)
+        else:
+            window.setdefault('source_availability_window',str(index))
         selected.append(window)
         rows=scoped_sources(occupancy,start,end,travel)
         proofs=[]
@@ -125,6 +132,14 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
                 expires_at=min(deadlines).isoformat(),result=result,result_hash=digest(result)))
             rebuilt.append(dict(date=start.astimezone(ZONE).date().isoformat(),window_id=window['source_availability_window']))
         else: hits+=1
+        if strict_source_identity:
+            # Check the same identity on cache hits and fresh calculations. One
+            # window may produce one report or fail closed with diagnostics.
+            window_reports=cached['reports']
+            if (len(window_reports)>1 or (window_reports and
+                    window_reports[0].get('availability_window')!=window['source_availability_window'])
+                    or (not window_reports and not cached['issues'])):
+                raise ValueError('Availability window lacks a unique calculation disposition')
         reports.extend(cached['reports']);issues.extend(cached['issues'])
     projected=project_sources(occupancy,{str(c['course_id']):c for c in courses})
     return dict(schema=SCHEMA,reports=reports,issues=issues,projected_sources=projected,

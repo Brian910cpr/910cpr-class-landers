@@ -60,6 +60,47 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_strict_rehearsal_rejects_fabricated_and_duplicate_source_window_ids(self):
+        from scripts import block_start_time_selector as selector
+        first = dict(source_type="google_calendar", source_event_id="fixture-source-1")
+        second = dict(first, source_event_id="fixture-source-2")
+        with patch.object(selector.generate_dynamic_offers, "availability_windows", return_value=[first, second]) as source, \
+             patch.object(selector.generate_dynamic_offers, "valid_available_window", return_value=True), \
+             patch.object(selector.generate_dynamic_offers, "normalize_live_availability_window", side_effect=lambda *a: {}):
+            windows, _ = selector.selected_public_page_live_windows({}, {}, strict_source_identity=True)
+            self.assertEqual([w["source_availability_window"] for w in windows],
+                             ["fixture-source-1", "fixture-source-2"])
+            source.return_value = [first, dict(first)]
+            with self.assertRaisesRegex(selector.BlockSelectorInputError, "duplicate"):
+                selector.selected_public_page_live_windows({}, {}, strict_source_identity=True)
+            source.return_value = [dict(source_type="google_calendar")]
+            with self.assertRaisesRegex(selector.BlockSelectorInputError, "Missing"):
+                selector.selected_public_page_live_windows({}, {}, strict_source_identity=True)
+            # Ordinary publication retains its existing fallback.
+            windows, _ = selector.selected_public_page_live_windows({}, {})
+            self.assertEqual(windows[0]["source_availability_window"], "live_availability_snapshot[1]")
+
+    def test_strict_cache_checks_identity_on_hits_and_rejects_duplicates(self):
+        import tempfile
+        from scripts.layered_day_cache import cached_calculate
+        def run(directory):
+            return cached_calculate(self.windows, self.sources, self.courses, self.policy,
+                self.resources, self.now, lambda w:(w["start"],w["end"]), lambda w,c:True,
+                self.coverage, self.policy.get("travel_minutes"), cache_dir=directory,
+                strict_source_identity=True)
+        with tempfile.TemporaryDirectory() as directory:
+            first = run(directory)
+            second = run(directory)
+            self.assertEqual(first["reports"], second["reports"])
+            self.assertEqual(second["incremental_cache"]["hits"], 1)
+            self.windows.append(dict(self.windows[0]))
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                run(directory)
+            self.windows.pop()
+            self.windows[0].pop("source_availability_window")
+            with self.assertRaisesRegex(ValueError, "Missing"):
+                run(directory)
+
     def test_operational_page_never_calls_legacy_route_or_v1_consolidation(self):
         from scripts import block_start_time_selector as selector
         from scripts import layered_day_cache, layered_publication_adapter, canonical_operational_probe
@@ -86,7 +127,7 @@ class LayeredPublicationTests(unittest.TestCase):
                 courses_by_id=lambda _: {"209809": course},
                 people_lookup=lambda _: {},
                 active_containers=reject_legacy,
-                selected_public_page_live_windows=lambda *_: ([], {}),
+                selected_public_page_live_windows=lambda *a, **k: ([], {}),
                 build_occupancy=lambda *args, **kwargs: [],
                 selector_reference_datetime=lambda: self.now,
                 seated_family_anchors=reject_legacy,

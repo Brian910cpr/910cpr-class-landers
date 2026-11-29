@@ -174,11 +174,12 @@ def live_snapshot_block_id(window: dict[str, Any], index: int) -> str:
     return clean_text(window.get("source_event_id") or window.get("source_availability_window") or f"live_availability_snapshot[{index}]")
 
 
-def selected_public_page_live_windows(live_payload: dict[str, Any], location_resource_map: Any) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def selected_public_page_live_windows(live_payload: dict[str, Any], location_resource_map: Any, *, strict_source_identity=False) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     raw_blocks = generate_dynamic_offers.availability_windows(live_payload)
     selected: list[dict[str, Any]] = []
     suppressed: list[dict[str, Any]] = []
     approved_inverse_used: list[dict[str, Any]] = []
+    seen_source_ids = set()
     for index, window in enumerate(raw_blocks, start=1):
         if not generate_dynamic_offers.valid_available_window(window):
             continue
@@ -208,6 +209,12 @@ def selected_public_page_live_windows(live_payload: dict[str, Any], location_res
                 "sourceCalendarId": source_calendar_id,
                 "reason": "approved_inverse_generated_availability_source",
             })
+        if strict_source_identity:
+            source_id = clean_text(window.get("source_event_id") or window.get("source_availability_window"))
+            if not source_id or source_id in seen_source_ids:
+                raise BlockSelectorInputError("Missing or duplicate eligible availability source identity")
+            seen_source_ids.add(source_id)
+            block_id = source_id
         normalized = generate_dynamic_offers.normalize_live_availability_window(window, index, location_resource_map)
         normalized["source_availability_window"] = block_id
         normalized["approved_inverse_generated"] = inverse_generated
@@ -1206,7 +1213,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         containers = active_containers(loaded["appointment_containers"])
         if not containers:
             raise BlockSelectorInputError(f"{APPOINTMENT_CONTAINERS_PATH} has no active appointment containers")
-    windows, availability_stats = selected_public_page_live_windows(live_availability_snapshot, loaded["location_resource_map"])
+    windows, availability_stats = selected_public_page_live_windows(live_availability_snapshot, loaded["location_resource_map"],
+        strict_source_identity=canonical_operational_probe)
     layered_policy_path = ROOT / "data" / "config" / "layered_scheduling_policy.json"
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
     from scripts.layered_publication_adapter import active as layered_active
@@ -1253,7 +1261,7 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             coverage, layered_policy.get("travel_minutes", {}),
             cache_dir=ROOT / ('data/runtime/operational_probe_cache' if canonical_operational_probe
                             else 'data/runtime/layered_day_cache') / page_key,
-            horizon_days=90)
+            horizon_days=90, strict_source_identity=canonical_operational_probe)
         windows = calculation.pop('selected_windows')
         def layered_public_reasons(start, course):
             reasons = public_policy_reasons(start, str(course["course_id"]),
