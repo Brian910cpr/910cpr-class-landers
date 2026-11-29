@@ -14,7 +14,7 @@ class ClassRoutingTests(unittest.TestCase):
   row=self.records()['15026275']
   for change in ({'start_at':''},{'start_at':'2026-11-20T11:30:00-05:00'},{'course_number':'359474'},{'course_id':'359474'},{'location_display':'Another site'},{'registration_status':'closed'},{'is_full':True}):
    with self.subTest(change=change):self.assertEqual(registration_action(dict(row,**change))['mode'],'unavailable')
- def test_unknown_slot_does_not_generate_an_email():
+ def test_unknown_slot_does_not_generate_an_email(self):
   row=dict(session_id='999',course_id='359474',course_name='BLS Renewal',start_at='2026-12-01T10:00:00-05:00',location_display='Shipyard')
   action=registration_action(row)
   self.assertEqual(action['mode'],'unavailable')
