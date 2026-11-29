@@ -120,6 +120,12 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
 <style>
+.group-price-options {min-width:0;border:1px solid var(--line);margin:12px 0;padding:12px}
+.group-price-options select {width:100%;font:inherit}
+.group-price-options dl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin:8px 0}
+.group-price-options dd {margin:0;text-align:right}
+.group-price-options [data-group-quote-addons] label {display:block;margin:6px 0}
+.group-price-options[hidden] {display:none!important}
 .group-bookmark {display:block;scroll-margin-top:16px}
 #group-bls {scroll-margin-top:16px}
 [data-bls-group-frame][hidden] {display:none!important}
@@ -163,10 +169,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <p>We come to you. Train at your facility or ask us to bring the 910CPR mobile classroom.</p>
     <div class="training-option-grid">
       <article class="training-option-card"><h3>AHA BLS Group</h3><p>For healthcare and dental teams. Compare fully in-person training with HeartCode online plus hands-on skills. See your estimate and choose a preferred start.</p><a class="button primary" href="#group-bls">Get BLS Group Quote</a></article>
-      <article class="training-option-card"><h3>First Aid, CPR &amp; AED</h3><p>For workplace, childcare and community teams. Tell us whether you need AHA Heartsaver, including pediatric training.</p><a class="button secondary" href="#group-heartsaver">Request Heartsaver</a></article>
-      <article class="training-option-card"><h3>Family &amp; Friends CPR</h3><p>Hands-on CPR practice for families, friends, and community groups. Not a certification course.</p><a class="button secondary" href="#group-family-cpr">Request Family &amp; Friends CPR</a></article>
-      <article class="training-option-card"><h3>American Red Cross</h3><p>Request Red Cross BLS or First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-arc">Request Red Cross</a></article>
-      <article class="training-option-card"><h3>HSI</h3><p>Request HSI BLS or First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-hsi">Request HSI</a></article>
+      <article class="training-option-card"><h3>First Aid, CPR &amp; AED</h3><p>For workplace, childcare and community teams. Tell us whether you need AHA Heartsaver, including pediatric training.</p><a class="button secondary" href="#group-heartsaver">Get Heartsaver Quote</a></article>
+      <article class="training-option-card"><h3>Family &amp; Friends CPR</h3><p>Hands-on CPR practice for families, friends, and community groups. Not a certification course.</p><a class="button secondary" href="#group-family-cpr">Get Family &amp; Friends Quote</a></article>
+      <article class="training-option-card"><h3>American Red Cross</h3><p>Compare group BLS formats or ask about First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-arc">Get Red Cross BLS Quote</a> <a href="?program=American%20Red%20Cross%20First%20Aid%20CPR%20AED#request-form">Ask about Red Cross First Aid</a></article>
+      <article class="training-option-card"><h3>HSI</h3><p>Compare group BLS formats or ask about First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-hsi">Get HSI BLS Quote</a> <a href="?program=HSI%20First%20Aid%20CPR%20AED#request-form">Ask about HSI First Aid</a></article>
       <article class="training-option-card"><h3>ACLS</h3><p>Request training for your advanced cardiac life support team.</p><a class="button secondary" href="#group-acls">Request ACLS</a></article>
       <article class="training-option-card"><h3>PALS</h3><p>Request pediatric advanced life support training for your clinical team.</p><a class="button secondary" href="#group-pals">Request PALS</a></article>
     </div>
@@ -201,10 +207,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <label class="field"><span>Mobile</span><input type="tel" name="mobile" autocomplete="tel"></label>
           <label class="field"><span>City</span><input type="text" name="city" autocomplete="address-level2"></label>
           <label class="field"><span>On-site address</span><input type="text" name="address" autocomplete="street-address"></label>
-          <label class="field"><span>Estimated headcount</span><input type="number" min="1" name="headcount"></label>
+          <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" name="headcount"></label>
           <label class="field"><span>Desired dates / times</span><input type="text" name="preferred_times" placeholder="Any Thursday in May could work"></label>
         </div>
         <label class="field"><span>Program</span><input id="program" type="text" name="program" required maxlength="200" placeholder="Course or credential your team needs"></label>
+        <fieldset class="section-box group-price-options" data-group-price-options hidden>
+          <legend>Group quote</legend>
+          <label class="field"><span>Course option</span><select data-group-quote-variant></select></label>
+          <div data-group-quote-addons></div>
+          <dl data-group-quote-lines></dl>
+          <p><strong data-group-quote-total role="status" aria-live="polite"></strong></p>
+          <p class="muted">This is an estimate. Sending a request doesn’t reserve a time or charge you.</p>
+        </fieldset>
         <details class="section-box" data-group-date-selector hidden>
           <summary>Choose a preferred date and time</summary>
           <p class="muted">These are preferred times, not open appointments. We’ll confirm instructor availability. You can ask for any date or leave timing blank.</p>
@@ -278,6 +292,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="/assets/live-sessions.js"></script>
 <script src="/assets/session-expiry.js"></script>
 <script src="/assets/hybrid-inventory.js"></script>
-<script defer src="/assets/group-training-flow.js?v=3"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
+<script defer src="/assets/group-training-flow.js?v=3"></script><script defer src="/assets/group-training-quotes.js?v=1"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
 </body>
 </html>
