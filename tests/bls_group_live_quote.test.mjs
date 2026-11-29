@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import vm from 'node:vm';
+import filters from '../docs/assets/calendar-time-filters.js';
+import pickerCore from '../docs/assets/group-calendar-picker.js';
 
 const html = readFileSync(new URL('../docs/bls-group/index.html', import.meta.url), 'utf8');
 const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
 const clock=Date.parse('2026-11-30T14:01:00Z');
-function calculator({payload=null,embedded=false}={}) {
+function calculator({payload=null,embedded=false,withPicker=false}={}) {
   let now=clock, printed=0, downloaded=null, fetched=0;
   const nodes = Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id,{
     textContent:'', value:'', hidden:id==='group-calendar', listeners:{},
@@ -21,7 +23,12 @@ function calculator({payload=null,embedded=false}={}) {
   const document={
     getElementById:id=>nodes[id],documentElement:{classList:{contains:()=>embedded}},querySelectorAll:()=>[],body:{append(){}},createElement:()=>({click(){},remove(){}})
   };
-  vm.runInNewContext(js,{document,Intl,Number,Object,location,URLSearchParams,
+  let rendered,pickerActions,filterControl,onFilter;
+  const calendarModules=withPicker?{
+    CalendarTimeFilters:{...filters,mount(_element,opts){onFilter=opts.onChange;return filterControl={constraints:null};}},
+    GroupCalendarPicker:{...pickerCore,mount(_element,options){pickerActions=options;return {render(x){rendered=x;}};}}
+  }:{};
+  vm.runInNewContext(js,{...calendarModules,document,Intl,Number,Object,location,URLSearchParams,
     Date:class extends Date{static now(){return now;}},
     window:{top:{location:topLocation},addEventListener(){},setTimeout(){},print(){printed++;}},
     URL:{createObjectURL(blob){downloaded=blob;return 'blob:test';},revokeObjectURL(){}},Blob,
@@ -31,7 +38,7 @@ function calculator({payload=null,embedded=false}={}) {
       return {ok:!!payload,headers:{get:()=> 'application/json'},json:async()=>payload};
     }
   });
-  return {nodes,selected,location,topLocation,printed:()=>printed,downloaded:()=>downloaded,fetched:()=>fetched,tick: n=>now+=n};
+  return {nodes,selected,location,topLocation,rendered:()=>rendered,pickerActions,filter:rules=>{filterControl.constraints=rules;onFilter();},printed:()=>printed,downloaded:()=>downloaded,fetched:()=>fetched,tick: n=>now+=n};
 }
 
 test('published calculator itemizes approved rates and responds to format and count',()=>{
@@ -179,4 +186,38 @@ test('split-group handoff from the embedded quote opens the main request page',(
   assert.match(x.topLocation.href,/group_layout=split/);
   assert.match(x.topLocation.href,/#request-form$/);
   assert.equal(x.location.href,'');
+});
+
+test('calendar picker uses the shared timing filter without expanding group availability',async()=>{
+  const x=calculator({payload:snapshot,withPicker:true,embedded:true});
+  x.nodes['schedule-now'].listeners.click();
+  await settle();
+  assert.deepEqual([...x.rendered().days.keys()],['2026-12-10']);
+  x.pickerActions.onDate('2026-12-10');
+  assert.equal(x.rendered().starts[0].time,'10:00');
+  x.filter(filters.compile(['evening'],'','2026-11-30'));
+  assert.equal(x.rendered().days.size,0);
+  assert.equal(x.rendered().starts.length,0);
+  assert.match(x.nodes['calendar-status'].textContent,/no checked starts match/i);
+  x.filter(filters.compile([],'Thursday morning','2026-11-30'));
+  assert.equal(x.rendered().starts[0].time,'10:00');
+  x.pickerActions.onStart('10:00');
+  x.nodes['request-time'].listeners.click({preventDefault(){}});
+  assert.match(x.topLocation.href,/preferred_date=2026-12-10&preferred_time=10%3A00/);
+  x.tick(180001);x.nodes['training-location'].update();
+  assert.equal(x.rendered().starts.length,0);
+});
+test('calendar grid survives year changes and shows correct February lengths',()=>{
+  assert.equal(pickerCore.monthOffset('2026-12-31',1),'2027-01-01');
+  assert.equal(pickerCore.monthDates('2028-02-01').filter(Boolean).length,29);
+  assert.equal(pickerCore.monthDates('2027-02-01').filter(Boolean).length,28);
+});
+test('missing live group feed still shows a date preference calendar but no checked starts',async()=>{
+  const x=calculator({withPicker:true});
+  x.nodes['schedule-now'].listeners.click();
+  await settle();
+  x.pickerActions.onDate('2026-12-05');
+  assert.equal(x.rendered().selectedDay,'2026-12-05');
+  assert.equal(x.rendered().days.size,0);
+  assert.equal(x.rendered().starts.length,0);
 });

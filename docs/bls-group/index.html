@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>BLS Group Quote Calculator | 910CPR</title>
+<link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
 <style>
 :root{font:100%/1.55 system-ui,sans-serif;color:#172c3a;background:#edf4f8}
 *{box-sizing:border-box}
@@ -41,7 +42,25 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 .calendar-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:12px}
 .calendar-inputs label{display:grid;gap:5px}
 .calendar-inputs input,.calendar-inputs select{font:inherit;max-width:100%;padding:8px;border:1px solid #7f9ba9;border-radius:6px;background:#fff;color:#172c3a}
-#group-calendar{scroll-margin-top:12px}
+#group-calendar{scroll-margin-top:12px;min-width:0}
+.group-calendar-selectors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px}
+.group-calendar-panel{min-width:0;padding:12px;border:1px solid #819cac;border-radius:10px}
+.group-calendar-panel h3,.group-calendar-panel h4{margin:0 0 6px}
+.group-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.group-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px}
+.group-calendar-weekday{text-align:center;font-size:.72rem}
+.group-calendar-choice{font:inherit;font-size:.9rem;min-width:0;min-height:34px;background:transparent;color:inherit;border:1px solid #819cac;border-radius:6px;cursor:pointer;padding:2px}
+.group-calendar-nav button{width:34px}
+.group-calendar-choice.has-starts{font-weight:750;border:2px solid #1e8872}
+.group-calendar-choice[aria-pressed=true]{background:#085eaa;color:#fff;border-color:#085eaa}
+.group-calendar-choice:disabled{opacity:.38;cursor:default}
+.group-calendar-starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:8px}
+.group-calendar-time-column .group-calendar-choice{display:block;width:100%;margin:4px 0}
+#group-calendar-filters .calendar-availability-heading{font-size:1.15rem}
+#group-calendar .calendar-inputs{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+#group-calendar-filters .calendar-time-smart input{min-width:0}
+#group-calendar .calendar-time-quick{flex-wrap:wrap}
+#group-calendar legend{margin-bottom:4px}
 @media print{
   body,:root{background:#fff;color:#000}
   main{width:100%;margin:0;gap:18px}
@@ -134,7 +153,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <section class="card no-print" id="group-calendar" aria-labelledby="calendar-heading" hidden>
     <h2 id="calendar-heading" tabindex="-1">BLS Group course calendar</h2>
     <p class="note" id="calendar-status" role="status">No confirmed openings are shown here yet. Choose a preferred date and start time to request a class.</p>
-    <div class="calendar-inputs">
+    <div id="group-calendar-filters"></div>
+    <div class="group-calendar-selectors" id="group-calendar-selectors"></div>
+    <fieldset class="calendar-inputs">
+      <legend>Request preferences (Eastern)</legend>
       <label for="training-location">Training location
         <select id="training-location"><option value="facility">Your facility</option><option value="bus">910CPR training bus</option></select>
       </label>
@@ -150,12 +172,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <label for="verified-time" id="verified-time-wrap" hidden>Available start times (Eastern)
         <select id="verified-time"></select>
       </label>
-    </div>
+    </fieldset>
     <p id="calendar-feedback" role="status"></p>
     <a class="request-time" id="request-time" href="/group-training.html#request-form">Request this time</a>
     <p class="note">Choosing a time is not a reservation. <a id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Ask about another date or request without a date.</a></p>
   </section>
 </main>
+<script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
+<script src="/assets/group-calendar-picker.js?v=1"></script>
 <script>
 (() => {
   'use strict';
@@ -188,6 +212,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   const suggested = get('verified-time'), availableDays = get('verified-date'), calendar = get('group-calendar');
   const status = get('calendar-status'), feedback = get('calendar-feedback');
   let currentQuote = null, slots = [], validUntil = 0;
+  const sharedFilters=globalThis.CalendarTimeFilters;
+  const pickerApi=globalThis.GroupCalendarPicker;
+  const timing=sharedFilters?.mount(get('group-calendar-filters'),{
+    today:()=>localDay(Date.now()), onChange:updateCalendar
+  });
+  const picker=pickerApi?.mount(get('group-calendar-selectors'),{
+    onDate:value=>{day.value=value;start.value='';feedback.textContent='';updateCalendar();},
+    onStart:value=>{start.value=value;feedback.textContent='';updateCalendar();}
+  });
   const selected = new URLSearchParams(location.search || '');
   if (/^[1-9]\d{0,3}$|^10000$/.test(selected.get('headcount')||'')) headcount.value=selected.get('headcount');
   if (selected.get('format')==='heartcode') formats.querySelector('[value="heartcode"]').checked=true;
@@ -228,14 +261,17 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function updateCalendar() {
     if (calendar.hidden) return;
     day.min=localDay(Date.now());
-    const eligible=Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
+    const compatible=Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
       s.start>Date.now() && s.format===currentQuote.key &&
       s.setting===path.value && s.maxPeople>=currentQuote.count).sort((a,b)=>a.start-b.start) : [];
+    const eligible=pickerApi?.filterSlots(compatible,timing?.constraints,sharedFilters,
+      localDay,value=>easternTime.format(value))??compatible;
+    const horizon=new Date(day.min+'T12:00:00Z');horizon.setUTCFullYear(horizon.getUTCFullYear()+1);
     const days=new Map(eligible.map(slot=>[localDay(slot.start),publicDate.format(slot.start)]));
     availableDays.replaceChildren(new Option('Choose an available date',''));
     for(const [date,label] of days) availableDays.add(new Option(label,date));
     if(days.has(day.value)) availableDays.value=day.value;
-    get('verified-date-wrap').hidden=!days.size;
+    get('verified-date-wrap').hidden=!!picker||!days.size;
     const matches=day.value?eligible.filter(s=>localDay(s.start)===day.value):[];
     const previous=suggested.value;
     suggested.replaceChildren(new Option('Choose a start time',''));
@@ -243,9 +279,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       suggested.add(new Option(`${publicTime.format(value)} ET`,String(value)));
     }
     if(matches.some(s=>String(s.start)===previous)) suggested.value=previous;
-    get('verified-time-wrap').hidden=!matches.length;
+    get('verified-time-wrap').hidden=!!picker||!matches.length;
+    picker?.render({minDay:day.min,maxDay:horizon.toISOString().slice(0,10),selectedDay:day.value,
+      selectedTime:start.value,days,starts:[...new Set(matches.map(row=>row.start))].map(instant=>({
+        time:easternTime.format(instant),label:publicTime.format(instant)
+      }))});
     status.textContent=currentQuote?.groups>1?'Choose a preferred start. We’ll confirm timing for the additional groups.':matches.length?'These start times were recently checked. Your time is not reserved until confirmed.'
-      :days.size?'Choose an available date to see start times, or request another date.'
+      :days.size?'Choose a marked date to see checked start times, or request another date.'
+      :compatible.length&&timing?.constraints.active?'No checked starts match these filters. Change the filters or request a preferred time.'
       :'No confirmed openings are shown for this selection. You can request a preferred time instead.';
   }
   function parseWindows(payload,now) {
@@ -342,6 +383,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if(availableDays.value){day.value=availableDays.value;start.value='';feedback.textContent='';updateCalendar();}
   });
   day.addEventListener('change',()=>{start.value='';feedback.textContent='';updateCalendar();});
+  start.addEventListener('change',updateCalendar);
   path.addEventListener('change',()=>{feedback.textContent='';updateCalendar();if(currentQuote?.groups>1)get('extra-instructors').href=requestHref(false,'instructor');});
   suggested.addEventListener('change',()=>{
     const choice=slots.find(s=>String(s.start)===suggested.value);
