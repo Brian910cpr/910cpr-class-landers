@@ -1936,7 +1936,7 @@ def render_html(payload: dict[str, Any]) -> str:
 
     function currentPublicationDates() {{
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities
+        scheduleDates, resolvedAvailability?.validUntil
       );
     }}
 
