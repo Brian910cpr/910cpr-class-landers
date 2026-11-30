@@ -1442,7 +1442,7 @@ def render_html(payload: dict[str, Any]) -> str:
     selector_intro = html.escape(str(page_config.get("selector_intro") or "Pick the option you need, then choose a date and start time."))
     registration_heading = html.escape(str(page_config.get("registration_heading") or "Register"))
     registration_note = html.escape(str(
-        "Times marked Possible are shown for planning. Only times with a Register button can be booked online."
+        "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
         if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
         else page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
     documentation_note = page_config.get("documentation_note", {})
@@ -1671,7 +1671,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-preview2"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-email3"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
