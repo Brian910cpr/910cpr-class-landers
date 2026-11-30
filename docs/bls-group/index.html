@@ -45,6 +45,7 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 #group-calendar{scroll-margin-top:12px;min-width:0}
 .group-alternative,.group-checkout-summary{margin-top:16px;padding-top:14px;border-top:1px solid #819cac}
 .group-alternative h3,.group-checkout-summary h3{margin:0 0 6px}
+#group-calendar a#request-without-time{background:#ffd36b!important;color:#071e35!important;border-color:#ffd36b;font-weight:800;display:inline-flex;align-items:center;min-height:44px}
 .group-alternative p{margin:6px 0 10px}
 .group-calendar-selectors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px}
 .group-calendar-panel{min-width:0;padding:12px;border:1px solid #819cac;border-radius:10px}
@@ -191,9 +192,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <p>Online registration and payment aren’t available for this selection yet. No time has been reserved.</p>
     </section>
     <section class="group-alternative" aria-labelledby="group-alternative-heading">
-      <h3 id="group-alternative-heading">None of these times work?</h3>
+      <h3 id="group-alternative-heading">Request a date for your team</h3>
       <p>Tell us which dates, days of the week, or times work for your team. You don’t need to pick a date on the calendar.</p>
-      <a class="request-time" id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Request other times</a>
+      <a class="request-time" id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Request a date</a>
     </section>
   </section>
 </main>
@@ -231,7 +232,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   const suggested = get('verified-time'), availableDays = get('verified-date'), calendar = get('group-calendar');
   const status = get('calendar-status');
-  let currentQuote = null, slots = [], validUntil = 0;
+  let currentQuote = null, slots = [], validUntil = 0, availabilityState = 'loading';
   const sharedFilters=globalThis.CalendarTimeFilters;
   const pickerApi=globalThis.GroupCalendarPicker;
   const timing=sharedFilters?.mount(get('group-calendar-filters'),{
@@ -293,8 +294,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (calendar.hidden) return;
     const minDay=localDay(Date.now());
     const busOverLimit=path.value==='bus' && currentQuote?.count>busBookingMax;
-    get('group-calendar-filters').hidden=busOverLimit;
-    get('group-calendar-selectors').hidden=busOverLimit;
+    const usableFeed=availabilityState==='ready' && Date.now()<validUntil;
+    const showPicker=!busOverLimit && usableFeed && currentQuote?.groups===1;
+    get('group-calendar-filters').hidden=!showPicker;
+    get('group-calendar-selectors').hidden=!showPicker;
     const compatible=!busOverLimit && Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
       s.start>Date.now() && s.format===currentQuote.key &&
       s.setting===path.value && s.maxPeople>=currentQuote.count).sort((a,b)=>a.start-b.start) : [];
@@ -325,7 +328,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('request-without-time').href=requestHref();
     status.textContent=busOverLimit?'For this group size, choose your facility or request other times.':currentQuote?.groups>1?'For split groups, tell us what times work for your team.':days.size?'Choose a highlighted date, then a start time.'
       :compatible.length&&timing?.constraints.active?'No times match these filters. Try changing the filters or request other times.'
-      :'No times are available to book online for this selection. You can still request other times.';
+      :availabilityState==='loading'?'Checking online availability…'
+      :!usableFeed?'Online scheduling isn’t available right now. Request a date below and we’ll check it for you.'
+      :'No verified times for this selection. Request a date below and we’ll check it for you.';
   }
   function parseWindows(payload,now) {
     // This BLS Group-specific feed is emitted only after verification of format,
@@ -350,8 +355,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     try{
       const response=await fetch('/data/bls-group-windows.json',{cache:'no-store',mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(4000)});
       const parsed=response.ok&&/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'')&&parseWindows(await response.json(),Date.now());
-      if(parsed){slots=parsed.rows;validUntil=parsed.until;window.setTimeout(updateCalendar,Math.max(0,validUntil-Date.now()));}
-    }catch{}
+      if(!parsed)throw Error('Unverified availability');
+      availabilityState='ready';slots=parsed.rows;validUntil=parsed.until;
+      window.setTimeout(updateCalendar,Math.max(0,validUntil-Date.now()));
+    }catch{availabilityState='unavailable';slots=[];validUntil=0;}
     updateCalendar();
   }
   function openCalendar() {
