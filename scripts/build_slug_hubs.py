@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timedelta
 from html import escape, unescape
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 if __package__ in (None, ""):
@@ -3850,6 +3850,31 @@ def clean_generated_html(html: str) -> str:
     return "\n".join(line.rstrip() for line in html.splitlines()).rstrip() + "\n"
 
 
+def write_slug_hub_page(page: dict[str, Any], render: Callable[[], str], build_meta: Any) -> Path:
+    """The group quote page is maintained directly, not by the legacy hub template."""
+    slug = str(page["slug"])
+    output = OUTPUT_DIR / f"{slug}.html"
+    if slug == "group-training":
+        # Never replace the maintained quote/request flow with the old hub
+        # renderer. A missing or incomplete source is a build failure, not
+        # permission to publish a degraded page.
+        html = output.read_text(encoding="utf-8")
+        required = (
+            'id="group-bls"', 'id="group-family-cpr"', 'id="group-heartsaver"',
+            'id="group-arc"', 'id="group-hsi"', 'id="group-acls"',
+            'id="group-pals"', 'id="group-other"', 'id="request-form"',
+            'id="group-quote-printout"', '/assets/group-training-flow.js',
+            '/assets/group-quote-document.js', '/assets/group-training-quotes.js',
+            '/assets/group-request.js',
+        )
+        if any(marker not in html for marker in required):
+            raise ValueError("Maintained group-training page is missing required quote/request navigation")
+        return output
+    html = clean_generated_html(apply_build_metadata(render(), build_meta))
+    output.write_text(html, encoding="utf-8")
+    return output
+
+
 def build() -> None:
     reporter = BuildStatusReporter("build_slug_hubs")
     schedule_source_path = authoritative_schedule_path()
@@ -3894,18 +3919,18 @@ def build() -> None:
             page_universal_offers = universal_offers_by_page.get(page_slug, [])
             requestable_offer_summary_by_page[page_slug] = summarize_requestable_offers(page_requestable_offers)
             schedule_rows_by_page[page_slug] = hub_group_schedule_summary(page, sessions, page_requestable_offers, now=now)
-            html = render_page(
+            last_output = write_slug_hub_page(
                 page,
-                sessions,
-                banner_library,
-                requestable_offers=page_requestable_offers,
-                appointment_seed_offers=page_appointment_seed_offers,
-                universal_offers=page_universal_offers,
+                lambda: render_page(
+                    page,
+                    sessions,
+                    banner_library,
+                    requestable_offers=page_requestable_offers,
+                    appointment_seed_offers=page_appointment_seed_offers,
+                    universal_offers=page_universal_offers,
+                ),
+                build_meta,
             )
-            html = apply_build_metadata(html, build_meta)
-            html = clean_generated_html(html)
-            last_output = OUTPUT_DIR / f"{page['slug']}.html"
-            last_output.write_text(html, encoding="utf-8")
             if page_slug == "group-training":
                 legacy_group_path = OUTPUT_DIR / "group.html"
                 legacy_group_html = apply_build_metadata(render_group_legacy_alias(), build_meta)
