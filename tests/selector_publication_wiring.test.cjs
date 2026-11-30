@@ -27,7 +27,8 @@ function fixture(validUntil = future) {
 function box(data) {
   const context = {ResolvedSelectorAvailability: api, fetch: async () => ({ok: true, json: async () => data}),
     availabilityUrl: '/fixture', setAvailabilityMessage() {}, renderAll() {}, console, document: {hidden: false},
-    scheduleDates: [], resolvedAvailability: null, availabilityState: ''};
+    scheduleDates: [], resolvedAvailability: null, availabilityState: '',
+    nativeClassCapabilities: undefined, publicationOptions: {}};
   context.availabilityReady = () => context.availabilityState === 'ready';
   vm.createContext(context);
   vm.runInContext(loader + currentDates, context);
