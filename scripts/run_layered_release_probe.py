@@ -126,12 +126,15 @@ def input_fingerprint():
     excluded = ("runtime/audit_previews/v2_release_probe/",
                 "runtime/layered_day_cache/", "runtime/operational_probe_cache/")
     digest = hashlib.sha256()
-    for path in sorted(data.rglob("*")):
-        name = path.relative_to(data).as_posix()
-        if path.is_file() and not name.startswith(excluded):
-            digest.update(name.encode())
-            digest.update(b"\0")
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    # The selector reads the rebuilt schedule from docs/data, not data/.
+    # Include that tree too; a changed public projection invalidates the pair.
+    for directory in (data, ROOT / "docs" / "data"):
+        for path in sorted(directory.rglob("*")):
+            relative = path.relative_to(directory).as_posix()
+            if path.is_file() and not (directory == data and relative.startswith(excluded)):
+                digest.update(path.relative_to(ROOT).as_posix().encode())
+                digest.update(b"\0")
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.digest()
 
 

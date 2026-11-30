@@ -164,3 +164,22 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(builder.call_count, 1)
             proof = root / 'data/runtime/audit_previews/v2_release_probe/paired.json'
             self.assertFalse(json.loads(proof.read_text())['modes']['ordinary']['inputs_unchanged'])
+
+
+    def test_paired_probe_refuses_changed_rebuilt_schedule(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            schedule = root / 'docs/data/schedule_future.json'
+            schedule.parent.mkdir(parents=True)
+            schedule.write_text('{"sessions": []}')
+            def mutate(**kwargs):
+                schedule.write_text('{"sessions": [{"id": "fixture"}]}')
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run', side_effect=mutate) as builder:
+                with self.assertRaisesRegex(RuntimeError, 'input mutation'):
+                    probe.run_paired()
+                self.assertEqual(builder.call_count, 1)
+            proof = root / 'data/runtime/audit_previews/v2_release_probe/paired.json'
+            result = json.loads(proof.read_text())
+            self.assertFalse(result['modes']['ordinary']['inputs_unchanged'])
+            self.assertFalse(result['modes']['operational']['calculation_completed'])
+            self.assertNotIn('fixture', proof.read_text())
