@@ -274,6 +274,27 @@ class CanonicalOperationalProbeTests(unittest.TestCase):
             hard_block_audit([raw], [projected], [{"normalized_occupancy": [{
                 "id": raw["canonical_session_id"], "start": projected["start"], "end": raw["end_at"]}]}])
 
+    def test_pending_only_relationship_remains_hard_and_never_paid(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        raw = demand(session_status="scheduled", operational_commitment_state="empty",
+                     canonical_recorded_registration_count=0, pending_payment_registration_count=1,
+                     active_registration_count=0, count_available=True)
+        key = raw["canonical_session_id"]
+        projected = bind_commitment({"source_event_id": key}, raw, [], {})
+        self.assertEqual(projected["kind"], "hold")
+        with self.assertRaisesRegex(ValueError, "lost pending registration protection"):
+            hard_block_audit([raw], [], [])
+        source = {"id": key, "start": projected["start"].isoformat(),
+                  "end": projected["end"].isoformat(), "kind": "hold"}
+        audit = hard_block_audit([raw], [projected], [{"normalized_occupancy": [source]}])
+        self.assertEqual(audit["pending_only_source_rows"], 1)
+        self.assertEqual(audit["pending_only_seen_in_evaluated_windows"], 1)
+        self.assertEqual(audit["positive_source_rows"], 0)
+        self.assertTrue(audit["audit_complete"])
+        self.assertFalse(hard_block_audit([raw], [projected], [{"normalized_occupancy": []}])["audit_complete"])
+        with self.assertRaisesRegex(ValueError, "changed pending registration protection"):
+            hard_block_audit([raw], [projected], [{"normalized_occupancy": [dict(source, kind="paid")]}])
+
     def test_unverified_lead_and_empty_shell_are_hard_only(self):
         from scripts.canonical_operational_probe import bind_commitment
         raw = demand(session_status="scheduled", operational_commitment_state="attested_active",
