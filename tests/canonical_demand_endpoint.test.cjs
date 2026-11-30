@@ -183,8 +183,8 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
   const body = await response.json();
   assert.equal(body.sessions.length,501);
   assert.deepEqual(body.scan_coverage, {start_at:'2026-11-01T04:00:00.000Z',stop_at_exclusive:'2026-11-02T05:00:00.000Z',session_count:501,pagination:'exact_count_verified'});
-  assert.deepEqual(calls[0].getAll('start_at'),['lt.2026-11-02T05:00:00.000Z']);
-  assert.equal(calls[0].get('or'),'(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,end_at.gt.2026-11-01T04:00:00.000Z)');
+  assert.deepEqual(calls[0].getAll('start_at'),[]);
+  assert.equal(calls[0].get('and'),'(or(start_at.lt.2026-11-02T05:00:00.000Z,consumption_start_at.lt.2026-11-02T05:00:00.000Z),or(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,end_at.gt.2026-11-01T04:00:00.000Z))');
   assert.equal(calls[1].get('offset'),'500');
   assert.doesNotMatch(calls[0].get('select'),/customers|email|phone/);
   assert.match(calls[0].get('select'), /courses!class_sessions_course_id_fkey\(course_key,name,enrollware_course_id\)/);
@@ -261,7 +261,7 @@ test('catalog course ID is additive, strict, and never hides a disagreement with
 });
 
 
-test('HTTP demand includes ongoing carry-in until exclusive consumption end, without duplicate rows', async () => {
+test('HTTP demand includes cleanup carry-in and setup across the exclusive stop, without duplicate rows', async () => {
   const start='2026-11-01T04:00:00.000Z', stop='2026-11-02T05:00:00.000Z';
   const prior='2026-11-01T02:00:00.000Z', later='2026-11-01T05:00:00.000Z';
   const rows=[
@@ -272,7 +272,11 @@ test('HTTP demand includes ongoing carry-in until exclusive consumption end, wit
     {id:'instruction-exact-end',start_at:prior,end_at:start,consumption_end_at:null},
     {id:'in-range',start_at:start,end_at:later,consumption_end_at:later},
     {id:'in-range-missing-end',start_at:later,end_at:null,consumption_end_at:null},
-    {id:'stop-boundary',start_at:stop,end_at:stop,consumption_end_at:stop}
+    {id:'stop-boundary',start_at:stop,end_at:stop,consumption_end_at:stop},
+    {id:'setup-crosses-stop',start_at:'2026-11-02T06:00:00.000Z',end_at:'2026-11-02T07:00:00.000Z',consumption_start_at:'2026-11-02T04:30:00.000Z'},
+    {id:'setup-exact-stop',start_at:'2026-11-02T06:00:00.000Z',end_at:'2026-11-02T07:00:00.000Z',consumption_start_at:stop},
+    {id:'setup-long-crossing',start_at:'2026-11-04T06:00:00.000Z',end_at:'2026-11-04T07:00:00.000Z',consumption_start_at:later},
+    {id:'future-no-setup',start_at:'2026-11-02T06:00:00.000Z',end_at:'2026-11-02T07:00:00.000Z',consumption_start_at:null}
   ];
   const calls=[];
   const endpoint=loadEndpoint(async url=>{
@@ -280,21 +284,20 @@ test('HTTP demand includes ongoing carry-in until exclusive consumption end, wit
     if(String(url).includes('/rpc/')) return Response.json({sessions:[]});
     const query=new URL(url).searchParams;
     calls.push(query);
-    const bounds=query.getAll('start_at');
-    const carry=query.get('or');
-    // Simulate the PostgREST logic expression; the old lower start filter excludes carry-ins.
-    const included=rows.filter(row=>row.start_at<stop &&
-      (!bounds.includes('gte.'+start)||row.start_at>=start) &&
-      (!carry||row.start_at>=start||row.consumption_end_at>start||row.end_at>start));
+    const envelope=query.get('and');
+    assert.equal(envelope,`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
+    // Model the actual nested PostgREST expression and SQL null comparison semantics.
+    const included=rows.filter(row=>(row.start_at<stop || (row.consumption_start_at!=null && row.consumption_start_at<stop)) &&
+      (row.start_at>=start||row.consumption_end_at>start||row.end_at>start));
     return demandPage(included.map(row=>({...row,status:'scheduled',registration_backend:'landerware',registrations:[]})));
   });
   const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
   assert.equal(response.status,200);
   const body=await response.json();
-  assert.deepEqual(body.sessions.map(row=>row.canonical_session_id).sort(),['cleanup-carry-in','in-range','in-range-missing-end','instruction-carry-in','shortened-consumption-carry-in']);
+  assert.deepEqual(body.sessions.map(row=>row.canonical_session_id).sort(),['cleanup-carry-in','in-range','in-range-missing-end','instruction-carry-in','setup-crosses-stop','setup-long-crossing','shortened-consumption-carry-in']);
   assert.equal(calls.length,1);
-  assert.deepEqual(calls[0].getAll('start_at'),['lt.'+stop]);
-  assert.equal(calls[0].get('or'),`(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start})`);
+  assert.deepEqual(calls[0].getAll('start_at'),[]);
+  assert.equal(calls[0].get('and'),`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
   assert.equal(body.sessions.find(row=>row.canonical_session_id==='cleanup-carry-in').consumption_end_at,later);
 });
 

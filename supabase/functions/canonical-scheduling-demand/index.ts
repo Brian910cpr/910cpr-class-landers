@@ -174,9 +174,10 @@ export async function loadDemand(start: string, stop: string) {
   const params = new URLSearchParams({
     select, record_scope: "eq.operational", status: "in.(scheduled,active,completed)", order: "start_at.asc,id.asc", limit: "500",
   });
-  // Include either instructional or consumption carry-in; contradictory populated bounds must not hide a class.
-  params.set("or", `(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start})`);
-  params.append("start_at", `lt.${stop}`);
+  // Scan the conservative envelope of instructional and consumption bounds.
+  // Include setup crossing the upper boundary even if instruction starts later.
+  // Keep in-range instructional starts with absent/malformed ends for validation.
+  params.set("and", `(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
   const sessions = [];
   const seen = new Set<string>();
   let total: number | null = null;
