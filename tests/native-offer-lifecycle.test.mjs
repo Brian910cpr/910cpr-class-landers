@@ -131,3 +131,31 @@ test('failed instructor outbox insert rolls back class and payment event; provid
  assert.equal(f.tally('enrollment'),1);
  assert.equal(f.tally('outbox'),2);
 });
+
+test('verified payment after an independently imported conflicting class requires reconciliation',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one')); payable(f,'one','cs_1');
+ // Represents a commitment from a different source that did not use reserve().
+ f.other.db.prepare('INSERT INTO session VALUES(?,?,?,?,?,?)').run('external-class',a.room,'other-instructor',a.occupiedFrom,a.occupiedUntil,2);
+ assert.throws(()=>f.finalize('one',paid('cs_1')),/payment_reconciliation/);
+ assert.equal(f.held('one').state,'payable');
+ assert.equal(f.tally('session'),1);
+ for(const name of ['event','enrollment','outbox']) assert.equal(f.tally(name),0);
+ // After the independent commitment is explicitly resolved, provider retry is safe.
+ f.other.db.prepare('DELETE FROM session WHERE ref=?').run('external-class');
+ assert.equal(f.finalize('one',paid('cs_1')).seats,1);
+ assert.equal(f.tally('session'),1);assert.equal(f.tally('enrollment'),1);assert.equal(f.tally('outbox'),2);
+});
+
+test('independent same-occurrence roster addition cannot silently oversell protected seats',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one'));payable(f,'one','cs_1');
+ f.other.db.prepare('INSERT INTO session VALUES(?,?,?,?,?,?)').run(a.offerRef,a.room,a.instructor,a.occupiedFrom,a.occupiedUntil,2);
+ // Simulate an independent enrollment on the same class, outside the hold path.
+ f.other.db.exec("INSERT INTO hold SELECT 'external-order',ref,room,instructor,starts,ends,max_seats,2,11000,currency,expires,'external-provider','paid' FROM hold WHERE intent='one'");
+ f.other.db.prepare('INSERT INTO enrollment VALUES(?,?,?)').run('external-order',a.offerRef,2);
+ assert.throws(()=>f.finalize('one',paid('cs_1')),/payment_reconciliation/);
+ assert.equal(f.held('one').state,'payable');
+ assert.equal(f.tally('session'),1);assert.equal(f.tally('enrollment'),1);
+ assert.equal(f.tally('event'),0);assert.equal(f.tally('outbox'),0);
+});

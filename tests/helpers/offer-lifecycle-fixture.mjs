@@ -103,6 +103,15 @@ export function openFixture(filename) {
       if(h.state!=='payable')reject('payment_reconciliation');
       const s=get("SELECT * FROM session WHERE ref=?",h.ref);
       if(s && (s.room!==h.room||s.instructor!==h.instructor||s.starts!==h.starts||s.ends!==h.ends||s.max_seats!==h.max_seats))reject('payment_reconciliation');
+      // Independent schedule/roster ingestion may add a commitment after the hold.
+      // Never confirm a conflicting paid seat; leave its hold for reconciliation.
+      const geometry=[h.ref,h.ends,h.starts,h.room,h.instructor];
+      if(get("SELECT 1 FROM session WHERE ref<>? AND starts<? AND ends>? AND (room=? OR instructor=?)",...geometry) ||
+         get("SELECT 1 FROM hold WHERE state IN ('held','opening','payable') AND ref<>? AND starts<? AND ends>? AND (room=? OR instructor=?)",...geometry))
+        reject('payment_reconciliation');
+      const committed=get("SELECT COALESCE(SUM(seats),0) AS total FROM enrollment WHERE ref=?",h.ref).total;
+      const protectedSeats=get("SELECT COALESCE(SUM(seats),0) AS total FROM hold WHERE ref=? AND state IN ('held','opening','payable')",h.ref).total;
+      if(committed+protectedSeats>h.max_seats)reject('payment_reconciliation');
       if(!s)write("INSERT INTO session VALUES(?,?,?,?,?,?)",h.ref,h.room,h.instructor,h.starts,h.ends,h.max_seats);
       write("INSERT INTO event VALUES(?,?)",proof.event,intent);
       write("INSERT INTO enrollment VALUES(?,?,?)",intent,h.ref,h.seats);
