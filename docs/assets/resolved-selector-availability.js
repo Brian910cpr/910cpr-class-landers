@@ -74,6 +74,11 @@
         course.location === cap.location) {
       return {mode:'native',href:'https://www.910cpr.com/register/?session='+encodeURIComponent(sid),label:'Register',notice:''};
     }
+    if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
+        previewEligible(course, date, time)) {
+      return {mode:'schedule-preview',href:'tel:+19103955193',label:'Call to confirm',
+        notice:'Online booking is not available for this time. Calling does not reserve it.'};
+    }
     return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
   }
 
@@ -185,7 +190,17 @@
     throw lastError;
   }
 
-  function datesForPublication(dates, validUntil, instant = Date.now(), capabilities) {
+  function previewEligible(course, date, time) {
+    return course.offerType === 'dynamic_appointment' && course.publicSelectable !== false &&
+      !course.isFull && !['closed','full','cancelled','canceled','completed'].includes(
+        String(course.registrationStatus || course.registration_status || course.status || '').toLowerCase()) &&
+      String(course.courseFamily || '').toUpperCase() === 'BLS' &&
+      course.date === date && course.startTime === time &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) &&
+      Number.isFinite(startMinutes(time)) && ['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location);
+  }
+
+  function datesForPublication(dates, validUntil, instant = Date.now(), capabilities, options = {}) {
     const live = value => Number.isFinite(Date.parse(value)) && Date.parse(value) > instant;
     // Existing classic-script family pages supply the verified capabilities.
     const cap = capabilities ?? (typeof nativeClassCapabilities !== 'undefined' ? nativeClassCapabilities : null);
@@ -193,7 +208,8 @@
       startTimes: (day.startTimes || []).map(slot => ({...slot,
         courses: (slot.courses || []).filter(course => {
           if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
-          return !cap || registrationAction(course, {date:day.date,startTime:slot.startTime}, cap).mode === 'native';
+          return !cap || registrationAction(course, {date:day.date,startTime:slot.startTime}, cap).mode === 'native' ||
+            (options.showSchedulePreview === true && previewEligible(course, day.date, slot.startTime));
         }),
       })).filter(slot => slot.courses.length),
     })).filter(day => day.startTimes.length);
