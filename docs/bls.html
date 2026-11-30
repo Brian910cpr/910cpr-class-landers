@@ -922,7 +922,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </div>
         <div class="panel">
           <h2>Register</h2>
-          <p class="register-note">Choose a start time to see details. Register online where offered, or call to confirm a possible time.</p>
+          <p class="register-note">Times marked Possible are shown for planning. Only times with a Register button can be booked online.</p>
           <div id="course-list" class="course-list"></div>
         </div>
       </div>
@@ -974,7 +974,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-preview1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-preview2"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
@@ -1726,7 +1726,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         }
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, call to confirm' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {
           if (isPastStart(day, slot)) {
@@ -1800,7 +1800,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           pagePath:"/bls.html", familyContext:"",
           skillsContext:selectedSkillsContext, showSchedulePreview,
           skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}, nativeClassCapabilities);
-        link.href = action.href;
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
         if (action.mode === 'schedule-preview') {
@@ -1823,7 +1823,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             loadResolvedAvailability();
           }
         });
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       });
