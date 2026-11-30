@@ -210,6 +210,55 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
         )
         self.assertEqual(subject.validate_payload(original, now=NOW), original)
 
+    def test_zero_or_unknown_non_native_count_never_acquires_engine_gravity(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        from scripts.layered_selector_adapter import build_shadow
+
+        root = Path(__file__).resolve().parents[1]
+        policy = json.loads((root / "data/config/layered_scheduling_policy.json").read_text())
+        resources = json.loads((root / "data/config/location_resource_map.json").read_text())
+        course = {"course_id": "210549", "course_family": "BLS", "kind": "skills"}
+        catalog = {"210549": course}
+        owner = {"display_name": "Brian Ennis", "person_id": policy["brian_person_id"],
+                 "external_ids": {"instructor_id": "42"}}
+        window = {"instructor_name": "Brian Ennis", "person_id": policy["brian_person_id"],
+                  "location_name": ":: Wilmington; Shipyard Blvd"}
+        interval = (datetime.fromisoformat("2026-09-12T12:00:00Z"),
+                    datetime.fromisoformat("2026-09-12T23:00:00Z"))
+        for backend, count, expected in [
+            ("enrollware", 0, "hold"), ("unknown-backend", None, "hold"),
+            ("manual", None, "hold"), ("landerware", None, "paid"),
+            ("manual", 1, "paid"), ("enrollware", 1, "paid"),
+        ]:
+            with self.subTest(backend=backend, count=count):
+                packet = payload(registration_backend=backend,
+                    active_registration_count=count, count_available=count is not None,
+                    demand_basis="unknown" if count is None else "canonical_active_registrations",
+                    operational_commitment_state="attested_active", operational_has_active_seat=True,
+                    canonical_recorded_registration_count=1, session_status="scheduled",
+                    visibility="private", catalog_course_id="210549",
+                    lead_instructor_id="lead", lead_instructor_identity={
+                        "status": "verified", "catalog_external_id": "42"},
+                    start_at="2026-09-12T16:00:00Z", end_at="2026-09-12T17:00:00Z",
+                    consumption_end_at="2026-09-12T17:15:00Z")
+                validated = subject.validate_payload(packet, now=NOW)
+                self.assertEqual(subject.validate_payload(validated, now=NOW), validated)
+                row = validated["sessions"][0]
+                projected = bind_commitment({"source_event_id": row["canonical_session_id"],
+                    "resource": policy["primary_resource"], "location_resolution": "location_resource_map"},
+                    row, [owner], catalog, policy, lambda *_: True)
+                self.assertEqual(projected["kind"], expected)
+                self.assertFalse(projected["public_direct_booking"])
+                report = build_shadow([window], [projected], [course], policy, resources,
+                    NOW, lambda _: interval, lambda *_: True, lead_minutes=0,
+                    verified_demand_only=True)
+                source = next(s for s in report["normalized_occupancy"]
+                              if s["id"] == row["canonical_session_id"])
+                self.assertEqual(source["kind"], expected)
+                audit = hard_block_audit([row], [projected], [report])
+                self.assertTrue(audit["audit_complete"])
+                self.assertEqual(audit["positive_hard_rows"], 1)
+
     def test_current_external_roster_and_native_counts_remain_known(self):
         for fields in ({"freshness_minutes":60,"source_observed_at":"2026-09-11T22:01:00Z"},
                        {"freshness_minutes":None,"source_observed_at":None}):

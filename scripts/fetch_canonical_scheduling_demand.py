@@ -93,6 +93,18 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
         if external_id in seen or external_id in canonical_external_ids:
             raise ValueError("Conflicting non-session classification")
         seen.add(external_id)
+    def clear_unproven_gravity(row):
+        # Only the canonical LanderWare lifecycle can independently attest
+        # an occupied seat when the roster count is zero or unknown. Other
+        # backends (including manual and unrecognized values) need positive
+        # validated roster evidence for current gravity. Preserve the recorded
+        # relationship and its physical interval regardless.
+        if row.get("registration_backend") != "landerware":
+            if row.get("operational_commitment_state") == "attested_active":
+                row["operational_commitment_state"] = "unverified_external_hard_only"
+            if row.get("operational_has_active_seat") is True:
+                row["operational_has_active_seat"] = False
+
     # Recheck external source time at consumption as well as endpoint fetch.
     # A fresh database response must not extend an almost-expired roster proof
     # through a long build or a later pass over the same runtime snapshot.
@@ -102,19 +114,12 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
             raise ValueError(f"sessions[{index}] is missing canonical_session_id")
         count = row.get("active_registration_count")
         if count is None and row.get("count_available") is False and row.get("demand_basis") == "unknown":
-            # Revalidation must be idempotent: an already-unknown external
-            # count cannot carry a contradictory current-seat attestation.
-            # Keep the recorded relationship and physical hold; native
-            # lifecycle proof remains independent of external roster counts.
-            if (row.get("registration_backend") == "enrollware"
-                    and (row.get("operational_commitment_state") == "attested_active"
-                         or row.get("operational_has_active_seat") is True)):
-                if row.get("operational_commitment_state") == "attested_active":
-                    row["operational_commitment_state"] = "unverified_external_hard_only"
-                row["operational_has_active_seat"] = False
+            clear_unproven_gravity(row)
             continue
         if not isinstance(count, int) or isinstance(count, bool) or count < 0 or row.get("count_available") is False:
             raise ValueError(f"sessions[{index}].active_registration_count must be a non-negative integer")
+        if count == 0:
+            clear_unproven_gravity(row)
         if row.get("freshness_minutes") is not None:
             try:
                 minutes = row["freshness_minutes"]
@@ -131,10 +136,7 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
                 # Anchor evidence, not just its public seat count. Preserve
                 # the recorded relationship and full physical hard block.
                 # Native lifecycle commitments do not depend on this watermark.
-                if (row.get("registration_backend") == "enrollware"
-                        and row.get("operational_commitment_state") == "attested_active"):
-                    row.update(operational_commitment_state="unverified_external_hard_only",
-                               operational_has_active_seat=False)
+                clear_unproven_gravity(row)
     return payload
 
 
