@@ -7,10 +7,10 @@ This is a read-only scaffold. It did not call Google Calendar, call Enrollware, 
 - Configured calendar sources found: 3
 - Local snapshot found: /home/runner/work/910cpr-class-landers/910cpr-class-landers/data/runtime/calendar_snapshots
 - Instructors mapped: 2
-- Blocks generated: 240
+- Blocks generated: 239
 - Blocks blocked/placeheld: 17
 - Inverse-generated availability blocks: 148
-- Inverse blocking event blocks: 92
+- Inverse blocking event blocks: 91
 - DNS markers found: 0
 
 ## Blocked Reason Counts
