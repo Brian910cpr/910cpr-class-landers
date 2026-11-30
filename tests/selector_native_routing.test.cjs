@@ -35,7 +35,7 @@ for family,config in g.load_block_schedule_page_configs().items():
  slot=dict(startTime='14:00',displayStartTime='2:00 PM',courses=[c]);day=dict(date='2031-01-01',displayDate='January 1,2031',startTimes=[slot])
  p=dict(pageKey=family,pageConfig=config,dates=[day],counts={},generatedAt='2030-12-30T10:00:00-05:00',validUntil='2031-01-02T10:00:00-05:00')
  a=g.render_html(p);b=g.render_html(p)
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261130-bls-preview1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261130-bls-preview2' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
@@ -63,7 +63,7 @@ test('customer publication hides unsupported starts in a batch without hiding a 
  assert.deepEqual(out[0].startTimes,[{startTime:keep.startTime,courses:[keep]}]);
 });
 
-test('only fresh, explicitly scoped BLS preview rows get a call action; payment admission stays unchanged',()=>{
+test('only fresh, explicitly scoped BLS preview rows are view-only; payment admission stays unchanged',()=>{
  const keep=row('14996400'), preview={...keep,offerType:'dynamic_appointment',courseFamily:'BLS',startTime:'12:30'};
  const o={showSchedulePreview:true}, ctx={...o,pagePath:'/bls.html'}, end='2026-12-02T23:59:59-05:00', before=Date.parse('2026-11-29T10:00:00-05:00');
  const dates=[{date:keep.date,startTimes:[{startTime:keep.startTime,courses:[keep]},{startTime:'12:30',courses:[preview,{...preview,publicSelectable:false},{...preview,status:'closed'},{...preview,isFull:true}]}]}];
@@ -72,6 +72,6 @@ test('only fresh, explicitly scoped BLS preview rows get a call action; payment 
  assert.equal(api.datesForPublication(dates,end,Date.parse(end)+1,caps,o)[0].startTimes.length,1);
  assert.equal(api.registrationAction(keep,ctx,caps).mode,'native');
  const action=api.registrationAction(preview,ctx,caps);
- assert.equal(action.mode,'schedule-preview');assert.equal(action.href,'tel:+19103955193');assert.match(action.notice,/does not reserve/);
+ assert.equal(action.mode,'schedule-preview');assert.equal(action.href,null);assert.match(action.notice,/planning only/);
  request(api.registrationAction(preview,{...ctx,pagePath:'/pals.html'},caps));
 });
