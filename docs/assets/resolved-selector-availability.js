@@ -76,8 +76,8 @@
     }
     if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
         previewEligible(course, date, time)) {
-      return {mode:'schedule-preview',href:'tel:+19103955193',label:'Call to confirm',
-        notice:'Online booking is not available for this time. Calling does not reserve it.'};
+      return {mode:'schedule-preview',href:null,label:'',
+        notice:'Shown for planning only. Online registration is not available for this time.'};
     }
     return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
   }
