@@ -106,12 +106,21 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
     if len({r["canonical_session_id"] for r in live}) != len(live):
         raise ValueError("Duplicate canonical commitment identity")
     raw = {}
+    pending_only = {}
     for row in live:
         count = row.get("canonical_recorded_registration_count")
         state = row.get("operational_commitment_state")
         if type(count) is not int or count < 0 or (
                 count > 0 and state not in OCCUPIED) or (count == 0 and state != "empty"):
             raise ValueError("Operational endpoint contract missing or disagrees with relationship count")
+        pending = row.get("pending_payment_registration_count")
+        if pending is not None and (type(pending) is not int or pending < 0):
+            raise ValueError("Invalid pending registration relationship count")
+        if pending and count == 0:
+            pair = bounds(row)
+            if pair == (None, None):
+                raise ValueError("Pending registration has invalid consumption bounds")
+            pending_only[row["canonical_session_id"]] = pair
         if count > 0:
             pair = bounds(row)
             if pair == (None, None):
@@ -125,10 +134,22 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
         raise ValueError("Operational projection allowed public admission")
     if any(key not in canon or pair != (canon[key]["start"], canon[key]["end"]) for key, pair in raw.items()):
         raise ValueError("Operational projection lost an occupied canonical relationship")
-    engine_seen, engine_gravity = set(), set()
+    # Pending-only relationships are not paid demand. Until independently
+    # proven expired, keep their complete physical interval and reject any
+    # rehearsal that silently drops them or converts them into paid gravity.
+    if any(key not in canon or pair != (canon[key]["start"], canon[key]["end"])
+           or canon[key].get("kind") != "hold" for key, pair in pending_only.items()):
+        raise ValueError("Operational projection lost pending registration protection")
+    engine_seen, engine_gravity, pending_seen = set(), set(), set()
     for report in reports:
         for source in report.get("normalized_occupancy", []):
             key = source.get("id")
+            if key in pending_only:
+                pair = pending_only[key]
+                if (instant(source["start"]) != pair[0] or instant(source["end"]) != pair[1]
+                        or source.get("kind") != "hold"):
+                    raise ValueError("Operational calculation changed pending registration protection")
+                pending_seen.add(key)
             if key not in raw:
                 continue
             pair = raw[key]
@@ -148,6 +169,8 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
                          "gravity_observed": len(engine_gravity),
                          "candidate_not_evaluated": len(candidates - engine_gravity)})
     return {
+        "pending_only_source_rows": len(pending_only),
+        "pending_only_seen_in_evaluated_windows": len(pending_seen),
         "positive_source_rows": len(raw),
         "positive_hard_rows": len(raw),
         "global_hard_projection_verified": True,
@@ -155,6 +178,7 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
         "positive_gravity_seen_in_evaluated_windows": len(engine_gravity),
         "occupied_without_evaluated_window": len(set(raw) - engine_seen),
         "occupied_course_bindings": dict(Counter(canon[key]["course_binding"] for key in raw)),
-        "audit_complete": bool(reports) and engine_seen == set(raw) and candidates == engine_gravity,
+        "audit_complete": bool(reports) and engine_seen == set(raw) and candidates == engine_gravity
+                          and pending_seen == set(pending_only),
         "gravity_dispositions": {key: n for key, n in dispositions.items() if n},
     }
