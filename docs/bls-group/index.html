@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>BLS Group Quote Calculator | 910CPR</title>
+<link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
 <style>
 :root{font:100%/1.55 system-ui,sans-serif;color:#172c3a;background:#edf4f8}
 *{box-sizing:border-box}
@@ -41,20 +42,55 @@ button:disabled,a[aria-disabled=true]{opacity:.6;cursor:not-allowed}
 .calendar-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:12px}
 .calendar-inputs label{display:grid;gap:5px}
 .calendar-inputs input,.calendar-inputs select{font:inherit;max-width:100%;padding:8px;border:1px solid #7f9ba9;border-radius:6px;background:#fff;color:#172c3a}
-#group-calendar{scroll-margin-top:12px}
+#group-calendar{scroll-margin-top:12px;min-width:0}
+.group-alternative,.group-checkout-summary{margin-top:16px;padding-top:14px;border-top:1px solid #819cac}
+.group-alternative h3,.group-checkout-summary h3{margin:0 0 6px}
+.group-alternative p{margin:6px 0 10px}
+.group-calendar-selectors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px}
+.group-calendar-panel{min-width:0;padding:12px;border:1px solid #819cac;border-radius:10px}
+.group-calendar-panel h3,.group-calendar-panel h4{margin:0 0 6px}
+.group-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.group-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px}
+.group-calendar-weekday{text-align:center;font-size:.72rem}
+.group-calendar-choice{font:inherit;font-size:.9rem;min-width:0;min-height:34px;background:transparent;color:inherit;border:1px solid #819cac;border-radius:6px;cursor:pointer;padding:2px}
+.group-calendar-nav button{width:34px}
+.group-calendar-choice.has-starts{font-weight:750;border:2px solid #1e8872}
+.group-calendar-choice[aria-pressed=true]{background:#085eaa;color:#fff;border-color:#085eaa}
+.group-calendar-choice:disabled{opacity:.38;cursor:default}
+.group-calendar-starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:8px}
+.group-calendar-time-column .group-calendar-choice{display:block;width:100%;margin:4px 0}
+#group-calendar-filters .calendar-availability-heading{font-size:1.15rem}
+#group-calendar .calendar-inputs{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+#group-calendar-filters .calendar-time-smart input{min-width:0}
+#group-calendar .calendar-time-quick{flex-wrap:wrap}
+#group-calendar legend{margin-bottom:4px}
+.quote-print-brand{display:none}
+.quote-call{font:800 1.05rem/1.25 system-ui,sans-serif;display:flex;justify-content:center;align-items:center;gap:.5rem;
+  min-height:50px;width:100%;margin-top:8px;padding:9px 14px;border:2px solid #185883;border-radius:8px;text-align:center;text-decoration:none;color:#07456b;background:white}
+.quote-call:hover{background:#edf4f8}
 @media print{
   body,:root{background:#fff;color:#000}
   main{width:100%;margin:0;gap:18px}
-  header,.no-print{display:none!important}
-  .card{border:0;padding:0;break-inside:avoid}
-  .total{border-color:#444}
+  header,.no-print,.intro{display:none!important}
+  .quote-print-brand{display:block;color:#102d40!important;border-bottom:3pt solid #102d40;padding:0 0 12pt}
+  .quote-print-brand strong{display:block;font-size:30pt;line-height:1}
+  .quote-print-brand h1{font-size:19pt;margin:6pt 0 4pt}
+  .quote-print-brand p{font-size:11pt;margin:2pt 0}
+  .quote-print-brand .quote-phone{font-size:20pt;line-height:1.1;font-weight:850;margin:5pt 0}
+  .card{border:0;padding:0;break-inside:avoid;color:#101820!important;background:white!important}
+  .card h2,.card output,.card .note,.quote-print-brand a{color:#102d40!important}
+  .total{border-color:#102d40}
 }
 a:focus-visible,input:focus-visible{outline:3px solid #bb5700;outline-offset:3px}
 a{color:#095474}
+.group-embedded header{display:none}
+.group-embedded main{margin:12px auto}
 </style>
+<script>if(window.parent!==window && new URLSearchParams(location.search).get('embedded')==='1')document.documentElement.classList.add('group-embedded');</script>
 <!-- Google Tag Manager -->
 <script>
 (function(w,d,s,l,i,m){
+if(d.documentElement.classList.contains('group-embedded'))return;
 var internal=/^\/(admin|control-center|internal|drafts|analytics-preferences)(\/|$)/.test(w.location.pathname);
 var excluded=new RegExp('(?:^|;\\s*)(?:lw_analytics_excluded|analytics_excluded)=1(?:;|$)').test(d.cookie);
 if(internal||excluded){m.split(',').forEach(function(id){w['ga-disable-'+id]=true;});return;}
@@ -77,10 +113,16 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <header><a href="/" aria-label="910CPR home">910CPR</a> · <a href="/group-training.html">All group training</a></header>
 <main>
+  <div class="quote-print-brand">
+    <strong>910CPR</strong>
+    <h1>AHA BLS Group Training Estimate</h1>
+    <p class="quote-phone"><a href="tel:+19103955193">Call Brian · 910-395-5193</a></p>
+    <p><a href="mailto:brian@910cpr.com">brian@910cpr.com</a> · <a href="/group-training.html#group-bls">910cpr.com/group-training.html#group-bls</a></p>
+  </div>
   <div class="intro">
     <p class="eyebrow">American Heart Association · Group training</p>
     <h1>BLS Group quote calculator</h1>
-    <p>Choose the format and group size to see an estimated total. Allow 2 to 2½ hours for your group class.</p>
+    <p>We train groups of 12. The standard quote covers up to 15, and we can accommodate larger teams. Allow 2 to 2½ hours for each group class.</p>
   </div>
   <section class="card no-print" aria-label="Build your estimate">
     <label class="count" for="headcount">Number of participants
@@ -97,18 +139,29 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <h2 id="estimate-heading">Your estimate</h2>
     <p id="quote-summary"></p>
     <p id="estimate-message" role="status" hidden></p>
+    <p class="note" id="split-note" hidden>The split-group estimate covers separate groups of up to 12. Training everyone together with additional instructors requires a custom quote.</p>
     <div id="estimate">
       <dl>
-        <dt>Instructor fee</dt><dd id="instructor"></dd>
+        <dt id="instructor-label">Instructor fee</dt><dd id="instructor"></dd>
         <dt id="supplies-label">Cards and supplies</dt><dd id="supplies"></dd>
         <dt id="material-label"></dt><dd id="material"></dd>
       </dl>
-      <div class="total"><span>Estimated total</span><output id="total" for="headcount format" aria-live="polite"></output></div>
+      <div class="total"><span id="total-label">Estimated total</span><output id="total" for="headcount format" aria-live="polite"></output></div>
     </div>
     <p class="note">This calculator doesn’t check availability, reserve a time, or take payment. We’ll confirm staffing, location, and timing before booking.</p>
+    <div class="quote-terms" aria-label="Quote terms">
+      <p class="note" id="quote-prepared"></p>
+      <p class="note">Quote valid for 15 days from the date prepared.</p>
+      <p class="note">Availability shown during your visit can change as other registrations are made.</p>
+      <p class="note">Once a class date is confirmed, paid classes can be reserved well in advance.</p>
+      <p class="note"><strong>Pay. Scheduling TBD.</strong> For a payment link, email <a href="mailto:brian@910cpr.com">brian@910cpr.com</a>. A date is reserved only once confirmed.</p>
+      <p class="note">This estimate does not reserve a date or collect payment.</p>
+    </div>
     <div class="no-print" id="quote-actions-region" hidden>
       <a class="primary-action" id="schedule-now" href="#group-calendar" aria-expanded="false" aria-controls="group-calendar">Schedule Now</a>
-      <p class="note">Browse the BLS Group course calendar for a date and time that works for your team.</p>
+      <a class="quote-call no-print" href="tel:+19103955193">Call Brian · 910-395-5193</a>
+      <p class="note" id="calendar-help">Browse the BLS Group course calendar for a date and time that works for your team.</p>
+      <a class="request-time" id="extra-instructors" href="/group-training.html#request-form" hidden>Request a quote with additional instructors</a>
     </div>
     <div class="quote-actions no-print" id="quote-sharing" hidden>
       <a id="email-quote" href="mailto:">Email Quote</a>
@@ -120,42 +173,45 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </section>
   <section class="card no-print" id="group-calendar" aria-labelledby="calendar-heading" hidden>
     <h2 id="calendar-heading" tabindex="-1">BLS Group course calendar</h2>
-    <p class="note" id="calendar-status" role="status">No confirmed openings are shown here yet. Choose a preferred date and start time to request a class.</p>
-    <div class="calendar-inputs">
+    <fieldset class="calendar-inputs">
+      <legend>Where will we train?</legend>
       <label for="training-location">Training location
         <select id="training-location"><option value="facility">Your facility</option><option value="bus">910CPR training bus</option></select>
       </label>
-      <label for="verified-date" id="verified-date-wrap" hidden>Available dates
-        <select id="verified-date"></select>
-      </label>
-      <label for="training-date">Preferred date
-        <input type="date" id="training-date">
-      </label>
-      <label for="training-time">Preferred start time (Eastern)
-        <input type="time" id="training-time">
-      </label>
-      <label for="verified-time" id="verified-time-wrap" hidden>Available start times (Eastern)
-        <select id="verified-time"></select>
-      </label>
-    </div>
-    <p id="calendar-feedback" role="status"></p>
-    <a class="request-time" id="request-time" href="/group-training.html#request-form">Request this time</a>
-    <p class="note">Choosing a time is not a reservation. <a id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Ask about another date or request without a date.</a></p>
+    </fieldset>
+    <h3>Pick a date and time</h3>
+    <p class="note" id="calendar-status" role="status">Checking online scheduling availability.</p>
+    <div id="group-calendar-filters"></div>
+    <div class="group-calendar-selectors" id="group-calendar-selectors"></div>
+    <label for="verified-date" id="verified-date-wrap" hidden>Available dates <select id="verified-date"></select></label>
+    <label for="verified-time" id="verified-time-wrap" hidden>Available start times (Eastern) <select id="verified-time"></select></label>
+    <section id="group-checkout-summary" class="group-checkout-summary" hidden>
+      <h3>Selected date and time</h3>
+      <p id="selected-group-start"></p>
+      <p>Online registration and payment aren’t available for this selection yet. No time has been reserved.</p>
+    </section>
+    <section class="group-alternative" aria-labelledby="group-alternative-heading">
+      <h3 id="group-alternative-heading">None of these times work?</h3>
+      <p>Tell us which dates, days of the week, or times work for your team. You don’t need to pick a date on the calendar.</p>
+      <a class="request-time" id="request-without-time" href="/group-training.html?program=AHA%20BLS%20Group#request-form">Request other times</a>
+    </section>
   </section>
 </main>
+<script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
+<script src="/assets/group-calendar-picker.js?v=2"></script>
 <script>
 (() => {
   'use strict';
   const get = id => document.getElementById(id);
   const pricing = Object.freeze({
-    instructor: 35000,
     supplies: 2000,
-    book: Object.freeze({ cents: 2020, title: 'Print manuals', note: 'Each participant gets a print manual and completes the full course in person.' }),
-    heartcode: Object.freeze({ cents: 3800, title: 'HeartCode access codes', note: 'Each participant completes HeartCode BLS Online before attending the in-person skills session. No print manual is included.' })
+    book: Object.freeze({ groupRate: 35000, cents: 2020, title: 'Print manuals', note: 'Each participant gets a print manual and completes the full course in person.' }),
+    heartcode: Object.freeze({ groupRate: 25000, cents: 3800, title: 'HeartCode access codes', note: 'Each participant completes HeartCode BLS Online before attending the in-person skills session. No print manual is included.' })
   });
   const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   const money = cents => currency.format(cents / 100);
   const headcount = get('headcount');
+  const standardGroupMax = 15, splitGroupSize = 12, busBookingMax = 8;
   const formats = get('format');
   const printableDate = new Intl.DateTimeFormat('en-US', {dateStyle:'medium',timeZone:'America/New_York'});
   const easternDate = new Intl.DateTimeFormat('en-CA', {year:'numeric', month:'2-digit', day:'2-digit', timeZone:'America/New_York'});
@@ -167,34 +223,60 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     return `${parts.year}-${parts.month}-${parts.day}`;
   };
   const mailDraft = (address,subject,body) => `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.join('\r\n'))}`;
-  const path = get('training-location'), day = get('training-date'), start = get('training-time');
+  const path = get('training-location');
+  let selectedDay='', selectedTime='';
+  const embedded = document.documentElement?.classList.contains('group-embedded');
+  if(embedded){
+    document.querySelectorAll('a[href^="/group-training.html"]').forEach(link=>{link.target='_top';});
+  }
   const suggested = get('verified-time'), availableDays = get('verified-date'), calendar = get('group-calendar');
-  const status = get('calendar-status'), feedback = get('calendar-feedback');
+  const status = get('calendar-status');
   let currentQuote = null, slots = [], validUntil = 0;
+  const sharedFilters=globalThis.CalendarTimeFilters;
+  const pickerApi=globalThis.GroupCalendarPicker;
+  const timing=sharedFilters?.mount(get('group-calendar-filters'),{
+    today:()=>localDay(Date.now()), onChange:updateCalendar
+  });
+  const picker=pickerApi?.mount(get('group-calendar-selectors'),{
+    onDate:value=>{selectedDay=value;selectedTime='';updateCalendar();},
+    onStart:value=>{selectedTime=value;updateCalendar();}
+  });
   const selected = new URLSearchParams(location.search || '');
   if (/^[1-9]\d{0,3}$|^10000$/.test(selected.get('headcount')||'')) headcount.value=selected.get('headcount');
   if (selected.get('format')==='heartcode') formats.querySelector('[value="heartcode"]').checked=true;
   if (selected.get('setting')==='bus') path.value='bus';
-  const requestHref = withTime => {
+  const requestHref = (layout='split') => {
     const params = new URLSearchParams({program:'AHA BLS Group'});
     if (currentQuote) {
       params.set('headcount',String(headcount.valueAsNumber));
       params.set('format',formats.querySelector('input:checked')?.value==='heartcode'?'heartcode':'book');
       params.set('setting',path.value==='bus'?'bus':'facility');
+      if(currentQuote.groups>1)params.set('group_layout',layout);
     }
-    if (withTime) { params.set('preferred_date',day.value);params.set('preferred_time',start.value); }
     return '/group-training.html?'+params.toString()+'#request-form';
   };
   function downloadPdf(lines) {
     // Quote lines are generated from fixed labels, picked format and validated numbers only.
     const literal = value => value.replace(/[^ -~]/g,'-').replace(/[\\()]/g,'\\$&');
-    let body='BT /F1 20 Tf 56 750 Td ('+literal(lines[0])+') Tj /F1 11 Tf';
-    for(const line of lines.slice(1)) body+=' 0 -22 Td ('+literal(line)+') Tj';
-    body+=' ET\n';
+    const asLine=(value,x,y,size,font='F1',color='0.05 0.13 0.19')=>
+      color+' rg BT /'+font+' '+size+' Tf '+x+' '+y+' Td ('+literal(value)+') Tj ET\n';
+    let body=asLine('910CPR',54,738,33,'F2')+
+      asLine('AHA BLS Group Training Estimate',54,706,20,'F2')+
+      asLine('Call Brian: 910-395-5193',54,678,20,'F2')+
+      asLine('brian@910cpr.com  |  910cpr.com/group-training.html#group-bls',54,662,10)+
+      '0.05 0.13 0.19 RG 2 w 54 647 m 558 647 l S\n';
+    let y=627;
+    for(const line of lines.slice(1)){
+      if(line.startsWith('910CPR |')||line.startsWith('Call 910-395-5193'))continue;
+      const prominent=/^(?:Split-group estimated total|Estimated total|Pay\. Scheduling TBD\.)/.test(line);
+      body+=asLine(line,54,y,prominent?14:11,prominent?'F2':'F1');
+      y-=prominent?24:19;
+    }
     const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-      `<< /Length ${body.length} >>\nstream\n${body}endstream`];
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
+      '<< /Length '+body.length+' >>\nstream\n'+body+'endstream'];
     let pdf='%PDF-1.4\n';
     const offsets=[0];
     objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${obj}\nendobj\n`;});
@@ -209,26 +291,41 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   function updateCalendar() {
     if (calendar.hidden) return;
-    day.min=localDay(Date.now());
-    const eligible=Date.now()<validUntil && currentQuote ? slots.filter(s=>
+    const minDay=localDay(Date.now());
+    const busOverLimit=path.value==='bus' && currentQuote?.count>busBookingMax;
+    get('group-calendar-filters').hidden=busOverLimit;
+    get('group-calendar-selectors').hidden=busOverLimit;
+    const compatible=!busOverLimit && Date.now()<validUntil && currentQuote?.groups===1 ? slots.filter(s=>
       s.start>Date.now() && s.format===currentQuote.key &&
       s.setting===path.value && s.maxPeople>=currentQuote.count).sort((a,b)=>a.start-b.start) : [];
+    const eligible=pickerApi?.filterSlots(compatible,timing?.constraints,sharedFilters,
+      localDay,value=>easternTime.format(value))??compatible;
+    const horizon=new Date(minDay+'T12:00:00Z');horizon.setUTCFullYear(horizon.getUTCFullYear()+1);
     const days=new Map(eligible.map(slot=>[localDay(slot.start),publicDate.format(slot.start)]));
+    if(!days.has(selectedDay)) { selectedDay=''; selectedTime=''; }
     availableDays.replaceChildren(new Option('Choose an available date',''));
     for(const [date,label] of days) availableDays.add(new Option(label,date));
-    if(days.has(day.value)) availableDays.value=day.value;
-    get('verified-date-wrap').hidden=!days.size;
-    const matches=day.value?eligible.filter(s=>localDay(s.start)===day.value):[];
-    const previous=suggested.value;
+    if(selectedDay) availableDays.value=selectedDay;
+    get('verified-date-wrap').hidden=!!picker||!days.size;
+    const matches=selectedDay?eligible.filter(s=>localDay(s.start)===selectedDay):[];
+    const choice=matches.find(s=>easternTime.format(s.start)===selectedTime);
+    if(!choice) selectedTime='';
     suggested.replaceChildren(new Option('Choose a start time',''));
     for(const value of new Set(matches.map(s=>s.start))) {
       suggested.add(new Option(`${publicTime.format(value)} ET`,String(value)));
     }
-    if(matches.some(s=>String(s.start)===previous)) suggested.value=previous;
-    get('verified-time-wrap').hidden=!matches.length;
-    status.textContent=matches.length?'These start times were recently checked. Your time is not reserved until confirmed.'
-      :days.size?'Choose an available date to see start times, or request another date.'
-      :'No confirmed openings are shown for this selection. You can request a preferred time instead.';
+    if(choice) suggested.value=String(choice.start);
+    get('verified-time-wrap').hidden=!!picker||!matches.length;
+    picker?.render({minDay,maxDay:horizon.toISOString().slice(0,10),selectedDay,
+      selectedTime,days,starts:[...new Set(matches.map(row=>row.start))].map(instant=>({
+        time:easternTime.format(instant),label:publicTime.format(instant)
+      }))});
+    get('group-checkout-summary').hidden=!choice;
+    get('selected-group-start').textContent=choice?`${publicDate.format(choice.start)}, ${publicTime.format(choice.start)} Eastern`:'';
+    get('request-without-time').href=requestHref();
+    status.textContent=busOverLimit?'For this group size, choose your facility or request other times.':currentQuote?.groups>1?'For split groups, tell us what times work for your team.':days.size?'Choose a highlighted date, then a start time.'
+      :compatible.length&&timing?.constraints.active?'No times match these filters. Try changing the filters or request other times.'
+      :'No times are available to book online for this selection. You can still request other times.';
   }
   function parseWindows(payload,now) {
     // This BLS Group-specific feed is emitted only after verification of format,
@@ -274,59 +371,72 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('estimate').hidden = !valid;
     get('estimate-message').hidden = valid;
     currentQuote=null;
+    selectedDay='';selectedTime='';
+    get('split-note').hidden=!(valid && count>standardGroupMax);
     for(const id of ['quote-sharing','quote-actions-region','share-note','quote-summary']) get(id).hidden=!valid;
     if (!valid) {
       if(!calendar.hidden){calendar.hidden=true;get('schedule-now').setAttribute('aria-expanded','false');}
       get('estimate-message').textContent = 'Enter a whole participant count from 1 to 10,000 to calculate the estimate.';
       return;
     }
-    get('instructor').textContent = money(pricing.instructor);
+    const groups=count<=standardGroupMax?1:Math.ceil(count/splitGroupSize);
+    const multiple=groups>1;
+    const instructorTotal=groups*material.groupRate;
+    const instructorLabel=multiple?'Instructor fee: '+groups+' groups x '+money(material.groupRate):'Instructor fee';
+    get('instructor-label').textContent=instructorLabel;
+    get('instructor').textContent = money(instructorTotal);
+    get('total-label').textContent=multiple?'Split-group estimated total':'Estimated total';
+    get('schedule-now').textContent=multiple?'Request dates for split groups':'Schedule Now';
+    get('calendar-help').textContent=multiple?'The estimate covers '+groups+' groups, with up to 12 per group. Prefer to train everyone together? Request a separate quote.':'Browse the BLS Group course calendar for a date and time that works for your team.';
     get('supplies-label').textContent = `Cards and supplies · ${count} × ${money(pricing.supplies)}`;
     get('supplies').textContent = money(count * pricing.supplies);
     get('material-label').textContent = `${material.title} · ${count} × ${money(material.cents)}`;
     get('material').textContent = money(count * material.cents);
-    const total=money(pricing.instructor+count*(pricing.supplies+material.cents));
+    get('quote-prepared').textContent='Prepared: '+printableDate.format(Date.now());
+    const total=money(instructorTotal+count*(pricing.supplies+material.cents));
     get('total').textContent=total;
     const name=key==='book'?'Fully in-person BLS with print manuals':'HeartCode BLS Online with in-person skills';
     get('quote-summary').textContent=`${name} · ${count} ${count===1?'participant':'participants'}`;
-    currentQuote={count,key,lines:[
+    currentQuote={count,key,groups,lines:[
       '910CPR | AHA BLS Group Estimate',name,`Prepared: ${printableDate.format(Date.now())}`,`Participants: ${count}`,
-      `Instructor fee: ${money(pricing.instructor)}`,
+      instructorLabel+': '+money(instructorTotal),
       `Cards and supplies: ${count} x ${money(pricing.supplies)} = ${money(count*pricing.supplies)}`,
       `${material.title}: ${count} x ${money(material.cents)} = ${money(count*material.cents)}`,
-      `Estimated total: ${total}`,'Class length: 2 to 2.5 hours. No booking or payment yet.',
-      '910CPR will confirm staffing, location, availability and final price.','910CPR | 910-395-5193 | www.910cpr.com/bls-group/'
+      (multiple?'Split-group estimated total: ':'Estimated total: ')+total,'Class length: 2 to 2.5 hours. No booking or payment yet.',
+      ...(multiple?['Split-group pricing uses up to 12 people per group.','One combined class with additional instructors requires separate pricing.']:[]),
+      '910CPR will confirm staffing, location, availability and final price.',
+      'Quote valid for 15 days from the date prepared.',
+      'Availability shown during your visit can change as other registrations are made.',
+      'Once a class date is confirmed, paid classes can be reserved well in advance.',
+      'To request an invoice, email brian@910cpr.com.',
+      'Pay. Scheduling TBD.',
+      'Ask Brian for a secure payment link if you want to pay before choosing a date.',
+      'This estimate does not reserve a date or collect payment.',
+      'Call 910-395-5193 and ask for Brian',
+      '910CPR | 910cpr.com/group-training.html#group-bls'
     ]};
+    get('extra-instructors').hidden=!multiple;
+    get('extra-instructors').href=requestHref('instructor');
     get('email-quote').href=mailDraft('','910CPR BLS Group Estimate',currentQuote.lines);
     updateCalendar();
   };
   headcount.addEventListener('input', update);
   formats.addEventListener('change', update);
-  availableDays.addEventListener('change',()=>{
-    if(availableDays.value){day.value=availableDays.value;start.value='';feedback.textContent='';updateCalendar();}
-  });
-  day.addEventListener('change',()=>{start.value='';feedback.textContent='';updateCalendar();});
-  path.addEventListener('change',()=>{feedback.textContent='';updateCalendar();});
+  availableDays.addEventListener('change',()=>{selectedDay=availableDays.value;selectedTime='';updateCalendar();});
+  path.addEventListener('change',()=>{selectedDay='';selectedTime='';updateCalendar();if(currentQuote?.groups>1)get('extra-instructors').href=requestHref('instructor');});
   suggested.addEventListener('change',()=>{
     const choice=slots.find(s=>String(s.start)===suggested.value);
-    if (choice) start.value=easternTime.format(choice.start);
+    selectedTime=choice?easternTime.format(choice.start):'';
+    updateCalendar();
   });
   get('schedule-now').addEventListener('click',openCalendar);
   window.addEventListener('hashchange',()=>{if(location.hash==='#group-calendar'&&calendar.hidden)openCalendar();});
   get('print-quote').addEventListener('click',()=>{if(currentQuote)window.print();});
   get('download-quote').addEventListener('click',()=>{if(currentQuote)downloadPdf(currentQuote.lines);});
-  get('request-time').addEventListener('click',event=>{
-    event.preventDefault();
-    if(!currentQuote||!day.value||day.value<day.min||!start.value||
-       (day.value===day.min&&start.value<=easternTime.format(Date.now()))){
-      feedback.textContent='Choose a future date and preferred start time, or use the option to request without a date.';
-      return;
-    }
-    location.href=requestHref(true);
-  });
+  const openRequest = href => { (embedded ? window.top.location : location).href = href; };
   get('request-without-time').addEventListener('click',event=>{
     event.preventDefault();
-    location.href=requestHref(false);
+    openRequest(requestHref());
   });
   update();
   if(location.hash==='#group-calendar')openCalendar();

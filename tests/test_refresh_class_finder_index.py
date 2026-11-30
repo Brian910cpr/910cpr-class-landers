@@ -21,10 +21,25 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
         self.path = self.root / "docs/data/schedule_future.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.other = self.root / "absent_authoritative_report.json"
+        self.proofs = {}
+        self.capabilities = self.root / "capabilities.json"
+        self.capabilities.write_text('{"sessions": {}}')
+        authorization = patch("scripts.class_registration_routing.CAPABILITIES", self.capabilities)
+        authorization.start()
+        self.addCleanup(authorization.stop)
         self.now = datetime(2026, 11, 20, 14, 30, tzinfo=ZoneInfo("America/New_York"))
+
+    def verify_fixture(self, row):
+        if row.get("course_id") and row.get("start_at"):
+            self.proofs[row["session_id"]] = {"course_id": row["course_id"],
+                "starts_at": row["start_at"], "location": row["location_name"]}
+            self.capabilities.write_text(json.dumps({"sessions": self.proofs}))
+        return row
 
     def write_source(self, rows=None, when=None, count=None):
         rows = [] if rows is None else rows
+        for row in rows:
+            self.verify_fixture(row)
         self.path.write_text(json.dumps({
             "build": {"generated_at": (when or self.now).isoformat(),
                       "counts": {"sessions_output": len(rows) if count is None else count}},
@@ -217,7 +232,7 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
                 "generated_at": clock.isoformat(),
                 "counts": {"sessions_output": 1},
             },
-            "sessions": [row(authoritative_id)],
+            "sessions": [self.verify_fixture(row(authoritative_id))],
         }), encoding="utf-8")
         index = self.root / "docs/classes/index.html"
         index.parent.mkdir(parents=True, exist_ok=True)

@@ -542,6 +542,7 @@ def css() -> str:
       border-radius: 9px;
       display: block;
     }
+    .course-selector-footer img.group-card-art-contained { object-fit: contain; object-position: center; background: var(--band); }
     .course-selector-footer h3 { margin: 0 0 4px; }
     .course-selector-footer p { margin: 0; }
     .course-selector-footer a {
@@ -1153,8 +1154,60 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="bls-group-heading">BLS Group</h3>
             <p>Train your healthcare team together in American Heart Association BLS. Choose fully in-person training or HeartCode online with a hands-on skills session.</p>
           </div>
-          <a href="/bls-group/" aria-label="Get Quote for BLS Group">Get Quote</a>
+          <a href="/group-training.html#group-bls" aria-label="Get Quote for BLS Group">Get Quote</a>
         </section>''' if page_family == 'BLS' else ''
+    group_cards = {
+        "family-cpr.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/FF-CPR-2.jpg" width="600" height="400" loading="lazy" alt="Group standing together with hands joined">
+          <div>
+            <h3 id="family-group-heading">Family &amp; Friends CPR Group</h3>
+            <p>Bring your family, friends, or community group together for hands-on CPR practice. This is an awareness class, not a certification course.</p>
+          </div>
+          <a href="/group-training.html#group-family-cpr">Request Group Training</a>
+        </section>''',
+        "heartsaver.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/heartsaver_general.png" width="555" height="332" loading="lazy" alt="AHA Heartsaver training artwork">
+          <div>
+            <h3 id="family-group-heading">Heartsaver Group</h3>
+            <p>Train your team in First Aid, CPR, and AED use. Ask about pediatric training for childcare and school teams.</p>
+          </div>
+          <a href="/group-training.html#group-heartsaver">Request Group Training</a>
+        </section>''',
+        "arc.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/arc-in-person-training.png" width="1536" height="1024" loading="lazy" alt="Learners practicing CPR together on training manikins">
+          <div>
+            <h3 id="family-group-heading">Red Cross Group</h3>
+            <p>Request American Red Cross BLS or First Aid, CPR &amp; AED training for your team.</p>
+          </div>
+          <a href="/group-training.html#group-arc">Request Group Training</a>
+        </section>''',
+        "hsi.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/HSI.png" width="1650" height="1581" loading="lazy" alt="HSI Approved Training Center logo" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">HSI Group</h3>
+            <p>Request HSI BLS or First Aid, CPR &amp; AED training for your workplace or team.</p>
+          </div>
+          <a href="/group-training.html#group-hsi">Request Group Training</a>
+        </section>''',
+        "acls.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/acls_general.png" width="450" height="450" loading="lazy" alt="AHA Advanced Cardiovascular Life Support artwork" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">ACLS Group</h3>
+            <p>Request American Heart Association advanced cardiac life support training for your clinical team. We’ll confirm instructor availability.</p>
+          </div>
+          <a href="/group-training.html#group-acls">Request Group Training</a>
+        </section>''',
+        "pals.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/pals_general.png" width="450" height="450" loading="lazy" alt="AHA Pediatric Advanced Life Support artwork" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">PALS Group</h3>
+            <p>Request American Heart Association pediatric advanced life support training for your team. We’ll confirm instructor availability.</p>
+          </div>
+          <a href="/group-training.html#group-pals">Request Group Training</a>
+        </section>''',
+    }
+    group_page = Path(str(page_config.get("output_path", "")).replace("\\", "/")).name
+    group_footer = group_cards.get(group_page, group_footer)
     course_options_by_id: dict[str, dict[str, Any]] = {
         course_id: {
             "courseId": course_id,
