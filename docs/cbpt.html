@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Free CPR at Carolina Beach Physical Therapy | December 6 | 910CPR</title>
 <meta name="description" content="Free Family & Friends CPR on Sunday, December 6, 2026, 1 to 3 PM at Carolina Beach Physical Therapy, 1300 Bridge Barrier Rd., Building 3, Carolina Beach, NC.">
-<meta name="page-id" content="cbpt"><meta name="page-version" content="20261105-3">
+<meta name="page-id" content="cbpt"><meta name="page-version" content="20261130-1">
 <!-- Insert only the verified Facebook Event permalink; empty keeps page sharing. -->
 <meta name="cbpt-facebook-event-url" content="https://www.facebook.com/events/1794030655134860/">
 <link rel="canonical" href="https://www.910cpr.com/cbpt"><link rel="icon" href="/images/logo.png">
@@ -64,7 +64,14 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <script src="/assets/site-theme.js"></script>
 <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
-</head>
+<style>
+.cbpt-page a.cta.cbpt-join,.cbpt-page #cbpt-signup button.cbpt-join{display:inline-flex;align-items:center;justify-content:center;min-height:58px;padding:15px 28px;border:2px solid #ffd36b;border-radius:10px;background:#ffd36b!important;color:#071e35!important;font-size:clamp(1.14rem,2.5vw,1.35rem);font-weight:900;text-align:center;text-decoration:none;box-shadow:0 4px 0 #ae751d}
+.cbpt-page .hero .cbpt-join{position:relative;z-index:1}
+.cbpt-page a.cta.cbpt-join:hover,.cbpt-page #cbpt-signup button.cbpt-join:not(:disabled):hover{background:#ffe39e!important}
+.cbpt-page #cbpt-signup button.cbpt-join{width:100%}
+.cbpt-page #cbpt-signup button.cbpt-join:disabled{box-shadow:none;opacity:.7}
+@media(max-width:520px){.cbpt-page .hero .cbpt-join{width:100%}}
+</style></head>
 <body class="cbpt-page">
 <a class="skip-link" href="#main">Skip to class details</a>
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PQS8DCBH" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
@@ -80,7 +87,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <header class="top"><div class="wrap nav"><a href="/"><img alt="910CPR" src="/images/logo.png">910CPR | COMMUNITY</a><span>Carolina Beach, North Carolina</span></div></header>
 <main id="main">
 <section class="hero"><div class="wrap herogrid">
-<div><span class="eyebrow">CAROLINA BEACH · FREE COMMUNITY CPR</span><h1>Learn CPR.<br>Be ready to help.</h1><p>Join your Pleasure Island neighbors for FREE hands-on CPR practice at Carolina Beach Physical Therapy. Learn the skills that could save someone you love.</p><a class="cta" href="#join">Join us December 6 ↓</a></div>
+<div><span class="eyebrow">CAROLINA BEACH · FREE COMMUNITY CPR</span><h1>Learn CPR.<br>Be ready to help.</h1><p>Join your Pleasure Island neighbors for FREE hands-on CPR practice at Carolina Beach Physical Therapy. Learn the skills that could save someone you love.</p><a class="cta cbpt-join" href="#join">Join Us for Free ↓</a></div>
 <aside class="eventbox"><div>SUNDAY · DECEMBER</div><div class="day">6</div><strong>2026 · 1:00 to 3:00 PM</strong><p>Carolina Beach Physical Therapy<br>1300 Bridge Barrier Rd., Building 3<br>Carolina Beach, NC 28428</p><div class="pricetag">FREE</div><small>Community CPR learning. No certification card.</small></aside>
 </div></section>
 <section class="sharewrap" aria-label="Share this class" data-share-placement="top"><div class="wrap share">
@@ -137,7 +144,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
  <label>Email<input name="email" type="email" required autocomplete="email" maxlength="254"></label>
  <label>Number attending<input name="count" type="number" required min="1" max="20" step="1" inputmode="numeric" value="1"></label>
  <label hidden aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
- <button type="submit" class="cta" disabled>Register for free</button>
+ <button type="submit" class="cta cbpt-join" disabled>Join Us for Free</button>
  <p id="cbpt-signup-status" role="status" aria-live="polite"></p>
 </form>
 <noscript><p>Enable JavaScript to register online or contact 910CPR.</p></noscript>
@@ -185,12 +192,12 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       const result=await response.json();
       if(response.ok&&result.code==='ok'){
         done=true;
-        status.textContent='You’re registered for '+saved.count+(saved.count===1?' person. ':' people. ')+(result.emailSent?'We sent a confirmation email.':'Keep this page as your confirmation. The email hasn’t been confirmed.');
+        status.textContent='You’re registered for '+saved.count+(saved.count===1?' person. ':' people. ')+(result.emailSent?'We sent a confirmation email.':'Keep this page as your confirmation.');
         btn.textContent='Registered';
         return;
       }
       if(Object.hasOwn(errorMessages,result.code)){
-        saved=null;status.textContent=errorMessages[result.code];btn.textContent='Register for free';return;
+        saved=null;status.textContent=errorMessages[result.code];btn.textContent='Join Us for Free';return;
       }
       throw new Error('unavailable');
     }catch{
