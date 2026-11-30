@@ -46,9 +46,7 @@ def selector_registration_capabilities() -> dict[str, Any]:
 
 def selector_registration_action_script(page_path: str) -> str:
     return f'''        const action = ResolvedSelectorAvailability.registrationAction(course, {{date:selectedDate, startTime:slot.startTime,
-          pagePath:{json.dumps(page_path)}, familyContext:{json.dumps('heartsaver' if page_path.lower() == '/heartsaver.html' else '')},
-          skillsContext:selectedSkillsContext, showSchedulePreview,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}}, nativeClassCapabilities);
+          ...currentPublicationOptions()}}, nativeClassCapabilities);
         if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
@@ -1671,7 +1669,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-email3"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -1679,7 +1677,8 @@ def render_html(payload: dict[str, Any]) -> str:
     const courseOptions = {course_options_json};
     const nativeClassCapabilities = {json.dumps(selector_registration_capabilities())};
     const showSchedulePreview = {json.dumps(str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html")};
-    const publicationOptions = {{showSchedulePreview}};
+    const publicationOptions = {{showSchedulePreview, pagePath:{json.dumps(public_page_path)},
+      familyContext:{json.dumps({'/heartsaver.html':'heartsaver','/arc.html':'arc','/hsi.html':'hsi'}.get(public_page_path.lower(), ''))}}};
     const optionGroups = {option_groups_json};
     const asapOptionLabel = {compare_label_json};
     const unsupportedOptions = {unsupported_options_json};
@@ -1946,9 +1945,19 @@ def render_html(payload: dict[str, Any]) -> str:
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }}
 
+    function currentPublicationOptions() {{
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {{...publicationOptions, skillsContext,
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
+    }}
+
     function currentPublicationDates() {{
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, publicationOptions
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }}
 
@@ -2492,12 +2501,11 @@ def render_html(payload: dict[str, Any]) -> str:
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
 {selector_registration_action_script(str(page_config.get("output_path", "docs/bls.html")).removeprefix("docs"))}
         link.addEventListener('click', event => {{
           if (!availabilityReady() || isPastStart(day, {{...slot, courses: [course]}}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{{...day, startTimes: [{{...slot, courses: [course]}}]}}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, publicationOptions
+                [{{...day, startTimes: [{{...slot, courses: [course]}}]}}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {{
             event.preventDefault();
             loadResolvedAvailability();
