@@ -146,6 +146,11 @@ export function projectDemand(row: any) {
     operational_commitment_state: operationalCommitmentState,
     // A prior exact roster can reserve time, but must never create current paid-seat gravity.
     operational_has_stale_commitment: operationalHasStaleCommitment,
+    // Pending lifecycle is distinct from both an occupied seat and a verified empty shell.
+    // This is not a hold-expiry claim; order and calendar evidence must be checked separately.
+    pending_payment_registration_count: Array.isArray(row.registrations)
+      ? row.registrations.filter((item: any) => item.status === "payment_pending" && item.canceled_at == null).length
+      : null,
     canonical_recorded_registration_count: registrations?.length ?? null,
     source: row.source,
     session_status: row.status,

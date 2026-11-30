@@ -235,7 +235,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
     'consumption_start_at','consumption_end_at','location_id','location_name','canonical_location_name','lead_instructor_id',
     'lead_instructor_name','lead_instructor_identity','course_name','visibility','registration_backend','registration_status',
     'workspace_projection_status','workspace_session_id','operational_has_active_seat','operational_has_stale_commitment','operational_commitment_state',
-    'canonical_recorded_registration_count','source','session_status','active_registration_count',
+    'canonical_recorded_registration_count','pending_payment_registration_count','source','session_status','active_registration_count',
     'count_available','demand_status','source_observed_at','reconciled_at','source_sha256',
     'freshness_minutes','demand_basis',
   ].sort());
@@ -371,4 +371,23 @@ test('exact pagination continues after a server-capped short page and rejects in
       if (body.sessions.length) assert.deepEqual(offsets,[0,1]);
     }
   }
+});
+
+
+test('pending payment lifecycle is distinguishable from empty and missing relationships without claiming a hold or a seat', () => {
+  const base={id:'fixture',status:'scheduled',registration_backend:'landerware',visibility:'private'};
+  const project=(registrations)=>api.projectDemand({...base,registrations});
+  const pending=project([{status:'payment_pending',external_registration_id:'private-fixture-id'}]);
+  assert.equal(pending.pending_payment_registration_count,1);
+  assert.equal(pending.canonical_recorded_registration_count,0);
+  assert.equal(pending.operational_has_active_seat,false);
+  assert.equal(pending.visibility,'private');
+  assert.doesNotMatch(JSON.stringify(pending),/private-fixture-id/);
+  assert.equal(project([]).pending_payment_registration_count,0);
+  assert.equal(project(null).pending_payment_registration_count,null);
+  assert.equal(project([{status:'payment_pending',canceled_at:'2026-01-01T00:00:00Z'}]).pending_payment_registration_count,0);
+  const mixed=project([{status:'payment_pending'},{status:'confirmed'}]);
+  assert.equal(mixed.pending_payment_registration_count,1);
+  assert.equal(mixed.canonical_recorded_registration_count,1);
+  assert.equal(mixed.operational_has_active_seat,true);
 });
