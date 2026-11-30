@@ -63,6 +63,7 @@ def operational_summary(payload):
     return {
         # Never serialize dict keys or source values supplied by the engine.
         field: count(audit.get(field)) for field in (
+            "pending_only_source_rows", "pending_only_seen_in_evaluated_windows",
             "positive_source_rows", "positive_hard_rows",
             "positive_seen_in_evaluated_windows",
             "positive_gravity_seen_in_evaluated_windows",
