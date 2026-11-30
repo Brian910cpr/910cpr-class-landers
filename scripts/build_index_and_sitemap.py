@@ -1932,6 +1932,7 @@ def render_homepage() -> str:
           <a href="/bls.html">BLS in Wilmington</a>
           <a href="/heartsaver.html">CPR &amp; First Aid</a>
           <a href="/group-training.html">Workplace &amp; group training</a>
+          <a href="/industries/">Training by industry</a>
           <a href="tel:+19103955193">Call 910-395-5193</a>
         </div>
       </footer>
@@ -2288,6 +2289,25 @@ def build():
         canonical_match = re.search(r'<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)', page_html, flags=re.I)
         is_noindex = bool(re.search(r'<meta[^>]+name=["\']robots["\'][^>]+content=["\'][^"\']*noindex', page_html, flags=re.I))
         if canonical_match and canonical_match.group(1) == candidate_url and not is_noindex:
+            urls.append(candidate_url)
+
+    # The maintained industry directory is not rebuilt by the course generator.
+    # Include only self-canonical, indexable industry pages that actually exist.
+    for industry_page in sorted((DOCS_DIR / "industries").glob("**/index.html")):
+        rel_dir = industry_page.relative_to(DOCS_DIR).parent
+        if len(rel_dir.parts) > 2:
+            continue
+        candidate_url = f"{SITE_BASE}/{rel_dir.as_posix()}/"
+        page_html = industry_page.read_text(encoding="utf-8")
+        canonical_match = re.search(
+            r'<link[^>]+rel=["\\\']canonical["\\\'][^>]+href=["\\\']([^"\\\']+)',
+            page_html, flags=re.I,
+        )
+        noindex = re.search(
+            r'<meta[^>]+name=["\\\'](?:robots|googlebot)["\\\'][^>]+content=["\\\'][^"\\\']*noindex',
+            page_html, flags=re.I,
+        )
+        if canonical_match and canonical_match.group(1) == candidate_url and not noindex:
             urls.append(candidate_url)
 
     # Rolling course/date combinations remain available as navigation views,
