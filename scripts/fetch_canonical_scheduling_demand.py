@@ -9,7 +9,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -153,7 +153,45 @@ def validate_admin_key(key: str) -> str:
     return key
 
 
-def request_url(url: str) -> str:
+def protected_scan_dates(reference: datetime) -> tuple[date, date]:
+    """90 local calendar days, with at least 24 elapsed hours on both sides."""
+    if reference.tzinfo is None or reference.utcoffset() is None:
+        raise ValueError("Coverage reference must include a timezone")
+    zone = ZoneInfo("America/New_York")
+    first = reference.astimezone(zone).date()
+    last_exclusive = first + timedelta(days=90)
+    first_utc = datetime.combine(first, time.min, zone).astimezone(timezone.utc)
+    last_utc = datetime.combine(last_exclusive, time.min, zone).astimezone(timezone.utc)
+    start = (first_utc - timedelta(hours=24)).astimezone(zone).date()
+    end = (last_utc + timedelta(hours=24)).astimezone(zone)
+    stop = end.date() + timedelta(days=int(end.time() != time.min))
+    return start, stop
+
+
+def validate_scan_coverage(payload: dict[str, Any], dates: tuple[date, date]) -> None:
+    coverage = payload.get("scan_coverage")
+    if not isinstance(coverage, dict) or coverage.get("pagination") != "exact_count_verified":
+        raise ValueError("Missing verified canonical scan coverage")
+    zone = ZoneInfo("America/New_York")
+    start, stop = (datetime.combine(day, time.min, zone).astimezone(timezone.utc) for day in dates)
+    try:
+        actual_start = _parse_instant(coverage.get("start_at"))
+        actual_stop = _parse_instant(coverage.get("stop_at_exclusive"))
+    except (ValueError, TypeError):
+        raise ValueError("Invalid canonical scan coverage bounds") from None
+    if (actual_start, actual_stop) != (start, stop):
+        raise ValueError("Canonical scan coverage does not match requested bounds")
+    rows = payload["sessions"]
+    count = coverage.get("session_count")
+    if type(count) is not int or count != len(rows):
+        raise ValueError("Canonical scan coverage count mismatch")
+    ids = [row.get("canonical_session_id") for row in rows]
+    if any(not isinstance(identity, str) or not identity.strip() or identity != identity.strip()
+           for identity in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Canonical scan coverage identity mismatch")
+
+
+def request_url(url: str, *, dates: tuple[date, date] | None = None) -> str:
     parts = urllib.parse.urlsplit(url)
     if (parts.scheme != "https" or parts.hostname != "wktwgcnwdvbebcobgyey.supabase.co"
             or parts.username or parts.password or parts.fragment
@@ -161,8 +199,10 @@ def request_url(url: str) -> str:
         raise ValueError("Canonical demand URL must be the approved HTTPS endpoint")
     # Own both bounds; do not append a second '?' to an override containing a query.
     # Explicit ISO dates also avoid depending on edge-runtime locale formatting.
-    start = datetime.now(ZoneInfo("America/New_York")).date()
-    query = urllib.parse.urlencode({"from": start.isoformat(), "to": (start + timedelta(days=366)).isoformat()})
+    if dates is None:
+        start = datetime.now(ZoneInfo("America/New_York")).date()
+        dates = (start, start + timedelta(days=366))
+    query = urllib.parse.urlencode({"from": dates[0].isoformat(), "to": dates[1].isoformat()})
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
@@ -191,9 +231,9 @@ def safe_http_error(exc: urllib.error.HTTPError) -> str:
     return f"HTTP {exc.code}: {message}" + (f" [response format: {kind}]" if "withheld" in message else "")
 
 
-def fetch(*, url: str, key: str, timeout: float = 30) -> dict[str, Any]:
+def fetch(*, url: str, key: str, timeout: float = 30, dates: tuple[date, date] | None = None) -> dict[str, Any]:
     request = urllib.request.Request(
-        request_url(url),
+        request_url(url, dates=dates),
         headers={
             "Accept": "application/json",
             "User-Agent": "910CPR-LanderWare-Canonical-Demand/1.0",
@@ -204,7 +244,7 @@ def fetch(*, url: str, key: str, timeout: float = 30) -> dict[str, Any]:
         return json.loads(response.read().decode("utf-8"))
 
 
-def run(*, now: datetime | None = None) -> int:
+def run(*, now: datetime | None = None, coverage_reference: datetime | None = None) -> int:
     key = str(os.environ.get("HOT_SYNC_ADMIN_KEY") or "")
     url = str(os.environ.get("CANONICAL_SCHEDULING_DEMAND_URL") or DEFAULT_URL).strip()
     observed_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -218,7 +258,12 @@ def run(*, now: datetime | None = None) -> int:
     try:
         if not key:
             raise RuntimeError("HOT_SYNC_ADMIN_KEY is not configured")
-        payload = validate_payload(fetch(url=url, key=key), now=observed_at)
+        if coverage_reference is None:
+            payload = validate_payload(fetch(url=url, key=key), now=observed_at)
+        else:
+            dates = protected_scan_dates(coverage_reference)
+            payload = validate_payload(fetch(url=url, key=key, dates=dates), now=observed_at)
+            validate_scan_coverage(payload, dates)
         _atomic_write_json(OUTPUT, payload)
         status.update({
             "success": True,
@@ -243,8 +288,10 @@ def run(*, now: datetime | None = None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch the PII-free canonical scheduling demand projection.")
-    parser.parse_args()
-    return run()
+    parser.add_argument("--coverage-reference", type=_parse_instant,
+                        help="Explicit shared reference instant for the bounded protected scan; requires verified bounds")
+    args = parser.parse_args()
+    return run(coverage_reference=args.coverage_reference)
 
 
 if __name__ == "__main__":

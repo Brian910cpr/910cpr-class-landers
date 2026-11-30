@@ -6,7 +6,8 @@ import urllib.error
 import urllib.parse
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest.mock import patch
 
@@ -48,6 +49,55 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
         start = datetime.fromisoformat(query["from"][0])
         stop = datetime.fromisoformat(query["to"][0])
         self.assertEqual((stop - start).days, 366)
+
+    def test_protected_dates_cover_elapsed_repeat_gap_across_dst(self):
+        zone = ZoneInfo("America/New_York")
+        for reference in (datetime(2026, 3, 9, 12, tzinfo=timezone.utc),
+                          datetime(2026, 11, 2, 12, tzinfo=timezone.utc),
+                          datetime(2025, 12, 8, 12, tzinfo=timezone.utc),
+                          datetime(2026, 8, 4, 12, tzinfo=timezone.utc)):
+            start, stop = subject.protected_scan_dates(reference)
+            first = reference.astimezone(zone).date()
+            midnight = lambda day: datetime.combine(day, time.min, zone).astimezone(timezone.utc)
+            self.assertGreaterEqual(midnight(first) - midnight(start), timedelta(hours=24))
+            self.assertGreaterEqual(midnight(stop) - midnight(first + timedelta(days=90)), timedelta(hours=24))
+            self.assertLessEqual((stop - start).days, 94)
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(subject.request_url(subject.DEFAULT_URL, dates=(start, stop))).query)
+            self.assertEqual(query, {"from": [start.isoformat()], "to": [stop.isoformat()]})
+
+    def test_protected_coverage_requires_exact_bounds_count_and_unique_identity(self):
+        dates = subject.protected_scan_dates(NOW)
+        zone = ZoneInfo("America/New_York")
+        value = payload()
+        value["scan_coverage"] = {
+            "start_at": datetime.combine(dates[0], time.min, zone).isoformat(),
+            "stop_at_exclusive": datetime.combine(dates[1], time.min, zone).isoformat(),
+            "session_count": 1, "pagination": "exact_count_verified",
+        }
+        subject.validate_scan_coverage(value, dates)
+        for change in ({"pagination": "unknown"}, {"session_count": True},
+                       {"session_count": 0}, {"start_at": "2026-09-11T00:00:00Z"},
+                       {"stop_at_exclusive": None}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                subject.validate_scan_coverage({**value, "scan_coverage": {**value["scan_coverage"], **change}}, dates)
+        with self.assertRaises(ValueError):
+            subject.validate_scan_coverage(payload(), dates)
+        duplicate = {**value, "sessions": value["sessions"] * 2,
+                     "scan_coverage": {**value["scan_coverage"], "session_count": 2}}
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            subject.validate_scan_coverage(duplicate, dates)
+        empty = {**value, "sessions": [], "scan_coverage": {**value["scan_coverage"], "session_count": 0}}
+        subject.validate_scan_coverage(empty, dates)
+
+    def test_protected_run_rejects_legacy_coverage_without_replacing_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output, status = Path(directory) / "demand.json", Path(directory) / "status.json"
+            output.write_text('{"last":"good"}', encoding="utf-8")
+            with patch.object(subject, "OUTPUT", output), patch.object(subject, "STATUS_OUTPUT", status), patch.object(subject, "fetch", return_value=payload()) as fetch_mock, patch.dict(subject.os.environ, {"HOT_SYNC_ADMIN_KEY": "test-key"}, clear=True):
+                self.assertEqual(subject.run(now=NOW, coverage_reference=NOW), 1)
+                self.assertEqual(fetch_mock.call_args.kwargs["dates"], subject.protected_scan_dates(NOW))
+            self.assertEqual(output.read_text(), '{"last":"good"}')
+            self.assertFalse(json.loads(status.read_text())["success"])
 
     def test_request_rejects_credential_leaking_targets(self):
         for url in ("https://evil.test/read", subject.DEFAULT_URL.replace("https://", "https://key@"), subject.DEFAULT_URL + "#private"):
