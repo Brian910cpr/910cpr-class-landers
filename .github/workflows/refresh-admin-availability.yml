@@ -310,17 +310,19 @@ jobs:
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -B -m scripts.fetch_hot_sync_snapshot
-      - name: Read current canonical registrations
+      - name: Freeze protected coverage and selector reference
+        run: echo "PROBE_REFERENCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - name: Read current canonical registrations with verified bounds
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
-        run: python -B -m scripts.fetch_canonical_scheduling_demand
+        run: python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
       - name: Refresh schedule and calendar inputs
         run: |
           python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
       - name: Compare ordinary and strict V2 without publication
-        run: python -B -m scripts.run_layered_release_probe --paired
+        run: python -B -m scripts.run_layered_release_probe --paired --coverage-reference "$PROBE_REFERENCE"
       - name: Upload public-safe proof only
         if: always()
         uses: actions/upload-artifact@v4

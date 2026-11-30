@@ -10,6 +10,9 @@ from scripts.block_start_time_selector import (
     load_block_schedule_page_configs,
 )
 from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload
+from scripts.fetch_canonical_scheduling_demand import (
+    _parse_instant, protected_scan_dates, validate_payload, validate_scan_coverage,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = frozenset({"bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg-first-aid-cpr-aed"})
@@ -138,9 +141,14 @@ def input_fingerprint():
     return digest.digest()
 
 
-def run_paired():
+def run_paired(*, coverage_reference=None):
     """Both modes use one selector clock and the same fetched, immutable inputs."""
-    reference = datetime.now(timezone.utc)
+    reference = coverage_reference if coverage_reference is not None else datetime.now(timezone.utc)
+    if coverage_reference is not None:
+        # Recheck at the point of consumption, not just the earlier network fetch.
+        # The packet is fingerprinted below and must remain identical for both modes.
+        packet = json.loads((ROOT / "data/runtime/canonical_scheduling_demand.json").read_text())
+        validate_scan_coverage(validate_payload(packet), protected_scan_dates(reference))
     baseline = input_fingerprint()
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
@@ -175,9 +183,12 @@ if __name__ == "__main__":
         mode = parser.add_mutually_exclusive_group()
         mode.add_argument("--operational", action="store_true")
         mode.add_argument("--paired", action="store_true")
+        parser.add_argument("--coverage-reference", type=_parse_instant)
         args = parser.parse_args()
+        if args.coverage_reference is not None and not args.paired:
+            parser.error("--coverage-reference requires --paired")
         if args.paired:
-            run_paired()
+            run_paired(coverage_reference=args.coverage_reference)
         else:
             run(operational=args.operational)
     except Exception:

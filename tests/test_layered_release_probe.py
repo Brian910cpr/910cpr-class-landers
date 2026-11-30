@@ -1,4 +1,5 @@
 import json,tempfile,unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 from scripts import run_layered_release_probe as probe
@@ -183,3 +184,44 @@ class ProbeTests(unittest.TestCase):
             self.assertFalse(result['modes']['ordinary']['inputs_unchanged'])
             self.assertFalse(result['modes']['operational']['calculation_completed'])
             self.assertNotIn('fixture', proof.read_text())
+
+    def test_protected_pair_rejects_missing_coverage_before_calculation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packet = root / 'data/runtime/canonical_scheduling_demand.json'
+            packet.parent.mkdir(parents=True)
+            reference = datetime.now(timezone.utc)
+            packet.write_text(json.dumps({
+                'schema_version': '910cpr-canonical-scheduling-demand.v1',
+                'generated_at': reference.isoformat(), 'sessions': [],
+            }))
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run') as builder:
+                with self.assertRaisesRegex(ValueError, 'Missing verified canonical scan coverage'):
+                    probe.run_paired(coverage_reference=reference)
+                builder.assert_not_called()
+
+    def test_protected_pair_uses_verified_fetch_reference_in_both_modes(self):
+        from datetime import time
+        from zoneinfo import ZoneInfo
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packet = root / 'data/runtime/canonical_scheduling_demand.json'
+            packet.parent.mkdir(parents=True)
+            reference = datetime.now(timezone.utc)
+            start, stop = probe.protected_scan_dates(reference)
+            def utc_midnight(day):
+                return datetime.combine(day, time.min, ZoneInfo('America/New_York')).astimezone(timezone.utc).isoformat()
+            packet.write_text(json.dumps({
+                'schema_version': '910cpr-canonical-scheduling-demand.v1',
+                'generated_at': reference.isoformat(), 'sessions': [],
+                'scan_coverage': {'pagination': 'exact_count_verified',
+                    'start_at': utc_midnight(start), 'stop_at_exclusive': utc_midnight(stop),
+                    'session_count': 0},
+            }))
+            def calculate(**kwargs):
+                output = root / 'data/runtime/audit_previews/v2_release_probe'
+                (output / kwargs['proof_name']).write_text('{}')
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run', side_effect=calculate) as builder:
+                probe.run_paired(coverage_reference=reference)
+                self.assertEqual(builder.call_count, 2)
+                self.assertTrue(all(call.kwargs['reference_time'] == reference for call in builder.call_args_list))
