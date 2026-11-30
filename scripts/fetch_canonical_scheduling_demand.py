@@ -117,6 +117,14 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
             if not current_source:
                 row.update(active_registration_count=None, count_available=False,
                            demand_basis="unknown", demand_status="stale_reconciliation")
+                # The current-time recheck must also expire external-only
+                # Anchor evidence, not just its public seat count. Preserve
+                # the recorded relationship and full physical hard block.
+                # Native lifecycle commitments do not depend on this watermark.
+                if (row.get("registration_backend") == "enrollware"
+                        and row.get("operational_commitment_state") == "attested_active"):
+                    row.update(operational_commitment_state="unverified_external_hard_only",
+                               operational_has_active_seat=False)
     return payload
 
 

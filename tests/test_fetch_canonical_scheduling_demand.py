@@ -156,6 +156,31 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertEqual(row["demand_status"], "stale_reconciliation")
         self.assertEqual(original["sessions"][0]["active_registration_count"], 2)
 
+    def test_expired_external_watermark_cannot_retain_anchor_gravity(self):
+        original = payload(
+            freshness_minutes=60, source_observed_at="2026-09-11T21:59:00Z",
+            registration_backend="enrollware", operational_commitment_state="attested_active",
+            operational_has_active_seat=True, canonical_recorded_registration_count=2,
+        )
+        row = subject.validate_payload(original, now=NOW)["sessions"][0]
+        self.assertEqual(row["operational_commitment_state"], "unverified_external_hard_only")
+        self.assertFalse(row["operational_has_active_seat"])
+        self.assertEqual(row["canonical_recorded_registration_count"], 2)
+        self.assertIsNone(row["active_registration_count"])
+        self.assertEqual(original["sessions"][0]["operational_commitment_state"], "attested_active")
+
+    def test_expired_external_watermark_does_not_erase_native_commitment(self):
+        original = payload(
+            freshness_minutes=60, source_observed_at="2026-09-11T21:59:00Z",
+            registration_backend="landerware", operational_commitment_state="attested_active",
+            operational_has_active_seat=True, canonical_recorded_registration_count=2,
+        )
+        row = subject.validate_payload(original, now=NOW)["sessions"][0]
+        self.assertEqual(row["operational_commitment_state"], "attested_active")
+        self.assertTrue(row["operational_has_active_seat"])
+        self.assertEqual(row["canonical_recorded_registration_count"], 2)
+        self.assertIsNone(row["active_registration_count"])
+
     def test_current_external_roster_and_native_counts_remain_known(self):
         for fields in ({"freshness_minutes":60,"source_observed_at":"2026-09-11T22:01:00Z"},
                        {"freshness_minutes":None,"source_observed_at":None}):
