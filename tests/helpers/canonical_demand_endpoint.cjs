@@ -16,13 +16,17 @@ function loadEndpoint(fetch) {
   return context.api;
 }
 
-module.exports = {loadEndpoint};
+function demandPage(rows, offset = 0, total = rows.length) {
+  const range = rows.length ? `${offset}-${offset + rows.length - 1}/${total}` : `*/${total}`;
+  return Response.json(rows, {headers: {'content-range': range}});
+}
+module.exports = {loadEndpoint, demandPage};
 
 if (require.main === module) {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   const rows = Array.isArray(input) ? input : input.sessions;
   const health = Array.isArray(input) ? {sessions:[]} : input.health;
-  const api = loadEndpoint(async url => new Response(JSON.stringify(String(url).includes('/admin/hot-sync') ? {} : String(url).includes('/rpc/') ? health : rows)));
+  const api = loadEndpoint(async url => String(url).includes('/admin/hot-sync') ? Response.json({}) : String(url).includes('/rpc/') ? Response.json(health) : demandPage(rows));
   api.handleRequest(new Request('https://endpoint.test/?from=2030-09-01&to=2030-10-01', {headers:{'x-hot-sync-admin-key':'fixture-only'}}))
     .then(response => response.text()).then(body => process.stdout.write(body));
 }

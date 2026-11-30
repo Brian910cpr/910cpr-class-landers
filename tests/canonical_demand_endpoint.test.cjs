@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {loadEndpoint} = require('./helpers/canonical_demand_endpoint.cjs');
+const {loadEndpoint, demandPage} = require('./helpers/canonical_demand_endpoint.cjs');
 
 const api = loadEndpoint(() => { throw Error('Unexpected network call'); });
 test('projection reports missing or stale workspace and carries explicit occupied window',()=>{
@@ -176,12 +176,13 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
     const query = new URL(url).searchParams;
     calls.push(query);
     const count = query.get('offset') === '0' ? 500 : 1;
-    return Response.json(Array.from({length:count},(_,i)=>({id:`session-${query.get('offset')}-${i}`,registration_backend:'landerware',registrations:[],external_course_id:'359474'})));
+    return demandPage(Array.from({length:count},(_,i)=>({id:`session-${query.get('offset')}-${i}`,registration_backend:'landerware',registrations:[],external_course_id:'359474'})), Number(query.get('offset')), 501);
   });
   const response = await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
   assert.equal(response.status,200);
   const body = await response.json();
   assert.equal(body.sessions.length,501);
+  assert.deepEqual(body.scan_coverage, {start_at:'2026-11-01T04:00:00.000Z',stop_at_exclusive:'2026-11-02T05:00:00.000Z',session_count:501,pagination:'exact_count_verified'});
   assert.deepEqual(calls[0].getAll('start_at'),['lt.2026-11-02T05:00:00.000Z']);
   assert.equal(calls[0].get('or'),'(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,and(consumption_end_at.is.null,end_at.gt.2026-11-01T04:00:00.000Z))');
   assert.equal(calls[1].get('offset'),'500');
@@ -193,7 +194,7 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
 
 test('classification source failure or canonical conflict blocks the whole publication snapshot', async () => {
   for (const health of [{error:'unavailable'}, {sessions:[{status:'non_session_conflicting_canonical_session'}]}]) {
-    const endpoint = loadEndpoint(async url => Response.json(String(url).includes('/admin/hot-sync') ? {} : String(url).includes('/rpc/') ? health : []));
+    const endpoint = loadEndpoint(async url => String(url).includes('/admin/hot-sync') ? Response.json({}) : String(url).includes('/rpc/') ? Response.json(health) : demandPage([]));
     const response = await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-09-27',{headers:{'x-hot-sync-admin-key':'fixture'}}));
     assert.equal(response.status,500);
     assert.equal((await response.json()).sessions,undefined);
@@ -206,7 +207,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   const endpoint = loadEndpoint(async url => {
     if (String(url).includes('/admin/hot-sync')) return Response.json({});
     if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
-    return Response.json([{
+    return demandPage([{
       id:'synthetic-intake', status:'scheduled', source:'confirmed_booking_intake',
       registration_backend:'landerware', visibility:'private', registration_status:'closed',
       external_class_id:'80003', courses:{course_key:'fixture-bls',enrollware_course_id:209806}, start_at:'2026-11-01T15:00:00Z', end_at:'2026-11-01T16:00:00Z',
@@ -223,7 +224,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.match(response.headers.get('cache-control'),/no-store/);
   const body = await response.json();
   assert.deepEqual(Object.keys(body).sort(), [
-    'active_registration_statuses','generated_at','non_session_sources','schema_version','sessions',
+    'active_registration_statuses','generated_at','non_session_sources','schema_version','sessions','scan_coverage',
   ].sort());
   const row = body.sessions[0];
   assert.equal(row.external_course_id,null);
@@ -284,7 +285,7 @@ test('HTTP demand includes ongoing carry-in until exclusive consumption end, wit
     const included=rows.filter(row=>row.start_at<stop &&
       (!bounds.includes('gte.'+start)||row.start_at>=start) &&
       (!carry||row.start_at>=start||(row.consumption_end_at??row.end_at)>start));
-    return Response.json(included.map(row=>({...row,status:'scheduled',registration_backend:'landerware',registrations:[]})));
+    return demandPage(included.map(row=>({...row,status:'scheduled',registration_backend:'landerware',registrations:[]})));
   });
   const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
   assert.equal(response.status,200);
@@ -336,5 +337,38 @@ test('expired exact external roster retains operational commitment without certi
     assert.equal(denied.operational_has_active_seat,false,JSON.stringify(change));
     assert.equal(denied.operational_has_stale_commitment,false,JSON.stringify(change));
     assert.equal(denied.active_registration_count,null);
+  }
+});
+
+test('exact pagination continues after a server-capped short page and rejects incomplete or unstable scans', async () => {
+  const row = id => ({id, registration_backend:'landerware', registrations:[]});
+  for (const [pages, expected] of [
+    [[demandPage([row('a')],0,2), demandPage([row('b')],1,2)], 200],
+    [[Response.json([row('a')])], 500],
+    [[demandPage([row('a')],0,2), demandPage([],1,2)], 500],
+    [[demandPage([row('a')],0,2), demandPage([row('b')],1,3)], 500],
+    [[demandPage([row('a')],0,2), demandPage([row('a')],1,2)], 500],
+    [[demandPage([row('a')],0,2), demandPage([row('b')],0,2)], 500],
+    [[demandPage([])], 200],
+  ]) {
+    const offsets = [];
+    const endpoint = loadEndpoint(async (url, opts) => {
+      if (String(url).includes('/admin/hot-sync')) return Response.json({});
+      if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
+      assert.equal(opts.headers.prefer,'count=exact');
+      offsets.push(Number(new URL(url).searchParams.get('offset')));
+      if (!pages.length) throw Error('Unexpected page');
+      return pages.shift();
+    });
+    const response = await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
+    assert.equal(response.status,expected);
+    const body = await response.json();
+    if (expected === 500) {
+      assert.equal(body.scan_coverage,undefined);
+      assert.equal(body.sessions,undefined);
+    } else {
+      assert.equal(body.scan_coverage.session_count,body.sessions.length);
+      if (body.sessions.length) assert.deepEqual(offsets,[0,1]);
+    }
   }
 });
