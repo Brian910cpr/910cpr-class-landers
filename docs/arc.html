@@ -965,7 +965,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-email3"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
@@ -973,7 +973,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     const courseOptions = [{"courseId": "248288", "courseName": "American Red Cross Basic Life Support", "family": "ARC", "variant": "bls", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["bls"], "iconLabel": "ARC", "imageUrl": "/images/arc-in-person-training.png", "imageFit": "cover", "imageAlt": "American Red Cross Basic Life Support course option", "deliveryBadge": "IN-PERSON", "clarification": "Red Cross BLS classroom option.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 99, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "arc_bls", "title": "American Red Cross Basic Life Support", "certifying_body": "ARC", "family": "BLS", "short_description": "Red Cross BLS option for healthcare students and providers whose requirement specifically accepts ARC.", "who_this_is_for": "Students whose employer, school, or program asks for American Red Cross BLS.", "topics_covered": ["CPR", "AED use", "Ventilation concepts", "Team response", "Choking response"], "required_materials": ["Course materials as assigned for the selected Red Cross class format."], "certification_issued": "American Red Cross certificate after successful completion.", "compliance_acceptance_notes": ["Use ARC only when your requirement accepts or requests Red Cross certification."], "full_course_page": "/arc.html"}}, {"courseId": "372258", "courseName": "American Red Cross Adult CPR/AED", "family": "ARC", "variant": "cpr-aed", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["cpr-aed"], "iconLabel": "CPR", "imageUrl": "/images/arc-blended-training.png", "imageFit": "cover", "imageAlt": "American Red Cross Adult CPR AED course option", "deliveryBadge": "ONLINE + SKILLS", "clarification": "Red Cross Adult CPR/AED skills option.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 90, "fullWidth": false, "skillsContexts": [], "details": {}}, {"courseId": "369209", "courseName": "American Red Cross First Aid/CPR/AED", "family": "ARC", "variant": "first-aid-cpr-aed", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["first-aid-cpr-aed"], "iconLabel": "FA", "imageUrl": "/images/arc-in-person-training.png", "imageFit": "cover", "imageAlt": "American Red Cross First Aid CPR AED course option", "deliveryBadge": "IN-PERSON", "clarification": "Red Cross Adult and Pediatric First Aid, CPR, and AED classroom option.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 110, "fullWidth": false, "skillsContexts": [], "details": {}}, {"courseId": "509474", "courseName": "Skills Session Only", "family": "ARC", "variant": "skills-session-only", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["skills-session-only", "skills-only", "509474"], "iconLabel": "ARC", "imageUrl": "/images/ARCLTP.png", "imageFit": "contain", "imageAlt": "Skills Session Only course option", "deliveryBadge": "SKILLS SESSION ONLY", "clarification": "Already completed your online portion? Choose your in-person skills date. Online coursework is not included.", "familyGroup": "", "familyLabel": "", "optionLabel": "Skills Session Only — $55", "price": 55, "fullWidth": true, "skillsContexts": [{"key": "arc-blended", "label": "Red Cross", "template_course_id": "372258"}], "details": {}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const showSchedulePreview = false;
-    const publicationOptions = {showSchedulePreview};
+    const publicationOptions = {showSchedulePreview, pagePath:"/arc.html",
+      familyContext:"arc"};
     const optionGroups = {"ARC": {"family": "ARC", "label": "All Red Cross options", "courseIds": ["248288", "372258", "369209", "509474"]}};
     const asapOptionLabel = "All Red Cross options";
     const unsupportedOptions = [];
@@ -1240,9 +1241,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }
 
+    function currentPublicationOptions() {
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {...publicationOptions, skillsContext,
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)};
+    }
+
     function currentPublicationDates() {
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, publicationOptions
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }
 
@@ -1786,11 +1797,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
         const action = ResolvedSelectorAvailability.registrationAction(course, {date:selectedDate, startTime:slot.startTime,
-          pagePath:"/arc.html", familyContext:"",
-          skillsContext:selectedSkillsContext, showSchedulePreview,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}, nativeClassCapabilities);
+          ...currentPublicationOptions()}, nativeClassCapabilities);
         if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
@@ -1808,7 +1816,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         link.addEventListener('click', event => {
           if (!availabilityReady() || isPastStart(day, {...slot, courses: [course]}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, publicationOptions
+                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {
             event.preventDefault();
             loadResolvedAvailability();
