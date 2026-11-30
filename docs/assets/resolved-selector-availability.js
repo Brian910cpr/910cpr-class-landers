@@ -76,8 +76,17 @@
     }
     if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
         previewEligible(course, date, time)) {
-      return {mode:'schedule-preview',href:null,label:'',
-        notice:'Shown for planning only. Online registration is not available for this time.'};
+      const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
+      const subject = 'BLS class request: ' + date + ' ' + time;
+      const body = [
+        'I would like to request this class. I understand this is not a confirmed reservation.',
+        '', 'Course: ' + clean(course.courseName || 'AHA BLS'),
+        'Course ID: ' + clean(course.courseId), 'Date: ' + date, 'Start: ' + time + ' Eastern',
+        'Duration: ' + clean(course.durationMinutes || 'Not supplied') + ' minutes',
+        'Location: ' + clean(course.location), '', 'My name: '
+      ].join('\r\n');
+      return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
+        label:'Request by email',notice:'This sends a request, not a reservation. 910CPR will confirm availability.'};
     }
     return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
   }
