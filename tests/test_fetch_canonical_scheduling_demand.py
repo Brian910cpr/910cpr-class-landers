@@ -181,6 +181,35 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertEqual(row["canonical_recorded_registration_count"], 2)
         self.assertIsNone(row["active_registration_count"])
 
+    def test_already_unknown_external_count_cannot_attest_current_seat(self):
+        for state in ("attested_active", "stale_external_hard_only"):
+            with self.subTest(state=state):
+                original = payload(
+                    active_registration_count=None, count_available=False,
+                    demand_basis="unknown", demand_status="stale_reconciliation",
+                    registration_backend="enrollware", operational_commitment_state=state,
+                    operational_has_active_seat=True, canonical_recorded_registration_count=2,
+                    consumption_end_at="2026-09-12T01:00:00Z",
+                )
+                validated = subject.validate_payload(original, now=NOW)
+                row = validated["sessions"][0]
+                expected = "unverified_external_hard_only" if state == "attested_active" else state
+                self.assertEqual(row["operational_commitment_state"], expected)
+                self.assertFalse(row["operational_has_active_seat"])
+                self.assertEqual(row["canonical_recorded_registration_count"], 2)
+                self.assertEqual(row["consumption_end_at"], "2026-09-12T01:00:00Z")
+                self.assertEqual(subject.validate_payload(validated, now=NOW), validated)
+                self.assertTrue(original["sessions"][0]["operational_has_active_seat"])
+
+    def test_already_unknown_external_count_preserves_native_lifecycle(self):
+        original = payload(
+            active_registration_count=None, count_available=False,
+            demand_basis="unknown", demand_status="stale_reconciliation",
+            registration_backend="landerware", operational_commitment_state="attested_active",
+            operational_has_active_seat=True, canonical_recorded_registration_count=1,
+        )
+        self.assertEqual(subject.validate_payload(original, now=NOW), original)
+
     def test_current_external_roster_and_native_counts_remain_known(self):
         for fields in ({"freshness_minutes":60,"source_observed_at":"2026-09-11T22:01:00Z"},
                        {"freshness_minutes":None,"source_observed_at":None}):

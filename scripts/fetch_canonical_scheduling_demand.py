@@ -102,6 +102,16 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
             raise ValueError(f"sessions[{index}] is missing canonical_session_id")
         count = row.get("active_registration_count")
         if count is None and row.get("count_available") is False and row.get("demand_basis") == "unknown":
+            # Revalidation must be idempotent: an already-unknown external
+            # count cannot carry a contradictory current-seat attestation.
+            # Keep the recorded relationship and physical hold; native
+            # lifecycle proof remains independent of external roster counts.
+            if (row.get("registration_backend") == "enrollware"
+                    and (row.get("operational_commitment_state") == "attested_active"
+                         or row.get("operational_has_active_seat") is True)):
+                if row.get("operational_commitment_state") == "attested_active":
+                    row["operational_commitment_state"] = "unverified_external_hard_only"
+                row["operational_has_active_seat"] = False
             continue
         if not isinstance(count, int) or isinstance(count, bool) or count < 0 or row.get("count_available") is False:
             raise ValueError(f"sessions[{index}].active_registration_count must be a non-negative integer")
