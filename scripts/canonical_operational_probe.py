@@ -42,9 +42,27 @@ def instant(value):
 
 
 def bounds(raw):
+    instruction_start = instant(raw.get("start_at"))
+    instruction_end = instant(raw.get("end_at"))
     start = instant(raw.get("consumption_start_at") or raw.get("start_at"))
     end = instant(raw.get("consumption_end_at") or raw.get("end_at"))
-    return (start, end) if start and end and start < end else (None, None)
+    if not start or not end or start >= end:
+        return None, None
+    # Keep the entire independently recorded instructional interval even if
+    # populated consumption bounds contradict it. Never invent a duration.
+    if instruction_start and instruction_end and instruction_start < instruction_end:
+        start = min(start, instruction_start)
+        end = max(end, instruction_end)
+    return start, end
+
+
+def contradictory_bounds(raw):
+    instruction_start = instant(raw.get("start_at"))
+    instruction_end = instant(raw.get("end_at"))
+    start = instant(raw.get("consumption_start_at") or raw.get("start_at"))
+    end = instant(raw.get("consumption_end_at") or raw.get("end_at"))
+    return bool(instruction_start and instruction_end and instruction_start < instruction_end
+                and start and end and (start > instruction_start or end < instruction_end))
 
 
 # Verified class-to-location FK and original source label describe the same
@@ -77,9 +95,11 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
             lead, binding = owners[0], "qualified_owner_default"
     instructor = str(lead.get("display_name") or "").strip() if lead else ""
     start, end = bounds(raw)
-    gravity = bool(state == "attested_active" and start and end and instructor and course)
+    conflict = contradictory_bounds(raw)
+    gravity = bool(state == "attested_active" and start and end and instructor and course and not conflict)
     disposition = (
-        "candidate" if gravity else state if state in OCCUPIED - {"attested_active"} else
+        "candidate" if gravity else "contradictory_consumption_bounds" if conflict else
+        state if state in OCCUPIED - {"attested_active"} else
         "unresolved_course" if state == "attested_active" and not course else
         binding if state == "attested_active" else "hard_only"
     )

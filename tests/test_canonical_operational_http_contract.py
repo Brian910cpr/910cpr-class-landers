@@ -128,3 +128,35 @@ class CanonicalOperationalHttpContractTests(unittest.TestCase):
             amended = dict(row, **change)
             self.assertEqual(bind_commitment({"location": amended["location_name"]},
                              amended, [], {})["location"], amended["location_name"])
+
+    def test_contradictory_consumption_bounds_keep_full_instruction_and_no_gravity(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        base = dict(canonical_session_id="occupied", session_status="scheduled",
+                    operational_commitment_state="attested_active",
+                    canonical_recorded_registration_count=1,
+                    start_at="2030-09-14T15:00:00Z", end_at="2030-09-14T17:00:00Z",
+                    consumption_start_at="2030-09-14T15:30:00Z",
+                    consumption_end_at="2030-09-14T16:30:00Z",
+                    catalog_course_id="359474", lead_instructor_id="lead",
+                    lead_instructor_identity={"status": "verified", "catalog_external_id": "42"})
+        people = [{"display_name": "Lead", "external_ids": {"instructor_id": "42"}}]
+        catalog = {"359474": {"family": "BLS"}}
+        for changes, expected_start, expected_end, kind in [
+            ({}, 15, 17, "hold"),
+            ({"consumption_start_at": "2030-09-14T14:00:00Z"}, 14, 17, "hold"),
+            ({"consumption_end_at": "2030-09-14T18:00:00Z"}, 15, 18, "hold"),
+            ({"consumption_start_at": None, "consumption_end_at": None}, 15, 17, "paid"),
+            ({"consumption_start_at": "2030-09-14T14:00:00Z",
+              "consumption_end_at": "2030-09-14T18:00:00Z"}, 14, 18, "paid"),
+        ]:
+            with self.subTest(changes=changes):
+                row = dict(base, **changes)
+                prop = bind_commitment({"source_event_id": "occupied"}, row, people, catalog)
+                self.assertEqual((prop["start"].hour, prop["end"].hour), (expected_start, expected_end))
+                self.assertEqual(prop["kind"], kind)
+                self.assertFalse(prop["public_direct_booking"])
+                if kind == "hold":
+                    self.assertEqual(prop["gravity_disposition"], "contradictory_consumption_bounds")
+                report = {"normalized_occupancy": [{"id": "occupied", "start": prop["start"],
+                          "end": prop["end"], "kind": prop["kind"], "course": prop["course_id"]}]}
+                self.assertTrue(hard_block_audit([row], [prop], [report])["audit_complete"])
