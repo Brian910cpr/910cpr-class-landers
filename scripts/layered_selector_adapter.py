@@ -3,7 +3,7 @@
 Shadow adapter; never calls services, changes bookings or creates room records.
 Room hours come from the owner's explicit policy; occupancy always wins.
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from scripts.layered_scheduling_engine import run
 
@@ -121,6 +121,9 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         if not busy.get("start") or not busy.get("end"):
             raise ValueError("unresolved occupied interval")
         start, end = aware(busy["start"]), aware(busy["end"])
+        if verified_demand_only:
+            # Compare and deduplicate actual instants, not repeated local clock labels.
+            start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
         if end <= start:
             raise ValueError("unresolved zero-duration occupancy")
         # Office is the venue/container label, not permission for a second room.

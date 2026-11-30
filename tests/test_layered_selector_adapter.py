@@ -199,6 +199,26 @@ class LayeredAdapterTests(unittest.TestCase):
                 self.busy[0].update(kind='planted', active_registration_count=0)
                 self.assertIn(expected_blocked, self.starts(calc(True), '209806'))
 
+    def test_strict_occupancy_preserves_distinct_fall_back_instants(self):
+        # Same displayed clock time, different elapsed instants; both commitments remain.
+        def calc(intervals):
+            self.busy = [dict(start=datetime.fromisoformat(start), end=datetime.fromisoformat(end),
+                instructor='Brian', course_id='210549', resource=self.policy['primary_resource'],
+                location_resolution='location_resource_map', source_event_id='fold-'+str(i),
+                active_registration_count=1, count_available=True, kind='paid')
+                for i, (start, end) in enumerate(intervals)]
+            return build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+                self.at('00:00', 1), lambda w: (
+                    datetime.fromisoformat('2026-11-01T00:00:00-04:00'),
+                    datetime.fromisoformat('2026-11-01T04:00:00-05:00')),
+                lambda w,c: False, verified_demand_only=True)
+        result = calc([('2026-11-01T01:15:00-04:00', '2026-11-01T01:45:00-04:00'),
+                       ('2026-11-01T01:15:00-05:00', '2026-11-01T01:45:00-05:00')])
+        self.assertEqual(len(result['normalized_occupancy']), 2)
+        result = calc([('2026-11-01T01:45:00-04:00', '2026-11-01T01:15:00-05:00')])
+        row = result['normalized_occupancy'][0]
+        self.assertEqual((row['end'] - row['start']).total_seconds(), 1800)
+
     def test_strict_travel_uses_only_relevant_side_and_preserves_occupancy(self):
         room = self.policy['primary_resource']
         def calc(rules, strict=True):
