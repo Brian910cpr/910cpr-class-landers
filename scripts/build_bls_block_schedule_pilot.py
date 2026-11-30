@@ -49,7 +49,7 @@ def selector_registration_action_script(page_path: str) -> str:
           pagePath:{json.dumps(page_path)}, familyContext:{json.dumps('heartsaver' if page_path.lower() == '/heartsaver.html' else '')},
           skillsContext:selectedSkillsContext, showSchedulePreview,
           skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}}, nativeClassCapabilities);
-        link.href = action.href;
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
         if (action.mode === 'schedule-preview') {{
@@ -1442,7 +1442,7 @@ def render_html(payload: dict[str, Any]) -> str:
     selector_intro = html.escape(str(page_config.get("selector_intro") or "Pick the option you need, then choose a date and start time."))
     registration_heading = html.escape(str(page_config.get("registration_heading") or "Register"))
     registration_note = html.escape(str(
-        "Choose a start time to see details. Register online where offered, or call to confirm a possible time."
+        "Times marked Possible are shown for planning. Only times with a Register button can be booked online."
         if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
         else page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
     documentation_note = page_config.get("documentation_note", {})
@@ -1671,7 +1671,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-preview1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-bls-preview2"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -2423,7 +2423,7 @@ def render_html(payload: dict[str, Any]) -> str:
         }}
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, call to confirm' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {{
           if (isPastStart(day, slot)) {{
@@ -2503,7 +2503,8 @@ def render_html(payload: dict[str, Any]) -> str:
             loadResolvedAvailability();
           }}
         }});
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       }});
