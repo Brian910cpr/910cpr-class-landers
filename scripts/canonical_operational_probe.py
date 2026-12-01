@@ -117,7 +117,43 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
     return canonical
 
 
-def hard_block_audit(rows, projected, reports, scoped_courses=None):
+def window_coverage(relationships, observed, selected, reports, closed):
+    """Classify every commitment by actual selected-window geometry, without exporting IDs."""
+    def index(rows, field):
+        keys = [row.get(field) for row in rows]
+        if any(not isinstance(key, str) or not key.strip() for key in keys) or len(set(keys)) != len(keys):
+            raise ValueError("Invalid availability identity in window coverage")
+        return set(keys)
+
+    selected_ids = index(selected, "source_availability_window")
+    evaluated_ids = index(reports, "availability_window")
+    closed_ids = index(closed, "window_id")
+    if evaluated_ids & closed_ids or evaluated_ids | closed_ids != selected_ids:
+        raise ValueError("Availability coverage dispositions do not conserve selected windows")
+    ranges = {"evaluated": [], "closed": []}
+    for row in selected:
+        start, end = instant(row.get("start")), instant(row.get("end"))
+        if start is None or end is None or start >= end:
+            raise ValueError("Invalid selected availability bounds in window coverage")
+        group = "closed" if row["source_availability_window"] in closed_ids else "evaluated"
+        ranges[group].append((start, end))
+
+    result = dict(engine_observed=0, evaluated_overlap_not_observed=0,
+                  closed_overlap_only=0, temporally_disjoint=0)
+    for key, (start, end) in relationships.items():
+        if key in observed:
+            # Engine observations may legitimately include travel bookends.
+            result["engine_observed"] += 1
+        elif any(left < end and right > start for left, right in ranges["evaluated"]):
+            result["evaluated_overlap_not_observed"] += 1
+        elif any(left < end and right > start for left, right in ranges["closed"]):
+            result["closed_overlap_only"] += 1
+        else:
+            result["temporally_disjoint"] += 1
+    return result
+
+
+def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None):
     # Compare an independent relationship count to the endpoint's classified
     # state. A legacy count/flag cannot silently shrink the denominator.
     live = [r for r in rows if r.get("session_status") in LIVE]
@@ -188,7 +224,14 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None):
     dispositions.update({"outside_evaluated_course_scope": len(declared_candidates - candidates),
                          "gravity_observed": len(engine_gravity),
                          "candidate_not_evaluated": len(candidates - engine_gravity)})
+    coverage = {}
+    if selected is not None:
+        coverage = {
+            "occupied_window_coverage": window_coverage(raw, engine_seen, selected, reports, closed or []),
+            "pending_window_coverage": window_coverage(pending_only, pending_seen, selected, reports, closed or []),
+        }
     return {
+        **coverage,
         "pending_only_source_rows": len(pending_only),
         "pending_only_seen_in_evaluated_windows": len(pending_seen),
         "positive_source_rows": len(raw),

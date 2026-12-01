@@ -254,6 +254,25 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
 
 
 class CanonicalOperationalProbeTests(unittest.TestCase):
+    def test_window_coverage_conserves_relationships_and_preserves_bookends(self):
+        from scripts.canonical_operational_probe import instant, window_coverage
+        def ts(hour):
+            return f"2026-12-08T{hour:02}:00:00Z"
+        def span(start, end):
+            return (instant(ts(start)), instant(ts(end)))
+        selected = [
+            {"source_availability_window": "w1", "start": ts(9), "end": ts(11)},
+            {"source_availability_window": "w2", "start": ts(11), "end": ts(13)},
+        ]
+        reports, closed = [{"availability_window": "w1"}], [{"window_id": "w2"}]
+        relationships = {"bookend": span(8, 9), "unobserved": span(10, 12),
+                         "closed": span(11, 12), "touches": span(13, 14)}
+        result = window_coverage(relationships, {"bookend"}, selected, reports, closed)
+        self.assertEqual(result, dict(engine_observed=1, evaluated_overlap_not_observed=1,
+                                      closed_overlap_only=1, temporally_disjoint=1))
+        with self.assertRaisesRegex(ValueError, "conserve"):
+            window_coverage(relationships, set(), selected, reports, [])
+
     def test_private_verified_seat_keeps_full_consumption_without_roster_or_route(self):
         from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
         raw = demand(source="confirmed_booking_intake", visibility="private",

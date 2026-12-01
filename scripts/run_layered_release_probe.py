@@ -97,7 +97,14 @@ def calculation_summary(payload):
 
 def operational_summary(payload):
     audit = payload["canonicalOperationalAudit"]
-    return {
+    coverage_keys = ("engine_observed", "evaluated_overlap_not_observed",
+                     "closed_overlap_only", "temporally_disjoint")
+    coverage = {
+        field: {key: count(audit[field].get(key)) for key in coverage_keys}
+        for field in ("occupied_window_coverage", "pending_window_coverage")
+        if isinstance(audit.get(field), dict)
+    }
+    return coverage | {
         # Never serialize dict keys or source values supplied by the engine.
         field: count(audit.get(field)) for field in (
             "pending_only_source_rows", "pending_only_seen_in_evaluated_windows",

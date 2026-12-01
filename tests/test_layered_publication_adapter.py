@@ -271,7 +271,7 @@ class LayeredPublicationTests(unittest.TestCase):
                   "include_seated_classes": True}
         course = {"course_id": "209809", "course_family": "Heartsaver"}
         inputs = {"sessions": [], "locations": [], **self.policy}
-        calculation = {"selected_windows": [], "projected_sources": [], "reports": []}
+        calculation = {"selected_windows": [], "projected_sources": [], "reports": [], "closed_windows": []}
         def reject_legacy(*args, **kwargs):
             raise AssertionError("legacy-only input called")
         def read_without_routes(path):

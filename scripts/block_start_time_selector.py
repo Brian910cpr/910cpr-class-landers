@@ -1286,7 +1286,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                 lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), (),
                 verified_demand_only=True)
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
-                calculation["projected_sources"], calculation["reports"], set(allowed_course_ids))
+                calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
+                selected=windows, closed=calculation["closed_windows"])
             if result.get("offers"):
                 raise BlockSelectorInputError("Operational rehearsal must not produce offers")
         else:
