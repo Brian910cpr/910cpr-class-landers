@@ -213,3 +213,49 @@ test('repeat checkout request cannot mutate a held offer with the same public id
  assert.equal(replay.ends,a.occupiedUntil);
  assert.equal(f.tally('hold'),1);
 });
+
+
+test('15-minute cutoff expires exact Stripe checkout before reopening inventory',async t=>{
+ const f=fixture(t), a=await admitted();
+ const id='cs_test_FixtureOne', hold=()=>f.held('one');
+ f.reserve(a,order('one'));payable(f,'one',id);
+ const {resolveNativeOfferExpiry}=await import('../supabase/functions/_shared/native-offer-expiry.mjs');
+ const s={object:'checkout.session',id,livemode:false,mode:'payment',amount_total:5500,currency:'usd',
+    payment_link:null,recovered_from:null,after_expiration:null,status:'open',payment_status:'unpaid'};
+ const calls=[];
+ const read=async key=>{calls.push(['read',key]);return s;};
+ const expire=async key=>{calls.push(['expire',key]);return {...s,status:'expired'};};
+ assert.equal((await resolveNativeOfferExpiry({hold:hold(),now:a.holdUntil-1,read,expire})).reason,'not_due');
+ assert.deepEqual(calls,[]);
+ const verdict=await resolveNativeOfferExpiry({hold:hold(),now:a.holdUntil,read,expire});
+ assert.deepEqual(verdict,{action:'release_unpaid',reason:'provider_expired_unpaid'});
+ assert.deepEqual(calls,[['read',id],['expire',id]]);
+ f.closeUnpaid('one',{now:a.holdUntil,verified:true,status:'expired_unpaid',provider:id});
+ assert.equal(f.held('one').state,'released');
+ assert.equal(f.tally('session'),0); assert.equal(f.tally('enrollment'),0); assert.equal(f.tally('outbox'),0);
+ const b=await admitted({course:'209806',holdUntil:a.holdUntil+900000});
+ f.other.reserve(b,{intent:'replacement',now:a.holdUntil,seats:1});
+});
+
+test('expiry protects pending payment or broken provider binding, handles lost expiry response',async()=>{
+ const {resolveNativeOfferExpiry}=await import('../supabase/functions/_shared/native-offer-expiry.mjs');
+ const id='cs_test_FixtureTwo', args={hold:{provider:id,subtotal:5500,currency:'usd',expires:100},now:100};
+ const s={object:'checkout.session',id,livemode:false,mode:'payment',amount_total:5500,currency:'usd',
+    payment_link:null,recovered_from:null,after_expiration:null,status:'open',payment_status:'unpaid'};
+ for(const override of [{livemode:true},{id:'cs_test_Other'},{amount_total:5400},{currency:'cad'},
+     {after_expiration:{recovery:{enabled:true}}},{recovered_from:'cs_test_Other'},
+     {payment_link:'plink_other'},{status:'complete'},{status:'expired',payment_status:'paid'}]){
+   let attempted=false;
+   const verdict=await resolveNativeOfferExpiry({...args,read:async()=>({...s,...override}),expire:async()=>{attempted=true;}});
+   assert.equal(verdict.action,'protect_hold');assert.equal(attempted,false);
+ }
+ for(const [snapshot,expected] of [[{...s,status:'expired'},'release_unpaid'],
+      [{...s,status:'complete',payment_status:'paid'},'verify_settlement'],
+      [{...s,status:'complete'},'protect_hold'],[s,'protect_hold'],[null,'protect_hold']]){
+   let count=0;
+   assert.equal((await resolveNativeOfferExpiry({...args,
+      read:async()=>{if(++count===1)return s;if(!snapshot)throw Error('timeout');return snapshot;},
+      expire:async()=>{throw Error('ambiguous response');}})).action,expected);
+   assert.equal(count,2);
+ }
+});

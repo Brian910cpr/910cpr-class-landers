@@ -147,3 +147,11 @@ unpaid expiry, and exactly-once class/enrollment/outbox for verified payment.
 No Stripe call, live order, or production storage is involved. This fixture is
 not the deployed transaction or a substitute for testing the PostgreSQL
 implementation and real provider event handling.
+
+## Stripe cutoff is not proof of expiry
+
+Stripe requires hosted Checkout `expires_at` to be at least 30 minutes after creation. At the 15-minute LanderWare boundary an isolated worker must retrieve the persisted session, attempt manual expiration if it is still open and unpaid, and re-retrieve after an ambiguous response. Keep the hold if the resulting state cannot be established, including when Checkout is complete but payment is in flight. A provider-reported paid state routes to the existing settlement verifier; it does not confirm a seat. Release only after an exact authenticated expired/unpaid result with recovery disabled. Apply release under the same order and resource locks, rechecking the persisted provider binding and payment state, then recompute inventory. Do not enable recovery links or reusable Payment Links for this path.
+
+The pure draft expiry adapter is sandbox-only and takes injected read/expire methods; fixture tests do not call Stripe. It neither implements a timer nor deploys a route. Verify this against a protected sandbox, including a payment racing manual expiration, before customer-facing activation.
+
+Stripe API references: [create](https://docs.stripe.com/api/checkout/sessions/create), [expire](https://docs.stripe.com/api/checkout/sessions/expire), [session state](https://docs.stripe.com/api/checkout/sessions/object).
