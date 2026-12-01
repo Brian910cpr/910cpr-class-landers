@@ -14,7 +14,7 @@ function fragment(begin, end) {
   return generator.slice(start, stop).replaceAll('{{', '{').replaceAll('}}', '}');
 }
 const loader = fragment('    let availabilityRequestId = 0;', '\n    loadResolvedAvailability();');
-const currentDates = fragment('    function currentPublicationDates()', '\n    function filteredDates()');
+const currentDates = fragment('    function currentPublicationOptions()', '\n    function filteredDates()');
 const click = fragment("        link.addEventListener('click', event =>", '\n        item.append');
 const past = '2000-01-01T00:00:00Z';
 const future = '2099-01-01T00:00:00Z';
@@ -27,7 +27,8 @@ function fixture(validUntil = future) {
 function box(data) {
   const context = {ResolvedSelectorAvailability: api, fetch: async () => ({ok: true, json: async () => data}),
     availabilityUrl: '/fixture', setAvailabilityMessage() {}, renderAll() {}, console, document: {hidden: false},
-    scheduleDates: [], resolvedAvailability: null, availabilityState: ''};
+    scheduleDates: [], resolvedAvailability: null, availabilityState: '',
+    nativeClassCapabilities: undefined, publicationOptions: {}, courseOptions: [], selectedCourseId: '', selectedSkillsContext: ''};
   context.availabilityReady = () => context.availabilityState === 'ready';
   vm.createContext(context);
   vm.runInContext(loader + currentDates, context);
@@ -134,4 +135,42 @@ test('repeated stale responses never revive expired offers and retry only on lat
   assert.equal(calls, 1); assert.deepEqual(ids(ctx.currentPublicationDates()), ['seated']);
   await ctx.refreshVisibleAvailability();
   assert.equal(calls, 2); assert.deepEqual(ids(ctx.currentPublicationDates()), ['seated']);
+});
+
+test('changing the actual family selector to an approved skills variant recovers its fresh native reservation', async () => {
+  for (const [family, contexts] of [
+    ['heartsaver', ['cpr-aed','first-aid-cpr-aed']], ['arc', ['arc-blended']], ['hsi', ['hsi-blended']],
+  ]) {
+    const data = fixture();
+    const date = data.dates[0].date, startTime = '10:00', location = 'Wilmington; Shipyard Blvd';
+    const query = new URLSearchParams({course:'509474',date,startTime,location,instructor:'Instructor'});
+    const course = {courseId:'509474',courseFamily:family,date,startTime,location,instructor:'Instructor',
+      offerType:'dynamic_appointment',availabilityBlockId:'fixture',publicSelectable:true,
+      durationMinutes:45,schedulerConsumptionMinutes:60,cleanupBufferMinutes:15,validUntil:future,
+      registrationUrl:'/register/skills-session/?'+query};
+    data.dates[0].startTimes[0].courses.push(course);
+    const ctx = box(data);
+    ctx.nativeClassCapabilities = {sessions:{}};
+    ctx.publicationOptions = {pagePath:'/'+family+'.html',familyContext:family};
+    ctx.courseOptions = [{courseId:'509474',fullWidth:true,skillsContexts:contexts.map(key=>({key}))}];
+    await ctx.loadResolvedAvailability();
+    assert.deepEqual(ids(ctx.currentPublicationDates()), []);
+    ctx.selectedCourseId = '509474';
+    if(contexts.length>1) {
+      assert.deepEqual(ids(ctx.currentPublicationDates()), []);
+      ctx.selectedSkillsContext = contexts[1];
+    }
+    assert.deepEqual(ids(ctx.currentPublicationDates()), ['509474']);
+    let clicked, prevented = 0;
+    ctx.day=data.dates[0]; ctx.slot=ctx.day.startTimes[0]; ctx.course=course;
+    ctx.link={addEventListener(_event, callback){clicked=callback;}};
+    ctx.isPastStart=()=>false;
+    ctx.loadResolvedAvailability=()=>{};
+    vm.runInContext(click, ctx);
+    clicked({preventDefault(){prevented++;}});
+    assert.equal(prevented, 0);
+    course.validUntil = past;
+    clicked({preventDefault(){prevented++;}});
+    assert.equal(prevented, 1);
+  }
 });
