@@ -70,7 +70,73 @@ def classify_rejections(reports):
     return counts
 
 
-def calculation_summary(payload):
+
+def geometry_summary(diagnostics, reference_time):
+    """Count distinct accepted geometries, never disclose the geometry itself."""
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo("America/New_York")
+    first = reference_time.astimezone(zone).date() if reference_time else None
+    private_anchors = {
+        str(row["source_event_id"]) for row in diagnostics.get("projected_sources", [])
+        if row.get("source_event_id") is not None
+        and row.get("gravity_disposition") == "candidate"
+        and (str(row.get("visibility") or "").casefold() in {"private", "unlisted", "internal"}
+             or row.get("public_direct_booking") is False)
+    }
+    geometries = {}
+    malformed = 0
+    for report in diagnostics.get("reports", []):
+        edges = {edge.get("id"): edge.get("side") for edge in report.get("edges", [])}
+        for candidate in report.get("accepted", []):
+            try:
+                start = _parse_instant(candidate["start"])
+                if start.tzinfo is None:
+                    raise ValueError("unscoped start")
+                start = start.astimezone(timezone.utc)
+                if any(not isinstance(candidate.get(key), str) or not candidate[key].strip()
+                       for key in ("course", "instructor", "location")):
+                    raise ValueError("missing geometry")
+                key = (candidate["course"], candidate["instructor"].strip().casefold(),
+                       candidate["location"], start)
+            except (KeyError, ValueError, TypeError, AttributeError):
+                malformed += 1
+                continue
+            tags = geometries.setdefault(key, set())
+            if candidate.get("mode") == "free":
+                tags.add("free_grid" if start.astimezone(zone).minute in (0, 30)
+                         and start.second == start.microsecond == 0 else "free_off_grid")
+            elif candidate.get("mode") == "barnacle":
+                tags.add("barnacle")
+                sides = {edges.get(edge) for edge in candidate.get("edge_ids", [])}
+                if "left" in sides:
+                    tags.add("before_anchor")
+                if "right" in sides:
+                    tags.add("after_anchor")
+                if not sides.intersection({"left", "right"}):
+                    tags.add("unknown_edge")
+                if private_anchors.intersection(map(str, candidate.get("source_ids", []))):
+                    tags.add("private_anchor_linked")
+            else:
+                tags.add("unknown_mode")
+    vocabulary = ("free_grid", "free_off_grid", "barnacle", "before_anchor",
+                  "after_anchor", "unknown_edge", "private_anchor_linked", "unknown_mode")
+
+    def aggregate(items):
+        tags = list(items)
+        return {"unique_geometries": len(tags),
+                **{tag: sum(tag in value for value in tags) for tag in vocabulary},
+                "mixed_free_and_barnacle": sum("barnacle" in value and
+                    bool(value.intersection({"free_grid", "free_off_grid"})) for value in tags)}
+
+    return {"all": aggregate(geometries.values()),
+            "next_three_local_days": None if first is None else aggregate(
+                value for key, value in geometries.items()
+                if first <= key[-1].astimezone(zone).date() < first + timedelta(days=3)),
+            "malformed_candidate_rows": malformed}
+
+
+def calculation_summary(payload, reference_time=None):
     """Fixed-schema counts only: no raw source, route, date or identity."""
     diagnostics = payload.get("layeredDiagnostics")
     if not isinstance(diagnostics, dict):
@@ -88,6 +154,7 @@ def calculation_summary(payload):
     return {
         "available": True,
         "pre_route_accepted": sum(len(report.get("accepted", [])) for report in reports),
+        "accepted_geometry": geometry_summary(diagnostics, reference_time),
         "pre_route_rejected": sum(len(report.get("rejected", [])) for report in reports),
         "pre_route_rejection_reason_candidate_counts": classify_rejections(reports),
         "failed_windows": count(diagnostics.get("counts", {}).get("failed_windows")),
@@ -153,7 +220,7 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 raw = build_block_schedule_page(config, **builder_kwargs)
             payload = apply_final_live_availability_guard(raw)
             page = summarize(payload, public_selector_availability_payload(payload))
-            page["calculation"] = calculation_summary(raw)
+            page["calculation"] = calculation_summary(raw, reference_time)
             if operational:
                 if page["rendered_choice_count"]:
                     raise RuntimeError("Operational calculation rendered a customer choice")

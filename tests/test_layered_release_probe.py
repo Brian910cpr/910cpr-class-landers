@@ -147,6 +147,33 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn(secret, json.dumps(summary))
         self.assertEqual(set(counts), set(probe.REJECTION_REASONS) | {"other", "missing_reason"})
 
+
+    def test_unique_geometry_counts_distinguish_edges_and_do_not_export_identities(self):
+        private = "private-fixture-anchor"
+        base = {"course": "fixture-course", "instructor": "fixture-instructor",
+                "location": "fixture-room", "start": "2026-12-01T15:00:00Z"}
+        left = dict(base, mode="barnacle", edge_ids=["left"], source_ids=[private])
+        right = dict(base, mode="barnacle", edge_ids=["right"], source_ids=[private])
+        free = dict(base, mode="free", start="2026-12-02T10:30:00-05:00")
+        later = dict(base, mode="free", start="2026-12-05T15:00:00Z")
+        report = {"accepted": [left, free, later, {"course": private}],
+                  "edges": [{"id": "left", "side": "left"}]}
+        other = {"accepted": [dict(right, start="2026-12-01T10:00:00-05:00")],
+                 "edges": [{"id": "right", "side": "right"}]}
+        diag = {"reports": [report, other], "projected_sources": [
+            {"source_event_id": private, "visibility": "private",
+             "gravity_disposition": "candidate"}]}
+        result = probe.geometry_summary(diag, datetime(2026,12,1,12,tzinfo=timezone.utc))
+        self.assertEqual(result["all"]["unique_geometries"], 3)
+        self.assertEqual(result["all"]["barnacle"], 1)
+        self.assertEqual(result["all"]["before_anchor"], 1)
+        self.assertEqual(result["all"]["after_anchor"], 1)
+        self.assertEqual(result["all"]["private_anchor_linked"], 1)
+        self.assertEqual(result["all"]["free_grid"], 2)
+        self.assertEqual(result["next_three_local_days"]["unique_geometries"], 2)
+        self.assertEqual(result["malformed_candidate_rows"], 1)
+        self.assertNotIn("fixture", json.dumps(result))
+
     def test_paired_probe_preserves_both_reports_after_one_mode_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
