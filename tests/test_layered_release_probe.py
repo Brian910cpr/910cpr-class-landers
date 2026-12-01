@@ -239,9 +239,11 @@ class ProbeTests(unittest.TestCase):
             packet.parent.mkdir(parents=True)
             packet.write_text('{"sessions":[]}')
             configs = {key: {} for key in probe.FAMILIES if key != 'acls'}
-            with patch.object(probe, 'ROOT', root), \\
-                 patch.object(probe, 'load_block_schedule_page_configs', return_value=configs), \\
-                 patch.object(probe, 'build_block_schedule_page') as builder:
+            with (
+                patch.object(probe, 'ROOT', root),
+                patch.object(probe, 'load_block_schedule_page_configs', return_value=configs),
+                patch.object(probe, 'build_block_schedule_page') as builder,
+            ):
                 with self.assertRaisesRegex(RuntimeError, 'incomplete'):
                     probe.run_paired()
                 builder.assert_not_called()
