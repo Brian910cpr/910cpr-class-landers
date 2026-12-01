@@ -185,6 +185,56 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertEqual(0, summary["positive_active_sessions"])
         self.assertEqual(0, summary["v1_identity_gap_positive"])
 
+    def test_positive_breakdown_keys_by_exact_audit_identity_and_excludes_empty(self):
+        def row(name, **overrides):
+            return demand(**(dict(canonical_session_id="private-test-" + name,
+                                  session_status="scheduled", active_registration_count=1,
+                                  count_available=True) | overrides))
+        rows = [
+            row("native", visibility="private", registration_backend="landerware",
+                operational_has_active_seat=True, external_class_id=None,
+                start_at="2026-09-15T16:00:00Z"),
+            row("exact-missing", external_class_id="missing-alias"),
+            row("unknown", external_class_id="unknown-alias",
+                canonical_recorded_registration_count=1, active_registration_count=None,
+                count_available=False, demand_basis="unknown", operational_has_active_seat=True),
+            row("stale-start", external_class_id="stale-alias", start_at="2026-09-15T16:00:00Z"),
+            row("conflict", external_class_id="conflicted-alias"),
+            row("empty", active_registration_count=0, operational_has_stale_commitment=True,
+                start_at="2026-09-17T16:00:00Z"),
+        ]
+        occurrences = [occurrence(session_id=alias) for alias in
+                       ("unknown-alias", "stale-alias", "conflicted-alias", "conflicted-alias")]
+        resolved, audit = resolve_canonical_demand(occurrences, rows)
+        result = summarize_positive_v1_attribution(rows, reversed(audit))
+        self.assertEqual(result["positive_active_sessions"], 5)
+        self.assertEqual(result["positive_attribution_split"], {
+            "matched": 0, "missing_exact_identity": 1, "missing_strict_identity": 1,
+            "stale_start": 1, "unknown_count": 1, "conflict": 1, "unaligned_audit": 0, "other": 0,
+        })
+        self.assertEqual(result["raw_operational_flags"], {
+            "scheduled_or_active_rows": 6, "active_seat_rows": 2,
+            "stale_commitment_only_rows": 1, "rows_without_either_flag": 3,
+        })
+        self.assertEqual(result["audit_alignment"], {
+            "projection_rows_without_unique_matching_audit": 0, "orphan_audit_rows": 0,
+        })
+        self.assertEqual(promote_seated_sessions(resolved), [])
+        self.assertNotIn("private-test-", repr(result))
+        self.assertNotIn("-alias", repr(result))
+
+    def test_unaligned_audit_does_not_invent_positive_match(self):
+        item = demand(session_status="active", count_available=True)
+        _, audit = resolve_canonical_demand([occurrence()], [item])
+        repeated = summarize_positive_v1_attribution([item], audit * 2)
+        self.assertEqual(repeated["positive_attribution_split"]["unaligned_audit"], 1)
+        self.assertEqual(repeated["matched_positive"], 0)
+        wrong = summarize_positive_v1_attribution([item], [dict(audit[0], external_class_id="wrong")])
+        self.assertEqual(wrong["audit_alignment"], {
+            "projection_rows_without_unique_matching_audit": 1, "orphan_audit_rows": 1,
+        })
+        self.assertEqual(wrong["positive_attribution_split"]["unaligned_audit"], 1)
+
     def test_protected_projection_source_has_required_contract_and_no_customer_fields(self):
         source = (Path(__file__).resolve().parents[1] / "supabase/functions/canonical-scheduling-demand/index.ts").read_text(encoding="utf-8")
         for field in (

@@ -11,14 +11,14 @@ TABS = [
         "slug": "bls",
         "icon": "/images/25-bls-new.png",
         "icon_alt": "BLS on-site training",
-        "panel_html": "<h2>BLS On-Site</h2><p>American Heart Association BLS Provider training delivered at your location. Ideal for healthcare offices, dental teams, clinics, and medical groups.</p><ul><li><strong>$700 for up to 12 participants</strong></li><li>We come to your location</li><li>Flexible scheduling</li><li>Approximately 2.5 hours</li></ul>",
+        "panel_html": "<h2>BLS On-Site</h2><p>American Heart Association BLS Provider training delivered at your location. Ideal for healthcare offices, dental teams, clinics, and medical groups.</p><ul><li>We come to your location</li><li>Flexible scheduling</li><li>Approximately 2.5 hours</li></ul>",
     },
     {
         "label": "HeartCode BLS Group Skills",
         "slug": "heartcode",
         "icon": "/images/hc_b.png",
         "icon_alt": "HeartCode BLS skills testing",
-        "panel_html": "<h2>HeartCode BLS Group Skills</h2><p>Blended package for offices that want online coursework plus a private on-site skills session.</p><ul><li><strong>$999 for up to 12 participants</strong></li><li>Includes HeartCode access and group skills testing</li><li>Completion certificates must be completed before the in-person session</li></ul>",
+        "panel_html": "<h2>HeartCode BLS Group Skills</h2><p>Blended package for offices that want online coursework plus a private on-site skills session.</p><ul><li>Includes HeartCode access and group skills testing</li><li>Completion certificates must be completed before the in-person session</li></ul>",
     },
     {
         "label": "First Aid / CPR / AED",
@@ -75,6 +75,7 @@ def build():
             tab_panels.append(f"<section data-keep-empty-tab='true' class='tab-panel{active}' id='{slug}'><div class='request-program-card'>{html}</div></section>")
 
         body = f"""
+<script src="/assets/group-training-flow.js?v=1"></script>
 <div class='card request-shell'>
   <header class='site-brand-bar'>
     <a class='site-brand-link' href='/index.html' aria-label='910CPR home'><img class='site-brand-logo' src='/images/logo.png' alt='910CPR logo' onerror="this.src='/images/910CPR_wave.jpg';this.onerror=null;"><span class='site-brand-wordmark'>910CPR</span></a>
@@ -83,11 +84,11 @@ def build():
   <section class='hero request-hero'>
     <div class='hero-main'>
       <div class='eyebrow'>Private Team Training</div>
-      <h1>Request On-Site Group Training</h1>
+      <h1>Ask about a class</h1>
       <p class='subhead'>Tell us what your team needs, where you need it, and when you’d like it. We’ll help match the right training option and scheduling path for your group.</p>
       <div class='request-hero-actions'>
         <a class='button primary' href='#request-form'>Start your request</a>
-        <a class='button secondary' href='/index.html'>Find an individual class</a>
+        <a class='button secondary' href='/group-training.html'>Group Training</a>
       </div>
     </div>
     <div class='hero-side'>
@@ -116,7 +117,7 @@ def build():
       <div class='request-form-head'>
         <div>
           <div class='eyebrow'>Request Details</div>
-          <h2>Tell us about your group</h2>
+          <h2>Tell us what training you need</h2>
         </div>
         <p class='muted'>Share the basics below and we’ll follow up with the best scheduling path for your team.</p>
       </div>

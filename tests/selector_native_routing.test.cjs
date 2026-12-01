@@ -4,16 +4,15 @@ const api=require('../docs/assets/resolved-selector-availability.js');const root
 const caps=JSON.parse(execFileSync('python',['-B','-c','import json;from scripts.build_bls_block_schedule_pilot import selector_registration_capabilities;print(json.dumps(selector_registration_capabilities()))'],{cwd:root,encoding:'utf8'}));
 const legacy=id=>'https://coastalcprtraining.enrollware.com/enroll?id='+id;
 function row(id='15026275'){const c=caps.sessions[id];return {courseId:c.courseId,courseName:'Synthetic BLS',offerType:'seated_class',date:c.date,startTime:c.startTime,location:c.location,appointmentUrl:legacy(id),registrationUrl:legacy(id)};}
-function request(action){assert.equal(action.mode,'request');assert.equal(action.label,'Request this class');assert.ok(action.href.startsWith('mailto:brian@910cpr.com?'));assert.match(action.notice,/No seat is reserved/);return new URL(action.href).searchParams.get('body');}
+function request(action){assert.equal(action.mode,'unavailable');assert.equal(action.href,'/classes/');}
 test('only previously approved sessions with exact course/day/time/public venue keep their own production checkout',()=>{
  assert.equal(Object.keys(caps.sessions).length,6);
  for(const id of Object.keys(caps.sessions)){const action=api.registrationAction(row(id),{},caps);assert.equal(action.mode,'native');assert.equal(action.href,'https://www.910cpr.com/register/?session='+id);assert.equal(new URL(action.href,'https://preview.pages.dev').origin,'https://www.910cpr.com');}
 });
 test('unsupported families and Skills without verified variant context receive context-specific requests, never external/dev fallbacks',()=>{
  for(const courseId of ['359474','209809','241108','209805','248288','448630','253768','252737','509474']){
-  const c={...row(),courseId,courseName:'Synthetic selected '+courseId,appointmentUrl:legacy('14732872'),registrationUrl:legacy('14732872')};const body=request(api.registrationAction(c,{pagePath:'/acls.html'},caps));
-  for(const value of [courseId,c.courseName,c.date,c.startTime,c.location,'14732872','https://www.910cpr.com/acls.html'])assert.ok(body.includes(value),value);
-  assert.match(body,/not a confirmed reservation/);assert.doesNotMatch(body,/enrollware|pages[.]dev/);
+  const c={...row(),courseId,appointmentUrl:legacy('14732872'),registrationUrl:legacy('14732872')};
+  request(api.registrationAction(c,{pagePath:'/acls.html'},caps));
  }
 });
 test('unknown owned routes and incomplete, conflicting, closed or tampered identities fail to request',()=>{
@@ -36,11 +35,11 @@ for family,config in g.load_block_schedule_page_configs().items():
  slot=dict(startTime='14:00',displayStartTime='2:00 PM',courses=[c]);day=dict(date='2031-01-01',displayDate='January 1,2031',startTimes=[slot])
  p=dict(pageKey=family,pageConfig=config,dates=[day],counts={},generatedAt='2030-12-30T10:00:00-05:00',validUntil='2031-01-02T10:00:00-05:00')
  a=g.render_html(p);b=g.render_html(p)
- result.append(dict(family=family,stable=a==b,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261119-request-containment2' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261130-verified-skills1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
- for(const r of rows){assert.ok(r.stable,r.family);assert.ok(r.action,r.family);assert.ok(r.version,r.family);assert.equal(r.bypass,false,r.family);assert.doesNotMatch(JSON.stringify(r.registry),/Room B|Shipyard Blvd - B/);}
+ for(const r of rows){assert.ok(r.stable,r.family);assert.ok(r.action,r.family);assert.ok(r.version,r.family);assert.equal(r.preview,r.family==='bls',r.family);assert.equal(r.bypass,false,r.family);assert.doesNotMatch(JSON.stringify(r.registry),/Room B|Shipyard Blvd - B/);}
 });
 
 function skillsRow(){const q=new URLSearchParams({course:'509474',date:'2026-11-20',startTime:'10:00',location:':: Wilmington; Shipyard Blvd',instructor:'Synthetic Instructor'});const url='https://www.910cpr.com/register/skills-session/?'+q;return {courseId:'509474',date:'2026-11-20',startTime:'10:00',location:'Wilmington; Shipyard Blvd',instructor:'Synthetic Instructor',publicSelectable:true,offerType:'dynamic_appointment',durationMinutes:45,schedulerConsumptionMinutes:60,cleanupBufferMinutes:15,availabilityBlockId:'synthetic-block',registrationUrl:url,appointmentUrl:url};}
@@ -54,4 +53,41 @@ test('Skills missing/mismatched variant, source identities or unsupported modes 
  for(const suffix of ['&skillsContext=cpr-aed&context=heartsaver','&context=heartsaver','&skillsContext=cpr-aed','&date=2026-11-21','&unknown=x'])request(api.registrationAction({...c,registrationUrl:c.registrationUrl+suffix},ctx,caps));
  for(const patch of [{publicSelectable:false},{location:'Other venue'},{instructor:'Other Instructor'},{durationMinutes:120},{isFull:true},{offerType:'unknown'},{courseId:'344085'},{registrationUrl:'https://preview.pages.dev/register/skills-session/'}])request(api.registrationAction({...c,...patch},ctx,caps));
  request(api.registrationAction(c,{},caps));
+});
+
+test('customer publication hides unsupported starts in a batch without hiding a verified native offer',()=>{
+ const keep=row('14996400'), rejected={...keep,offerType:'dynamic_appointment'};
+ const dates=[{date:keep.date,startTimes:[{startTime:keep.startTime,courses:[rejected,keep]},
+   {startTime:'12:30',courses:[rejected]}]}];
+ const out=api.datesForPublication(dates,'2026-12-02T23:59:59-05:00',Date.parse('2026-11-29T10:00:00-05:00'),caps);
+ assert.deepEqual(out[0].startTimes,[{startTime:keep.startTime,courses:[keep]}]);
+});
+
+test('only fresh, explicitly scoped BLS preview rows offer an email request; payment admission stays unchanged',()=>{
+ const keep=row('14996400'), preview={...keep,offerType:'dynamic_appointment',courseFamily:'BLS',startTime:'12:30'};
+ const o={showSchedulePreview:true}, ctx={...o,pagePath:'/bls.html'}, end='2026-12-02T23:59:59-05:00', before=Date.parse('2026-11-29T10:00:00-05:00');
+ const dates=[{date:keep.date,startTimes:[{startTime:keep.startTime,courses:[keep]},{startTime:'12:30',courses:[preview,{...preview,publicSelectable:false},{...preview,status:'closed'},{...preview,isFull:true}]}]}];
+ assert.equal(api.datesForPublication(dates,end,before,caps)[0].startTimes.length,1);
+ assert.deepEqual(api.datesForPublication(dates,end,before,caps,o)[0].startTimes[1].courses,[preview]);
+ assert.equal(api.datesForPublication(dates,end,Date.parse(end)+1,caps,o)[0].startTimes.length,1);
+ assert.equal(api.registrationAction(keep,ctx,caps).mode,'native');
+ const action=api.registrationAction(preview,ctx,caps);
+ assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request by email');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
+ request(api.registrationAction(preview,{...ctx,pagePath:'/pals.html'},caps));
+});
+
+test('each existing skills context survives the same projection that guards the calendar and click',()=>{
+ const t=Date.parse('2026-11-19T12:00:00Z'), lease='2026-11-19T12:15:00Z';
+ for(const [family,variant] of [['heartsaver','first-aid-cpr-aed'],['heartsaver','cpr-aed'],['arc','arc-blended'],['hsi','hsi-blended']]){
+  const course={...skillsRow(),courseFamily:family,validUntil:lease};
+  const ctx={pagePath:'/'+family+'.html',familyContext:family,skillsContext:variant,skillsContextVerified:true};
+  const dates=[{date:course.date,startTimes:[{startTime:course.startTime,courses:[course]}]}];
+  assert.equal(api.datesForPublication(dates,lease,t,caps,ctx).length,1,family);
+  const target=new URL(api.registrationAction(course,ctx,caps).href);
+  assert.equal(target.searchParams.get('context'),family);
+  assert.equal(target.searchParams.get('skillsContext'),variant);
+  assert.equal(api.datesForPublication(dates,lease,t,caps,{...ctx,skillsContextVerified:false}).length,0);
+  assert.equal(api.datesForPublication(dates,lease,t,caps,{...ctx,skillsContext:'unsupported'}).length,0);
+  assert.equal(api.datesForPublication(dates,lease,Date.parse(lease),caps,ctx).length,0);
+ }
 });

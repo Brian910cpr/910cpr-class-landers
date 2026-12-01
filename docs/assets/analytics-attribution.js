@@ -107,6 +107,46 @@
     });
   }
 
+  const SEEN_REQUEST_KEY = "lw_class_request_clicks_v1";
+  const seenRequests = new Set();
+  const PUBLIC_REQUEST_PATH = /^\/(?:bls|acls|pals|heartsaver|arc|hsi|family-cpr|schedule|uscg-elementary-first-aid-cpr)(?:\.html)?\/?$|^\/classes(?:\/(?:index|\d{1,12})\.html|\/)?$|^\/courses\/uscg-first-aid-cpr-aed(?:\.html)?\/?$/i;
+
+  function observeRequestClick(destination) {
+    if (!["www.910cpr.com", "910cpr.com"].includes(location.hostname)) return;
+    if (destination.protocol !== "mailto:" || destination.pathname.toLowerCase() !== "brian@910cpr.com" ||
+        !PUBLIC_REQUEST_PATH.test(location.pathname)) return;
+    const subject = /^Class request(?: (\d{1,12}))?$/.exec(destination.searchParams.get("subject") || "");
+    if (!subject) return;
+    const body = (destination.searchParams.get("body") || "").slice(0, 3000);
+    const sessionId = subject[1] || (/^Class reference: (\d{1,12})\r?$/m.exec(body) || [])[1];
+    const courseId = (/^Course ID: (\d{1,12})\r?$/m.exec(body) || [])[1];
+    const appointment = (/^Date: (\d{4}-\d{2}-\d{2})\r?$/m.exec(body) || [])[1];
+    const time = (/^Start: ((?:[01]\d|2[0-3]):[0-5]\d)\r?$/m.exec(body) || [])[1];
+    if (!sessionId && !(courseId && appointment && time)) return;
+    const sourcePath = location.pathname.toLowerCase();
+    const key = sessionId ? "s:" + sessionId : [sourcePath, courseId, appointment, time].join("|");
+    let prior = [];
+    try {
+      const value = JSON.parse(sessionStorage.getItem(SEEN_REQUEST_KEY) || "[]");
+      if (Array.isArray(value)) prior = value.slice(-149);
+    } catch (_) { /* In-memory dedupe still works when storage is unavailable. */ }
+    if (seenRequests.has(key) || prior.includes(key)) return;
+    seenRequests.add(key);
+    try { sessionStorage.setItem(SEEN_REQUEST_KEY, JSON.stringify([...prior,key])); } catch (_) {}
+    window.dataLayer = window.dataLayer || [];
+    // The live GTM container initializes the existing 910CPR Google tag.
+    // A plain custom dataLayer object has no forwarding trigger there.
+    function googleTag() { window.dataLayer.push(arguments); }
+    googleTag("event", "class_request_link_click", {
+      send_to: "G-45PBWBK7KR",
+      page_location: "https://www.910cpr.com" + sourcePath,
+      request_channel: "email_app",
+      source_path: sourcePath,
+      ...(courseId ? { course_id: courseId } : {}),
+      ...(sessionId ? { session_id: sessionId } : {}),
+    });
+  }
+
   if (isExcluded()) return;
 
   const acquisition = resolveAcquisition();
@@ -119,6 +159,10 @@
     decorateLink(link, acquisition);
     let destination;
     try { destination = new URL(link.href, location.href); } catch (_) { return; }
+    if (event.isTrusted === true && destination.protocol === "mailto:") {
+      observeRequestClick(destination);
+      return;
+    }
     if (!isEnrollware(destination)) return;
     link.dataset.attributionBeginRegistration = "1";
     window.dataLayer = window.dataLayer || [];
