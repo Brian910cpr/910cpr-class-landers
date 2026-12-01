@@ -18,7 +18,7 @@ PATHWAYS = [
         "art": "childcare",
         "body": "For workplace safety, childcare, schools, coaches, foster care, camps, and general CPR / first aid needs.",
         "courses": ["Heartsaver First Aid CPR AED", "Heartsaver CPR AED", "Pediatric First Aid CPR AED", "Family & Friends CPR"],
-        "links": [("Heartsaver dates", "/heartsaver.html"), ("Pediatric dates", "/heartsaver.html?program=Pediatric%20First%20Aid%20CPR%20AED%20Blended")],
+        "links": [("Heartsaver dates", "/heartsaver.html"), ("Pediatric in-person dates", "/heartsaver.html#pediatric-first-aid-cpr-aed-in-person"), ("Pediatric blended dates", "/heartsaver.html#pediatric-first-aid-cpr-aed")],
     },
     {
         "title": "American Red Cross Required",
