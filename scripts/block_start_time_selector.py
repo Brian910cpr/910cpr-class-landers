@@ -1197,6 +1197,13 @@ def route_shadow_counts(calculation, courses, windows, reference_now, url_for, p
               "legacy_route_only", "native_route_shaped_unproven", "other_route_unresolved")
     totals = {cid: dict.fromkeys(stages, 0) for cid in catalog}
     unknown_course_rows = 0
+    policy_vocabulary = ("course_id_disabled_by_public_offer_policy", "course_id_not_enabled_by_public_offer_policy",
+        "course_family_disabled_by_public_offer_policy", "course_family_not_enabled_by_public_offer_policy",
+        "start_minute_not_allowed_by_public_offer_policy", "outside_public_dynamic_hours",
+        "starts_before_current_time", "inside_minimum_lead_time", "outside_maximum_days_out",
+        "native_reservation_not_configured", "course_not_appointment_eligible", "family_not_allowed",
+        "location_not_allowed", "other")
+    policy_counts = {cid: dict.fromkeys(policy_vocabulary, 0) for cid in catalog}
     from scripts.layered_selector_adapter import aware
     for report in calculation["reports"]:
         window = origins[str(report["availability_window"])]
@@ -1213,6 +1220,8 @@ def route_shadow_counts(calculation, courses, windows, reference_now, url_for, p
                 reasons.append("family_not_allowed")
             if window.get("public_location_allowed") is False:
                 reasons.append("location_not_allowed")
+            for reason in {r if r in policy_vocabulary else "other" for r in reasons}:
+                policy_counts[cid][reason] += 1
             if aware(report["valid_until"]) <= aware(reference_now):
                 stage = "expired_coverage"
             elif "native_reservation_not_configured" in reasons:
@@ -1232,10 +1241,13 @@ def route_shadow_counts(calculation, courses, windows, reference_now, url_for, p
                     stage = "legacy_route_only"
             totals[cid][stage] += 1
     return {"basis": "accepted_rows_before_day_collapse", "by_course": totals,
-            "unknown_course_rows": unknown_course_rows}
+            "unknown_course_rows": unknown_course_rows,
+            "policy_reason_candidate_counts": policy_counts}
 
 
-def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None) -> dict[str, Any]:
+def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None, operational_route_shadow=False) -> dict[str, Any]:
+    if operational_route_shadow and not canonical_operational_probe:
+        raise BlockSelectorInputError("Route shadow requires the nonpublishing operational rehearsal")
     page_key = normalize_key(page_config.get("page_key"))
     if not page_key:
         raise BlockSelectorInputError("Block schedule page config is missing page_key")
@@ -1335,13 +1347,14 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             result = publish(calculation, page_config, selected_courses, windows, reference_now,
                 lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), (),
                 verified_demand_only=True)
-            # Diagnostic only: use the same local route construction and policy,
-            # but never admit a route or serialize a URL into the proof.
-            shadow_containers = active_containers(read_required_json(APPOINTMENT_CONTAINERS_PATH))
-            result["operationalRouteShadow"] = route_shadow_counts(
-                calculation, selected_courses, windows, reference_now,
-                lambda window, start, cid: find_url(window, start, cid, shadow_containers,
-                    loaded["location_resource_map"]), layered_public_reasons)
+            if operational_route_shadow:
+                # Diagnostic only: use the same local route construction and policy,
+                # but never admit a route or serialize a URL into the proof.
+                shadow_containers = active_containers(read_required_json(APPOINTMENT_CONTAINERS_PATH))
+                result["operationalRouteShadow"] = route_shadow_counts(
+                    calculation, selected_courses, windows, reference_now,
+                    lambda window, start, cid: find_url(window, start, cid, shadow_containers,
+                        loaded["location_resource_map"]), layered_public_reasons)
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
                 calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
                 selected=windows, closed=calculation["closed_windows"])

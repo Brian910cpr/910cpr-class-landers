@@ -213,7 +213,8 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
             if operational and canonical_path.read_bytes() != packet:
                 raise RuntimeError("Canonical packet changed during operational calculation")
             if operational:
-                raw = build_block_schedule_page(config, canonical_operational_probe=True, **builder_kwargs)
+                raw = build_block_schedule_page(config, canonical_operational_probe=True,
+                    operational_route_shadow=True, **builder_kwargs)
                 if raw.get("offers"):
                     raise RuntimeError("Operational calculation emitted a customer choice")
             else:

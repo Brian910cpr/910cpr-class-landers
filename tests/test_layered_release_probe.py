@@ -91,7 +91,7 @@ class ProbeTests(unittest.TestCase):
                  patch.object(probe, 'apply_final_live_availability_guard', return_value=payload), \
                  patch.object(probe, 'public_selector_availability_payload', return_value={'dates': []}):
                 probe.run(operational=True)
-                builder.assert_called_once_with({}, canonical_operational_probe=True)
+                builder.assert_called_once_with({}, canonical_operational_probe=True, operational_route_shadow=True)
                 proof = root / 'data/runtime/audit_previews/v2_release_probe/proof.json'
                 self.assertNotIn(private, proof.read_text())
                 result = json.loads(proof.read_text())
@@ -205,6 +205,8 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(summary["by_course"]["509474"]["expired_coverage"], 1)
         self.assertEqual(summary["unknown_course_rows"], 1)
         self.assertEqual(sum(sum(row.values()) for row in summary["by_course"].values()), 7)
+        self.assertEqual(summary["policy_reason_candidate_counts"]["103"]["other"], 1)
+        self.assertEqual(summary["policy_reason_candidate_counts"]["104"]["native_reservation_not_configured"], 1)
         self.assertNotIn(secret, json.dumps(summary))
         self.assertNotIn("https://", json.dumps(summary))
 
