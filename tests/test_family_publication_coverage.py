@@ -49,7 +49,7 @@ class CoverageCheckpointTests(unittest.TestCase):
                 'reason': 'missing directional travel rule'}]}, '2026-10-14')
         self.assertTrue(result['coverageAlert'])
         self.assertEqual(result['dayFailedWindows'], 1)
-        self.assertEqual(result['failedWindowReasons'], {'missing directional travel rule': 1})
+        self.assertEqual(result['failedWindowReasons'], {'restricted_or_unknown': 1})
 
     def test_counts_actual_nested_courses_and_does_not_invent_offers(self):
         result = summarize({'counts': {'failed_windows': 0}, 'dates': [
@@ -81,9 +81,9 @@ class CoverageCheckpointTests(unittest.TestCase):
         self.assertEqual([days[d]['publishedOffers'] for d in days], [2, 1, 0])
         self.assertEqual([days[d]['failedWindows'] for d in days], [0, 1, 0])
         self.assertEqual(days['2026-11-01']['failedWindowReasons'], {})
-        self.assertEqual(days['2026-11-02']['failedWindowReasons'], {'missing directional travel rule': 1})
+        self.assertEqual(days['2026-11-02']['failedWindowReasons'], {'restricted_or_unknown': 1})
         self.assertEqual(days['2026-11-03']['failedWindowReasons'], {})
-        self.assertEqual(summary['failedWindowReasons'], {'missing directional travel rule': 2})
+        self.assertEqual(summary['failedWindowReasons'], {'restricted_or_unknown': 2})
         self.assertEqual(days['2026-11-01']['perCourse'], {'bls': 2})
         self.assertEqual(days['2026-11-02']['publishedTimes'], ['12:00'])
         self.assertTrue(summary['coverageAlert'],
@@ -192,6 +192,22 @@ class CoverageCheckpointTests(unittest.TestCase):
                 self.assertFalse(reported['publicDiagnosticsSafe'])
         self.assertTrue(summarize({'reconciliationIssues': []}, '2026-12-06')['publicDiagnosticsSafe'])
 
+
+    def test_window_reason_summary_never_repeats_unapproved_values(self):
+        payload = {'counts': {'failed_windows': 4}, 'reconciliationIssues': [
+            {'reason': 'missing_directional_travel_rule', 'start': '2026-12-06'},
+            {'reason': 'PRIVATE_SENTINEL', 'start': '2026-12-06'},
+            {'reason': ['PRIVATE_SENTINEL'], 'start': '2026-12-06'},
+            'PRIVATE_SENTINEL']}
+        result = summarize(payload, '2026-12-06')
+        self.assertFalse(result['publicDiagnosticsSafe'])
+        self.assertTrue(result['coverageAlert'])
+        self.assertEqual(result['failedWindowReasons'],
+                         {'missing_directional_travel_rule': 1, 'restricted_or_unknown': 3})
+        self.assertEqual(result['nextThreeDays']['2026-12-06']['failedWindowReasons'],
+                         {'missing_directional_travel_rule': 1, 'restricted_or_unknown': 2})
+        self.assertNotIn('PRIVATE_SENTINEL', json.dumps(result))
+        self.assertFalse(summarize({'reconciliationIssues': {}}, '2026-12-06')['publicDiagnosticsSafe'])
 
     def test_host_observer_rejects_public_landscape_private_diagnostics(self):
         safe = {
@@ -327,6 +343,42 @@ class ScheduledObservationDateTests(unittest.TestCase):
                         self.assertTrue(family['coverageAlert'])
                     self.assertEqual(result['landscape']['dayCellResults'], {cell: 1})
                     self.assertIsNone(result['incident'])
+
+
+    def test_observer_entrypoint_redacts_unapproved_reasons_in_console_and_artifact(self):
+        sentinel = 'PRIVATE_FIXTURE_ONLY_SENTINEL'
+        day = '2026-12-06'
+        feed = {'counts': {'failed_windows': 4}, 'dates': [],
+                'reconciliationIssues': [
+                    {'reason': 'missing_directional_travel_rule', 'start': day},
+                    {'reason': sentinel, 'start': day},
+                    {'reason': [sentinel], 'start': day},
+                    sentinel]}
+        landscape = {'cells': [], 'sourcePages': {}}
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / 'observation.json'
+            def read_fixture(url, timeout):
+                return io.BytesIO(json.dumps(
+                    landscape if 'scheduling_landscape.json' in url else feed).encode())
+            argv = ['audit', '--live', '--day', day, '--output', str(output)]
+            with patch('sys.argv', argv), patch.object(audit, 'urlopen', side_effect=read_fixture) as mocked, \
+                    patch('sys.stdout', new_callable=io.StringIO) as stdout:
+                self.assertEqual(audit.main(), 1)
+                console = stdout.getvalue()
+            artifact = output.read_text(encoding='utf-8')
+            self.assertEqual(mocked.call_count, len(audit.FAMILIES) + 1)
+            self.assertNotIn(sentinel, console)
+            self.assertNotIn(sentinel, artifact)
+            self.assertIn('Unresolved scheduling coverage windows', console)
+            self.assertIn('Public selector diagnostic privacy gate', console)
+            report = json.loads(artifact)
+            printed = json.JSONDecoder().raw_decode(console)[0]
+            for family in audit.FAMILIES:
+                for result in (report['families'][family], printed[family]):
+                    self.assertEqual(result['failedWindowReasons'],
+                        {'missing_directional_travel_rule': 1, 'restricted_or_unknown': 3})
+                    self.assertFalse(result['publicDiagnosticsSafe'])
+                    self.assertTrue(result['coverageAlert'])
 
 
 if __name__ == '__main__':
