@@ -377,3 +377,23 @@ class ProbeTests(unittest.TestCase):
                     probe.run_paired(coverage_reference=reference)
                 builder.assert_not_called()
             self.assertEqual(list(output.iterdir()), [])
+
+    def test_scoped_travel_comparison_is_opt_in_and_uses_same_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'data/config/source.json'
+            source.parent.mkdir(parents=True)
+            source.write_text('{}')
+            def calculate(**kwargs):
+                output = root / 'data/runtime/audit_previews/v2_release_probe'
+                (output / kwargs['proof_name']).write_text('{}')
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run', side_effect=calculate) as builder:
+                probe.run_paired(compare_scoped_travel=True)
+                calls = [c.kwargs for c in builder.call_args_list]
+            self.assertEqual([c['proof_name'] for c in calls],
+                             ['ordinary.json', 'operational.json', 'scoped_travel.json'])
+            self.assertEqual([c.get('scoped_travel', False) for c in calls], [False, False, True])
+            self.assertEqual(len({c['reference_time'] for c in calls}), 1)
+            self.assertTrue(calls[-1]['operational'])
+        with self.assertRaisesRegex(ValueError, 'restricted'):
+            probe.run(scoped_travel=True)

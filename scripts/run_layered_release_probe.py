@@ -207,15 +207,25 @@ def operational_summary(payload):
          "global_hard_projection_verified": audit.get("global_hard_projection_verified") is True}
 
 
-def run(*, operational=False, reference_time=None, proof_name='proof.json', require_all_families=False):
+def run(*, operational=False, reference_time=None, proof_name='proof.json', require_all_families=False,
+        scoped_travel=False):
+    if scoped_travel and not operational:
+        raise ValueError("Travel comparison is restricted to the nonpublishing operational probe")
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
     policy_path = ROOT / "data/config/layered_scheduling_policy.json"
     original = policy_path.read_bytes()
     policy = json.loads(original)
     policy["mode"] = "active_local_v2"
+    if scoped_travel:
+        policy["probe_scope_distant_travel"] = True
+    else:
+        policy.pop("probe_scope_distant_travel", None)
     result = dict(observed_at=datetime.now(timezone.utc).isoformat(), published=False,
                   release_passed=False, phase="operational_diagnostic" if operational else "diagnostic_only", pages={})
+    if scoped_travel:
+        result["scoped_travel_hypothesis"] = True
+    closure_sets = {}
     try:
         policy_path.write_text(json.dumps(policy), encoding="utf-8")
         snapshot = json.loads((ROOT / "data/audit/live_availability_snapshot_preview.json").read_text())
@@ -249,11 +259,25 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 if page["rendered_choice_count"]:
                     raise RuntimeError("Operational calculation rendered a customer choice")
                 page["operational"] = operational_summary(raw)
+                closures = raw.get("layeredDiagnostics", {}).get("closed_windows")
+                if isinstance(closures, list):
+                    # Internal identity comparison only; never serialize keys or bounds.
+                    closure_sets[key] = {(
+                        row.get("window_id"), row.get("person_id"), row.get("start"), row.get("end")
+                    ) for row in closures
+                        if row.get("reason") == "missing_directional_travel_rule"}
                 if "operationalRouteShadow" in raw:
                     page["route_shadow"] = raw["operationalRouteShadow"]
             result["pages"][key] = page
         if operational and canonical_path.read_bytes() != packet:
             raise RuntimeError("Canonical packet changed during operational calculation")
+        if operational and set(closure_sets) == set(configs) and closure_sets:
+            sets = list(closure_sets.values())
+            result["shared_travel_window_counts"] = {
+                "distinct": len(set.union(*sets)),
+                "common_to_every_family": len(set.intersection(*sets)),
+                "sum_family_counts": sum(map(len, sets)),
+            }
         result["calculation_completed"] = bool(result["pages"])
         result["all_configured_families_evaluated"] = set(result["pages"]) == FAMILIES
     finally:
@@ -281,13 +305,13 @@ def input_fingerprint():
     return digest.digest()
 
 
-def run_paired(*, coverage_reference=None):
+def run_paired(*, coverage_reference=None, compare_scoped_travel=False):
     """Both modes use one selector clock and the same fetched, immutable inputs."""
     reference = coverage_reference if coverage_reference is not None else datetime.now(timezone.utc)
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
     # Never upload an earlier run as evidence if the current source gate fails.
-    for name in ("ordinary.json", "operational.json", "paired.json"):
+    for name in ("ordinary.json", "operational.json", "scoped_travel.json", "paired.json"):
         (output / name).unlink(missing_ok=True)
     if coverage_reference is not None:
         # Recheck at the point of consumption, not just the earlier network fetch.
@@ -296,15 +320,19 @@ def run_paired(*, coverage_reference=None):
         validate_scan_coverage(validate_payload(packet), protected_scan_dates(reference))
     baseline = input_fingerprint()
     dispositions = {}
-    for operational, name in ((False, "ordinary"), (True, "operational")):
+    modes = [(False, "ordinary"), (True, "operational")]
+    if compare_scoped_travel:
+        modes.append((True, "scoped_travel"))
+    for operational, name in modes:
         proof = output / (name + ".json")
         proof.unlink(missing_ok=True)
         unchanged_before = input_fingerprint() == baseline
         completed = False
         try:
             if unchanged_before:
+                options = {"scoped_travel": True} if name == "scoped_travel" else {}
                 run(operational=operational, reference_time=reference, proof_name=proof.name,
-                    require_all_families=True)
+                    require_all_families=True, **options)
                 completed = True
         except Exception:
             # A failure must not prevent the independent second mode.
@@ -328,11 +356,15 @@ if __name__ == "__main__":
         mode.add_argument("--operational", action="store_true")
         mode.add_argument("--paired", action="store_true")
         parser.add_argument("--coverage-reference", type=_parse_instant)
+        parser.add_argument("--compare-scoped-travel", action="store_true")
         args = parser.parse_args()
+        if args.compare_scoped_travel and not args.paired:
+            parser.error("--compare-scoped-travel requires --paired")
         if args.coverage_reference is not None and not args.paired:
             parser.error("--coverage-reference requires --paired")
         if args.paired:
-            run_paired(coverage_reference=args.coverage_reference)
+            run_paired(coverage_reference=args.coverage_reference,
+                       compare_scoped_travel=args.compare_scoped_travel)
         else:
             run(operational=args.operational)
     except Exception:

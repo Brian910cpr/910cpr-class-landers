@@ -354,7 +354,7 @@ jobs:
       - name: Build seated schedule from the bounded canonical fetch
         run: python -B -m scripts.build_schedule_future
       - name: Compare ordinary and strict V2 without publication
-        run: python -B -m scripts.run_layered_release_probe --paired --coverage-reference "$PROBE_REFERENCE"
+        run: python -B -m scripts.run_layered_release_probe --paired --compare-scoped-travel --coverage-reference "$PROBE_REFERENCE"
       - name: Summarize protected proof without exposing schedules
         run: |
           python -B - <<'PY'
@@ -364,7 +364,7 @@ jobs:
           root = Path("data/runtime/audit_previews/v2_release_probe")
           families = ("bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg_first_aid_cpr_aed")
           print("Diagnostic rehearsal only: not published and not a checkout test.")
-          for mode in ("ordinary", "operational"):
+          for mode in ("ordinary", "operational", "scoped_travel"):
               payload = json.loads((root / f"{mode}.json").read_text(encoding="utf-8"))
               for family in families:
                   page = payload["pages"][family]
@@ -380,6 +380,7 @@ jobs:
           path: |
             data/runtime/audit_previews/v2_release_probe/ordinary.json
             data/runtime/audit_previews/v2_release_probe/operational.json
+            data/runtime/audit_previews/v2_release_probe/scoped_travel.json
             data/runtime/audit_previews/v2_release_probe/paired.json
           if-no-files-found: warn
           retention-days: 7

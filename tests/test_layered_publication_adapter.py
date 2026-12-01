@@ -60,6 +60,29 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_scoped_travel_trial_keeps_near_unknown_route_and_global_projection(self):
+        source = dict(source_event_id='fixture-offsite', start=self.at(24,'09:00').isoformat(),
+                      end=self.at(24,'10:00').isoformat(), instructor='Brian Ennis',
+                      location='fixture-unmapped-offsite', resource='fixture-unmapped-offsite',
+                      source_file='canonical_class_sessions', visibility='private',
+                      count_available=True, active_registration_count=1)
+        self.sources.append(source)
+        self.policy['probe_scope_distant_travel'] = True
+        def strict():
+            return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                self.policy.get('travel_minutes'),strict_source_identity=True)
+        distant = strict()
+        self.assertEqual(distant['counts']['evaluated_windows'], 1)
+        self.assertEqual(distant['projected_sources'][0]['active_registration_count'], 1)
+        source.update(start=self.at(11,'09:00').isoformat(), end=self.at(11,'10:00').isoformat())
+        nearby = strict()
+        self.assertEqual(nearby['counts']['failed_windows'], 1)
+        self.assertEqual(nearby['closed_windows'][0]['reason'], 'missing_directional_travel_rule')
+        source.update(start=self.at(24,'09:00').isoformat(), end=self.at(24,'10:00').isoformat())
+        # Ordinary mode cannot use the diagnostic switch even if set.
+        self.assertEqual(self.calculation()['counts']['failed_windows'], 1)
+
     def test_strict_seated_admission_requires_exact_source_and_independent_route(self):
         row = self.add(11,'12:00','13:00',count=1,visibility='public',
                        public_direct_booking=True,kind='paid',

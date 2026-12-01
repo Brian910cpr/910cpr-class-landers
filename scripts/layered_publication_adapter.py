@@ -106,8 +106,16 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                 start, end = aware(source["start"]), aware(source["end"])
                 if end <= start:
                     raise ValueError("unresolved duration")
-                # Keep known intervals outside the window: travel and block edges
-                # may affect the boundary even without literal overlap.
+                # The restricted probe can test the older conservative horizon
+                # candidate without changing the ordinary publication path.
+                # This is a hypothesis, not a verified travel duration.
+                if strict_source_identity and policy.get("probe_scope_distant_travel") is True:
+                    durations = [v for v in (travel_minutes or {}).values()
+                                 if type(v) in (int, float) and v >= 0]
+                    horizon = timedelta(minutes=max(48 * 60, 24 * 60 + max(durations, default=0)))
+                    if (end.astimezone(timezone.utc) < ws.astimezone(timezone.utc) - horizon
+                            or start.astimezone(timezone.utc) > we.astimezone(timezone.utc) + horizon):
+                        continue
                 relevant.append(source)
             except (KeyError, TypeError, ValueError):
                 scope = source.get("uncertainty_scope", {})
