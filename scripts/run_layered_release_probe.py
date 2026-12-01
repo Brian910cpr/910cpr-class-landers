@@ -73,7 +73,7 @@ def operational_summary(payload):
          "global_hard_projection_verified": audit.get("global_hard_projection_verified") is True}
 
 
-def run(*, operational=False, reference_time=None, proof_name='proof.json'):
+def run(*, operational=False, reference_time=None, proof_name='proof.json', require_all_families=False):
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
     policy_path = ROOT / "data/config/layered_scheduling_policy.json"
@@ -93,6 +93,8 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json'):
         configs = load_block_schedule_page_configs()
         if not set(configs).issubset(FAMILIES):
             raise ValueError("Unexpected probe family key")
+        if require_all_families and set(configs) != FAMILIES:
+            raise ValueError("Missing required probe family configuration")
         builder_kwargs = {} if reference_time is None else {'probe_reference_time': reference_time}
         if reference_time is not None:
             result['reference_time'] = reference_time.isoformat()
@@ -145,14 +147,17 @@ def input_fingerprint():
 def run_paired(*, coverage_reference=None):
     """Both modes use one selector clock and the same fetched, immutable inputs."""
     reference = coverage_reference if coverage_reference is not None else datetime.now(timezone.utc)
+    output = ROOT / "data/runtime/audit_previews/v2_release_probe"
+    output.mkdir(parents=True, exist_ok=True)
+    # Never upload an earlier run as evidence if the current source gate fails.
+    for name in ("ordinary.json", "operational.json", "paired.json"):
+        (output / name).unlink(missing_ok=True)
     if coverage_reference is not None:
         # Recheck at the point of consumption, not just the earlier network fetch.
         # The packet is fingerprinted below and must remain identical for both modes.
         packet = json.loads((ROOT / "data/runtime/canonical_scheduling_demand.json").read_text())
         validate_scan_coverage(validate_payload(packet), protected_scan_dates(reference))
     baseline = input_fingerprint()
-    output = ROOT / "data/runtime/audit_previews/v2_release_probe"
-    output.mkdir(parents=True, exist_ok=True)
     dispositions = {}
     for operational, name in ((False, "ordinary"), (True, "operational")):
         proof = output / (name + ".json")
@@ -161,7 +166,8 @@ def run_paired(*, coverage_reference=None):
         completed = False
         try:
             if unchanged_before:
-                run(operational=operational, reference_time=reference, proof_name=proof.name)
+                run(operational=operational, reference_time=reference, proof_name=proof.name,
+                    require_all_families=True)
                 completed = True
         except Exception:
             # A failure must not prevent the independent second mode.

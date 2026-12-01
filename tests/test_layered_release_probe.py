@@ -225,3 +225,49 @@ class ProbeTests(unittest.TestCase):
                 probe.run_paired(coverage_reference=reference)
                 self.assertEqual(builder.call_count, 2)
                 self.assertTrue(all(call.kwargs['reference_time'] == reference for call in builder.call_args_list))
+
+    def test_paired_probe_cannot_report_complete_for_missing_family(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy = root / 'data/config/layered_scheduling_policy.json'
+            policy.parent.mkdir(parents=True)
+            policy.write_text('{"mode":"shadow"}')
+            snapshot = root / 'data/audit/live_availability_snapshot_preview.json'
+            snapshot.parent.mkdir(parents=True)
+            snapshot.write_text('{}')
+            packet = root / 'data/runtime/canonical_scheduling_demand.json'
+            packet.parent.mkdir(parents=True)
+            packet.write_text('{"sessions":[]}')
+            configs = {key: {} for key in probe.FAMILIES if key != 'acls'}
+            with patch.object(probe, 'ROOT', root), \\
+                 patch.object(probe, 'load_block_schedule_page_configs', return_value=configs), \\
+                 patch.object(probe, 'build_block_schedule_page') as builder:
+                with self.assertRaisesRegex(RuntimeError, 'incomplete'):
+                    probe.run_paired()
+                builder.assert_not_called()
+            output = root / 'data/runtime/audit_previews/v2_release_probe'
+            pair = json.loads((output / 'paired.json').read_text())
+            for mode in ('ordinary', 'operational'):
+                self.assertFalse(pair['modes'][mode]['calculation_completed'])
+                self.assertTrue(pair['modes'][mode]['proof_present'])
+                self.assertEqual(json.loads((output / (mode + '.json')).read_text())['pages'], {})
+            self.assertEqual(json.loads(policy.read_text())['mode'], 'shadow')
+
+    def test_invalid_protected_coverage_removes_previous_run_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'data/runtime/audit_previews/v2_release_probe'
+            output.mkdir(parents=True)
+            for name in ('ordinary.json', 'operational.json', 'paired.json'):
+                (output / name).write_text('{"calculation_completed":true}')
+            packet = root / 'data/runtime/canonical_scheduling_demand.json'
+            reference = datetime.now(timezone.utc)
+            packet.write_text(json.dumps({
+                'schema_version': '910cpr-canonical-scheduling-demand.v1',
+                'generated_at': reference.isoformat(), 'sessions': [],
+            }))
+            with patch.object(probe, 'ROOT', root), patch.object(probe, 'run') as builder:
+                with self.assertRaisesRegex(ValueError, 'Missing verified canonical scan coverage'):
+                    probe.run_paired(coverage_reference=reference)
+                builder.assert_not_called()
+            self.assertEqual(list(output.iterdir()), [])
