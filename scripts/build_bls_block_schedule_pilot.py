@@ -46,12 +46,17 @@ def selector_registration_capabilities() -> dict[str, Any]:
 
 def selector_registration_action_script(page_path: str) -> str:
     return f'''        const action = ResolvedSelectorAvailability.registrationAction(course, {{date:selectedDate, startTime:slot.startTime,
-          pagePath:{json.dumps(page_path)}, familyContext:{json.dumps('heartsaver' if page_path.lower() == '/heartsaver.html' else '')},
-          skillsContext:selectedSkillsContext,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}}, nativeClassCapabilities);
-        link.href = action.href;
+          ...currentPublicationOptions()}}, nativeClassCapabilities);
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
+        if (action.mode === 'schedule-preview') {{
+          link.classList.remove('register-link');
+          const cue = document.createElement('div');
+          cue.className = 'schedule-cue';
+          cue.textContent = 'Possible start time';
+          summary.prepend(cue);
+        }}
         if (requestNotice) {{
           requestNotice.className = 'registration-request-notice';
           requestNotice.textContent = action.notice;
@@ -1434,7 +1439,10 @@ def render_html(payload: dict[str, Any]) -> str:
     explanation = html.escape(str(page_config.get("explanation") or ""))
     selector_intro = html.escape(str(page_config.get("selector_intro") or "Pick the option you need, then choose a date and start time."))
     registration_heading = html.escape(str(page_config.get("registration_heading") or "Register"))
-    registration_note = html.escape(str(page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
+    registration_note = html.escape(str(
+        "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
+        if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
+        else page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
     documentation_note = page_config.get("documentation_note", {})
     student_note = html.escape(str(page_config.get("student_note") or ""))
     context_html = ""
@@ -1661,13 +1669,16 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261119-request-containment2"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
     const availabilityUrl = {availability_url_json};
     const courseOptions = {course_options_json};
     const nativeClassCapabilities = {json.dumps(selector_registration_capabilities())};
+    const showSchedulePreview = {json.dumps(str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html")};
+    const publicationOptions = {{showSchedulePreview, pagePath:{json.dumps(public_page_path)},
+      familyContext:{json.dumps({'/heartsaver.html':'heartsaver','/arc.html':'arc','/hsi.html':'hsi'}.get(public_page_path.lower(), ''))}}};
     const optionGroups = {option_groups_json};
     const asapOptionLabel = {compare_label_json};
     const unsupportedOptions = {unsupported_options_json};
@@ -1934,9 +1945,19 @@ def render_html(payload: dict[str, Any]) -> str:
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }}
 
+    function currentPublicationOptions() {{
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {{...publicationOptions, skillsContext,
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
+    }}
+
     function currentPublicationDates() {{
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }}
 
@@ -2341,8 +2362,8 @@ def render_html(payload: dict[str, Any]) -> str:
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? 'additional options at ' + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
-            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : 'Available.'));
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {{
               if (!isSelectableDate(available)) {{
@@ -2411,7 +2432,7 @@ def render_html(payload: dict[str, Any]) -> str:
         }}
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : ' available option') + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {{
           if (isPastStart(day, slot)) {{
@@ -2480,18 +2501,18 @@ def render_html(payload: dict[str, Any]) -> str:
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
 {selector_registration_action_script(str(page_config.get("output_path", "docs/bls.html")).removeprefix("docs"))}
         link.addEventListener('click', event => {{
           if (!availabilityReady() || isPastStart(day, {{...slot, courses: [course]}}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{{...day, startTimes: [{{...slot, courses: [course]}}]}}], resolvedAvailability?.validUntil
+                [{{...day, startTimes: [{{...slot, courses: [course]}}]}}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {{
             event.preventDefault();
             loadResolvedAvailability();
           }}
         }});
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       }});
@@ -2588,7 +2609,7 @@ def render_html(payload: dict[str, Any]) -> str:
         }}
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, publicationOptions);
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();

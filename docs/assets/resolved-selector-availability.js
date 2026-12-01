@@ -11,15 +11,20 @@
     course = course || {};
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
-    // Preserve only the explicitly selected Heartsaver Skills variants. This is
-    // a reservation path; choices/reserve still revalidate on the server.
-    const skillsVariants = ['cpr-aed', 'first-aid-cpr-aed'];
+    // The already-deployed skills service validates current availability again.
+    const skillsByPage = {
+      '/heartsaver.html': ['heartsaver', ['cpr-aed', 'first-aid-cpr-aed']],
+      '/arc.html': ['arc', ['arc-blended']],
+      '/hsi.html': ['hsi', ['hsi-blended']],
+    };
+    const skillsPage = skillsByPage[String(context.pagePath || '').toLowerCase()];
     const venue = value => ['Wilmington; Shipyard Blvd', ':: Wilmington; Shipyard Blvd'].includes(value)
       ? 'Wilmington; Shipyard Blvd' : '';
-    if (String(course.courseId) === '509474' && context.familyContext === 'heartsaver' &&
-        skillsVariants.includes(context.skillsContext) && context.skillsContextVerified === true &&
+    if (String(course.courseId) === '509474' && skillsPage && skillsPage[0] === context.familyContext &&
+        (!course.courseFamily || String(course.courseFamily).toLowerCase() === skillsPage[0]) &&
+        skillsPage[1].includes(context.skillsContext) && context.skillsContextVerified === true &&
         /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && Number.isFinite(startMinutes(time)) &&
-        String(context.pagePath || '').toLowerCase() === '/heartsaver.html' && course.publicSelectable === true &&
+        course.publicSelectable === true &&
         ['seated_class', 'dynamic_appointment'].includes(course.offerType) && course.durationMinutes === 45 &&
         course.schedulerConsumptionMinutes === 60 && course.cleanupBufferMinutes === 15 &&
         venue(course.location) && course.instructor && course.availabilityBlockId && !course.isFull &&
@@ -41,7 +46,7 @@
       });
       if (valid) {
         const q = new URLSearchParams({course:'509474',date,startTime:time,location:venue(course.location),
-          instructor:course.instructor,skillsContext:context.skillsContext,context:'heartsaver'});
+          instructor:course.instructor,skillsContext:context.skillsContext,context:context.familyContext});
         return {mode:'skills-reservation',href:'https://www.910cpr.com/register/skills-session/?'+q,
           label:'Schedule skills session',notice:'Skills reservation only. This form does not collect payment.'};
       }
@@ -73,6 +78,20 @@
         date === cap.date && Number.isFinite(startMinutes(time)) && startMinutes(time) === startMinutes(cap.startTime) &&
         course.location === cap.location) {
       return {mode:'native',href:'https://www.910cpr.com/register/?session='+encodeURIComponent(sid),label:'Register',notice:''};
+    }
+    if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
+        previewEligible(course, date, time)) {
+      const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
+      const subject = 'BLS class request: ' + date + ' ' + time;
+      const body = [
+        'I would like to request this class. I understand this is not a confirmed reservation.',
+        '', 'Course: ' + clean(course.courseName || 'AHA BLS'),
+        'Course ID: ' + clean(course.courseId), 'Date: ' + date, 'Start: ' + time + ' Eastern',
+        'Duration: ' + clean(course.durationMinutes || 'Not supplied') + ' minutes',
+        'Location: ' + clean(course.location), '', 'My name: '
+      ].join('\r\n');
+      return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
+        label:'Request by email',notice:'This sends a request, not a reservation. 910CPR will confirm availability.'};
     }
     return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
   }
@@ -185,7 +204,17 @@
     throw lastError;
   }
 
-  function datesForPublication(dates, validUntil, instant = Date.now(), capabilities) {
+  function previewEligible(course, date, time) {
+    return course.offerType === 'dynamic_appointment' && course.publicSelectable !== false &&
+      !course.isFull && !['closed','full','cancelled','canceled','completed'].includes(
+        String(course.registrationStatus || course.registration_status || course.status || '').toLowerCase()) &&
+      String(course.courseFamily || '').toUpperCase() === 'BLS' &&
+      course.date === date && course.startTime === time &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) &&
+      Number.isFinite(startMinutes(time)) && ['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location);
+  }
+
+  function datesForPublication(dates, validUntil, instant = Date.now(), capabilities, options = {}) {
     const live = value => Number.isFinite(Date.parse(value)) && Date.parse(value) > instant;
     // Existing classic-script family pages supply the verified capabilities.
     const cap = capabilities ?? (typeof nativeClassCapabilities !== 'undefined' ? nativeClassCapabilities : null);
@@ -193,7 +222,14 @@
       startTimes: (day.startTimes || []).map(slot => ({...slot,
         courses: (slot.courses || []).filter(course => {
           if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
-          return !cap || registrationAction(course, {date:day.date,startTime:slot.startTime}, cap).mode === 'native';
+          if (!cap && !options.skillsContextVerified) return true;
+          const mode = registrationAction(course, {
+            pagePath:options.pagePath, familyContext:options.familyContext,
+            skillsContext:options.skillsContext, skillsContextVerified:options.skillsContextVerified,
+            date:day.date, startTime:slot.startTime,
+          }, cap || {}).mode;
+          return mode === 'native' || mode === 'skills-reservation' ||
+            (options.showSchedulePreview === true && previewEligible(course, day.date, slot.startTime));
         }),
       })).filter(slot => slot.courses.length),
     })).filter(day => day.startTimes.length);
