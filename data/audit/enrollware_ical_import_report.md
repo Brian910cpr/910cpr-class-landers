@@ -1,12 +1,12 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-01T17:57:51.990041-05:00`
+- Generated at: `2026-12-01T18:07:58.740144-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `152`
-- Public sessions created: `152`
+- iCal events read: `153`
+- Public sessions created: `153`
 - Skipped events: `0`
 - Registration unavailable sessions marked not direct-bookable: `135`
-- Unmapped sessions: `2`
+- Unmapped sessions: `3`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
 - Stale manual/Class Report sessions excluded: `0`
@@ -78,3 +78,4 @@ They remain separate registration-signal/audit inputs only.
 
 - `14344219`: AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification (2026-09-23T17:00:00-04:00)
 - `11341058`: AHA - BLS Instructor Renewal (2026-12-01T00:00:00-05:00)
+- `15137765`: AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification (2026-12-01T17:00:00-05:00)
