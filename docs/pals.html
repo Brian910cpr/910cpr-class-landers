@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AHA PALS Certification &amp; Renewal in Wilmington, NC | 910CPR</title>
-  <meta name="description" content="Compare AHA PALS initial, renewal and HeartCode skills training in Wilmington, NC. Request a class; 910CPR confirms the date and time.">
+  <meta name="description" content="Compare AHA PALS initial, renewal and HeartCode skills training in Wilmington, NC. See dates when verified online openings are available.">
   <link rel="canonical" href="https://www.910cpr.com/pals.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
   <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
@@ -236,6 +236,7 @@
       border-radius: 9px;
       display: block;
     }
+    .course-selector-footer img.group-card-art-contained { object-fit: contain; object-position: center; background: var(--band); }
     .course-selector-footer h3 { margin: 0 0 4px; }
     .course-selector-footer p { margin: 0; }
     .course-selector-footer a {
@@ -882,7 +883,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <div class="course-selector-top">
           <div>
             <h2>Choose your class</h2>
-            <p class="muted">Choose an option, date and start time to request a class.</p>
+            <p class="muted">Choose a course to see verified dates and start times.</p>
           </div>
           <div class="option-tools">
             
@@ -899,7 +900,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
         </div>
-
+        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/pals_general.png" width="450" height="450" loading="lazy" alt="AHA Pediatric Advanced Life Support artwork" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">PALS Group</h3>
+            <p>Request American Heart Association pediatric advanced life support training for your team. We’ll confirm instructor availability.</p>
+          </div>
+          <a href="/group-training.html#group-pals">Request Group Training</a>
+        </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
       <div id="calendar-time-filters"></div>
@@ -913,8 +921,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div id="start-list" class="button-list"></div>
         </div>
         <div class="panel">
-          <h2>Request a class</h2>
-          <p class="register-note">910CPR will confirm the date and time. Your request does not reserve a seat.</p>
+          <h2>Registration</h2>
+          <p class="register-note">No time shown? There are no verified online openings for this option right now.</p>
           <div id="course-list" class="course-list"></div>
         </div>
       </div>
@@ -927,7 +935,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       
       <div class="page-note">
         <h2>Choose the PALS path that matches your requirement</h2>
-        <p>Compare the three public AHA PALS paths in Wilmington and request a class. 910CPR will confirm the date and time.</p>
+        <p>Compare the three public AHA PALS paths in Wilmington. Only verified online openings appear on the calendar.</p>
         <ul><li>PALS Provider is the complete instructor-led path for initial certification or an expired card.</li><li>PALS Renewal is the focused classroom path for currently certified providers.</li><li>HeartCode PALS begins with AHA online coursework and finishes with an in-person skills session.</li></ul>
       </div>
       
@@ -966,13 +974,16 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261119-request-containment2"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/pals.json?v=2026-11-29T15%3A25%3A00.907109%2B00%3A00";
+    const availabilityUrl = "/data/block-selector-availability/pals.json?v=2026-12-01T02%3A05%3A00.914082%2B00%3A00";
     const courseOptions = [{"courseId": "209805", "courseName": "AHA PALS Provider", "family": "PALS", "variant": "initial", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["initial", "provider", "pals-provider"], "iconLabel": "PALS", "imageUrl": "/images/pals_general.png", "imageFit": "contain", "imageAlt": "AHA PALS Provider course option", "deliveryBadge": "IN-PERSON", "clarification": "Full classroom PALS Provider certification for pediatric emergency response roles.", "familyGroup": "pals-provider", "familyLabel": "PALS Provider", "optionLabel": "Initial — In Person", "price": 275, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_pals_provider", "title": "AHA PALS Provider", "certifying_body": "AHA", "family": "PALS", "short_description": "Pediatric advanced life support for clinicians who care for infants and children in emergencies.", "who_this_is_for": "Healthcare professionals involved in pediatric respiratory, shock, cardiac arrest, or emergency response.", "topics_covered": ["Pediatric assessment", "Respiratory emergencies", "Shock recognition", "Pediatric cardiac arrest algorithms", "Team dynamics"], "required_materials": ["Current AHA PALS Provider Manual or accepted eBook when required."], "certification_issued": "American Heart Association PALS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Confirm pediatric advanced life support requirements with your employer or program."], "full_course_page": "/pals.html"}}, {"courseId": "251496", "courseName": "AHA PALS Renewal", "family": "PALS", "variant": "renewal", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["renewal", "provider-renewal", "pals-renewal"], "iconLabel": "RN", "imageUrl": "/images/pals_general.png", "imageFit": "contain", "imageAlt": "AHA PALS Renewal course option", "deliveryBadge": "IN-PERSON", "clarification": "Renewal path for providers with prior PALS training.", "familyGroup": "pals-provider", "familyLabel": "PALS Provider", "optionLabel": "Renewal — In Person", "price": 225, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_pals_renewal", "title": "AHA PALS Renewal", "certifying_body": "AHA", "family": "PALS", "short_description": "Focused PALS renewal for current pediatric advanced life support providers.", "who_this_is_for": "Current PALS providers renewing an existing AHA PALS Provider card.", "topics_covered": ["PALS algorithm review", "Respiratory and shock scenarios", "Pediatric team response", "Skills verification"], "required_materials": ["Current AHA PALS Provider Manual or accepted eBook when required."], "certification_issued": "American Heart Association PALS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Choose PALS Provider if you need a full initial class."], "full_course_page": "/pals.html"}}, {"courseId": "209812", "courseName": "AHA PALS HeartCode", "family": "PALS", "variant": "heartcode", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["heartcode", "heartcode-pals"], "iconLabel": "HC", "imageUrl": "/images/hc_pals.png", "imageFit": "contain", "imageAlt": "AHA PALS HeartCode course option", "deliveryBadge": "ONLINE + SKILLS", "clarification": "For students who already purchased and completed the AHA online course separately.", "familyGroup": "pals-skills-session", "familyLabel": "PALS Skills Session Only", "optionLabel": "In-person Skills Session", "price": 100, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_heartcode_pals", "title": "AHA PALS HeartCode", "certifying_body": "AHA", "family": "PALS", "short_description": "PALS skills session for students who completed the official AHA HeartCode PALS online course.", "who_this_is_for": "Clinicians completing the blended HeartCode PALS pathway.", "topics_covered": ["PALS skills verification", "Pediatric respiratory and shock scenarios", "Team response application"], "required_materials": ["Completed AHA HeartCode PALS certificate of completion before the skills session."], "certification_issued": "American Heart Association PALS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["This is the skills portion, not the online HeartCode course purchase."], "full_course_page": "/courses/heartcode-pals.html"}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
+    const showSchedulePreview = false;
+    const publicationOptions = {showSchedulePreview, pagePath:"/pals.html",
+      familyContext:""};
     const optionGroups = {"PALS": {"family": "PALS", "label": "All AHA PALS options", "courseIds": ["209805", "251496", "209812"]}};
     const asapOptionLabel = "Need PALS ASAP? Show all AHA PALS options";
     const unsupportedOptions = [];
@@ -1239,9 +1250,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }
 
+    function currentPublicationOptions() {
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {...publicationOptions, skillsContext,
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)};
+    }
+
     function currentPublicationDates() {
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }
 
@@ -1646,8 +1667,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? 'additional options at ' + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
-            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : 'Available.'));
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {
               if (!isSelectableDate(available)) {
@@ -1716,7 +1737,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         }
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : ' available option') + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {
           if (isPastStart(day, slot)) {
@@ -1785,14 +1806,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
         const action = ResolvedSelectorAvailability.registrationAction(course, {date:selectedDate, startTime:slot.startTime,
-          pagePath:"/pals.html", familyContext:"",
-          skillsContext:selectedSkillsContext,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}, nativeClassCapabilities);
-        link.href = action.href;
+          ...currentPublicationOptions()}, nativeClassCapabilities);
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
+        if (action.mode === 'schedule-preview') {
+          link.classList.remove('register-link');
+          const cue = document.createElement('div');
+          cue.className = 'schedule-cue';
+          cue.textContent = 'Possible start time';
+          summary.prepend(cue);
+        }
         if (requestNotice) {
           requestNotice.className = 'registration-request-notice';
           requestNotice.textContent = action.notice;
@@ -1800,13 +1825,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         link.addEventListener('click', event => {
           if (!availabilityReady() || isPastStart(day, {...slot, courses: [course]}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil
+                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {
             event.preventDefault();
             loadResolvedAvailability();
           }
         });
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       });
@@ -1903,7 +1929,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         }
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, publicationOptions);
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();
