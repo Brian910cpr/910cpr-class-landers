@@ -30,6 +30,12 @@ sample = {
 }
 sample["partial_invalid_start_ics_200"] = sample["valid_occupied_ics_200"].replace(
     b"END:VCALENDAR", b"BEGIN:VEVENT\r\nUID:67890\r\nDTSTART:NOT-A-DATE\r\nEND:VEVENT\r\nEND:VCALENDAR")
+sample["duplicate_start_ics_200"] = sample["valid_occupied_ics_200"].replace(
+    b"DTSTART:20901208T153000Z\r\n", b"DTSTART:20901208T153000Z\r\nDTSTART:20901208T163000Z\r\n")
+sample["duplicate_end_ics_200"] = sample["valid_occupied_ics_200"].replace(
+    b"DTEND:20901208T173000Z\r\n", b"DTEND:20901208T173000Z\r\nDTEND:20901208T163000Z\r\n")
+sample["invalid_explicit_end_ics_200"] = sample["valid_occupied_ics_200"].replace(
+    b"DTEND:20901208T173000Z", b"DTEND:NOT-A-DATE")
 sample["valid_fallback_identity_ics_200"] = sample["valid_occupied_ics_200"].replace(b"UID:12345\r\n", b"")
 PRIOR = json.dumps({
     "build":{"generated_at":"2026-11-23T12:00:00-05:00", "source_mode":"enrollware_ical_authoritative"},

@@ -252,6 +252,8 @@ def parse_ical_events(text: str) -> list[dict[str, Any]]:
         if not parsed:
             continue
         name, params, value = parsed
+        if name in {"DTSTART", "DTEND"} and name in current["raw_properties"]:
+            current["_ambiguous_timing"] = True
         current["raw_properties"][name] = {"params": params, "value": value}
         if name in {"SUMMARY", "DESCRIPTION", "LOCATION", "UID", "URL", "STATUS", "DTSTAMP", "LAST-MODIFIED"}:
             current[name.lower().replace("-", "_")] = ical_unescape(value)
@@ -280,6 +282,10 @@ def require_publisher_ical_events(text: str) -> list[dict[str, Any]]:
         # Even with healthy rows present, silently dropping one occupied interval
         # can expose false availability. Do not echo raw event data in logs.
         raise ValueError("Enrollware iCal coverage unverified: event has no usable start")
+    if any(event.get("_ambiguous_timing") for event in events):
+        raise ValueError("Enrollware iCal coverage unverified: duplicate event timing")
+    if any("DTEND" in event["raw_properties"] and not event.get("dtend") for event in events):
+        raise ValueError("Enrollware iCal coverage unverified: event has invalid explicit end")
     return events
 
 
