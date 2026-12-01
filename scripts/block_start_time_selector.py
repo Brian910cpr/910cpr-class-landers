@@ -1185,6 +1185,56 @@ def contextual_course(course_id, option, catalog, rules):
     return {**course, "schedule_page_option": option}
 
 
+def route_shadow_counts(calculation, courses, windows, reference_now, url_for, public_reasons):
+    """Read-only disposition of accepted rows; route shape never means admission.
+
+    Count rows, not unique geometries. Only selected public course IDs and
+    fixed status names leave this function. Never pass its result to publish.
+    """
+    catalog = {str(c["course_id"]): c for c in courses}
+    origins = {str(w.get("source_availability_window", i)): w for i, w in enumerate(windows)}
+    stages = ("expired_coverage", "native_disabled", "public_policy", "container_unresolved",
+              "legacy_route_only", "native_route_shaped_unproven", "other_route_unresolved")
+    totals = {cid: dict.fromkeys(stages, 0) for cid in catalog}
+    unknown_course_rows = 0
+    from scripts.layered_selector_adapter import aware
+    for report in calculation["reports"]:
+        window = origins[str(report["availability_window"])]
+        for candidate in report["accepted"]:
+            cid = candidate["course"]
+            if cid not in catalog:
+                unknown_course_rows += 1
+                continue
+            course = catalog[cid]
+            start = aware(candidate["start"])
+            reasons = list(public_reasons(start, course))
+            families = set(window.get("allowed_course_families", []))
+            if families and (course.get("course_family") or course.get("family")) not in families:
+                reasons.append("family_not_allowed")
+            if window.get("public_location_allowed") is False:
+                reasons.append("location_not_allowed")
+            if aware(report["valid_until"]) <= aware(reference_now):
+                stage = "expired_coverage"
+            elif "native_reservation_not_configured" in reasons:
+                stage = "native_disabled"
+            elif reasons:
+                stage = "public_policy"
+            else:
+                _, _, url, blocker = url_for(window, start, cid)
+                if blocker:
+                    stage = "container_unresolved"
+                elif not url:
+                    stage = "other_route_unresolved"
+                elif cid == "509474":
+                    stage = "native_route_shaped_unproven"
+                else:
+                    # find_url only constructs legacy container URLs otherwise.
+                    stage = "legacy_route_only"
+            totals[cid][stage] += 1
+    return {"basis": "accepted_rows_before_day_collapse", "by_course": totals,
+            "unknown_course_rows": unknown_course_rows}
+
+
 def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None) -> dict[str, Any]:
     page_key = normalize_key(page_config.get("page_key"))
     if not page_key:
@@ -1285,6 +1335,13 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             result = publish(calculation, page_config, selected_courses, windows, reference_now,
                 lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), (),
                 verified_demand_only=True)
+            # Diagnostic only: use the same local route construction and policy,
+            # but never admit a route or serialize a URL into the proof.
+            shadow_containers = active_containers(read_required_json(APPOINTMENT_CONTAINERS_PATH))
+            result["operationalRouteShadow"] = route_shadow_counts(
+                calculation, selected_courses, windows, reference_now,
+                lambda window, start, cid: find_url(window, start, cid, shadow_containers,
+                    loaded["location_resource_map"]), layered_public_reasons)
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
                 calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
                 selected=windows, closed=calculation["closed_windows"])

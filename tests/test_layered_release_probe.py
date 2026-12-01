@@ -174,6 +174,40 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(result["malformed_candidate_rows"], 1)
         self.assertNotIn("fixture", json.dumps(result))
 
+    def test_route_shadow_counts_only_and_never_admits_urls(self):
+        from scripts.block_start_time_selector import route_shadow_counts
+        secret = "private-source-fixture"
+        now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        courses = [dict(course_id=cid, course_family="BLS") for cid in
+                   ("509474", "101", "102", "103", "104", "105")]
+        windows = [dict(source_availability_window=secret)]
+        rows = [dict(course=c["course_id"], start=now, source_ids=[secret])
+                for c in courses]
+        calculation = {"reports": [
+            {"availability_window": secret, "valid_until": "2026-12-02T00:00:00Z",
+             "accepted": rows + [dict(course=secret, start=now)]},
+            {"availability_window": secret, "valid_until": now,
+             "accepted": [rows[0]]}]}
+        def route(w, s, cid):
+            if cid == "102":
+                return None, None, None, secret
+            if cid == "105":
+                return None, None, None, None
+            return 123, secret, "https://fixture.invalid/" + secret, None
+        def policy(s, c):
+            return {"103": [secret], "104": ["native_reservation_not_configured"]}.get(c["course_id"], [])
+        summary = route_shadow_counts(calculation, courses, windows, now, route, policy)
+        expected = {"509474": "native_route_shaped_unproven", "101": "legacy_route_only",
+                    "102": "container_unresolved", "103": "public_policy",
+                    "104": "native_disabled", "105": "other_route_unresolved"}
+        for cid, stage in expected.items():
+            self.assertEqual(summary["by_course"][cid][stage], 1)
+        self.assertEqual(summary["by_course"]["509474"]["expired_coverage"], 1)
+        self.assertEqual(summary["unknown_course_rows"], 1)
+        self.assertEqual(sum(sum(row.values()) for row in summary["by_course"].values()), 7)
+        self.assertNotIn(secret, json.dumps(summary))
+        self.assertNotIn("https://", json.dumps(summary))
+
     def test_paired_probe_preserves_both_reports_after_one_mode_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

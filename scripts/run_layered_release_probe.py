@@ -225,6 +225,8 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 if page["rendered_choice_count"]:
                     raise RuntimeError("Operational calculation rendered a customer choice")
                 page["operational"] = operational_summary(raw)
+                if "operationalRouteShadow" in raw:
+                    page["route_shadow"] = raw["operationalRouteShadow"]
             result["pages"][key] = page
         if operational and canonical_path.read_bytes() != packet:
             raise RuntimeError("Canonical packet changed during operational calculation")
