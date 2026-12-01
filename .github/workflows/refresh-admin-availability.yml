@@ -16,6 +16,7 @@ on:
   push:
     branches:
       - main
+      - supervisor/p0-canonical-operational-seam-20261128
     paths:
       - '.github/workflows/refresh-admin-availability.yml'
       - 'scripts/build_sessions_current.py'
@@ -298,12 +299,16 @@ jobs:
     concurrency:
       group: v2-release-probe-${{ github.ref_name }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' && inputs.v2_release_probe
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.v2_release_probe) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/supervisor/p0-canonical-operational-seam-20261128')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -316,11 +321,23 @@ jobs:
         run: python -B -m scripts.fetch_hot_sync_snapshot
       - name: Freeze protected coverage and selector reference
         run: echo "PROBE_REFERENCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - name: Verify staged endpoint rejects unauthorized requests
+        if: inputs.staged_canonical_probe || github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          url='https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/canonical-scheduling-demand-probe'
+          for mode in anonymous invalid; do
+            args=()
+            if [[ "$mode" == invalid ]]; then args=(-H 'x-hot-sync-admin-key: invalid-rehearsal-key'); fi
+            code=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "${args[@]}" "$url")
+            if [[ "$code" != 401 && "$code" != 403 ]]; then echo "Authorization negative control failed ($mode): HTTP $code"; exit 1; fi
+            echo "Authorization negative control passed ($mode): HTTP $code"
+          done
       - name: Read current canonical registrations with verified bounds
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: |
-          if [[ "${{ inputs.staged_canonical_probe }}" == "true" ]]; then
+          if [[ "${{ inputs.staged_canonical_probe }}" == "true" || "${{ github.event_name }}" == "push" ]]; then
             python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE" --staged-probe
           else
             python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
