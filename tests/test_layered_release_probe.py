@@ -106,6 +106,40 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(json.loads(proof.read_text())['pages'], {})
                 self.assertEqual(json.loads(policy.read_bytes())['mode'], 'shadow')
 
+    def test_protected_travel_failure_census_is_deduplicated_and_private(self):
+        secret = "private-fixture-person"
+        venue = "fixture-primary"
+        alias = "fixture-offsite"
+        other = "private-other"
+        def row(i, person):
+            return {"window_id": str(i) + secret, "person_id": person,
+                    "instructor": secret, "start": "start" + str(i), "end": "end" + str(i),
+                    "reason": "missing_directional_travel_rule"}
+        a, b, c, d = row(1, secret), row(2, other), row(3, secret), row(4, secret)
+        def issue(row, reason):
+            return {key: row[key] for key in ("instructor", "start", "end")} | {"reason": reason}
+        diagnostics = {"closed_windows": [a, a, b, c, d], "issues": [
+            issue(a, "missing directional travel rule: " + venue + "->" + alias),
+            issue(b, "missing directional travel assumption: " + alias + "->" + venue),
+            issue(c, "missing directional travel assumption: " + venue + "->unknown-offsite"),
+            issue(c, "missing directional travel rule: " + venue + "->" + alias),
+        ]}
+        result = probe.travel_failure_census(diagnostics, {"primary_resource": venue},
+            {"person_id": secret, "rules": [{"match_any": [alias]}]})
+        self.assertEqual(result["windows"], 4)
+        self.assertEqual(result["stage"], {"adapter_preflight": 1, "engine_transition": 1,
+                                          "ambiguous": 1, "unmatched": 1})
+        self.assertEqual(result["owner"]["configured_owner"], 3)
+        self.assertEqual(result["owner"]["other_owner"], 1)
+        self.assertEqual(result["direction"]["from_primary"], 1)
+        self.assertEqual(result["direction"]["to_primary"], 1)
+        self.assertEqual(result["offsite_endpoint"]["exact_configured_alias"], 2)
+        for value in (secret, other, alias, venue, "start1", "end2"):
+            self.assertNotIn(value, json.dumps(result))
+        for category in ("stage", "owner", "direction", "offsite_endpoint"):
+            self.assertEqual(sum(result[category].values()), result["windows"])
+        self.assertIsNone(probe.travel_failure_census({}, {}, None))
+
     def test_pre_route_counts_and_closures_do_not_export_source_fields(self):
         private = "fixture-private-source"
         payload = {"layeredDiagnostics": {

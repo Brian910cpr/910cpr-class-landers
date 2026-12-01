@@ -185,6 +185,105 @@ def calculation_summary(payload, reference_time=None, configured_course_ids=()):
     }
 
 
+def travel_failure_census(diagnostics, policy, rules):
+    """Classify actual failed windows without exporting any route or person values.
+
+    This is a protected observation only: matching an alias is not authority to
+    open a window or infer an instructor's travel duration.
+    """
+    closures = diagnostics.get("closed_windows")
+    if not isinstance(closures, list):
+        return None
+    stages = ("adapter_preflight", "engine_transition", "unmatched", "ambiguous")
+    owners = ("configured_owner", "other_owner", "unknown_owner")
+    endpoints = ("exact_configured_alias", "possible_configured_alias",
+                 "same_venue", "instructor_only", "unknown", "ambiguous",
+                 "unresolved")
+    counts = {"stage": dict.fromkeys(stages, 0),
+              "owner": dict.fromkeys(owners, 0),
+              "offsite_endpoint": dict.fromkeys(endpoints, 0),
+              "direction": dict.fromkeys(("to_primary", "from_primary", "unresolved"), 0),
+              "windows": 0, "configured_rule_file_available": isinstance(rules, dict)}
+    rules = rules if isinstance(rules, dict) else {}
+    owner = rules.get("person_id")
+    aliases = []
+    for rule in rules.get("rules", []):
+        if not isinstance(rule, dict):
+            continue
+        values = [rule.get("location_key"), *rule.get("match_any", [])]
+        aliases.append({str(value).strip().casefold() for value in values if value})
+    primary = policy.get("primary_resource")
+    prefixes = {"missing directional travel rule: ": "adapter_preflight",
+                "missing directional travel assumption: ": "engine_transition"}
+
+    def bounds(row):
+        return tuple(row.get(k) for k in ("instructor", "start", "end"))
+
+    issues = {}
+    for issue in diagnostics.get("issues", []):
+        if not isinstance(issue, dict):
+            continue
+        reason = issue.get("reason")
+        if isinstance(reason, str) and any(reason.startswith(p) for p in prefixes):
+            key = bounds(issue)
+            if all(isinstance(v, str) and v for v in key):
+                issues.setdefault(key, set()).add(reason)
+
+    def endpoint_category(value):
+        value = value.strip().casefold()
+        if value.startswith("instructor-only:"):
+            return "instructor_only"
+        if not value or value in ("unknown", "unknown-offsite", "unassigned"):
+            return "unknown"
+        exact = [group for group in aliases if value in group]
+        partial = [group for group in aliases if any(alias in value for alias in group)]
+        if len(exact) == 1:
+            return "exact_configured_alias"
+        if len(exact) > 1 or len(partial) > 1:
+            return "ambiguous"
+        if len(partial) == 1:
+            return "possible_configured_alias"
+        if primary and value == str(primary).strip().casefold():
+            return "same_venue"
+        return "unresolved"
+
+    seen = set()
+    for row in closures:
+        if not isinstance(row, dict) or row.get("reason") != "missing_directional_travel_rule":
+            continue
+        ident = tuple(row.get(k) for k in ("window_id", "person_id", "start", "end"))
+        if all(isinstance(v, str) and v for v in ident):
+            if ident in seen:
+                continue
+            seen.add(ident)
+        counts["windows"] += 1
+        person = row.get("person_id")
+        owner_kind = ("unknown_owner" if not person or not owner else
+                      "configured_owner" if person == owner else "other_owner")
+        counts["owner"][owner_kind] += 1
+        matches = issues.get(bounds(row), set())
+        stage, direction, endpoint = "unmatched", "unresolved", "unresolved"
+        if len(matches) > 1:
+            stage = "ambiguous"
+        elif len(matches) == 1:
+            reason = next(iter(matches))
+            prefix = next(p for p in prefixes if reason.startswith(p))
+            stage = prefixes[prefix]
+            pair = reason[len(prefix):].split("->")
+            if len(pair) == 2 and primary:
+                left, right = pair
+                if left == primary and right != primary:
+                    direction, endpoint = "from_primary", endpoint_category(right)
+                elif right == primary and left != primary:
+                    direction, endpoint = "to_primary", endpoint_category(left)
+                elif left == primary and right == primary:
+                    endpoint = "same_venue"
+        counts["stage"][stage] += 1
+        counts["direction"][direction] += 1
+        counts["offsite_endpoint"][endpoint] += 1
+    return counts
+
+
 def operational_summary(payload):
     audit = payload["canonicalOperationalAudit"]
     coverage_keys = ("engine_observed", "evaluated_overlap_not_observed",
@@ -227,6 +326,8 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
         result["scoped_travel_hypothesis"] = True
     closure_sets = {}
     try:
+        rules_path = ROOT / "data/config/travel_time_rules.json"
+        travel_rules = json.loads(rules_path.read_text()) if operational and rules_path.is_file() else None
         policy_path.write_text(json.dumps(policy), encoding="utf-8")
         snapshot = json.loads((ROOT / "data/audit/live_availability_snapshot_preview.json").read_text())
         result["calendar_coverage_count"] = len(snapshot.get("layered_commitment_coverage", []))
@@ -259,7 +360,9 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 if page["rendered_choice_count"]:
                     raise RuntimeError("Operational calculation rendered a customer choice")
                 page["operational"] = operational_summary(raw)
-                closures = raw.get("layeredDiagnostics", {}).get("closed_windows")
+                diagnostics = raw.get("layeredDiagnostics", {})
+                page["travel_failure_census"] = travel_failure_census(diagnostics, policy, travel_rules)
+                closures = diagnostics.get("closed_windows")
                 if isinstance(closures, list):
                     # Internal identity comparison only; never serialize keys or bounds.
                     closure_sets[key] = {(
