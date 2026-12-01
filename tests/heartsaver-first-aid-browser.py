@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 LANDER = "/courses/heartsaver-first-aid-cpr-aed.html"
@@ -55,21 +55,31 @@ def verify(origin, public=False):
                         viewport=viewport, is_mobile=mobile, has_touch=mobile,
                         service_workers="block",
                         extra_http_headers={"Cache-Control": "no-cache", "Pragma": "no-cache"} if public else {})
+                    lifecycle = {"closing": False, "cancelled": 0}
                     try:
-                        def isolated_route(route):
-                            if not permitted(route.request, origin, public):
-                                route.abort()
-                            elif not public:
-                                route.continue_()
-                            else:
-                                # Browser routing may not intercept every redirect hop.
-                                # Fetch only the allowlisted URL, reject redirects before
-                                # handing any response back to the browser.
-                                response = route.fetch(max_redirects=0, max_retries=0)
-                                if 300 <= response.status < 400:
+                        def isolated_route(route, state=lifecycle):
+                            try:
+                                if state["closing"] or not permitted(route.request, origin, public):
                                     route.abort()
+                                elif not public:
+                                    route.continue_()
                                 else:
-                                    route.fulfill(response=response)
+                                    # Browser routing may not intercept every redirect hop.
+                                    # Fetch only the allowlisted URL, reject redirects before
+                                    # handing any response back to the browser.
+                                    response = route.fetch(max_redirects=0, max_retries=0)
+                                    if state["closing"] or 300 <= response.status < 400:
+                                        route.abort()
+                                    else:
+                                        route.fulfill(response=response)
+                            except Error as exc:
+                                # A late intercepted request can be cancelled during explicit
+                                # teardown even after networkidle. Never suppress a live error.
+                                if not (state["closing"] and (
+                                        "Request context disposed" in str(exc)
+                                        or "Target page, context or browser has been closed" in str(exc))):
+                                    raise
+                                state["cancelled"] += 1
                         context.route("**/*", isolated_route)
                         page = context.new_page()
                         errors = []
@@ -102,7 +112,10 @@ def verify(origin, public=False):
                         print(f"{viewport['width']}px: {label} selected {course_id}; "
                               f"destination HTTP {destination.status}", flush=True)
                     finally:
+                        lifecycle["closing"] = True
                         context.close()
+                        if public and lifecycle["cancelled"]:
+                            print(f"Teardown cancelled {lifecycle['cancelled']} intercepted requests", flush=True)
         finally:
             browser.close()
 
