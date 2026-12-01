@@ -15,7 +15,7 @@ from scripts.fetch_canonical_scheduling_demand import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-FAMILIES = frozenset({"bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg-first-aid-cpr-aed"})
+FAMILIES = frozenset({"bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg_first_aid_cpr_aed"})
 
 
 def count(value):
