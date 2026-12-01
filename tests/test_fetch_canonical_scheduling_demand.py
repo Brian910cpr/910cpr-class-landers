@@ -99,6 +99,34 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
             self.assertEqual(output.read_text(), '{"last":"good"}')
             self.assertFalse(json.loads(status.read_text())["success"])
 
+    def test_staged_endpoint_is_fixed_and_requires_explicit_protected_bounds(self):
+        dates = subject.protected_scan_dates(NOW)
+        with self.assertRaises(ValueError):
+            subject.request_url(subject.STAGED_PROBE_URL, dates=dates)
+        with self.assertRaises(ValueError):
+            subject.request_url(subject.STAGED_PROBE_URL, staged_probe=True)
+        for url in (subject.DEFAULT_URL, subject.STAGED_PROBE_URL + "-other", "https://evil.test/functions/v1/canonical-scheduling-demand-probe"):
+            with self.assertRaises(ValueError):
+                subject.request_url(url, dates=dates, staged_probe=True)
+        self.assertEqual(urllib.parse.urlsplit(subject.request_url(subject.STAGED_PROBE_URL, dates=dates, staged_probe=True)).path,
+                         "/functions/v1/canonical-scheduling-demand-probe")
+
+    def test_redirect_does_not_forward_admin_header(self):
+        from urllib.request import Request
+        req = Request(subject.DEFAULT_URL, headers={"X-Hot-Sync-Admin-Key": "synthetic"})
+        self.assertIsNone(subject.NoRedirect().redirect_request(req, None, 302, "Found", {}, "https://evil.test/"))
+
+    def test_staged_run_requires_coverage_and_ignores_environment_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output, status = Path(directory) / "demand.json", Path(directory) / "status.json"
+            with patch.object(subject, "OUTPUT", output), patch.object(subject, "STATUS_OUTPUT", status), patch.object(subject, "fetch", return_value=payload()) as fetch_mock, patch.dict(subject.os.environ, {"HOT_SYNC_ADMIN_KEY": "test-key", "CANONICAL_SCHEDULING_DEMAND_URL": "https://evil.test"}, clear=True):
+                self.assertEqual(subject.run(now=NOW, staged_probe=True), 1)
+                fetch_mock.assert_not_called()
+                self.assertEqual(subject.run(now=NOW, coverage_reference=NOW, staged_probe=True), 1)
+                self.assertEqual(fetch_mock.call_args.kwargs["url"], subject.STAGED_PROBE_URL)
+                self.assertTrue(fetch_mock.call_args.kwargs["staged_probe"])
+                self.assertFalse(output.exists())
+
     def test_request_rejects_credential_leaking_targets(self):
         for url in ("https://evil.test/read", subject.DEFAULT_URL.replace("https://", "https://key@"), subject.DEFAULT_URL + "#private"):
             with self.assertRaises(ValueError):

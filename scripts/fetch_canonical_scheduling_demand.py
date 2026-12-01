@@ -22,6 +22,7 @@ DEFAULT_URL = (
     "https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/"
     "canonical-scheduling-demand"
 )
+STAGED_PROBE_URL = DEFAULT_URL + "-probe"
 SCHEMA_VERSION = "910cpr-canonical-scheduling-demand.v1"
 MAX_SOURCE_AGE = timedelta(minutes=15)
 FORBIDDEN_KEYS = frozenset({"email", "phone", "first_name", "last_name", "name", "student_name"})
@@ -211,11 +212,14 @@ def validate_scan_coverage(payload: dict[str, Any], dates: tuple[date, date]) ->
         raise ValueError("Canonical scan coverage identity mismatch")
 
 
-def request_url(url: str, *, dates: tuple[date, date] | None = None) -> str:
+def request_url(url: str, *, dates: tuple[date, date] | None = None, staged_probe: bool = False) -> str:
     parts = urllib.parse.urlsplit(url)
+    approved_path = urllib.parse.urlsplit(STAGED_PROBE_URL if staged_probe else DEFAULT_URL).path
+    if staged_probe and dates is None:
+        raise ValueError("Staged endpoint requires bounded protected coverage")
     if (parts.scheme != "https" or parts.hostname != "wktwgcnwdvbebcobgyey.supabase.co"
             or parts.username or parts.password or parts.fragment
-            or parts.path != "/functions/v1/canonical-scheduling-demand" or parts.port not in (None, 443)):
+            or parts.path != approved_path or parts.port not in (None, 443)):
         raise ValueError("Canonical demand URL must be the approved HTTPS endpoint")
     # Own both bounds; do not append a second '?' to an override containing a query.
     # Explicit ISO dates also avoid depending on edge-runtime locale formatting.
@@ -251,38 +255,46 @@ def safe_http_error(exc: urllib.error.HTTPError) -> str:
     return f"HTTP {exc.code}: {message}" + (f" [response format: {kind}]" if "withheld" in message else "")
 
 
-def fetch(*, url: str, key: str, timeout: float = 30, dates: tuple[date, date] | None = None) -> dict[str, Any]:
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    # The admin key must never follow a redirect to another target.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch(*, url: str, key: str, timeout: float = 30, dates: tuple[date, date] | None = None, staged_probe: bool = False) -> dict[str, Any]:
     request = urllib.request.Request(
-        request_url(url, dates=dates),
+        request_url(url, dates=dates, staged_probe=staged_probe),
         headers={
             "Accept": "application/json",
             "User-Agent": "910CPR-LanderWare-Canonical-Demand/1.0",
             "X-Hot-Sync-Admin-Key": validate_admin_key(key),
         },
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
-def run(*, now: datetime | None = None, coverage_reference: datetime | None = None) -> int:
+def run(*, now: datetime | None = None, coverage_reference: datetime | None = None, staged_probe: bool = False) -> int:
     key = str(os.environ.get("HOT_SYNC_ADMIN_KEY") or "")
-    url = str(os.environ.get("CANONICAL_SCHEDULING_DEMAND_URL") or DEFAULT_URL).strip()
+    url = STAGED_PROBE_URL if staged_probe else str(os.environ.get("CANONICAL_SCHEDULING_DEMAND_URL") or DEFAULT_URL).strip()
     observed_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     status: dict[str, Any] = {
         "schema_version": "910cpr-canonical-demand-fetch-status.v1",
         "observed_at": observed_at.isoformat(),
-        "source_url": DEFAULT_URL,
+        "source_url": STAGED_PROBE_URL if staged_probe else DEFAULT_URL,
         "success": False,
         "snapshot_preserved": OUTPUT.exists(),
     }
     try:
         if not key:
             raise RuntimeError("HOT_SYNC_ADMIN_KEY is not configured")
+        if staged_probe and coverage_reference is None:
+            raise ValueError("Staged endpoint requires bounded protected coverage")
         if coverage_reference is None:
             payload = validate_payload(fetch(url=url, key=key), now=observed_at)
         else:
             dates = protected_scan_dates(coverage_reference)
-            payload = validate_payload(fetch(url=url, key=key, dates=dates), now=observed_at)
+            payload = validate_payload(fetch(url=url, key=key, dates=dates, staged_probe=staged_probe), now=observed_at)
             validate_scan_coverage(payload, dates)
         _atomic_write_json(OUTPUT, payload)
         status.update({
@@ -310,8 +322,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch the PII-free canonical scheduling demand projection.")
     parser.add_argument("--coverage-reference", type=_parse_instant,
                         help="Explicit shared reference instant for the bounded protected scan; requires verified bounds")
+    parser.add_argument("--staged-probe", action="store_true", help="Use the isolated protected rehearsal endpoint only")
     args = parser.parse_args()
-    return run(coverage_reference=args.coverage_reference)
+    return run(coverage_reference=args.coverage_reference, staged_probe=args.staged_probe)
 
 
 if __name__ == "__main__":

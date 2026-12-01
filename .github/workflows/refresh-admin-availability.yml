@@ -7,6 +7,10 @@ on:
         description: Read current sources and validate V2 without publication
         type: boolean
         default: false
+      staged_canonical_probe:
+        description: Use isolated canonical rehearsal endpoint (V2 probe only)
+        type: boolean
+        default: false
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"
   push:
@@ -60,7 +64,7 @@ jobs:
     concurrency:
       group: schedule-publish-main
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && !inputs.v2_release_probe
+    if: github.ref == 'refs/heads/main' && !inputs.v2_release_probe && !inputs.staged_canonical_probe
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -315,7 +319,12 @@ jobs:
       - name: Read current canonical registrations with verified bounds
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
-        run: python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
+        run: |
+          if [[ "${{ inputs.staged_canonical_probe }}" == "true" ]]; then
+            python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE" --staged-probe
+          else
+            python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
+          fi
       - name: Refresh schedule and calendar inputs
         run: |
           python -B -m scripts.build_schedule_future
