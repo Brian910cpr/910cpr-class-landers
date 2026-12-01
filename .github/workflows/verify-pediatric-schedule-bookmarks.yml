@@ -1,0 +1,24 @@
+name: Verify pediatric Schedule bookmarks
+on:
+  pull_request:
+    paths: ['docs/schedule.html','docs/heartsaver.html','docs/assets/resolved-selector-availability.js','scripts/build_index_from_public.py','tests/pediatric-schedule-bookmarks.test.cjs','.github/workflows/verify-pediatric-schedule-bookmarks.yml']
+  push:
+    branches: [main]
+    paths: ['docs/schedule.html','docs/heartsaver.html','docs/assets/resolved-selector-availability.js','scripts/build_index_from_public.py','tests/pediatric-schedule-bookmarks.test.cjs','.github/workflows/verify-pediatric-schedule-bookmarks.yml']
+permissions:
+  contents: read
+jobs:
+  bookmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/pediatric-schedule-bookmarks.test.cjs
