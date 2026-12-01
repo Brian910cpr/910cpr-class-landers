@@ -125,6 +125,28 @@ class ProbeTests(unittest.TestCase):
         del payload["layeredDiagnostics"]["closed_windows"]
         self.assertIsNone(probe.calculation_summary(payload)["classified_closed_windows"])
 
+    def test_pre_route_rejection_reasons_are_fixed_and_deduplicated_per_candidate(self):
+        secret = "private-fixture-identifier"
+        reports = [{"rejected": [
+            {"reasons": ["conflict_or_transition:" + secret,
+                         "conflict_or_transition:another-" + secret,
+                         "commitment_coverage_unknown:" + secret, "lead_time"]},
+            {"reasons": ["instructor_not_qualified", secret, {"private": secret}]},
+            {"reasons": []},
+            {"reasons": "invalid-" + secret},
+        ]}]
+        summary = probe.calculation_summary({"layeredDiagnostics": {"reports": reports}})
+        counts = summary["pre_route_rejection_reason_candidate_counts"]
+        self.assertEqual(summary["pre_route_rejected"], 4)
+        self.assertEqual(counts["conflict_or_transition"], 1)
+        self.assertEqual(counts["commitment_coverage_unknown"], 1)
+        self.assertEqual(counts["lead_time"], 1)
+        self.assertEqual(counts["instructor_not_qualified"], 1)
+        self.assertEqual(counts["other"], 1)
+        self.assertEqual(counts["missing_reason"], 2)
+        self.assertNotIn(secret, json.dumps(summary))
+        self.assertEqual(set(counts), set(probe.REJECTION_REASONS) | {"other", "missing_reason"})
+
     def test_paired_probe_preserves_both_reports_after_one_mode_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

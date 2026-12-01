@@ -34,6 +34,42 @@ def summarize(payload, feed):
     }
 
 
+# Fixed vocabulary from the scheduling engine. Never copy dynamic IDs or unknown
+# labels into the uploadable proof. Counts are per candidate per reason, not a
+# partition: a candidate can have more than one rejection reason.
+REJECTION_REASONS = (
+    "short_skills_duration_exceeds_limit", "instructor_not_qualified",
+    "course_location_not_allowed", "outside_explicit_availability",
+    "lead_time", "off_grid_start", "conflict_or_transition",
+    "commitment_coverage_unknown", "full_course_already_paid_seated",
+    "full_family_already_paid_seated", "full_course_repeat_gap",
+    "full_course_count_unknown", "full_family_count_unknown",
+)
+
+
+def classify_rejections(reports):
+    counts = dict.fromkeys((*REJECTION_REASONS, "other", "missing_reason"), 0)
+    for report in reports:
+        for candidate in report.get("rejected", []):
+            reasons = candidate.get("reasons")
+            categories = set()
+            if not isinstance(reasons, list) or not reasons:
+                categories.add("missing_reason")
+            else:
+                for reason in reasons:
+                    if isinstance(reason, str) and reason in REJECTION_REASONS:
+                        categories.add(reason)
+                    elif isinstance(reason, str) and reason.startswith("conflict_or_transition:"):
+                        categories.add("conflict_or_transition")
+                    elif isinstance(reason, str) and reason.startswith("commitment_coverage_unknown:"):
+                        categories.add("commitment_coverage_unknown")
+                    else:
+                        categories.add("other")
+            for category in categories:
+                counts[category] += 1
+    return counts
+
+
 def calculation_summary(payload):
     """Fixed-schema counts only: no raw source, route, date or identity."""
     diagnostics = payload.get("layeredDiagnostics")
@@ -53,6 +89,7 @@ def calculation_summary(payload):
         "available": True,
         "pre_route_accepted": sum(len(report.get("accepted", [])) for report in reports),
         "pre_route_rejected": sum(len(report.get("rejected", [])) for report in reports),
+        "pre_route_rejection_reason_candidate_counts": classify_rejections(reports),
         "failed_windows": count(diagnostics.get("counts", {}).get("failed_windows")),
         "classified_closed_windows": closed,
     }
