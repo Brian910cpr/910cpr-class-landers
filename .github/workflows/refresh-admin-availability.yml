@@ -320,8 +320,14 @@ jobs:
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -B -m scripts.fetch_hot_sync_snapshot
+      - name: Read current calendar and build commitment evidence
+        run: |
+          python -B -m scripts.export_calendar_snapshots
+          python -B -m scripts.build_live_availability_snapshot
       - name: Freeze protected coverage and selector reference
-        run: echo "PROBE_REFERENCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+        # Observations stamped after the reference fail closed as future evidence.
+        # Preserve microseconds even if the calendar build finishes in this second.
+        run: python -c 'from datetime import datetime, timezone; print("PROBE_REFERENCE=" + datetime.now(timezone.utc).isoformat())' >> "$GITHUB_ENV"
       - name: Verify staged endpoint rejects unauthorized requests
         if: inputs.staged_canonical_probe || github.event_name == 'push'
         run: |
@@ -343,11 +349,8 @@ jobs:
           else
             python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
           fi
-      - name: Refresh schedule and calendar inputs
-        run: |
-          python -B -m scripts.build_schedule_future
-          python -B -m scripts.export_calendar_snapshots
-          python -B -m scripts.build_live_availability_snapshot
+      - name: Build seated schedule from the bounded canonical fetch
+        run: python -B -m scripts.build_schedule_future
       - name: Compare ordinary and strict V2 without publication
         run: python -B -m scripts.run_layered_release_probe --paired --coverage-reference "$PROBE_REFERENCE"
       - name: Upload public-safe proof only
