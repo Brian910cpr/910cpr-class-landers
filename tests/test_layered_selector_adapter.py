@@ -83,6 +83,47 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertEqual(self.starts(self.report(),'pals-skills'),{'11:00','13:00'})
         self.assertFalse(self.starts(self.report(),'advanced-full'))
 
+    def test_synthetic_advanced_qualification_and_duration_on_clear_day(self):
+        # Test-only course durations and instructor identity; no production
+        # authorization, availability or duration policy is inferred here.
+        ids = [(family + '-' + variant, family, kind)
+               for family in ('ACLS', 'PALS')
+               for variant, kind in (('initial', 'full'), ('renewal', 'full'),
+                                     ('heartcode', 'skills'), ('skills-only', 'skills'))]
+        courses = [dict(course_id=cid, course_family=family, kind=kind)
+                   for cid, family, kind in ids]
+        policy = dict(self.policy, course_duration_overrides={
+            cid: dict(instruction_minutes=240 if kind == 'full' else 90,
+                      cleanup_minutes=30 if kind == 'full' else 15,
+                      evidence='synthetic test fixture only')
+            for cid, _, kind in ids})
+        window = dict(self.window, instructor_name='Synthetic advanced instructor',
+                      person_id='synthetic-advanced', source_availability_window='synthetic')
+        def report(end, qualified):
+            return build_shadow([window], [], courses, policy, self.resources,
+                self.at('00:00', 1), lambda w: (self.at('08:00'), self.at(end)),
+                qualified, verified_demand_only=True)
+        full = report('18:00', lambda w, c: True)
+        for cid, _, kind in ids:
+            with self.subTest(course=cid):
+                expected_last = '13:30' if kind == 'full' else '16:00'
+                expected_count = 12 if kind == 'full' else 17
+                starts = self.starts(full, cid)
+                self.assertEqual(len(starts), expected_count)
+                self.assertEqual(min(starts), '08:00')
+                self.assertEqual(max(starts), expected_last)
+        short = report('10:00', lambda w, c: True)
+        for cid, _, kind in ids:
+            self.assertEqual(self.starts(short, cid), set() if kind == 'full' else {'08:00'})
+        wrong = report('18:00', lambda w, c: False)
+        self.assertEqual(wrong['accepted'], [])
+        self.assertTrue(wrong['rejected'])
+        self.assertTrue(all('instructor_not_qualified' in c['reasons']
+                            for c in wrong['rejected']))
+        scoped = report('18:00', lambda w, c: c['course_family'] == 'ACLS')
+        for cid, family, _ in ids:
+            self.assertEqual(bool(self.starts(scoped, cid)), family == 'ACLS')
+
     def test_empty_day_includes_midnight_and_tight_intervals(self):
         self.assertIn('00:00',self.starts(self.report()))
         self.assertIn('23:00',self.starts(self.report()))
