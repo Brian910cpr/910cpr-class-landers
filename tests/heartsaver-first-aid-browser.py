@@ -98,7 +98,7 @@ def verify(origin, public=False):
                         selected = page.locator('#course-option-list [aria-pressed="true"][data-course-id]')
                         expect(selected).to_have_count(1)
                         expect(selected).to_have_attribute("data-course-id", course_id)
-                        assert not errors, ("public page script error" if public else errors)
+                        # Let allowed requests finish before disposing the context. Keep the\n                        # request guard installed through teardown (never unroute live traffic).\n                        if public:\n                            page.wait_for_load_state("networkidle", timeout=15000)\n                        assert not errors, ("public page script error" if public else errors)
                         print(f"{viewport['width']}px: {label} selected {course_id}; "
                               f"destination HTTP {destination.status}", flush=True)
                     finally:
