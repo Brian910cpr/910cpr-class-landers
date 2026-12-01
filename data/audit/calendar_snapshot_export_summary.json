@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T12:02:06.000151+00:00",
+  "generated_at": "2026-12-01T12:13:48.310877+00:00",
   "read_only_snapshot_export": true,
   "calendar_sources_path": "/home/runner/work/910cpr-class-landers/910cpr-class-landers/data/config/calendar_sources.json",
   "people_catalog_path": "/home/runner/work/910cpr-class-landers/910cpr-class-landers/data/config/people_catalog.json",
@@ -14,8 +14,8 @@
     "brian_do_not_schedule": 89
   },
   "date_range": {
-    "start": "2026-12-01T12:02:04.177239+00:00",
-    "end": "2027-03-01T12:02:04.177239+00:00",
+    "start": "2026-12-01T12:13:46.750366+00:00",
+    "end": "2027-03-01T12:13:46.750366+00:00",
     "days": 90
   },
   "sources": [
