@@ -56,8 +56,21 @@ def verify(origin, public=False):
                         service_workers="block",
                         extra_http_headers={"Cache-Control": "no-cache", "Pragma": "no-cache"} if public else {})
                     try:
-                        context.route("**/*", lambda route: route.continue_()
-                                      if permitted(route.request, origin, public) else route.abort())
+                        def isolated_route(route):
+                            if not permitted(route.request, origin, public):
+                                route.abort()
+                            elif not public:
+                                route.continue_()
+                            else:
+                                # Browser routing may not intercept every redirect hop.
+                                # Fetch only the allowlisted URL, reject redirects before
+                                # handing any response back to the browser.
+                                response = route.fetch(max_redirects=0, max_retries=0)
+                                if 300 <= response.status < 400:
+                                    route.abort()
+                                else:
+                                    route.fulfill(response=response)
+                        context.route("**/*", isolated_route)
                         page = context.new_page()
                         errors = []
                         page.on("pageerror", lambda err: errors.append(str(err)))
