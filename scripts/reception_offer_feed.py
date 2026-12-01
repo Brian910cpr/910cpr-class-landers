@@ -96,8 +96,8 @@ def build_reception_feed(verified_offers, course_labels, now):
         seen.add(key)
         uid = sha256("|".join((course_id, start.isoformat(), location, link)).encode()).hexdigest()
         events.append((start, uid, [f"UID:{uid}@offers.910cpr.com", f"DTSTAMP:{stamp(now.astimezone(UTC))}",
-                       f"DTSTART:{stamp(start)}", f"DTEND:{stamp(end)}", f"SUMMARY:{_escape(label)}",
-                       f"LOCATION:{_escape(location)}", f"URL:{link}", "TRANSP:TRANSPARENT",
+                       f"DTSTART:{stamp(start)}", f"DTEND:{stamp(end)}", f"SUMMARY:OFFER: {_escape(label)}",
+                       f"LOCATION:{_escape(location)}", f"URL:{link}", "TRANSP:TRANSPARENT", "STATUS:TENTATIVE", "CATEGORIES:CLASS OFFER",
                        "DESCRIPTION:Check the live registration page before offering this time."]))
     for _, _, event in sorted(events):
         lines.extend(["BEGIN:VEVENT", *event, "END:VEVENT"])

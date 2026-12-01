@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import unittest
 from scripts.reception_offer_feed import build_reception_feed
+from scripts.publish_landerware_ical import build_ical
 
 NOW = datetime(2026, 12, 1, 20, tzinfo=timezone.utc)
 LABELS = {"359474": "BLS Provider Renewal"}
@@ -16,7 +17,7 @@ class ReceptionOfferTests(unittest.TestCase):
         out = build_reception_feed([ROW, ROW], LABELS, NOW)
         self.assertEqual(out.count("BEGIN:VEVENT"), 1)
         self.assertIn("DTSTART:20261205T190000Z", out)
-        self.assertIn("SUMMARY:BLS Provider Renewal", out)
+        self.assertIn("SUMMARY:OFFER: BLS Provider Renewal", out)
         self.assertNotIn("DO NOT OUTPUT", out)
         self.assertNotIn("STATUS:CONFIRMED", out)
 
@@ -37,6 +38,23 @@ class ReceptionOfferTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertNotIn("BEGIN:VEVENT", build_reception_feed([ROW | {"remaining_capacity":0}], LABELS, NOW))
         self.assertTrue(all(len(line.encode()) <= 75 for line in first.split("\r\n")))
+
+    def test_existing_sessions_feed_preserves_anchors(self):
+        payload = {"generated_at": "2026-12-01T20:00:00Z", "sessions": [
+            {"session_id": "test-existing-session", "course_name": "Booked BLS class",
+             "start_at": "2026-12-05T19:00:00Z", "end_at": "2026-12-05T21:00:00Z"}]}
+        ordinary = build_ical(payload)
+        with_offer = build_ical(payload, verified_offers=[ROW], course_labels=LABELS, now=NOW)
+        with_claimed = build_ical(payload, verified_offers=[ROW | {"remaining_capacity": 0}],
+                                  course_labels=LABELS, now=NOW)
+        self.assertEqual(ordinary, with_claimed)
+        self.assertEqual(with_offer.count("BEGIN:VCALENDAR"), 1)
+        self.assertEqual(with_offer.count("BEGIN:VEVENT"), 2)
+        self.assertIn("SUMMARY:Booked BLS class\r\n", with_offer)
+        self.assertIn("SUMMARY:OFFER: BLS Provider Renewal\r\n", with_offer)
+        self.assertEqual(with_offer.count("STATUS:CONFIRMED"), 1)
+        self.assertEqual(with_offer.count("STATUS:TENTATIVE"), 1)
+        self.assertIn("TRANSP:TRANSPARENT", with_offer)
 
 if __name__ == "__main__":
     unittest.main()
