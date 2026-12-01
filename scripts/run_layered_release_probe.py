@@ -136,7 +136,29 @@ def geometry_summary(diagnostics, reference_time):
             "malformed_candidate_rows": malformed}
 
 
-def calculation_summary(payload, reference_time=None):
+def course_rejection_summary(reports, configured_course_ids):
+    """Aggregate only explicitly configured public course IDs; never export unknown keys."""
+    allowed = {str(cid) for cid in configured_course_ids}
+    by_course = {cid: {"accepted": 0, "rejected": 0,
+                       "reasons": dict.fromkeys((*REJECTION_REASONS, "other", "missing_reason"), 0)}
+                 for cid in sorted(allowed)}
+    unknown = {"accepted": 0, "rejected": 0}
+    for report in reports:
+        for stage in ("accepted", "rejected"):
+            for candidate in report.get(stage, []):
+                cid = candidate.get("course")
+                if not isinstance(cid, str) or cid not in by_course:
+                    unknown[stage] += 1
+                    continue
+                row = by_course[cid]
+                row[stage] += 1
+                if stage == "rejected":
+                    for reason, count in classify_rejections([{"rejected": [candidate]}]).items():
+                        row["reasons"][reason] += count
+    return {"by_course": by_course, "unknown_course_rows": unknown}
+
+
+def calculation_summary(payload, reference_time=None, configured_course_ids=()):
     """Fixed-schema counts only: no raw source, route, date or identity."""
     diagnostics = payload.get("layeredDiagnostics")
     if not isinstance(diagnostics, dict):
@@ -157,6 +179,7 @@ def calculation_summary(payload, reference_time=None):
         "accepted_geometry": geometry_summary(diagnostics, reference_time),
         "pre_route_rejected": sum(len(report.get("rejected", [])) for report in reports),
         "pre_route_rejection_reason_candidate_counts": classify_rejections(reports),
+        "pre_route_by_course": course_rejection_summary(reports, configured_course_ids),
         "failed_windows": count(diagnostics.get("counts", {}).get("failed_windows")),
         "classified_closed_windows": closed,
     }
@@ -221,7 +244,7 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 raw = build_block_schedule_page(config, **builder_kwargs)
             payload = apply_final_live_availability_guard(raw)
             page = summarize(payload, public_selector_availability_payload(payload))
-            page["calculation"] = calculation_summary(raw, reference_time)
+            page["calculation"] = calculation_summary(raw, reference_time, config.get("allowed_course_ids", ()))
             if operational:
                 if page["rendered_choice_count"]:
                     raise RuntimeError("Operational calculation rendered a customer choice")

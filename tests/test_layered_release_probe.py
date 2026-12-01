@@ -148,6 +148,25 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(set(counts), set(probe.REJECTION_REASONS) | {"other", "missing_reason"})
 
 
+    def test_per_course_rejections_conserve_rows_and_never_export_unknown_ids(self):
+        secret = "private-source-id"
+        reports = [{"accepted": [{"course": "241108"}, {"course": secret}],
+                    "rejected": [{"course": "209818", "reasons": ["instructor_not_qualified"]},
+                                 {"course": "209818", "reasons": ["conflict_or_transition:" + secret]},
+                                 {"course": secret, "reasons": [secret]}]}]
+        summary = probe.calculation_summary({"layeredDiagnostics": {"reports": reports}},
+                                            configured_course_ids=["241108", "209818", "209811"])
+        detail = summary["pre_route_by_course"]
+        self.assertEqual(detail["by_course"]["241108"]["accepted"], 1)
+        self.assertEqual(detail["by_course"]["209818"]["rejected"], 2)
+        self.assertEqual(detail["by_course"]["209818"]["reasons"]["instructor_not_qualified"], 1)
+        self.assertEqual(detail["by_course"]["209818"]["reasons"]["conflict_or_transition"], 1)
+        self.assertEqual(detail["by_course"]["209811"]["rejected"], 0)
+        for stage in ("accepted", "rejected"):
+            self.assertEqual(sum(row[stage] for row in detail["by_course"].values()) +
+                             detail["unknown_course_rows"][stage], summary["pre_route_" + stage])
+        self.assertNotIn(secret, json.dumps(detail))
+
     def test_unique_geometry_counts_distinguish_edges_and_do_not_export_identities(self):
         private = "private-fixture-anchor"
         base = {"course": "fixture-course", "instructor": "fixture-instructor",
