@@ -51,7 +51,13 @@ inferred from the test fixtures.
    does not. Expiry or cancellation of a conclusively unpaid hold triggers
    inventory recalculation and leaves no empty class or enrollment. A hold
    can outlive the pre-claim calendar lease, but an admission alone cannot.
-4. Open Stripe Checkout only after the hold is committed. The server finalizes
+4. Open Stripe Checkout only after the hold is committed. Record a durable
+   provider request key before making the external call, and replay identical
+   parameters with that same key if the response is lost. Do not initiate a
+   provider create request after the local hold window; reconcile any
+   ambiguous opening first, because a provider session may already exist.
+   Repeat binding is safe only for the same intent, attempt, and provider
+   session. The server finalizes
    only against verified payment (or an explicitly authorized zero-due order),
    never a redirect or webhook metadata alone. Under the same resource/seat
    locks, claim the provider event idempotently, verify order, amount and

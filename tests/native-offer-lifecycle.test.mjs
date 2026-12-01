@@ -22,7 +22,7 @@ function fixture(t) {
 }
 const order=(intent,seats=1)=>({intent,seats,now});
 const paid=(provider,event='evt-'+provider)=>({provider,event,verified:true,status:'paid',amount:5500,currency:'usd'});
-function payable(f, intent, provider) {f.startProvider(intent,now); f.bindProvider(intent,provider);}
+function payable(f, intent, provider) {f.bindProvider(intent,provider,f.startProvider(intent,now));}
 
 test('UUID-keyed offer holds capacity without a class, then two paid seats share one class',async t=>{
  const f=fixture(t), a=await admitted();
@@ -52,9 +52,9 @@ test('unopened hold expiry and conclusively unpaid provider timeout leave no cla
  f.closeUnpaid('one',{now:expired});
  assert.equal(f.held('one').state,'released');
  f.reserve({...a,holdUntil:expired+60000},{...order('two'),now:expired});
- f.startProvider('two',expired);
+ const key=f.startProvider('two',expired);
  assert.throws(()=>f.closeUnpaid('two',{now:expired+120000}),/payment_may_still_arrive/);
- f.bindProvider('two','cs_2');
+ f.bindProvider('two','cs_2',key);
  f.closeUnpaid('two',{now:expired+120000,verified:true,status:'expired_unpaid',provider:'cs_2'});
  assert.throws(()=>f.finalize('two',paid('cs_2')),/payment_reconciliation/);
  for(const name of ['session','enrollment','outbox'])assert.equal(f.tally(name),0);
@@ -158,4 +158,25 @@ test('independent same-occurrence roster addition cannot silently oversell prote
  assert.equal(f.held('one').state,'payable');
  assert.equal(f.tally('session'),1);assert.equal(f.tally('enrollment'),1);
  assert.equal(f.tally('event'),0);assert.equal(f.tally('outbox'),0);
+});
+
+test('provider timeout reuses the persisted retry key; stale openings never initiate a new request',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one')); f.reserve(a,order('two'));
+ const key=f.startProvider('one',now);
+ const secondKey=f.other.startProvider('two',now);
+ assert.notEqual(key,secondKey);
+ assert.equal(f.other.startProvider('one',now+60_000),key);
+ assert.throws(()=>f.other.bindProvider('one','cs_one',secondKey),/wrong_payment/);
+ assert.throws(()=>f.other.startProvider('one',a.holdUntil),/not_held/);
+ assert.throws(()=>f.closeUnpaid('one',{now:a.holdUntil}),/payment_may_still_arrive/);
+ // An exact response from the original request can still be reconciled.
+ f.other.bindProvider('one','cs_one',key);
+ f.bindProvider('one','cs_one',key);
+ assert.throws(()=>f.bindProvider('one','cs_wrong',key),/not_opening/);
+ f.finalize('one',paid('cs_one'));
+ f.other.bindProvider('one','cs_one',key);
+ assert.equal(f.tally('session'),1);
+ assert.equal(f.tally('enrollment'),1);
+ assert.equal(f.tally('outbox'),2);
 });

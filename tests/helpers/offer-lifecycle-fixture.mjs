@@ -1,5 +1,6 @@
 // Isolated SQLite contract witness. Never import into a deployed Edge Function.
 import {DatabaseSync} from 'node:sqlite';
+import {randomUUID} from 'node:crypto';
 export function openFixture(filename) {
   const db = new DatabaseSync(filename);
   db.exec(`
@@ -14,6 +15,9 @@ export function openFixture(filename) {
       starts INTEGER NOT NULL, ends INTEGER NOT NULL, max_seats INTEGER NOT NULL,
       seats INTEGER NOT NULL, subtotal INTEGER NOT NULL, currency TEXT NOT NULL,
       expires INTEGER NOT NULL, provider TEXT UNIQUE, state TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS provider_attempt (
+      intent TEXT PRIMARY KEY REFERENCES hold(intent), retry_key TEXT NOT NULL UNIQUE
     );
     CREATE TABLE IF NOT EXISTS enrollment (
       intent TEXT PRIMARY KEY REFERENCES hold(intent), ref TEXT NOT NULL REFERENCES session(ref), seats INTEGER NOT NULL
@@ -75,12 +79,25 @@ export function openFixture(filename) {
   }
   function startProvider(intent, now){
     return tx(()=>{
-      if(write("UPDATE hold SET state='opening' WHERE intent=? AND state='held' AND expires>?",intent,now).changes!==1)reject('not_held');
+      const h=held(intent);
+      if(!h || !['held','opening'].includes(h.state) || !Number.isSafeInteger(now) || h.expires<=now)
+        reject('not_held');
+      if(h.state==='held') {
+        write("INSERT INTO provider_attempt VALUES(?,?)",intent,randomUUID());
+        write("UPDATE hold SET state='opening' WHERE intent=?",intent);
+      }
+      // Persist before the external call: a timeout and process restart must
+      // replay the same provider request with the same key, not open another.
+      return get("SELECT retry_key FROM provider_attempt WHERE intent=?",intent).retry_key;
     });
   }
-  function bindProvider(intent, provider){
-    if(!provider)reject('wrong_payment');
+  function bindProvider(intent, provider, retryKey){
+    if(!provider || !retryKey)reject('wrong_payment');
     return tx(()=>{
+      const attempt=get("SELECT retry_key FROM provider_attempt WHERE intent=?",intent);
+      if(attempt?.retry_key!==retryKey)reject('wrong_payment');
+      const h=held(intent);
+      if(['payable','paid'].includes(h.state) && h.provider===provider)return;
       if(write("UPDATE hold SET state='payable',provider=? WHERE intent=? AND state='opening'",provider,intent).changes!==1)reject('not_opening');
     });
   }
