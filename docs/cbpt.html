@@ -25,6 +25,7 @@
 .partner-links a,.link-pending{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:750;text-decoration:none;padding:9px 8px;border:1px solid #b0d4dc;border-radius:8px;min-height:44px}
 .link-pending{color:#587486;background:#f5f8f9;flex-wrap:wrap}.link-pending small{font-size:.65rem;margin:0;flex-basis:100%}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.foot #page-info{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;vertical-align:middle;border:0;border-radius:6px;background:transparent;color:#9ab1bf}.foot #page-info::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}.foot #page-info:hover,.foot #page-info:focus-visible{color:white}.foot #page-info:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
 .sharewrap{background:#fff3c7;padding:38px 0;border-block:1px solid #e7d792}
 .share{display:grid;grid-template-columns:minmax(190px,.85fr) minmax(0,2fr);gap:24px;align-items:center}
 .share-intro h2{font-size:clamp(2.7rem,5vw,4rem);line-height:1;letter-spacing:-.05em;margin:0 0 10px;color:#08263e}
@@ -161,7 +162,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <button type="button" data-share="copy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-copy"></use></svg>Copy class link</button>
 <span role="status" aria-live="polite" class="share-status"></span></div></div></section>
 </main>
-<footer class="foot"><div class="wrap">910CPR LLC · <a href="tel:+19103955193">910-395-5193</a><p>Share: <a href="/cbpt">910cpr.com/cbpt</a></p><button type="button" id="page-info">Copy page info</button><span id="page-info-status" role="status"></span></div></footer>
+<footer class="foot"><div class="wrap">910CPR LLC · <a href="tel:+19103955193">910-395-5193</a><p>Share: <a href="/cbpt">910cpr.com/cbpt</a></p><button type="button" id="page-info" aria-label="Copy page info"></button><span id="page-info-status" role="status"></span></div></footer>
 <script src="/assets/cbpt-share.js?v=20261105-1" defer></script>
 <script>
 (()=>{
