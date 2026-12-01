@@ -180,3 +180,36 @@ test('provider timeout reuses the persisted retry key; stale openings never init
  assert.equal(f.tally('enrollment'),1);
  assert.equal(f.tally('outbox'),2);
 });
+
+test('early verified paid event waits for authoritative provider binding and can replay exactly once',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one'));
+ const proof=paid('cs_1');
+ const key=f.startProvider('one',now);
+ assert.throws(()=>f.other.finalize('one',{...proof,verified:false}),/wrong_payment/);
+ assert.throws(()=>f.other.finalize('one',{...proof,amount:1}),/wrong_payment/);
+ assert.throws(()=>f.other.finalize('one',proof),/provider_binding_pending/);
+ for(const table of ['session','event','enrollment','outbox'])assert.equal(f.tally(table),0);
+ assert.equal(f.held('one').state,'opening');
+ assert.throws(()=>f.closeUnpaid('one',{now:a.holdUntil}),/payment_may_still_arrive/);
+ f.bindProvider('one','cs_1',key);
+ assert.throws(()=>f.other.finalize('one',paid('cs_unrelated')),/wrong_payment/);
+ assert.deepEqual(f.other.finalize('one',proof),f.finalize('one',proof));
+ assert.equal(f.tally('event'),1);
+ assert.equal(f.tally('session'),1);
+ assert.equal(f.tally('enrollment'),1);
+ assert.equal(f.tally('outbox'),2);
+});
+test('repeat checkout request cannot mutate a held offer with the same public identity',async t=>{
+ const f=fixture(t), a=await admitted();
+ f.reserve(a,order('one'));
+ for(const edits of [{occupiedUntil:a.occupiedUntil+60000},{room:'Room-C'},{instructor:'alternate'},{seatLimit:3}]) {
+   const changed=await admitted(edits);
+   assert.equal(changed.offerRef,a.offerRef);
+   assert.throws(()=>f.other.reserve(changed,order('one')),/idempotency_conflict/);
+ }
+ const replay=f.other.reserve({...a,holdUntil:a.holdUntil+30000},order('one'));
+ assert.equal(replay.expires,a.holdUntil);
+ assert.equal(replay.ends,a.occupiedUntil);
+ assert.equal(f.tally('hold'),1);
+});

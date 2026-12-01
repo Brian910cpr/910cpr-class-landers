@@ -57,7 +57,11 @@ inferred from the test fixtures.
    provider create request after the local hold window; reconcile any
    ambiguous opening first, because a provider session may already exist.
    Repeat binding is safe only for the same intent, attempt, and provider
-   session. The server finalizes
+   session. If verified payment arrives before authoritative binding, defer
+   processing without marking that event consumed. The webhook must retain it
+   for durable processing or return a retryable failure, never acknowledge
+   and lose it. An event alone cannot establish the provider binding.
+   The server finalizes
    only against verified payment (or an explicitly authorized zero-due order),
    never a redirect or webhook metadata alone. Under the same resource/seat
    locks, claim the provider event idempotently, verify order, amount and

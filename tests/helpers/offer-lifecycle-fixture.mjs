@@ -53,7 +53,9 @@ export function openFixture(filename) {
     return tx(()=>{
       const old=held(intent);
       if (old) {
-        if (old.ref!==ref||old.seats!==seats||old.subtotal!==priceCents*seats) reject('idempotency_conflict');
+        if (old.ref!==ref || old.seats!==seats || old.subtotal!==priceCents*seats ||
+            old.room!==room || old.instructor!==instructor || old.starts!==starts ||
+            old.ends!==ends || old.max_seats!==max) reject('idempotency_conflict');
         if (old.state==='released'||old.state==='held'&&old.expires<=now) reject('released');
         return old;
       }
@@ -107,7 +109,11 @@ export function openFixture(filename) {
     return tx(()=>{
       const h=held(intent);
       if(!h || proof.verified!==true || proof.status!=='paid' || !proof.event || !proof.provider ||
-         h.provider!==proof.provider || h.subtotal!==proof.amount || h.currency!==proof.currency) reject('wrong_payment');
+         h.subtotal!==proof.amount || h.currency!==proof.currency) reject('wrong_payment');
+      // A verified webhook can beat the checkout create response. Do not
+      // bind from event metadata; the caller must durably retain/retry it.
+      if(h.state==='opening' && !h.provider)reject('provider_binding_pending');
+      if(h.provider!==proof.provider)reject('wrong_payment');
       const event=get("SELECT intent FROM event WHERE provider_event=?",proof.event);
       if(event && event.intent!==intent)reject('duplicate_event_conflict');
       if(h.state==='released')reject('payment_reconciliation');
