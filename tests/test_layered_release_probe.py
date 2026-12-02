@@ -91,7 +91,30 @@ class ProbeTests(unittest.TestCase):
                  patch.object(probe, 'apply_final_live_availability_guard', return_value=payload), \
                  patch.object(probe, 'public_selector_availability_payload', return_value={'dates': []}):
                 probe.run(operational=True)
-                builder.assert_called_once_with({}, canonical_operational_probe=True, operational_route_shadow=True)
+                from types import SimpleNamespace
+                callback = builder.call_args.kwargs['transition_witness']
+                self.assertTrue(callable(callback))
+                builder.assert_called_once_with({}, canonical_operational_probe=True,
+                                                operational_route_shadow=True, transition_witness=callback)
+                # Exercise the callback during the next run; repeating one window
+                # must not inflate the census or serialize arbitrary source fields.
+                def build(config, **kwargs):
+                    witness = kwargs['transition_witness']
+                    window = {'source_availability_window': private, 'person_id': private,
+                              'instructor_name': private, 'start': 'private-start', 'end': 'private-end'}
+                    error = SimpleNamespace(phase='resource_free', source_kind='commitment',
+                                            side='after', instructor=private)
+                    witness(window, error)
+                    witness(window, error)
+                    witness(window, SimpleNamespace(phase=private, source_kind=private,
+                                                    side=private, instructor='another-private'))
+                    return payload
+                builder.side_effect = build
+                probe.run(operational=True)
+                census = json.loads((root / 'data/runtime/audit_previews/v2_release_probe/proof.json').read_text())['transition_witness_census']
+                self.assertEqual(census, {'distinct_windows': 1, 'multi_category_windows': 1,
+                    'category_window_counts': {'resource_free/commitment/after/window_owner': 1,
+                                               'other/other/other/other_owner': 1}})
                 proof = root / 'data/runtime/audit_previews/v2_release_probe/proof.json'
                 self.assertNotIn(private, proof.read_text())
                 result = json.loads(proof.read_text())
