@@ -73,7 +73,8 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
     horizon_end=horizon_start+timedelta(days=horizon_days)
     if not 1 <= horizon_days <= 90: raise ValueError('cache horizon must be 1..90 days')
     cache_dir=Path(cache_dir)
-    travel=max([0]+[int(v) for v in (travel_minutes or {}).values() if isinstance(v,(int,float)) and v>=0])
+    travel = 0 if policy.get("automatic_travel_buffers") is False else max(
+        [0] + [int(v) for v in (travel_minutes or {}).values() if isinstance(v, (int,float)) and v >= 0])
     code=digest([Path(__file__).read_text(), *[Path(__file__).with_name(name).read_text() for name in
         ('layered_publication_adapter.py','layered_selector_adapter.py','layered_scheduling_engine.py','layered_resource_readiness.py')]])
     reports=[];issues=[];hits=0;rebuilt=[];selected=[]

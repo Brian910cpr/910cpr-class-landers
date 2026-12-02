@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LayeredAdapterTests(unittest.TestCase):
     def setUp(self):
         self.policy = json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
+        self.policy['automatic_travel_buffers'] = True  # Legacy transition behavior fixtures.
         self.resources = json.loads((ROOT/'data/config/location_resource_map.json').read_text())
         self.window = dict(instructor_name='Brian Ennis', person_id=self.policy['brian_person_id'],
                            location_name=':: Wilmington; Shipyard Blvd',
@@ -103,6 +104,33 @@ class LayeredAdapterTests(unittest.TestCase):
         self.busy[-1]['instructor']='another instructor'
         self.assertEqual(self.starts(self.report()),{'11:00'})
         self.assertTrue(all(c['location']==self.policy['primary_resource'] for c in self.report()['accepted']))
+
+    def test_manual_travel_reserves_calendar_blocks_without_requiring_routes(self):
+        production = json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
+        self.assertIs(production['automatic_travel_buffers'], False)
+        self.policy['automatic_travel_buffers'] = False
+        self.busy = [dict(start=self.at('09:00'), end=self.at('11:00'), instructor='Brian',
+                          location='unknown physical venue', kind='commitment', source_file='canonical_class_sessions'),
+                     dict(start=self.at('11:00'), end=self.at('12:00'), instructor='Brian',
+                          location='manually blocked travel', source_file='live_availability_snapshot.blocked[1]',
+                          availability_location_mode='instructor_time_only')]
+        report = self.report('08:00','16:00',10)
+        self.assertTrue(self.starts(report,'209806'))
+        self.assertTrue(all(start >= '12:00' for start in self.starts(report, '209806')))
+        self.assertEqual(len(report['normalized_occupancy']), 2)
+
+    def test_legacy_free_time_manual_mode_keeps_cleanup_and_real_blocks(self):
+        from scripts.free_time_scheduler import evaluate_candidate_session, CalendarEvent
+        config = {'locations': {'Wilmington Office': {'address':'Shipyard','city':'Wilmington'},
+                                'ADR Station': {'address':'Riegelwood','city':'Riegelwood'}},
+                  'automatic_travel_buffers': False}
+        course = dict(course_key='bls', course_title='BLS', location='Wilmington Office',
+                      duration_minutes=120, cleanup_minutes=30, capacity=12)
+        shift = CalendarEvent('adr', 'Shift', '', 'ADR Station', self.at('12:00'), self.at('16:00'), 'ADR Station')
+        self.assertIsNotNone(evaluate_candidate_session(course,self.at('09:30'),[shift],config)[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('09:45'),[shift],config)[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('09:30'),[shift],
+                                                       dict(config, automatic_travel_buffers=True))[0])
 
     def test_missing_travel_fails_closed_not_no_travel_assumption(self):
         self.busy=[dict(start=self.at('09:00'),end=self.at('11:00'),instructor='Brian',

@@ -76,11 +76,12 @@ def run(fixture):
             raise ValueError("invalid course duration: " + key)
     policy = fixture.get("policy", {})
     cleanup = policy.get("cleanup_minutes", 0)
-    travel = policy.get("travel_minutes", {})
+    use_travel = policy.get("automatic_travel_buffers") is not False
+    travel = policy.get("travel_minutes", {}) if use_travel else {}
     if cleanup < 0 or any(value < 0 for value in travel.values()):
         raise ValueError("cleanup and travel must be nonnegative")
     def transition(a, b):
-        if a == b:
+        if a == b or not use_travel:
             return cleanup
         key = a + "->" + b
         if key not in travel:
