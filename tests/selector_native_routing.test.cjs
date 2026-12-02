@@ -35,7 +35,7 @@ for family,config in g.load_block_schedule_page_configs().items():
  slot=dict(startTime='14:00',displayStartTime='2:00 PM',courses=[c]);day=dict(date='2031-01-01',displayDate='January 1,2031',startTimes=[slot])
  p=dict(pageKey=family,pageConfig=config,dates=[day],counts={},generatedAt='2030-12-30T10:00:00-05:00',validUntil='2031-01-02T10:00:00-05:00')
  a=g.render_html(p);b=g.render_html(p)
- assert ('bookableTimesOnly:true' in a) == (family != 'bls'), family
+ assert 'scheduleView:ResolvedSelectorAvailability.scheduleViewProof(' in a, family
  assert ('id="compare-toggle"' in a) == (family != 'family_cpr'), family
  if family != 'uscg_first_aid_cpr_aed':
   quote_key = family.replace('_', '-')

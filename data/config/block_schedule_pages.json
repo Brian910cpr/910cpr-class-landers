@@ -147,7 +147,6 @@
     },
     "acls": {
       "page_key": "acls",
-      "bookable_times_only": true,
       "selector_intro": "Choose a course to see dates and start times.",
       "registration_heading": "Registration",
       "registration_note": "Online registration is available only when a Register button appears.",
@@ -291,7 +290,6 @@
     },
     "pals": {
       "page_key": "pals",
-      "bookable_times_only": true,
       "selector_intro": "Choose a course to see dates and start times.",
       "registration_heading": "Registration",
       "registration_note": "Online registration is available only when a Register button appears.",
@@ -468,7 +466,6 @@
       "show_all_label": "Show all course options",
       "show_all_enabled": false,
       "group_course_options": true,
-      "bookable_times_only": true,
       "compare_mode": {
         "enabled": true,
         "label": "Compare dates across Heartsaver courses",
@@ -661,7 +658,6 @@
     },
     "uscg-first-aid-cpr-aed": {
       "page_key": "uscg-first-aid-cpr-aed",
-      "bookable_times_only": true,
       "family": "Heartsaver",
       "certifying_body": "AHA",
       "title": "USCG-Approved First Aid / CPR / AED",
@@ -768,7 +764,6 @@
     },
     "hsi": {
       "page_key": "hsi",
-      "bookable_times_only": true,
       "family": "HSI",
       "certifying_body": "HSI",
       "title": "HSI CPR, First Aid & BLS Classes",
@@ -882,7 +877,6 @@
     },
     "arc": {
       "page_key": "arc",
-      "bookable_times_only": true,
       "family": "ARC",
       "certifying_body": "ARC",
       "title": "American Red Cross CPR, First Aid & BLS Classes",
@@ -998,7 +992,6 @@
     },
     "family_cpr": {
       "page_key": "family_cpr",
-      "bookable_times_only": true,
       "family": "Heartsaver",
       "certifying_body": "AHA",
       "title": "Family & Friends CPR",

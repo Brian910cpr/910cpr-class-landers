@@ -1388,7 +1388,6 @@ def render_html(payload: dict[str, Any]) -> str:
     alternative_message_js = json.dumps(alternative_message, ensure_ascii=False) if alternative_message else (
         "`${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`"
     )
-    bookable_times_js = ", bookableTimesOnly:true" if page_config.get("bookable_times_only") is True else ""
     availability_url_json = json.dumps(availability_url)
     unsupported_options = [
         option
@@ -1683,7 +1682,7 @@ def render_html(payload: dict[str, Any]) -> str:
     const nativeClassCapabilities = {json.dumps(selector_registration_capabilities())};
     const showSchedulePreview = {json.dumps(str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html")};
     const publicationOptions = {{showSchedulePreview, pagePath:{json.dumps(public_page_path)},
-      familyContext:{json.dumps({'/heartsaver.html':'heartsaver','/arc.html':'arc','/hsi.html':'hsi'}.get(public_page_path.lower(), ''))}{bookable_times_js}}};
+      familyContext:{json.dumps({'/heartsaver.html':'heartsaver','/arc.html':'arc','/hsi.html':'hsi'}.get(public_page_path.lower(), ''))}}};
     const optionGroups = {option_groups_json};
     const asapOptionLabel = {compare_label_json};
     const unsupportedOptions = {unsupported_options_json};
@@ -1955,7 +1954,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {{...publicationOptions, skillsContext,
-        scheduleView:publicationOptions.bookableTimesOnly ? null : ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
     }}
 
