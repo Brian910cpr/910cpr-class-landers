@@ -50,7 +50,7 @@ def selector_registration_action_script(page_path: str) -> str:
         if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
-        if (action.mode === 'schedule-preview') {{
+        if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {{
           link.classList.remove('register-link');
           const cue = document.createElement('div');
           cue.className = 'schedule-cue';
@@ -1669,7 +1669,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261201-calendar-visibility1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -1950,6 +1950,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {{...publicationOptions, skillsContext,
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
     }}
 
@@ -2609,7 +2610,7 @@ def render_html(payload: dict[str, Any]) -> str:
         }}
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, publicationOptions);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();

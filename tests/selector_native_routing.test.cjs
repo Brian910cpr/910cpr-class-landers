@@ -35,7 +35,7 @@ for family,config in g.load_block_schedule_page_configs().items():
  slot=dict(startTime='14:00',displayStartTime='2:00 PM',courses=[c]);day=dict(date='2031-01-01',displayDate='January 1,2031',startTimes=[slot])
  p=dict(pageKey=family,pageConfig=config,dates=[day],counts={},generatedAt='2030-12-30T10:00:00-05:00',validUntil='2031-01-02T10:00:00-05:00')
  a=g.render_html(p);b=g.render_html(p)
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261130-verified-skills1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261201-calendar-visibility1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
@@ -89,5 +89,34 @@ test('each existing skills context survives the same projection that guards the 
   assert.equal(api.datesForPublication(dates,lease,t,caps,{...ctx,skillsContextVerified:false}).length,0);
   assert.equal(api.datesForPublication(dates,lease,t,caps,{...ctx,skillsContext:'unsupported'}).length,0);
   assert.equal(api.datesForPublication(dates,lease,Date.parse(lease),caps,ctx).length,0);
+ }
+});
+
+
+test('calendar rollback shows only guarded schedule evidence and cannot supply payment or fallback email', () => {
+ const date='2031-01-01', startTime='14:00', pagePath='/acls.html', instant=Date.parse(date+'T13:00:00Z');
+ const row={courseId:'209818', courseFamily:'ACLS',date,startTime,location:'Wilmington; Shipyard Blvd',
+   offerType:'seated_class', instructor:'Fixture',durationMinutes:120,availabilityBlockId:'seated:321',
+   registrationUrl:'https://coastalcprtraining.enrollware.com/enroll?id=321'};
+ const dynamic={...row,offerType:'dynamic_appointment',availabilityBlockId:'test-window'};
+ const payload={publicPage:'docs'+pagePath, generatedAt:date+'T12:59:00Z',validUntil:date+'T13:10:00Z',
+   liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['seated:321','test-window']}};
+ const opts={pagePath,scheduleView:api.scheduleViewProof(payload,pagePath)};
+ const all=[row,dynamic,{...row,availabilityBlockId:'seated:999'},{...row,registrationStatus:'closed'},
+   {...row,publicSelectable:false},{...row,location:'Private venue'},{...row,courseId:'509474'},{...row,isPrivate:true},
+   {...row,startTime:'15:00'},{...row,courseFamily:'PALS'},{...row,isFull:true}];
+ const dates=[{date,startTimes:[{startTime,courses:all}]}];
+ const rows=(at,options=opts) => api.datesForPublication(dates,payload.validUntil,at,caps,options)
+   .flatMap(d=>d.startTimes.flatMap(s=>s.courses));
+ assert.deepEqual(rows(instant),[row,dynamic]);
+ assert.deepEqual(rows(instant+11*60*1000),[row]);
+ assert.deepEqual(rows(instant+60*60*1000),[]);
+ assert.deepEqual(rows(instant,{...opts,pagePath:'/courses/uscg-first-aid-cpr-aed.html'}),[]);
+ assert.equal(api.scheduleViewProof(payload,'/pals.html'),null);
+ assert.equal(api.scheduleViewProof({...payload,liveAvailabilityGuard:{...payload.liveAvailabilityGuard,enabled:false}},pagePath),null);
+ for (const c of [row,dynamic]) {
+   const act=api.registrationAction(c,{...opts,instant},caps);
+   assert.equal(act.mode,'schedule-view'); assert.equal(act.href,''); assert.equal(act.label,'');
+   assert.match(act.notice,/online registration is not available/i);
  }
 });
