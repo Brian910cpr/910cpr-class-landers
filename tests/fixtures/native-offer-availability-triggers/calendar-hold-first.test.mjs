@@ -12,7 +12,7 @@ create table public.class_sessions (id uuid primary key,start_at timestamptz,end
 create table public.landerware_public_orders (id uuid primary key,class_session_id uuid,status text,hold_expires_at timestamptz,paid_at timestamptz);
 create table public.native_checkout_generated_sessions (class_session_id uuid,state text);
 `);
-for (const path of ['./supabase/migrations/20261202162628_native_offer_availability_triggers.sql','./publication.sql','./calendar-hold-first.sql']) await db.exec(await f(path));
+for (const path of ['./supabase/migrations/20261202162628_native_offer_availability_triggers.sql','./publication.sql','./calendar-hold-first.sql','./calendar-provider-lifecycle.sql']) await db.exec(await f(path));
 const snapshot = async () => {
   await db.exec(`update lw_offer_events.publication set published_revision=source_revision,valid_until=now()+interval '10 minutes';
   update lw_offer_events.bookable_offer set source_revision=(select source_revision from lw_offer_events.publication);
@@ -63,4 +63,31 @@ test('a timer alone never reopens seats; anonymous callers cannot claim',async (
  try { await assert.rejects(claim(5,1),/permission denied/); }
  finally { await db.exec('reset role'); }
 });
+
+test('provider creation intent is durable and session binding is write-once',async () => {
+ const begin=async id=>(await db.query('select (lw_offer_events.begin_offer_checkout($1)).*',[uuid(id)])).rows[0];
+ const bind=async (id,cs)=>(await db.query('select lw_offer_events.bind_offer_checkout($1,$2) ok',[uuid(id),cs])).rows[0].ok;
+ await db.exec("update lw_offer_events.offer_hold set expires_at=now()+interval '10 minutes'");
+ assert.equal(await bind(1,'cs_test_first1'),false);
+ const a=await begin(1), b=await begin(1);
+ assert.equal(a.checkout_create_started_at.toISOString(),b.checkout_create_started_at.toISOString());
+ assert.equal(await bind(1,'cs_test_first1'),true);
+ assert.equal(await bind(1,'cs_test_first1'),true);
+ assert.equal(await bind(1,'cs_test_wrong4'),false);
+ await begin(2);
+ assert.equal(await bind(2,'cs_test_first1'),false,'cannot bind the same Stripe session to another offer');
+});
+test('expiry distinguishes never started, ambiguous creation, and exact unpaid closure',async () => {
+ const release=async (id,p=null)=>(await db.query('select lw_offer_events.release_expired_offer_hold($1,$2) ok',[uuid(id),p])).rows[0].ok;
+ const proof={id:'cs_test_first1',status:'expired',payment_status:'unpaid',mode:'payment',client_reference_id:uuid(1),amount_total:7500,currency:'usd'};
+ assert.equal(await release(1,proof),false,'not due yet');
+ await db.exec("update lw_offer_events.offer_hold set expires_at=now()-interval '1 minute'");
+ assert.equal(await release(2),false,'creation may have succeeded despite a lost response');
+ assert.equal(await release(4),true,'never handed to provider');
+ assert.equal(await release(1,{...proof,payment_status:'paid'}),false);
+ assert.equal(await release(1,{...proof,client_reference_id:uuid(2)}),false);
+ assert.equal(await release(1,proof),true);
+ assert.equal((await db.query('select count(*)::int n from public.class_sessions')).rows[0].n,0);
+});
+
 test.after(()=>db.close());
