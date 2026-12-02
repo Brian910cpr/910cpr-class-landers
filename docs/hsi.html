@@ -848,7 +848,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   <script src="/assets/analytics-attribution.js?v=20260912-1" defer></script>
   <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
-
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
@@ -910,7 +909,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <h3 id="family-group-heading">HSI Group</h3>
             <p>Request HSI BLS or First Aid, CPR &amp; AED training for your workplace or team.</p>
           </div>
-          <a href="/group-training.html#group-hsi">Request Group Training</a>
+          <a href="/group-training.html#group-hsi" aria-label="Get Quote for HSI Group">Get Quote</a>
         </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
@@ -978,8 +977,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const showSchedulePreview = false;
     const publicationOptions = {showSchedulePreview, pagePath:"/hsi.html",
-      familyContext:"hsi"};
-    const optionGroups = {"HSI": {"family": "HSI", "label": "All HSI options", "courseIds": ["463743", "445670", "509474"]}};
+      familyContext:"hsi", bookableTimesOnly:true};
+    const optionGroups = {"HSI": {"family": "HSI", "label": "All HSI options", "courseIds": ["463743", "445670"]}};
     const asapOptionLabel = "Need HSI ASAP? Show all HSI options";
     const unsupportedOptions = [];
     const groupCourseOptions = false;
@@ -1250,7 +1249,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {...publicationOptions, skillsContext,
-        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        scheduleView:publicationOptions.bookableTimesOnly ? null : ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)};
     }
 

@@ -147,6 +147,7 @@
     },
     "acls": {
       "page_key": "acls",
+      "bookable_times_only": true,
       "selector_intro": "Choose a course to see dates and start times.",
       "registration_heading": "Registration",
       "registration_note": "Online registration is available only when a Register button appears.",
@@ -290,6 +291,7 @@
     },
     "pals": {
       "page_key": "pals",
+      "bookable_times_only": true,
       "selector_intro": "Choose a course to see dates and start times.",
       "registration_heading": "Registration",
       "registration_note": "Online registration is available only when a Register button appears.",
@@ -659,6 +661,7 @@
     },
     "uscg-first-aid-cpr-aed": {
       "page_key": "uscg-first-aid-cpr-aed",
+      "bookable_times_only": true,
       "family": "Heartsaver",
       "certifying_body": "AHA",
       "title": "USCG-Approved First Aid / CPR / AED",
@@ -689,8 +692,8 @@
       "show_all_label": "Show all delivery options",
       "show_all_enabled": false,
       "compare_mode": {
-        "enabled": false,
-        "label": "",
+        "enabled": true,
+        "label": "Compare dates for classroom and blended training",
         "groups": {
           "USCG_AHA_HEARTSAVER_FIRST_AID_CPR_AED": {
             "label": "AHA Heartsaver First Aid CPR AED Total options",
@@ -765,6 +768,7 @@
     },
     "hsi": {
       "page_key": "hsi",
+      "bookable_times_only": true,
       "family": "HSI",
       "certifying_body": "HSI",
       "title": "HSI CPR, First Aid & BLS Classes",
@@ -878,6 +882,7 @@
     },
     "arc": {
       "page_key": "arc",
+      "bookable_times_only": true,
       "family": "ARC",
       "certifying_body": "ARC",
       "title": "American Red Cross CPR, First Aid & BLS Classes",
@@ -898,8 +903,9 @@
       },
       "show_all_label": "Show all Red Cross course options",
       "compare_mode": {
-        "enabled": false,
-        "label": "All Red Cross options",
+        "enabled": true,
+        "label": "Compare dates across Red Cross courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Red Cross course meets your requirement.",
         "groups": {
           "ARC": {
             "label": "All Red Cross options",
@@ -992,6 +998,7 @@
     },
     "family_cpr": {
       "page_key": "family_cpr",
+      "bookable_times_only": true,
       "family": "Heartsaver",
       "certifying_body": "AHA",
       "title": "Family & Friends CPR",

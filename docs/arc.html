@@ -848,7 +848,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   <script src="/assets/analytics-attribution.js?v=20260912-1" defer></script>
   <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
-
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
@@ -892,6 +891,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <span>Show all Red Cross course options</span>
           </label>
             
+          <label class="compare-toggle">
+            <input id="compare-toggle" type="checkbox">
+            <span>Compare dates across Red Cross courses</span>
+          </label>
           </div>
         </div>
         <div class="course-rail" data-course-rail>
@@ -906,7 +909,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <h3 id="family-group-heading">Red Cross Group</h3>
             <p>Request American Red Cross BLS or First Aid, CPR &amp; AED training for your team.</p>
           </div>
-          <a href="/group-training.html#group-arc">Request Group Training</a>
+          <a href="/group-training.html#group-arc" aria-label="Get Quote for Red Cross Group">Get Quote</a>
         </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
@@ -974,9 +977,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const showSchedulePreview = false;
     const publicationOptions = {showSchedulePreview, pagePath:"/arc.html",
-      familyContext:"arc"};
-    const optionGroups = {"ARC": {"family": "ARC", "label": "All Red Cross options", "courseIds": ["248288", "372258", "369209", "509474"]}};
-    const asapOptionLabel = "All Red Cross options";
+      familyContext:"arc", bookableTimesOnly:true};
+    const optionGroups = {"ARC": {"family": "ARC", "label": "All Red Cross options", "courseIds": ["248288", "372258", "369209"]}};
+    const asapOptionLabel = "Compare dates across Red Cross courses";
     const unsupportedOptions = [];
     const groupCourseOptions = false;
     let scheduleDates = embeddedScheduleDates;
@@ -1246,7 +1249,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {...publicationOptions, skillsContext,
-        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        scheduleView:publicationOptions.bookableTimesOnly ? null : ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)};
     }
 
@@ -1286,7 +1289,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const box = document.createElement('div');
       box.className = 'empty asap-alternative';
       const message = document.createElement('p');
-      message.textContent = `${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`;
+      message.textContent = "No matching times for this course. Compare dates if another Red Cross course meets your requirement.";
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'asap-alternative-button';

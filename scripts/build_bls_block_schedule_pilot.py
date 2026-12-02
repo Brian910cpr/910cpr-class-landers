@@ -1168,7 +1168,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">Family &amp; Friends CPR Group</h3>
             <p>Bring your family, friends, or community group together for hands-on CPR practice. This is an awareness class, not a certification course.</p>
           </div>
-          <a href="/group-training.html#group-family-cpr">Request Group Training</a>
+          <a href="/group-training.html#group-family-cpr" aria-label="Get Quote for Family &amp; Friends CPR Group">Get Quote</a>
         </section>''',
         "heartsaver.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/heartsaver_general.png" width="555" height="332" loading="lazy" alt="AHA Heartsaver training artwork">
@@ -1184,7 +1184,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">Red Cross Group</h3>
             <p>Request American Red Cross BLS or First Aid, CPR &amp; AED training for your team.</p>
           </div>
-          <a href="/group-training.html#group-arc">Request Group Training</a>
+          <a href="/group-training.html#group-arc" aria-label="Get Quote for Red Cross Group">Get Quote</a>
         </section>''',
         "hsi.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/HSI.png" width="1650" height="1581" loading="lazy" alt="HSI Approved Training Center logo" class="group-card-art-contained">
@@ -1192,7 +1192,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">HSI Group</h3>
             <p>Request HSI BLS or First Aid, CPR &amp; AED training for your workplace or team.</p>
           </div>
-          <a href="/group-training.html#group-hsi">Request Group Training</a>
+          <a href="/group-training.html#group-hsi" aria-label="Get Quote for HSI Group">Get Quote</a>
         </section>''',
         "acls.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/acls_general.png" width="450" height="450" loading="lazy" alt="AHA Advanced Cardiovascular Life Support artwork" class="group-card-art-contained">
@@ -1200,7 +1200,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">ACLS Group</h3>
             <p>Request American Heart Association advanced cardiac life support training for your clinical team. We’ll confirm instructor availability.</p>
           </div>
-          <a href="/group-training.html#group-acls">Request Group Training</a>
+          <a href="/group-training.html#group-acls" aria-label="Get Quote for ACLS Group">Get Quote</a>
         </section>''',
         "pals.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/pals_general.png" width="450" height="450" loading="lazy" alt="AHA Pediatric Advanced Life Support artwork" class="group-card-art-contained">
@@ -1208,7 +1208,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">PALS Group</h3>
             <p>Request American Heart Association pediatric advanced life support training for your team. We’ll confirm instructor availability.</p>
           </div>
-          <a href="/group-training.html#group-pals">Request Group Training</a>
+          <a href="/group-training.html#group-pals" aria-label="Get Quote for PALS Group">Get Quote</a>
         </section>''',
     }
     group_page = Path(str(page_config.get("output_path", "")).replace("\\", "/")).name
