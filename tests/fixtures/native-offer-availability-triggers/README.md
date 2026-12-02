@@ -42,3 +42,19 @@ Apply `calendar-hold-first.sql` after the existing migration and publication sch
 Not connected to a live route. Before any deployment, the canonical publisher must stage and publish one complete current offer revision atomically, source writes must invalidate that same revision, and the payment adapter must implement durable create-intent/checkout binding, exact-provider closure and transactional paid class plus roster insertion. All writers must lock the publication revision before locking a hold. Do not confirm a seat from a provider event alone, auto-release an ambiguous attempt, or use these adapters as a new checkout for every family. First prove one base-fee BLS offer in a non-production end-to-end run; afterward reuse the same payment path with each family's authoritative quote and profile.
 
 The private `calendar-provider-lifecycle.sql` adapter adds durable creation intent, a write-once checkout binding, and exact expired/unpaid release. An unknown outcome keeps the hold protected. Wire these to authenticated Stripe reads and to the canonical paid-seat transaction before activating. This is not a deploy.
+
+### Private base-fee checkout intake
+
+Run `calendar-checkout-intake.sql` after the provider lifecycle fixture.
+The service-side pilot entry function accepts only payer contact and the
+base-fee student roster (no add-ons or discount inputs). It validates and
+snapshots them in the same transaction as the calendar offer hold. It returns
+only the hold UUID; customer data does not go into publication or Stripe
+metadata. Retry with the same UUID requires matching normalized details.
+
+The paid-seating test consumes this snapshot through a **stand-in** writer.
+Before production use, wire the trusted publisher, server endpoint,
+verified payment adapter and canonical seat writer; prohibit the raw hold
+entry point in customer traffic, define bounded retention for abandoned
+intake, and exercise the actual sandbox checkout and finalizer. No
+production migration or route activation is included.
