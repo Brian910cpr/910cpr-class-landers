@@ -26,3 +26,21 @@ test('protected endpoint exports only eligible exact retired identities, no rost
   assert.deepEqual(b.retired_session_sources,[{external_class_id:'80001',start_at:'2030-09-10T22:30:00Z'}]);
   assert.equal(paths.length,4);
 });
+
+test('retirement query failure preserves the primary schedule and discards no legacy occupancy', async () => {
+  const api = loadEndpoint(async raw => {
+    const url = new URL(raw);
+    if (url.pathname === '/admin/hot-sync') return Response.json({});
+    if (url.pathname.includes('/rpc/')) return Response.json({sessions:[]});
+    if (url.searchParams.get('status') === 'in.(scheduled,active,completed)') {
+      return Response.json([{id:'safe-session',registration_backend:'landerware',registrations:[]}]);
+    }
+    return Response.json({error:'fixture outage'}, {status:503});
+  });
+  const r = await api.handleRequest(new Request('https://endpoint.test/?from=2030-09-01&to=2030-10-01',
+    {headers:{'x-hot-sync-admin-key':'fixture-only'}}));
+  assert.equal(r.status,200);
+  const b = await r.json();
+  assert.equal(b.sessions[0].canonical_session_id,'safe-session');
+  assert.deepEqual(b.retired_session_sources,[]);
+});
