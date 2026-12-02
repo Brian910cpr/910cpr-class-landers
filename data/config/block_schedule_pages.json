@@ -466,7 +466,6 @@
       "show_all_label": "Show all course options",
       "show_all_enabled": false,
       "group_course_options": true,
-      "bookable_times_only": true,
       "compare_mode": {
         "enabled": true,
         "label": "Compare dates across Heartsaver courses",
@@ -689,8 +688,8 @@
       "show_all_label": "Show all delivery options",
       "show_all_enabled": false,
       "compare_mode": {
-        "enabled": false,
-        "label": "",
+        "enabled": true,
+        "label": "Compare dates for classroom and blended training",
         "groups": {
           "USCG_AHA_HEARTSAVER_FIRST_AID_CPR_AED": {
             "label": "AHA Heartsaver First Aid CPR AED Total options",
@@ -898,8 +897,9 @@
       },
       "show_all_label": "Show all Red Cross course options",
       "compare_mode": {
-        "enabled": false,
-        "label": "All Red Cross options",
+        "enabled": true,
+        "label": "Compare dates across Red Cross courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Red Cross course meets your requirement.",
         "groups": {
           "ARC": {
             "label": "All Red Cross options",
