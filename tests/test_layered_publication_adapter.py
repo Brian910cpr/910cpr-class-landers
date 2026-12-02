@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LayeredPublicationTests(unittest.TestCase):
     def setUp(self):
         self.policy=json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
-        self.policy.update(mode='active_local_v2',lead_minutes=0)
+        self.policy.update(mode='active_local_v2',lead_minutes=0,automatic_travel_buffers=True)
         self.resources=json.loads((ROOT/'data/config/location_resource_map.json').read_text())
         self.page=json.loads((ROOT/'data/config/block_schedule_pages.json').read_text())['pages']['heartsaver']
         self.courses=[dict(course_id=cid,course_family=family,kind=kind,clean_course_name=name,
