@@ -250,5 +250,32 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertNotIn("email", source)
 
 
+
+
+class LanderWareRetirementTests(unittest.TestCase):
+    def test_retirement_suppresses_exact_legacy_alias_at_actual_instant_only(self):
+        from scripts.canonical_scheduling_demand import exclude_non_session_sources
+        retired = {"retired_session_sources": [
+            {"external_class_id": "80001", "start_at": "2026-12-07T22:30:00Z"}]}
+        stale = {"session_id": "80001", "timing": {"start_at": "2026-12-07T17:30:00-05:00"}}
+        different = dict(stale, session_id="80002")
+        later = dict(stale, timing={"start_at": "2026-12-08T17:30:00-05:00"})
+        kept, removed = exclude_non_session_sources([stale, different, later], retired)
+        self.assertEqual([different, later], kept)
+        self.assertEqual([], removed)  # Retirement is not a non-session classification.
+
+    def test_retirement_cannot_override_active_canonical_counterpart(self):
+        from datetime import datetime
+        from scripts.fetch_canonical_scheduling_demand import validate_payload, SCHEMA_VERSION
+        now = datetime.fromisoformat("2026-12-02T14:00:00+00:00")
+        packet = {"schema_version": SCHEMA_VERSION, "generated_at": now.isoformat(),
+                  "sessions": [demand(external_class_id="80001", start_at="2026-12-07T17:30:00-05:00")],
+                  "retired_session_sources": [{"external_class_id": "80001", "start_at": "2026-12-07T22:30:00Z"}]}
+        with self.assertRaisesRegex(ValueError, "Conflicting LanderWare session retirement"):
+            validate_payload(packet, now=now)
+        packet["sessions"] = []
+        self.assertEqual(packet["retired_session_sources"], validate_payload(packet, now=now)["retired_session_sources"])
+
+
 if __name__ == "__main__":
     unittest.main()

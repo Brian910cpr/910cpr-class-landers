@@ -23,6 +23,23 @@ def load_publication_demand(root: Path) -> dict[str, Any]:
     return payload
 
 
+def exclude_retired_session_sources(
+    occurrences: Iterable[dict[str, Any]], payload: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """LanderWare cancellation wins for the exact imported occurrence only."""
+    values = payload.get("retired_session_sources", [])
+    retired = {(str(row["external_class_id"]), _start(row)) for row in values}
+    kept, removed = [], []
+    for row in occurrences:
+        external_id = _text(row.get("external_session_id")) or _external_class_id(row)
+        start = _start(row) or _start(row.get("timing") or {})
+        if start is not None and (external_id, start) in retired:
+            removed.append(external_id)
+        else:
+            kept.append(row)
+    return kept, removed
+
+
 def exclude_non_session_sources(occurrences: Iterable[dict[str, Any]], payload: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
     """Use only reviewed canonical classifications, never infer from zero demand.
 
@@ -30,6 +47,7 @@ def exclude_non_session_sources(occurrences: Iterable[dict[str, Any]], payload: 
     in the current projection must stop publication for reconciliation.
     """
     excluded = {str(row["external_class_id"]): row for row in payload.get("non_session_sources", [])}
+    occurrences, _ = exclude_retired_session_sources(occurrences, payload)
     kept, removed = [], []
     for row in occurrences:
         external_id = _text(row.get("external_session_id")) or _external_class_id(row)
