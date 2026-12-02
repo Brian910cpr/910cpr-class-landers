@@ -4,8 +4,9 @@ import {readFileSync} from 'node:fs';
 import {preProfileFiles,profileMigration,fullCourseMigration} from './helpers/native-checkout-migration-plan.mjs';
 const load=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const migration='supabase/migrations/20261111220000_native_heartsaver_full_course_scopes.sql';
+const skillsGuard='supabase/migrations/20261111202622_native_skills_publication_guard.sql';
 const ids={'209809':'23dfcfa7-4224-46ed-8d45-64d43d5425db','344085':'306bc81a-0e09-49e1-8910-e05501222eb4'};
-export async function proveHeartsaverScopes(db,race=null){
+export async function proveHeartsaverScopes(db,race=null,{hostedPredecessors=false}={}){
   for(const f of preProfileFiles)await db.exec(load(f));
   await db.exec(`insert into courses(id,course_key,name,enrollware_course_id,duration_minutes,cleanup_buffer_minutes,max_students_default,base_price) values
    ('23dfcfa7-4224-46ed-8d45-64d43d5425db','aha-heartsaver-fa-cpr-aed','Synthetic FA CPR AED','209809',120,0,12,null),
@@ -15,9 +16,33 @@ export async function proveHeartsaverScopes(db,race=null){
    insert into people(person_key,display_name) values('brian','Brian Ennis');
    insert into instructor_qualifications(id,instructor_id,course_id,qualification_key,status,expires_at)
    select '11111111-1111-4111-8111-111111111111',p.id,c.id,'aha-bls-instructor:209806','active',now()+interval '2 years' from people p cross join courses c where p.person_key='brian' and c.enrollware_course_id='209806';`);
-  for(const f of [profileMigration,'supabase/migrations/20261110201606_native_heartsaver_inperson_drafts_only.sql','supabase/migrations/20261110231103_native_checkout_generated_session_lifecycle.sql',fullCourseMigration,'supabase/migrations/20261111190525_native_full_course_policy_service_access.sql','supabase/migrations/20261111195655_native_full_course_v2_policy.sql','supabase/migrations/20261111185724_native_session_authority_cutover.sql','supabase/migrations/20261111200810_native_scheduling_seat_snapshot.sql','supabase/migrations/20261111200908_native_full_course_lifecycle_hooks.sql','supabase/migrations/20261111202622_native_skills_publication_guard.sql'])await db.exec(load(f));
+  for(const f of [profileMigration,'supabase/migrations/20261110201606_native_heartsaver_inperson_drafts_only.sql','supabase/migrations/20261110231103_native_checkout_generated_session_lifecycle.sql',fullCourseMigration,'supabase/migrations/20261111190525_native_full_course_policy_service_access.sql','supabase/migrations/20261111195655_native_full_course_v2_policy.sql','supabase/migrations/20261111185724_native_session_authority_cutover.sql','supabase/migrations/20261111200810_native_scheduling_seat_snapshot.sql','supabase/migrations/20261111200908_native_full_course_lifecycle_hooks.sql'])await db.exec(load(f));
   await db.exec("update landerware_registration_catalog set active=true where course_id='209809'");
   const scalar=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
+  const reschedule='public.confirm_registration_reschedule(text,uuid,text[])';
+  const sourceHash=signature=>scalar("select md5(prosrc) from pg_proc where oid=to_regprocedure($1)",[signature]);
+  if(hostedPredecessors){
+    const old=await scalar("select pg_get_functiondef($1::regprocedure)",[reschedule]);
+    const updated=old.replace('optional_survey=r.optional_survey where id=reg_id;',
+     `optional_survey=r.optional_survey,
+ historical_codes=r.historical_codes,
+ external_reconciliation_evidence=r.external_reconciliation_evidence||jsonb_build_object('transferredFromRegistrationId',r.id)
+ where id=reg_id;
+ update public.product_inventory_units set reserved_for_registration_id=reg_id,updated_at=now() where reserved_for_registration_id=r.id;`);
+    await db.exec(updated);
+    assert.equal(await sourceHash(reschedule),'5fa7f9168dec71d1d71751191f33f5f2');
+    const helper=load(skillsGuard).match(/create or replace function public\.native_checkout_unresolved_payment[\s\S]*?\$\$;/i);
+    assert.ok(helper);
+    await db.exec(helper[0]);
+    assert.equal(await sourceHash('public.native_checkout_unresolved_payment(public.landerware_public_orders)'),'afe9c7e4576c2656117414b689067d73');
+  }
+  await db.exec(load(skillsGuard));
+  if(hostedPredecessors){
+    const migrated=await scalar("select pg_get_functiondef($1::regprocedure)",[reschedule]);
+    assert.match(migrated,/reserved_for_registration_id=reg_id/);
+    assert.match(migrated,/historical_codes=r\.historical_codes/);
+    assert.match(migrated,/native_checkout_unresolved_payment\(pending\)/);
+  }
   const state=()=>scalar(`select jsonb_build_object('courses',(select jsonb_agg(to_jsonb(c) order by id) from courses c),'catalog',(select jsonb_agg(to_jsonb(c) order by course_id) from landerware_registration_catalog c where course_id<>'344085'),'sessions',(select coalesce(jsonb_agg(to_jsonb(s) order by id),'[]') from class_sessions s),'profiles',(select jsonb_agg(to_jsonb(p) order by profile_key) from landerware_registration_profiles p where profile_key<>'native_heartsaver_344085_draft'),'qualifications',(select jsonb_agg(to_jsonb(q) order by id) from instructor_qualifications q),'orders',(select coalesce(jsonb_agg(to_jsonb(o) order by id),'[]') from landerware_public_orders o))`);
   const untouched=['native_checkout_create_order(text,text,text,text,text,jsonb,text,jsonb)','native_scheduling_seat_snapshot(uuid)','native_checkout_unresolved_payment(landerware_public_orders)','native_checkout_release_abandoned(timestamp with time zone,timestamp with time zone)'];
   const definitions=async()=>Promise.all(untouched.map(fn=>scalar('select pg_get_functiondef($1::regprocedure)',[fn])));

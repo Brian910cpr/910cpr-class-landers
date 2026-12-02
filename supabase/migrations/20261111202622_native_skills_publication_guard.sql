@@ -27,7 +27,15 @@ $$;
 
 -- Failed/late finalization may leave a paid receipt in expired state. The
 -- payment/review evidence, not the hold status label, protects physical capacity.
-create function public.native_checkout_unresolved_payment(o public.landerware_public_orders)
+do $existing_helper$
+declare existing oid:=to_regprocedure('public.native_checkout_unresolved_payment(public.landerware_public_orders)');
+begin
+ if existing is not null and (select md5(replace(prosrc,E'\r\n',E'\n')) from pg_proc where oid=existing)
+  is distinct from 'afe9c7e4576c2656117414b689067d73' then
+  raise exception 'native_checkout_unresolved_payment_source_drift';
+ end if;
+end $existing_helper$;
+create or replace function public.native_checkout_unresolved_payment(o public.landerware_public_orders)
 returns boolean language sql stable security invoker set search_path='' as $$
  select o.status not in ('paid','refunded') and (
   o.reconciliation_error is not null
@@ -166,7 +174,10 @@ begin
  loop
   select replace(prosrc,E'\r\n',E'\n') into installed from pg_catalog.pg_proc
    where oid=pg_catalog.to_regprocedure(signature);
-  if md5(installed) is distinct from expected_hash then raise exception 'native_reschedule_payment_guard_source_drift: %',signature; end if;
+  if md5(installed) is distinct from expected_hash
+   and not (signature='public.confirm_registration_reschedule(text,uuid,text[])'
+    and coalesce(md5(installed)='5fa7f9168dec71d1d71751191f33f5f2',false))
+  then raise exception 'native_reschedule_payment_guard_source_drift: %',signature; end if;
   definition:=replace(pg_get_functiondef(signature::regprocedure),E'\r\n',E'\n');
   if (length(definition)-length(replace(definition,anchor,'')))/length(anchor)<>1 then raise exception 'native_reschedule_payment_guard_anchor_missing: %',signature; end if;
   execute replace(definition,anchor,replacement);

@@ -45,3 +45,9 @@ test('actual additive SQL preserves canonical data/BLS/guards and keeps incomple
  const {PGlite}=await import(process.env.SKILLS_PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
  try{await proveHeartsaverScopes(db);}finally{await db.close();}
 });
+
+test('the hosted predecessor variants preserve reschedule transfers and admit the Heartsaver migrations',async()=>{
+ const {PGlite}=await import(process.env.SKILLS_PGLITE_MODULE||'@electric-sql/pglite');
+ const db=new PGlite();
+ try{await proveHeartsaverScopes(db,null,{hostedPredecessors:true});}finally{await db.close();}
+});
