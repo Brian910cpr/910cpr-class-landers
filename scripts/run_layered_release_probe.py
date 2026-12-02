@@ -306,9 +306,31 @@ def operational_summary(payload):
          "global_hard_projection_verified": audit.get("global_hard_projection_verified") is True}
 
 
+def compare_alias_evidence(before, after):
+    """Compare exact identities in memory; return only aggregate differences."""
+    if set(before) != FAMILIES or set(after) != FAMILIES:
+        raise ValueError("Incomplete alias comparison")
+    summary = {}
+    for family in sorted(FAMILIES):
+        old, new = before[family], after[family]
+        removed = old["directional"] - new["directional"]
+        summary[family] = {
+            "directional_recovered": len(removed - new["closed"]),
+            "directional_still_closed": len(removed & new["closed"]),
+            "new_closed_windows": len(new["closed"] - old["closed"]),
+            "lost_pre_route_geometries": len(old["geometry"] - new["geometry"]),
+            "added_pre_route_geometries": len(new["geometry"] - old["geometry"]),
+            "hard_projection_verified": old["hard"] is True and new["hard"] is True,
+        }
+    return {"families": summary, "conserved": all(
+        item["hard_projection_verified"] and not item["new_closed_windows"]
+        and not item["lost_pre_route_geometries"] and not item["directional_still_closed"]
+        for item in summary.values())}
+
+
 def run(*, operational=False, reference_time=None, proof_name='proof.json', require_all_families=False,
-        scoped_travel=False):
-    if scoped_travel and not operational:
+        scoped_travel=False, original_shipyard_alias_only=False, alias_evidence=None):
+    if (scoped_travel or original_shipyard_alias_only or alias_evidence is not None) and not operational:
         raise ValueError("Travel comparison is restricted to the nonpublishing operational probe")
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
@@ -316,6 +338,9 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
     original = policy_path.read_bytes()
     policy = json.loads(original)
     policy["mode"] = "active_local_v2"
+    policy.pop("probe_original_shipyard_alias_only", None)
+    if original_shipyard_alias_only:
+        policy["probe_original_shipyard_alias_only"] = True
     if scoped_travel:
         policy["probe_scope_distant_travel"] = True
     else:
@@ -397,6 +422,22 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                         row.get("window_id"), row.get("person_id"), row.get("start"), row.get("end")
                     ) for row in closures
                         if row.get("reason") == "missing_directional_travel_rule"}
+                if alias_evidence is not None:
+                    if not isinstance(closures, list) or key not in closure_sets:
+                        raise ValueError("Missing exact alias closure evidence")
+                    geometry = set()
+                    for report in diagnostics.get("reports", []):
+                        for candidate in report.get("accepted", []):
+                            geometry.add((candidate["course"], candidate["instructor"],
+                                candidate["location"], _parse_instant(candidate["start"]).astimezone(timezone.utc),
+                                _parse_instant(candidate["end"]).astimezone(timezone.utc)))
+                    alias_evidence[key] = {
+                        "directional": closure_sets[key],
+                        "closed": {window_identity(row.get("window_id"), row.get("person_id"),
+                            row.get("start"), row.get("end")) for row in closures},
+                        "geometry": geometry,
+                        "hard": raw.get("canonicalOperationalAudit", {}).get("global_hard_projection_verified"),
+                    }
                 if "operationalRouteShadow" in raw:
                     page["route_shadow"] = raw["operationalRouteShadow"]
             result["pages"][key] = page
@@ -460,13 +501,13 @@ def input_fingerprint():
     return digest.digest()
 
 
-def run_paired(*, coverage_reference=None, compare_scoped_travel=False):
+def run_paired(*, coverage_reference=None, compare_scoped_travel=False, compare_shipyard_aliases=False):
     """Both modes use one selector clock and the same fetched, immutable inputs."""
     reference = coverage_reference if coverage_reference is not None else datetime.now(timezone.utc)
     output = ROOT / "data/runtime/audit_previews/v2_release_probe"
     output.mkdir(parents=True, exist_ok=True)
     # Never upload an earlier run as evidence if the current source gate fails.
-    for name in ("ordinary.json", "operational.json", "scoped_travel.json", "paired.json"):
+    for name in ("ordinary.json", "operational.json", "scoped_travel.json", "original_shipyard_alias.json", "paired.json"):
         (output / name).unlink(missing_ok=True)
     if coverage_reference is not None:
         # Recheck at the point of consumption, not just the earlier network fetch.
@@ -478,6 +519,9 @@ def run_paired(*, coverage_reference=None, compare_scoped_travel=False):
     modes = [(False, "ordinary"), (True, "operational")]
     if compare_scoped_travel:
         modes.append((True, "scoped_travel"))
+    if compare_shipyard_aliases:
+        modes.append((True, "original_shipyard_alias"))
+    alias_evidence = {"operational": {}, "original_shipyard_alias": {}}
     for operational, name in modes:
         proof = output / (name + ".json")
         proof.unlink(missing_ok=True)
@@ -486,6 +530,10 @@ def run_paired(*, coverage_reference=None, compare_scoped_travel=False):
         try:
             if unchanged_before:
                 options = {"scoped_travel": True} if name == "scoped_travel" else {}
+                if compare_shipyard_aliases and name in alias_evidence:
+                    options["alias_evidence"] = alias_evidence[name]
+                if name == "original_shipyard_alias":
+                    options["original_shipyard_alias_only"] = True
                 run(operational=operational, reference_time=reference, proof_name=proof.name,
                     require_all_families=True, **options)
                 completed = True
@@ -499,6 +547,9 @@ def run_paired(*, coverage_reference=None, compare_scoped_travel=False):
         }
     result = {"published": False, "release_passed": False,
               "reference_time": reference.isoformat(), "modes": dispositions}
+    if compare_shipyard_aliases and all(all(dispositions[name].values()) for name in alias_evidence):
+        result["shipyard_alias_comparison"] = compare_alias_evidence(
+            alias_evidence["original_shipyard_alias"], alias_evidence["operational"])
     (output / "paired.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if not all(all(mode.values()) for mode in dispositions.values()):
         raise RuntimeError("Paired diagnostic incomplete or input mutation detected")
@@ -512,14 +563,18 @@ if __name__ == "__main__":
         mode.add_argument("--paired", action="store_true")
         parser.add_argument("--coverage-reference", type=_parse_instant)
         parser.add_argument("--compare-scoped-travel", action="store_true")
+        parser.add_argument("--compare-shipyard-aliases", action="store_true")
         args = parser.parse_args()
+        if args.compare_shipyard_aliases and not args.paired:
+            parser.error("--compare-shipyard-aliases requires --paired")
         if args.compare_scoped_travel and not args.paired:
             parser.error("--compare-scoped-travel requires --paired")
         if args.coverage_reference is not None and not args.paired:
             parser.error("--coverage-reference requires --paired")
         if args.paired:
             run_paired(coverage_reference=args.coverage_reference,
-                       compare_scoped_travel=args.compare_scoped_travel)
+                       compare_scoped_travel=args.compare_scoped_travel,
+                       compare_shipyard_aliases=args.compare_shipyard_aliases)
         else:
             run(operational=args.operational)
     except Exception:

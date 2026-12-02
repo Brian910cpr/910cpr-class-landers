@@ -109,8 +109,11 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
     )
     joined_location = str(raw.get("canonical_location_name") or "").strip()
     raw_location = str(raw.get("location_name") or "").strip()
+    labels = ({"910cpr,4018 shipyard blvd,room b,wilmington,nc28403"}
+              if (policy or {}).get("probe_original_shipyard_alias_only") is True
+              else SHIPYARD_INTAKE_LABELS)
     if (raw.get("location_id") and joined_location.casefold() == SHIPYARD_JOINED_LABEL
-            and raw_location.casefold() in SHIPYARD_INTAKE_LABELS):
+            and raw_location.casefold() in labels):
         canonical["location"] = joined_location
     canonical.update(start=start, end=end, instructor=instructor or "Unknown",
                      source_lead_unassigned=unassigned,

@@ -329,6 +329,12 @@ class CanonicalOperationalProbeTests(unittest.TestCase):
                 self.assertEqual(result["location"], venue)
                 self.assertNotIn("resource", result)
                 self.assertFalse(result["public_direct_booking"])
+                control = bind_commitment({"location": label}, raw, [], {},
+                    {"probe_original_shipyard_alias_only": True})
+                expected = venue if label.startswith("910CPR,4018") else label
+                self.assertEqual(control["location"], expected)
+                self.assertEqual({k: v for k, v in result.items() if k != "location"},
+                                 {k: v for k, v in control.items() if k != "location"})
                 for conflicting in (dict(raw, location_id=None),
                                     dict(raw, canonical_location_name="Another venue"),
                                     dict(raw, location_name=label + " Annex")):

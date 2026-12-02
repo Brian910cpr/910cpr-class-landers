@@ -439,6 +439,27 @@ class ProbeTests(unittest.TestCase):
                 builder.assert_not_called()
             self.assertEqual(list(output.iterdir()), [])
 
+    def test_alias_comparison_counts_exact_recovery_and_flags_replaced_closure(self):
+        old = {f: {"directional": {"private-a", "private-b"},
+                   "closed": {"private-a", "private-b"}, "geometry": {"existing"},
+                   "hard": True} for f in probe.FAMILIES}
+        new = {f: {"directional": set(), "closed": {"private-b"},
+                   "geometry": {"existing", "recovered"}, "hard": True} for f in probe.FAMILIES}
+        evidence = probe.compare_alias_evidence(old, new)
+        self.assertFalse(evidence["conserved"])
+        for entry in evidence["families"].values():
+            self.assertEqual(entry["directional_recovered"], 1)
+            self.assertEqual(entry["directional_still_closed"], 1)
+            self.assertEqual(entry["added_pre_route_geometries"], 1)
+        self.assertNotIn("private-", repr(evidence))
+        for row in new.values():
+            row["closed"] = set()
+        self.assertTrue(probe.compare_alias_evidence(old, new)["conserved"])
+        new["bls"]["geometry"] = set()
+        self.assertFalse(probe.compare_alias_evidence(old, new)["conserved"])
+        with self.assertRaises(ValueError):
+            probe.run(original_shipyard_alias_only=True)
+
     def test_scoped_travel_comparison_is_opt_in_and_uses_same_reference(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
