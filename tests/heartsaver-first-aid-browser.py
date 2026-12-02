@@ -57,7 +57,8 @@ def verify(origin, public=False):
                         extra_http_headers={"Cache-Control": "no-cache", "Pragma": "no-cache"} if public else {})
                     lifecycle = {"closing": False, "cancelled": 0}
                     try:
-                        def isolated_route(route, state=lifecycle):
+                        def isolated_route(route):
+                            state = lifecycle
                             try:
                                 if state["closing"] or not permitted(route.request, origin, public):
                                     route.abort()
@@ -108,7 +109,10 @@ def verify(origin, public=False):
                         selected = page.locator('#course-option-list [aria-pressed="true"][data-course-id]')
                         expect(selected).to_have_count(1)
                         expect(selected).to_have_attribute("data-course-id", course_id)
-                        # Let allowed requests finish before disposing the context. Keep the\n                        # request guard installed through teardown (never unroute live traffic).\n                        if public:\n                            page.wait_for_load_state("networkidle", timeout=15000)\n                        assert not errors, ("public page script error" if public else errors)
+                        # Drain permitted requests before closing; the guard stays installed.
+                        if public:
+                            page.wait_for_load_state("networkidle", timeout=15000)
+                        assert not errors, ("public page script error" if public else errors)
                         print(f"{viewport['width']}px: {label} selected {course_id}; "
                               f"destination HTTP {destination.status}", flush=True)
                     finally:
