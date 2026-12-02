@@ -93,6 +93,12 @@
       return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
         label:'Request by email',notice:'This sends a request, not a reservation. 910CPR will confirm availability.'};
     }
+    if (scheduleViewEligible(course, date, time, context)) {
+      return {mode:'schedule-view',href:'',label:'',
+        notice:course.offerType === 'seated_class'
+          ? 'Scheduled class. Online registration is not available for this time.'
+          : 'Possible start time. Not a reservation; online registration is not available.'};
+    }
     return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
   }
 
@@ -214,10 +220,52 @@
       Number.isFinite(startMinutes(time)) && ['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location);
   }
 
+  const scheduleViewFamilies = {
+    '/acls.html': ['ACLS'], '/pals.html': ['PALS'],
+    '/heartsaver.html': ['HEARTSAVER'], '/family-cpr.html': ['HEARTSAVER'],
+    '/arc.html': ['ARC'], '/hsi.html': ['HSI', 'BLS'],
+  };
+
+  // Informational dates use the current publisher's accepted public rows.
+  // Do not turn an old link, synthetic offer, or shared skills context into checkout.
+  function scheduleViewProof(payload, pagePath) {
+    const guard = payload?.liveAvailabilityGuard;
+    if (!Object.hasOwn(scheduleViewFamilies, pagePath) || payload?.publicPage !== 'docs' + pagePath ||
+        guard?.enabled !== true || !Array.isArray(guard.renderedDates) || !Array.isArray(guard.sourceBlocksUsed)) return null;
+    return {generatedAt:Date.parse(payload.generatedAt), validUntil:Date.parse(payload.validUntil),
+      days:new Set(guard.renderedDates), blocks:new Set(guard.sourceBlocksUsed)};
+  }
+
+  function scheduleViewEligible(course, date, time, context) {
+    const path = context.pagePath;
+    const families = Object.hasOwn(scheduleViewFamilies, path) ? scheduleViewFamilies[path] : null;
+    const proof = context.scheduleView;
+    const now = context.instant ?? Date.now();
+    if (!families?.includes(String(course.courseFamily || '').toUpperCase()) || !proof ||
+        !Number.isFinite(proof.generatedAt) || proof.generatedAt > now || now - proof.generatedAt > 45 * 60 * 1000 ||
+        !proof.days.has(date) || !proof.blocks.has(course.availabilityBlockId) ||
+        course.publicSelectable === false || course.isFull || course.isPrivate || course.publicVisible === false ||
+        ['closed','full','cancelled','canceled','completed','private','unlisted'].includes(
+          String(course.registrationStatus || course.registration_status || course.status || '').toLowerCase()) ||
+        !/^\d+$/.test(String(course.courseId)) || String(course.courseId) === '509474' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !Number.isFinite(startMinutes(time)) ||
+        course.date !== date || course.startTime !== time ||
+        !['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location) ||
+        !(Number(course.durationMinutes) > 0)) return false;
+    const local = context.scheduleViewClock || businessNow('America/New_York', new Date(now));
+    if (date < local.dateKey || (date === local.dateKey && startMinutes(time) <= local.minutes)) return false;
+    if (course.offerType === 'seated_class') {
+      return /^seated:[0-9a-z-]+$/i.test(course.availabilityBlockId) && Boolean(course.instructor);
+    }
+    return course.offerType === 'dynamic_appointment' && proof.validUntil > now &&
+      (!course.validUntil || Date.parse(course.validUntil) > now);
+  }
+
   function datesForPublication(dates, validUntil, instant = Date.now(), capabilities, options = {}) {
     const live = value => Number.isFinite(Date.parse(value)) && Date.parse(value) > instant;
     // Existing classic-script family pages supply the verified capabilities.
     const cap = capabilities ?? (typeof nativeClassCapabilities !== 'undefined' ? nativeClassCapabilities : null);
+    const scheduleViewClock = options.scheduleView ? businessNow('America/New_York', new Date(instant)) : null;
     return (Array.isArray(dates) ? dates : []).map(day => ({...day,
       startTimes: (day.startTimes || []).map(slot => ({...slot,
         courses: (slot.courses || []).filter(course => {
@@ -226,9 +274,9 @@
           const mode = registrationAction(course, {
             pagePath:options.pagePath, familyContext:options.familyContext,
             skillsContext:options.skillsContext, skillsContextVerified:options.skillsContextVerified,
-            date:day.date, startTime:slot.startTime,
+            date:day.date, startTime:slot.startTime, scheduleView:options.scheduleView, scheduleViewClock, instant,
           }, cap || {}).mode;
-          return mode === 'native' || mode === 'skills-reservation' ||
+          return mode === 'native' || mode === 'skills-reservation' || mode === 'schedule-view' ||
             (options.showSchedulePreview === true && previewEligible(course, day.date, slot.startTime));
         }),
       })).filter(slot => slot.courses.length),
@@ -248,6 +296,7 @@
     slotKey,
     fetchPublication,
     datesForPublication,
+    scheduleViewProof,
   };
 });
 
