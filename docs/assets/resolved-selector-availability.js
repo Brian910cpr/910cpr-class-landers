@@ -230,23 +230,33 @@
     const family = /^\/data\/block-selector-availability\/([a-z0-9_]+)\.json$/.exec(pathname)?.[1];
     if (!family) throw Error('Invalid calendar feed path');
     let seatedFallback;
+    const awaitingRefresh = () => Object.assign(Error('Calendar schedule is awaiting refresh'),
+      {code: 'CALENDAR_AWAITING_REFRESH'});
     const read = async url => {
       const data = await fetchPublication(url, {request, timeoutMs});
       const current = now(), generated = Date.parse(data.generatedAt);
       if (data.pageKey !== family || !Number.isFinite(generated) ||
           generated > current || current - generated >= 45 * 60 * 1000)
-        throw Error('Calendar schedule is awaiting refresh');
+        throw awaitingRefresh();
       if (publicationNeedsRefresh(data, current)) {
-        if (hasSeatedPublication(data)) seatedFallback = data;
-        throw Error('Calendar schedule is awaiting refresh');
+        if (hasSeatedPublication(data) && (!seatedFallback || generated >= Date.parse(seatedFallback.generatedAt)))
+          seatedFallback = data;
+        throw awaitingRefresh();
       }
       return data;
     };
     if (!latest && versioned !== pathname) {
       try { return await read(versioned); } catch (_) { /* Refresh from the current public feed below. */ }
     }
-    try { return await read(pathname + '?current=' + Math.floor(now() / 30000)); }
+    const bucket = Math.floor(now() / 30000);
+    try { return await read(pathname + '?current=' + bucket); }
     catch (error) {
+      // Pages can serve an old snapshot from a shared cache even on a new visit.
+      // Use a separate cache key once, without extending any availability lease.
+      if (error.code === 'CALENDAR_AWAITING_REFRESH') {
+        try { return await read(pathname + '?retry=' + bucket); }
+        catch (_) { /* Keep only the known seated fallback below, if any. */ }
+      }
       // The normal renderer still removes every expired dynamic choice.
       if (seatedFallback) return seatedFallback;
       throw error;
