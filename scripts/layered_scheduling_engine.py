@@ -68,6 +68,19 @@ def instructor_course_eligible(fixture, instructor, course, layered=False):
     return course in fixture['capabilities'].get(instructor, [])
 
 
+class MissingDirectionalTravel(ValueError):
+    """Internal failure witness; ordinary exception message remains unchanged."""
+    def __init__(self, a, b, phase, source, side):
+        super().__init__("missing directional travel assumption: " + a + "->" + b)
+        self.phase = phase
+        self.side = side
+        self.source_ids = tuple(source.get("source_ids", (source.get("id"),)))
+        self.source_kind = source.get("kind", "bookend")
+        self.instructor = source.get("instructor")
+        self.from_location = a
+        self.to_location = b
+
+
 def run(fixture):
     fixture, layered_windows = intersect_resource_layers(fixture)
     courses = fixture["courses"]
@@ -79,12 +92,12 @@ def run(fixture):
     travel = policy.get("travel_minutes", {})
     if cleanup < 0 or any(value < 0 for value in travel.values()):
         raise ValueError("cleanup and travel must be nonnegative")
-    def transition(a, b):
+    def transition(a, b, phase, source, side):
         if a == b:
             return cleanup
         key = a + "->" + b
         if key not in travel:
-            raise ValueError("missing directional travel assumption: " + key)
+            raise MissingDirectionalTravel(a, b, phase, source, side)
         return cleanup + travel[key]
 
     # Durable facts are explicit inputs, never removed merely because a refresh omits them.
@@ -181,20 +194,21 @@ def run(fixture):
                 or (policy.get('location_capacity_one', False) and busy['location'] == location
                     and (busy.get('kind') != 'uncertain' or busy.get('resource_uncertain', False))))
 
-    def buffers(busy, instructor, location):
+    def buffers(busy, instructor, location, phase):
         if busy['instructor'] != instructor:
             return cleanup, cleanup  # Shared room; another instructor's commute is not ours.
-        return transition(location, busy['location']), transition(busy['location'], location)
+        return (transition(location, busy['location'], phase, busy, 'before'),
+                transition(busy['location'], location, phase, busy, 'after'))
 
     directional = policy.get('directional_travel_on_relevant_side', False)
 
-    def relevant_buffers(busy, instructor, location, start, end):
+    def relevant_buffers(busy, instructor, location, start, end, phase):
         if not directional or busy['instructor'] != instructor:
-            return buffers(busy, instructor, location)
+            return buffers(busy, instructor, location, phase)
         # An occupied interval's side outside the window cannot expose any
         # free time inside it. Do not require a route on that side.
-        before = transition(location, busy['location']) if start < busy['start'] else 0
-        after = transition(busy['location'], location) if busy['end'] < end else 0
+        before = transition(location, busy['location'], phase, busy, 'before') if start < busy['start'] else 0
+        after = transition(busy['location'], location, phase, busy, 'after') if busy['end'] < end else 0
         return before, after
 
     # Calculate resource free time first, independently of course selection or gravity.
@@ -207,7 +221,7 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, window['instructor'], window['location']):
                 continue
-            before, after = relevant_buffers(busy, window['instructor'], window['location'], ws, we)
+            before, after = relevant_buffers(busy, window['instructor'], window['location'], ws, we, 'resource_free')
             left, right = busy['start'] - minutes(before), busy['end'] + minutes(after)
             if left < we and right > ws:
                 blockers.append({'source_id': busy['id'], 'start': left, 'end': right,
@@ -271,8 +285,8 @@ def run(fixture):
                             if side == "right" and edge["time"] + minutes(meta["duration_minutes"]) > we:
                                 continue
                         gap = (cleanup if directional and block["instructor"] != instructor
-                               else transition(location, boundary_location) if side == "left"
-                               else transition(boundary_location, location))
+                               else transition(location, boundary_location, "bookend", block, side) if side == "left"
+                               else transition(boundary_location, location, "bookend", block, side))
                         start = edge["time"] - minutes(gap + meta["duration_minutes"]) if side == "left" else edge["time"] + minutes(gap)
                         if directional and not (ws <= start and start + minutes(meta["duration_minutes"]) <= we):
                             continue
@@ -360,15 +374,15 @@ def run(fixture):
                 # Physical overlap is already a conflict; only an actually
                 # preceding or following interval requires a transition.
                 if c["end"] <= busy["start"]:
-                    before, _ = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"])
+                    before, _ = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"], "final_candidate")
                     conflict = c["end"] + minutes(before) > busy["start"]
                 elif c["start"] >= busy["end"]:
-                    _, after = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"])
+                    _, after = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"], "final_candidate")
                     conflict = c["start"] < busy["end"] + minutes(after)
                 else:
                     conflict = True
             else:
-                before, after = buffers(busy, c['instructor'], c['location'])
+                before, after = buffers(busy, c['instructor'], c['location'], 'final_candidate')
                 conflict = interval_conflict(c["start"], c["end"], busy["start"], busy["end"], before, after)
             if conflict:
                 reasons.append("conflict_or_transition:" + busy["id"])
