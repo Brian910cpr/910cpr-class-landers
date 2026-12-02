@@ -58,8 +58,30 @@ def read_runs(repo, token, expected_sha):
             raise ValueError("GitHub workflow_runs is not a list")
         all_runs.extend(rows)
         if len(rows) < 30:
-            return all_runs
-    raise ValueError("GitHub workflow runs exceed bounded pagination")
+            break
+    else:
+        raise ValueError("GitHub workflow runs exceed bounded pagination")
+
+    # Some API responses omit exact-head runs from the filtered collection.
+    # Fall back only when no exact Pages candidate exists; the recent unfiltered
+    # collection is bounded and its rows must independently match name and SHA.
+    if any(row.get("name") == PAGES_NAME and row.get("head_sha") == expected_sha
+           for row in all_runs):
+        return all_runs
+    request = Request(
+        f"https://api.github.com/repos/{repo}/actions/runs?per_page=30&page=1",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urlopen(request, timeout=12) as response:
+        rows = json.load(response)["workflow_runs"]
+    if not isinstance(rows, list):
+        raise ValueError("GitHub workflow_runs is not a list")
+    return [row for row in rows
+            if row.get("name") == PAGES_NAME and row.get("head_sha") == expected_sha]
 
 
 def main():
