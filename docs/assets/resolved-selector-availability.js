@@ -219,21 +219,38 @@
     return dynamic && (!Number.isFinite(expires) || expires <= now);
   }
 
+  function hasSeatedPublication(data) {
+    return Boolean(data?.dates?.some(day => day.startTimes?.some(slot =>
+      slot.courses?.some(course => course.offerType === 'seated_class'))));
+  }
+
   async function fetchCurrentPublication(versioned, {latest = false, request = fetch,
                                                      now = () => Date.now(), timeoutMs = 5000} = {}) {
     const pathname = versioned.split('?')[0];
     const family = /^\/data\/block-selector-availability\/([a-z0-9_]+)\.json$/.exec(pathname)?.[1];
     if (!family) throw Error('Invalid calendar feed path');
+    let seatedFallback;
     const read = async url => {
       const data = await fetchPublication(url, {request, timeoutMs});
-      if (data.pageKey !== family || publicationNeedsRefresh(data, now()))
+      const current = now(), generated = Date.parse(data.generatedAt);
+      if (data.pageKey !== family || !Number.isFinite(generated) ||
+          generated > current || current - generated >= 45 * 60 * 1000)
         throw Error('Calendar schedule is awaiting refresh');
+      if (publicationNeedsRefresh(data, current)) {
+        if (hasSeatedPublication(data)) seatedFallback = data;
+        throw Error('Calendar schedule is awaiting refresh');
+      }
       return data;
     };
     if (!latest && versioned !== pathname) {
       try { return await read(versioned); } catch (_) { /* Refresh from the current public feed below. */ }
     }
-    return read(pathname + '?current=' + Math.floor(now() / 30000));
+    try { return await read(pathname + '?current=' + Math.floor(now() / 30000)); }
+    catch (error) {
+      // The normal renderer still removes every expired dynamic choice.
+      if (seatedFallback) return seatedFallback;
+      throw error;
+    }
   }
 
   function previewEligible(course, date, time) {
@@ -323,6 +340,7 @@
     fetchPublication,
     fetchCurrentPublication,
     publicationNeedsRefresh,
+    hasSeatedPublication,
     datesForPublication,
     scheduleViewProof,
   };

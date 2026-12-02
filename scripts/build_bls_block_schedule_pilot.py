@@ -2603,7 +2603,7 @@ def render_html(payload: dict[str, Any]) -> str:
         renderAll();
       }}
       try {{
-        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {{latest}});
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {{latest, request: fetch}});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
         scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
@@ -2633,7 +2633,7 @@ def render_html(payload: dict[str, Any]) -> str:
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {{
-      if (!document.hidden) refreshVisibleAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     }});
   </script>
 </body>
