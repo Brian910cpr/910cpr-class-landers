@@ -38,9 +38,9 @@ for family,config in g.load_block_schedule_page_configs().items():
  if family == 'heartsaver':
   assert 'id="compare-toggle"' in a and 'Compare dates across Heartsaver courses' in a
   assert 'href="/group-training.html#group-heartsaver" aria-label="Get Quote for Heartsaver Group">Get Quote' in a
-  assert 'scheduleView:null' in a
+  assert 'bookableTimesOnly:true' in a
  else:
-  assert 'scheduleView:ResolvedSelectorAvailability.scheduleViewProof(' in a
+  assert 'bookableTimesOnly:true' not in a
  result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261202-fresh-feed1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
