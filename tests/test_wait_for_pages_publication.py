@@ -82,6 +82,33 @@ class PagesPublicationWaitTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "bounded pagination"):
                 read_runs("example/repo", "test-token", SHA)
 
+    def test_empty_filtered_collection_uses_bounded_exact_fallback(self):
+        wrong_sha = run("2026-11-18T17:05:49Z", sha="wrong")
+        wrong_name = run("2026-11-18T17:05:49Z", name="Refresh admin availability")
+        early = run("2026-11-18T17:04:47Z")
+        failed = run("2026-11-18T17:05:47Z", conclusion="failure")
+        requests = []
+
+        def response(request, timeout):
+            requests.append(request.full_url)
+            rows = [] if len(requests) == 1 else [wrong_sha, wrong_name, early, failed]
+            return io.BytesIO(json.dumps({"workflow_runs": rows}).encode())
+
+        with patch("scripts.wait_for_pages_publication.urlopen", side_effect=response):
+            items = read_runs("example/repo", "test-token", SHA)
+        self.assertEqual(items, [early, failed])
+        self.assertIn("head_sha=", requests[0])
+        self.assertNotIn("head_sha=", requests[1])
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(matching_pages_run(items, SHA, REFRESH_DONE), failed)
+
+    def test_fallback_without_exact_match_stays_closed(self):
+        def response(request, timeout):
+            rows = [run("2026-11-18T17:05:47Z", sha="wrong")]
+            return io.BytesIO(json.dumps({"workflow_runs": rows}).encode())
+        with patch("scripts.wait_for_pages_publication.urlopen", side_effect=response):
+            self.assertEqual(read_runs("example/repo", "test-token", SHA), [])
+
     def test_absent_run_fails_closed(self):
         self.assertIsNone(matching_pages_run([], SHA, REFRESH_DONE))
 
