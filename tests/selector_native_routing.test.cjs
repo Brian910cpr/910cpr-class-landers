@@ -35,6 +35,12 @@ for family,config in g.load_block_schedule_page_configs().items():
  slot=dict(startTime='14:00',displayStartTime='2:00 PM',courses=[c]);day=dict(date='2031-01-01',displayDate='January 1,2031',startTimes=[slot])
  p=dict(pageKey=family,pageConfig=config,dates=[day],counts={},generatedAt='2030-12-30T10:00:00-05:00',validUntil='2031-01-02T10:00:00-05:00')
  a=g.render_html(p);b=g.render_html(p)
+ if family == 'heartsaver':
+  assert 'id="compare-toggle"' in a and 'Compare dates across Heartsaver courses' in a
+  assert 'href="/group-training.html#group-heartsaver" aria-label="Get Quote for Heartsaver Group">Get Quote' in a
+  assert 'bookableTimesOnly:true' in a
+ else:
+  assert 'bookableTimesOnly:true' not in a
  result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261202-fresh-feed1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
