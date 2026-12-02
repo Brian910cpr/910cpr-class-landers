@@ -7,7 +7,8 @@ function binding(hold, session) {
   return !!hold && ORDER.test(hold.id) && Number.isSafeInteger(hold.final_cents) && hold.final_cents > 0 &&
     hold.currency === 'usd' && SESSION.test(session?.id || '') && session.mode === 'payment' &&
     session.client_reference_id === hold.id && session.amount_total === hold.final_cents &&
-    session.currency === hold.currency && (!hold.checkout_id || session.id === hold.checkout_id);
+    session.currency === hold.currency && session.metadata?.landerware_offer_order_id === hold.id &&
+    session.metadata?.landerware_order_id === hold.id && (!hold.checkout_id || session.id === hold.checkout_id);
 }
 // Adapters: beginCreation locks the hold, durably records a stable create
 // intent, and rejects expired or terminal holds. If already attached it
@@ -30,6 +31,7 @@ export async function beginOfferPayment(orderId,{beginCreation,bindCheckout,stri
     'line_items[0][price_data][product_data][name]':'910CPR class registration',
     'line_items[0][quantity]':'1',
     'metadata[landerware_offer_order_id]':hold.id,
+    'metadata[landerware_order_id]':hold.id,
     // Return only a Stripe-issued session marker; no mutation or proof on redirect.
     success_url:u.origin+'/register/checkout/?payment=return&checkout={CHECKOUT_SESSION_ID}',
     cancel_url:u.origin+'/register/checkout/?payment=cancel'
@@ -59,10 +61,13 @@ export async function reportOfferPayment(checkoutId,{stripe,loadHeldOrder,applyP
   if (!binding(hold,session) || hold.checkout_id!==checkoutId) throw Error('payment_not_bound');
   if (session.status!=='complete'||session.payment_status!=='paid'||
       !INTENT.test(session.payment_intent || '')) return {status:'processing'};
-  if (hold.state==='unpaid_released') return {status:'payment_review'};
-  if (!['held','paid'].includes(hold.state)) throw Error('payment_not_bound');
+  if (!['held','paid','unpaid_released'].includes(hold.state)) throw Error('payment_not_bound');
   const result=await applyPaid({orderId:hold.id,checkoutId,paymentIntentId:session.payment_intent,
-    amountCents:session.amount_total,currency:session.currency});
-  if (result?.status!=='paid' || !result.classSessionId) return {status:'payment_review'};
+    amountCents:session.amount_total,currency:session.currency,
+    providerEvidence:{id:session.id,mode:session.mode,status:session.status,payment_status:session.payment_status,
+      client_reference_id:session.client_reference_id,amount_total:session.amount_total,currency:session.currency,
+      payment_intent:session.payment_intent,metadata:{landerware_order_id:session.metadata.landerware_order_id,
+        landerware_offer_order_id:session.metadata.landerware_offer_order_id}}});
+  if (hold.state==='unpaid_released' || result?.status!=='paid' || !result.classSessionId) return {status:'payment_review'};
   return {status:'confirmed'};
 }
