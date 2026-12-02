@@ -314,6 +314,28 @@ class CanonicalOperationalProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed pending registration protection"):
             hard_block_audit([raw], [projected], [{"normalized_occupancy": [dict(source, kind="paid")]}])
 
+    def test_exact_joined_shipyard_intake_aliases_do_not_infer_room_or_public_admission(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        venue = "910CPR Office - Shipyard Blvd"
+        for label in (
+            "910CPR,4018 Shipyard Blvd,Room B,Wilmington,NC28403",
+            "910CPR, 4018 Shipyard Blvd, Room B, Wilmington",
+            "4018 Shipyard Blvd, Wilmington, NC",
+        ):
+            with self.subTest(label=label):
+                raw = demand(location_id="verified-location", canonical_location_name=venue,
+                             location_name=label, operational_commitment_state="attested_active")
+                result = bind_commitment({"location": label}, raw, [], {})
+                self.assertEqual(result["location"], venue)
+                self.assertNotIn("resource", result)
+                self.assertFalse(result["public_direct_booking"])
+                for conflicting in (dict(raw, location_id=None),
+                                    dict(raw, canonical_location_name="Another venue"),
+                                    dict(raw, location_name=label + " Annex")):
+                    original = conflicting["location_name"]
+                    untouched = bind_commitment({"location": original}, conflicting, [], {})
+                    self.assertEqual(untouched["location"], original)
+
     def test_unverified_lead_and_empty_shell_are_hard_only(self):
         from scripts.canonical_operational_probe import bind_commitment
         raw = demand(session_status="scheduled", operational_commitment_state="attested_active",

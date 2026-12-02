@@ -69,7 +69,11 @@ def contradictory_bounds(raw):
 # Shipyard venue. Use the joined venue label for conservative blocking only;
 # neither the label nor the default proves a resource assignment.
 SHIPYARD_JOINED_LABEL = "910cpr office - shipyard blvd"
-SHIPYARD_INTAKE_LABEL = "910cpr,4018 shipyard blvd,room b,wilmington,nc28403"
+SHIPYARD_INTAKE_LABELS = frozenset({
+    "910cpr,4018 shipyard blvd,room b,wilmington,nc28403",
+    "910cpr, 4018 shipyard blvd, room b, wilmington",
+    "4018 shipyard blvd, wilmington, nc",
+})
 
 
 def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None):
@@ -106,7 +110,7 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
     joined_location = str(raw.get("canonical_location_name") or "").strip()
     raw_location = str(raw.get("location_name") or "").strip()
     if (raw.get("location_id") and joined_location.casefold() == SHIPYARD_JOINED_LABEL
-            and raw_location.casefold() == SHIPYARD_INTAKE_LABEL):
+            and raw_location.casefold() in SHIPYARD_INTAKE_LABELS):
         canonical["location"] = joined_location
     canonical.update(start=start, end=end, instructor=instructor or "Unknown",
                      source_lead_unassigned=unassigned,
