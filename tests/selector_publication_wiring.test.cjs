@@ -128,14 +128,18 @@ test('timer does not poll hidden, fresh, or seated-only publications', async () 
     assert.equal(calls, 0, mode);
   }
 });
-test('repeated stale responses never revive expired offers and retry only on later ticks', async () => {
+test('repeated stale responses never revive expired offers and bound retries to two cache keys per tick', async () => {
   const ctx = box(fixture(past)); await ctx.loadResolvedAvailability();
-  let calls = 0;
-  ctx.fetch = async () => {calls++; return {ok: true, json: async () => fixture(past)};};
+  const calls = [];
+  ctx.fetch = async url => {calls.push(url); return {ok: true, json: async () => fixture(past)};};
   await ctx.refreshVisibleAvailability();
-  assert.equal(calls, 1); assert.deepEqual(ids(ctx.currentPublicationDates()), ['seated']);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /[?]current=/); assert.match(calls[1], /[?]retry=/);
+  assert.deepEqual(ids(ctx.currentPublicationDates()), ['seated']);
   await ctx.refreshVisibleAvailability();
-  assert.equal(calls, 2); assert.deepEqual(ids(ctx.currentPublicationDates()), ['seated']);
+  assert.equal(calls.length, 4);
+  assert.match(calls[2], /[?]current=/); assert.match(calls[3], /[?]retry=/);
+  assert.deepEqual(ids(ctx.currentPublicationDates()), ['seated']);
 });
 
 test('changing the actual family selector to an approved skills variant recovers its fresh native reservation', async () => {
