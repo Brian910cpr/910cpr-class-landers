@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { reconcileDueHold } from './reconcile-due-hold.mjs';
+const hold = {id:'order',checkoutId:'cs_test',claimToken:'worker',amount:7500,currency:'usd',status:'checkout_open',holdExpiresAt:'2026-12-02T16:15:00Z'};
+const now=Date.parse(hold.holdExpiresAt);
+const valid={id:hold.checkoutId,client_reference_id:hold.id,amount_total:hold.amount,currency:hold.currency,mode:'payment'};
+const open={...valid,status:'open',payment_status:'unpaid'};
+const expired={...open,status:'expired'};
+const paid={...valid,status:'complete',payment_status:'paid',payment_intent:'pi_test'};
+const fixture=(snapshots,{fail=false,cas=true}={})=>{
+  const trace=[];
+  return {trace,now, getCheckout:async()=>{trace.push('get');let v=snapshots.shift();if(v instanceof Error)throw v;return v},
+    expireCheckout:async()=>{trace.push('expire'); if(fail)throw Error('not open');},
+    finalizePaid:async()=>{trace.push('finalize');return cas},
+    releaseUnpaid:async()=>{trace.push('release');return cas}};
+};
+for(const [label,snapshots,opts,expected,trace] of [
+ ['abandoned hold closes first',[open,expired],{},'released',['get','expire','get','release']],
+ ['payment wins expiration race',[open,paid],{fail:true},'finalized',['get','expire','get','finalize']],
+ ['provider timeout leaves hold intact',[open,new Error('timeout')],{},'retry',['get','expire','get']],
+ ['delayed payment never reopens',[{...open,status:'complete'}],{},'wait',['get']],
+ ['wrong customer order or amount never changes availability',[{...expired,amount_total:6500}],{},'reconcile',['get']],
+ ['stale worker cannot announce release',[expired],{cas:false},'retry',['get','release']],
+])test(label,async()=>{const f=fixture([...snapshots],opts);assert.equal(await reconcileDueHold(hold,f),expected);assert.deepEqual(f.trace,trace);});
+test('not due does not call payment provider',async()=>{const f=fixture([]);f.now--;assert.equal(await reconcileDueHold(hold,f),'not_eligible');assert.deepEqual(f.trace,[]);});
