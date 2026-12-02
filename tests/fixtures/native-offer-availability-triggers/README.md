@@ -34,3 +34,9 @@ charge from this candidate.
 
 Run npm ci and node --test *.test.mjs. This suite uses a local PostgreSQL WASM
 instance and mock provider responses. It does not call production or Stripe.
+
+## Calendar-owned base-fee pilot adapters
+
+Apply `calendar-hold-first.sql` after the existing migration and publication schema in isolated Postgres. It reserves by trusted published offer without a class ID and invalidates the shared publication immediately. `offer-payment-bridge.mjs` gives Stripe the committed amount and checks the exact provider binding before calling back to the calendar. No browser-provided fee is authoritative. Tested with local PostgreSQL and mock Stripe.
+
+Not connected to a live route. Before any deployment, the canonical publisher must stage and publish one complete current offer revision atomically, source writes must invalidate that same revision, and the payment adapter must implement durable create-intent/checkout binding, exact-provider closure and transactional paid class plus roster insertion. All writers must lock the publication revision before locking a hold. Do not confirm a seat from a provider event alone, auto-release an ambiguous attempt, or use these adapters as a new checkout for every family. First prove one base-fee BLS offer in a non-production end-to-end run; afterward reuse the same payment path with each family's authoritative quote and profile.
