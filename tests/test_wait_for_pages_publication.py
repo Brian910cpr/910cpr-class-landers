@@ -109,6 +109,24 @@ class PagesPublicationWaitTests(unittest.TestCase):
         with patch("scripts.wait_for_pages_publication.urlopen", side_effect=response):
             self.assertEqual(read_runs("example/repo", "test-token", SHA), [])
 
+    def test_stale_filtered_exact_match_does_not_hide_recent_fallback(self):
+        stale = run("2026-11-18T16:52:00Z")
+        fresh = run("2026-11-18T17:05:47Z")
+        with patch("scripts.wait_for_pages_publication.urlopen", side_effect=[
+            io.BytesIO(json.dumps({"workflow_runs": [stale]}).encode()),
+            io.BytesIO(json.dumps({"workflow_runs": [fresh]}).encode()),
+        ]) as api:
+            items = read_runs("example/repo", "test-token", SHA, REFRESH_DONE)
+        self.assertEqual(api.call_count, 2)
+        self.assertEqual(matching_pages_run(items, SHA, REFRESH_DONE), fresh)
+
+    def test_equal_creation_times_choose_latest_attempt_then_run_id(self):
+        old = dict(run("2026-11-18T17:05:47Z"), id=4, run_attempt=1)
+        retry = dict(old, run_attempt=2, status="in_progress", conclusion=None)
+        newer = dict(old, id=5, run_attempt=1, conclusion="failure")
+        self.assertEqual(matching_pages_run([old, retry], SHA, REFRESH_DONE), retry)
+        self.assertEqual(matching_pages_run([newer, retry], SHA, REFRESH_DONE), newer)
+
     def test_absent_run_fails_closed(self):
         self.assertIsNone(matching_pages_run([], SHA, REFRESH_DONE))
 
