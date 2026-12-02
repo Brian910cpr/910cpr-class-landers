@@ -1669,7 +1669,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261201-calendar-visibility1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261202-fresh-feed1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -2594,20 +2594,16 @@ def render_html(payload: dict[str, Any]) -> str:
     }});
 
     let availabilityRequestId = 0;
-    async function loadResolvedAvailability() {{
+    async function loadResolvedAvailability(latest = false) {{
       const requestId = ++availabilityRequestId;
-      availabilityState = 'checking';
-      setAvailabilityMessage('Checking current class times...');
-      renderAll();
+      const keepCurrent = availabilityReady() && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability);
+      if (!keepCurrent) {{
+        availabilityState = 'checking';
+        setAvailabilityMessage('Checking current class times...');
+        renderAll();
+      }}
       try {{
-        const response = await fetch(availabilityUrl, {{ cache: 'no-store' }});
-        if (!response.ok) {{
-          throw new Error(`availability fetch failed: ${{response.status}}`);
-        }}
-        const payload = await response.json();
-        if (!payload || payload.schemaVersion !== 'selector-resolved-availability.v1' || !Array.isArray(payload.dates)) {{
-          throw new Error('availability payload has an unexpected shape');
-        }}
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {{latest, request: fetch}});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
         scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
@@ -2617,30 +2613,27 @@ def render_html(payload: dict[str, Any]) -> str:
       }} catch (error) {{
         if (requestId !== availabilityRequestId) return;
         console.error(error);
+        if (keepCurrent && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) return;
         resolvedAvailability = null;
         scheduleDates = [];
         availabilityState = 'failed';
-        setAvailabilityMessage('Current class times are temporarily unavailable. Please retry in a moment or contact 910CPR.');
+        setAvailabilityMessage('Class times are being refreshed. This page will check again automatically.');
         renderAll();
       }}
     }}
 
     function refreshVisibleAvailability() {{
-      if (document.hidden || !availabilityReady()) return;
-      renderAll();
-      const hasDynamicOffers = resolvedAvailability?.dates?.some(day =>
-        day.startTimes?.some(slot => slot.courses?.some(course => course.offerType !== 'seated_class'))
-      );
-      const expiresAt = Date.parse(resolvedAvailability?.validUntil);
-      if (hasDynamicOffers && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {{
-        return loadResolvedAvailability();
+      if (document.hidden || availabilityState === 'checking') return;
+      if (!availabilityReady() || ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) {{
+        return loadResolvedAvailability(true);
       }}
+      renderAll();
     }}
 
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {{
-      if (!document.hidden) loadResolvedAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     }});
   </script>
 </body>

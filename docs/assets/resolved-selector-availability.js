@@ -210,6 +210,49 @@
     throw lastError;
   }
 
+  function publicationNeedsRefresh(data, now = Date.now()) {
+    const generated = Date.parse(data?.generatedAt);
+    if (!Number.isFinite(generated) || generated > now || now - generated >= 45 * 60 * 1000) return true;
+    const dynamic = data.dates.some(day => day.startTimes?.some(slot =>
+      slot.courses?.some(course => course.offerType !== 'seated_class')));
+    const expires = Date.parse(data.validUntil);
+    return dynamic && (!Number.isFinite(expires) || expires <= now);
+  }
+
+  function hasSeatedPublication(data) {
+    return Boolean(data?.dates?.some(day => day.startTimes?.some(slot =>
+      slot.courses?.some(course => course.offerType === 'seated_class'))));
+  }
+
+  async function fetchCurrentPublication(versioned, {latest = false, request = fetch,
+                                                     now = () => Date.now(), timeoutMs = 5000} = {}) {
+    const pathname = versioned.split('?')[0];
+    const family = /^\/data\/block-selector-availability\/([a-z0-9_]+)\.json$/.exec(pathname)?.[1];
+    if (!family) throw Error('Invalid calendar feed path');
+    let seatedFallback;
+    const read = async url => {
+      const data = await fetchPublication(url, {request, timeoutMs});
+      const current = now(), generated = Date.parse(data.generatedAt);
+      if (data.pageKey !== family || !Number.isFinite(generated) ||
+          generated > current || current - generated >= 45 * 60 * 1000)
+        throw Error('Calendar schedule is awaiting refresh');
+      if (publicationNeedsRefresh(data, current)) {
+        if (hasSeatedPublication(data)) seatedFallback = data;
+        throw Error('Calendar schedule is awaiting refresh');
+      }
+      return data;
+    };
+    if (!latest && versioned !== pathname) {
+      try { return await read(versioned); } catch (_) { /* Refresh from the current public feed below. */ }
+    }
+    try { return await read(pathname + '?current=' + Math.floor(now() / 30000)); }
+    catch (error) {
+      // The normal renderer still removes every expired dynamic choice.
+      if (seatedFallback) return seatedFallback;
+      throw error;
+    }
+  }
+
   function previewEligible(course, date, time) {
     return course.offerType === 'dynamic_appointment' && course.publicSelectable !== false &&
       !course.isFull && !['closed','full','cancelled','canceled','completed'].includes(
@@ -295,6 +338,9 @@
     filterDatesByCourse,
     slotKey,
     fetchPublication,
+    fetchCurrentPublication,
+    publicationNeedsRefresh,
+    hasSeatedPublication,
     datesForPublication,
     scheduleViewProof,
   };

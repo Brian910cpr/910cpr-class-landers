@@ -18,15 +18,16 @@ const currentDates = fragment('    function currentPublicationOptions()', '\n   
 const click = fragment("        link.addEventListener('click', event =>", '\n        item.append');
 const past = '2000-01-01T00:00:00Z';
 const future = '2099-01-01T00:00:00Z';
+const current = new Date().toISOString();
 function fixture(validUntil = future) {
-  return {schemaVersion: 'selector-resolved-availability.v1', validUntil, dates: [{date: '2090-01-01', startTimes: [{startTime: '10:00', courses: [
+  return {schemaVersion: 'selector-resolved-availability.v1', pageKey:'bls', generatedAt:current, validUntil, dates: [{date: '2090-01-01', startTimes: [{startTime: '10:00', courses: [
     {courseId: 'seated', offerType: 'seated_class', appointmentUrl: '/real'},
     {courseId: 'dynamic', offerType: 'dynamic_appointment', validUntil: future, appointmentUrl: '/offer'},
   ]}]}]};
 }
 function box(data) {
   const context = {ResolvedSelectorAvailability: api, fetch: async () => ({ok: true, json: async () => data}),
-    availabilityUrl: '/fixture', setAvailabilityMessage() {}, renderAll() {}, console, document: {hidden: false},
+    availabilityUrl: '/data/block-selector-availability/' + data.pageKey + '.json', setAvailabilityMessage() {}, renderAll() {}, console, document: {hidden: false},
     scheduleDates: [], resolvedAvailability: null, availabilityState: '',
     nativeClassCapabilities: undefined, publicationOptions: {}, courseOptions: [], selectedCourseId: '', selectedSkillsContext: ''};
   context.availabilityReady = () => context.availabilityState === 'ready';
@@ -83,7 +84,7 @@ test('visibility reload and overlapping responses cannot restore an older public
   resolveOld({ok: true, json: async () => fixture()}); await first;
   assert.equal(ctx.resolvedAvailability, latest);
   assert.deepEqual(ids(ctx.scheduleDates), ['seated']);
-  assert.match(generator, /if \(!document.hidden\) loadResolvedAvailability\(\)/);
+  assert.match(generator, /if \(!document.hidden && availabilityState !== 'checking'\) loadResolvedAvailability\(true\)/);
 });
 test('all configured families and courses preserve identity and suppress stale dynamic choices', () => {
   for (const family of ['bls', 'acls', 'pals', 'heartsaver', 'arc', 'hsi', 'uscg_first_aid_cpr_aed', 'family_cpr']) {
@@ -142,6 +143,7 @@ test('changing the actual family selector to an approved skills variant recovers
     ['heartsaver', ['cpr-aed','first-aid-cpr-aed']], ['arc', ['arc-blended']], ['hsi', ['hsi-blended']],
   ]) {
     const data = fixture();
+    data.pageKey = family;
     const date = data.dates[0].date, startTime = '10:00', location = 'Wilmington; Shipyard Blvd';
     const query = new URLSearchParams({course:'509474',date,startTime,location,instructor:'Instructor'});
     const course = {courseId:'509474',courseFamily:family,date,startTime,location,instructor:'Instructor',
