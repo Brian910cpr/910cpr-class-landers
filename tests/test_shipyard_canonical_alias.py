@@ -7,7 +7,7 @@ from tests.test_layered_publication_adapter import LayeredPublicationTests
 
 
 class CanonicalOfficeAliasTests(unittest.TestCase):
-    def fixture(self, location):
+    def fixture(self, location, **evidence):
         case = LayeredPublicationTests()
         case.setUp()
         loaded = {'location_resource_map': case.resources, 'canonical_demand': {'sessions': [{
@@ -16,6 +16,7 @@ class CanonicalOfficeAliasTests(unittest.TestCase):
             'end_at': case.at(11, '13:00').isoformat(),
             'location_name': location, 'lead_instructor_name': 'Brian Ennis',
             'course_id': '210549', 'count_available': True, 'active_registration_count': 1,
+            **evidence,
         }]}}
         case.sources = build_occupancy(loaded, {}, allow_unresolved=True)
         return case
@@ -31,6 +32,34 @@ class CanonicalOfficeAliasTests(unittest.TestCase):
         self.assertEqual(source['active_registration_count'], 1)
         self.assertEqual(aware(source['start']), case.at(11, '12:00'))
         self.assertEqual(aware(source['end']), case.at(11, '13:00'))
+
+    def test_joined_intake_aliases_only_change_occupancy_location(self):
+        for raw in ("910CPR,4018 Shipyard Blvd,Room B,Wilmington,NC28403",
+                    "910CPR, 4018 Shipyard Blvd, Room B, Wilmington",
+                    "4018 Shipyard Blvd, Wilmington, NC"):
+            with self.subTest(raw=raw):
+                missing = self.fixture(raw)
+                self.assertEqual(missing.calculation()['counts']['failed_windows'], 1)
+                exact = self.fixture(raw, location_id="fixture-venue",
+                                     canonical_location_name="910CPR Office - Shipyard Blvd")
+                expected = self.fixture("910CPR Office - Shipyard Blvd")
+                self.assertEqual(exact.sources, expected.sources)
+                self.assertEqual(exact.calculation()['counts']['failed_windows'], 0)
+                self.assertEqual(exact.starts('329495'), expected.starts('329495'))
+                for incomplete in (
+                    {"canonical_location_name": "910CPR Office - Shipyard Blvd"},
+                    {"location_id": "fixture-venue"},
+                    {"location_id": "fixture-venue", "canonical_location_name": "Other venue"},
+                ):
+                    unresolved = self.fixture(raw, **incomplete)
+                    self.assertEqual(unresolved.sources, missing.sources)
+                    self.assertEqual(unresolved.calculation()['counts']['failed_windows'], 1)
+
+    def test_joined_evidence_does_not_normalize_near_match(self):
+        case = self.fixture("4018 Shipyard Blvd, Wilmington, NC - other venue",
+                            location_id="fixture-venue",
+                            canonical_location_name="910CPR Office - Shipyard Blvd")
+        self.assertEqual(case.calculation()['counts']['failed_windows'], 1)
 
     def test_unmapped_offsite_still_fails_closed(self):
         case = self.fixture('Unknown offsite classroom')

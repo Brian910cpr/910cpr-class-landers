@@ -706,6 +706,21 @@ def normalize_live_calendar_block_occupancy(payload: Any, allow_unresolved: bool
     return out
 
 
+def canonical_occupancy_location(session: dict[str, Any]) -> str:
+    """Resolve exact joined office evidence for occupancy only, not booking."""
+    raw = str(session.get("location_name") or "").strip()
+    joined = str(session.get("canonical_location_name") or "").strip()
+    intake_aliases = {
+        "910cpr,4018 shipyard blvd,room b,wilmington,nc28403",
+        "910cpr, 4018 shipyard blvd, room b, wilmington",
+        "4018 shipyard blvd, wilmington, nc",
+    }
+    if (session.get("location_id") and joined.casefold() == "910cpr office - shipyard blvd"
+            and raw.casefold() in intake_aliases):
+        return joined
+    return session.get("location_name") or UNKNOWN
+
+
 def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
     sessions_current = apply_occupancy_duration_rules(
@@ -741,7 +756,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             raise BlockSelectorInputError("Canonical session has an invalid occupied window")
         canonical.append({
             "start": start, "end": end,
-            "location": session.get("location_name") or UNKNOWN,
+            "location": canonical_occupancy_location(session),
             "instructor": session.get("lead_instructor_name") or UNKNOWN,
             "course_title": session.get("course_name") or "Canonical class",
             "source_file": "canonical_class_sessions",
