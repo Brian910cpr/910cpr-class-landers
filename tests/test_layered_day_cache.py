@@ -15,11 +15,33 @@ class DayCacheTests(unittest.TestCase):
         self.f=LayeredPublicationTests();self.f.setUp();self.f.window(14)
         self.directory=tempfile.TemporaryDirectory();self.addCleanup(self.directory.cleanup)
 
-    def run_cache(self, strict=False):
+    def run_cache(self, strict=False, witness=None):
         f=self.f
         return cached_calculate(f.windows,f.sources,f.courses,f.policy,f.resources,f.now,
             lambda w:(w['start'],w['end']),lambda w,c:True,f.coverage,
-            cache_dir=Path(self.directory.name),horizon_days=90,strict_source_identity=strict)
+            cache_dir=Path(self.directory.name),horizon_days=90,strict_source_identity=strict,transition_witness=witness)
+
+    def test_witness_recalculates_without_touching_warm_cache(self):
+        f=self.f
+        f.windows=f.windows[:1];f.coverage=f.coverage[:1]
+        f.sources.append(dict(source_event_id='fixture-private-witness',
+            start=f.at(11,'09:00').isoformat(), end=f.at(11,'10:00').isoformat(),
+            instructor='Brian Ennis', location='fixture-unmapped-offsite',
+            resource='fixture-unmapped-offsite', source_file='canonical_class_sessions',
+            visibility='private', count_available=True, active_registration_count=1))
+        baseline=self.run_cache(strict=True)
+        files=lambda: {p.name:p.read_bytes() for p in Path(self.directory.name).glob('*.json')}
+        original=files();self.assertTrue(original)
+        self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
+        observed=[]
+        diagnostic=self.run_cache(strict=True,witness=lambda w,e:observed.append((w,e)))
+        self.assertEqual(len(observed),1)
+        self.assertEqual(observed[0][1].phase,'resource_free')
+        self.assertEqual(diagnostic,baseline)
+        self.assertEqual(files(),original)
+        self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
+        with self.assertRaisesRegex(ValueError,'requires strict rehearsal'):
+            self.run_cache(witness=lambda w,e:None)
 
     def test_unchanged_reuses_and_paid_growth_rebuilds_only_affected_scope(self):
         f=self.f;f.add(11,'12:00','13:00',count=1)

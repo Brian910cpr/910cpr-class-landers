@@ -1245,7 +1245,9 @@ def route_shadow_counts(calculation, courses, windows, reference_now, url_for, p
             "policy_reason_candidate_counts": policy_counts}
 
 
-def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None, operational_route_shadow=False) -> dict[str, Any]:
+def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None, operational_route_shadow=False, transition_witness=None) -> dict[str, Any]:
+    if transition_witness is not None and not canonical_operational_probe:
+        raise BlockSelectorInputError('Transition witness requires the nonpublishing operational rehearsal')
     if operational_route_shadow and not canonical_operational_probe:
         raise BlockSelectorInputError("Route shadow requires the nonpublishing operational rehearsal")
     page_key = normalize_key(page_config.get("page_key"))
@@ -1332,7 +1334,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             coverage, layered_policy.get("travel_minutes", {}),
             cache_dir=ROOT / ('data/runtime/operational_probe_cache' if canonical_operational_probe
                             else 'data/runtime/layered_day_cache') / page_key,
-            horizon_days=90, strict_source_identity=canonical_operational_probe)
+            horizon_days=90, strict_source_identity=canonical_operational_probe,
+            transition_witness=transition_witness)
         windows = calculation.pop('selected_windows')
         def layered_public_reasons(start, course):
             reasons = public_policy_reasons(start, str(course["course_id"]),

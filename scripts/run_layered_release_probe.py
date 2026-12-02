@@ -325,6 +325,16 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
     if scoped_travel:
         result["scoped_travel_hypothesis"] = True
     closure_sets = {}
+    # Raw identities stay local; export bounded categorical counts only.
+    witnesses = {}
+    def observe(window, error):
+        identity = (window.get('source_availability_window'), window.get('person_id'),
+                    window.get('start'), window.get('end'))
+        phase = error.phase if error.phase in ('resource_free', 'bookend', 'final_candidate') else 'other'
+        kind = error.source_kind if error.source_kind in ('paid', 'seated', 'planted', 'hold', 'commitment', 'uncertain', 'bookend') else 'other'
+        side = error.side if error.side in ('before', 'after') else 'other'
+        owner = 'unknown' if not error.instructor else ('window_owner' if error.instructor == window.get('instructor_name') else 'other_owner')
+        witnesses.setdefault(identity, set()).add((phase, kind, side, owner))
     try:
         rules_path = ROOT / "data/config/travel_time_rules.json"
         travel_rules = json.loads(rules_path.read_text()) if operational and rules_path.is_file() else None
@@ -348,7 +358,7 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 raise RuntimeError("Canonical packet changed during operational calculation")
             if operational:
                 raw = build_block_schedule_page(config, canonical_operational_probe=True,
-                    operational_route_shadow=True, **builder_kwargs)
+                    operational_route_shadow=True, transition_witness=observe, **builder_kwargs)
                 if raw.get("offers"):
                     raise RuntimeError("Operational calculation emitted a customer choice")
             else:
@@ -381,6 +391,15 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 "common_to_every_family": len(set.intersection(*sets)),
                 "sum_family_counts": sum(map(len, sets)),
             }
+        if operational:
+            counts = {}
+            for categories in witnesses.values():
+                for category in categories:
+                    key = '/'.join(category)
+                    counts[key] = counts.get(key, 0) + 1
+            result['transition_witness_census'] = {
+                'distinct_windows': len(witnesses), 'category_window_counts': counts,
+                'multi_category_windows': sum(len(v) > 1 for v in witnesses.values())}
         result["calculation_completed"] = bool(result["pages"])
         result["all_configured_families_evaluated"] = set(result["pages"]) == FAMILIES
     finally:

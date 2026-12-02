@@ -88,7 +88,10 @@ def repeat_scope(rows, start, end):
 
 
 def cached_calculate(windows, occupancy, courses, policy, resources, now, interval,
-                     qualified, coverage, travel_minutes=None, *, cache_dir, horizon_days=90, strict_source_identity=False):
+                     qualified, coverage, travel_minutes=None, *, cache_dir, horizon_days=90, strict_source_identity=False,
+                     transition_witness=None):
+    if transition_witness is not None and not strict_source_identity:
+        raise ValueError('transition witness requires strict rehearsal')
     # Cache expiry is an instant; repeated local-clock hours must not extend it.
     now=aware(now).astimezone(timezone.utc)
     horizon_start=now.astimezone(ZONE).replace(hour=0,minute=0,second=0,microsecond=0)
@@ -130,17 +133,20 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         identity=digest([window['source_availability_window'],start.isoformat(),end.isoformat()])[:24]
         path=cache_dir/(start.astimezone(ZONE).date().isoformat()+'-'+identity+'.json')
         cached=None
-        try:
-            entry=json.loads(path.read_text(encoding='utf-8'))
-            if (entry['version']==VERSION and entry['signature']==signature
-                    and aware(entry['built_at'])<=now<aware(entry['expires_at'])
-                    and entry['result_hash']==digest(entry['result'])):
-                cached=unpack(entry['result'])
-        except (OSError,ValueError,KeyError,TypeError): pass
+        # Protected witnesses require a fresh calculation; leave the cache untouched.
+        if transition_witness is None:
+            try:
+                entry=json.loads(path.read_text(encoding='utf-8'))
+                if (entry['version']==VERSION and entry['signature']==signature
+                        and aware(entry['built_at'])<=now<aware(entry['expires_at'])
+                        and entry['result_hash']==digest(entry['result'])):
+                    cached=unpack(entry['result'])
+            except (OSError,ValueError,KeyError,TypeError): pass
         if cached is None:
             cached=calculate([window],rows,courses,policy,resources,now,
                 lambda w:(w['start'],w['end']),qualified,proofs,travel_minutes,
-                strict_source_identity=strict_source_identity, repeat_occupancy=repeat_rows)
+                strict_source_identity=strict_source_identity, repeat_occupancy=repeat_rows,
+                transition_witness=transition_witness)
             deadlines=[now+timedelta(minutes=5)]  # Failed/unknown proof retries remain bounded.
             leases=[r['valid_until'] for r in cached['reports'] if r['valid_until']>now]
             if leases: deadlines=[min(leases)]
@@ -153,9 +159,10 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
                     observed=aware(proof['observed_at'])
                     if observed>now: deadlines.append(observed)
                 except (KeyError,ValueError,TypeError): pass
-            result=pack(cached)
-            _atomic_write_json(path,dict(version=VERSION,signature=signature,built_at=now.isoformat(),
-                expires_at=min(deadlines).isoformat(),result=result,result_hash=digest(result)))
+            if transition_witness is None:
+                result=pack(cached)
+                _atomic_write_json(path,dict(version=VERSION,signature=signature,built_at=now.isoformat(),
+                    expires_at=min(deadlines).isoformat(),result=result,result_hash=digest(result)))
             rebuilt.append(dict(date=start.astimezone(ZONE).date().isoformat(),window_id=window['source_availability_window']))
         else: hits+=1
         if strict_source_identity:
