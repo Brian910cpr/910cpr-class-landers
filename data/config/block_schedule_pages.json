@@ -466,9 +466,11 @@
       "show_all_label": "Show all course options",
       "show_all_enabled": false,
       "group_course_options": true,
+      "bookable_times_only": true,
       "compare_mode": {
-        "enabled": false,
-        "label": "Need First Aid or CPR ASAP? Show all AHA Heartsaver options",
+        "enabled": true,
+        "label": "Compare dates across Heartsaver courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Heartsaver course meets your requirement.",
         "groups": {
           "Heartsaver": {
             "label": "All AHA Heartsaver options",

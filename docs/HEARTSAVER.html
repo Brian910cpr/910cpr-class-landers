@@ -848,7 +848,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   <script src="/assets/analytics-attribution.js?v=20260912-1" defer></script>
   <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
-
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
@@ -888,6 +887,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div class="option-tools">
             
             
+          <label class="compare-toggle">
+            <input id="compare-toggle" type="checkbox">
+            <span>Compare dates across Heartsaver courses</span>
+          </label>
           </div>
         </div>
         <div class="course-rail" data-course-rail>
@@ -902,7 +905,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <h3 id="family-group-heading">Heartsaver Group</h3>
             <p>Train your team in First Aid, CPR, and AED use. Ask about pediatric training for childcare and school teams.</p>
           </div>
-          <a href="/group-training.html#group-heartsaver">Request Group Training</a>
+          <a href="/group-training.html#group-heartsaver" aria-label="Get Quote for Heartsaver Group">Get Quote</a>
         </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
@@ -984,8 +987,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     const showSchedulePreview = false;
     const publicationOptions = {showSchedulePreview, pagePath:"/heartsaver.html",
       familyContext:"heartsaver"};
-    const optionGroups = {"Heartsaver": {"family": "Heartsaver", "label": "All AHA Heartsaver options", "courseIds": ["344085", "209808", "209809", "329495", "351632", "251545", "509474"]}};
-    const asapOptionLabel = "Need First Aid or CPR ASAP? Show all AHA Heartsaver options";
+    const optionGroups = {"Heartsaver": {"family": "Heartsaver", "label": "All AHA Heartsaver options", "courseIds": ["344085", "209808", "209809", "329495", "351632", "251545"]}};
+    const asapOptionLabel = "Compare dates across Heartsaver courses";
     const unsupportedOptions = [];
     const groupCourseOptions = true;
     let scheduleDates = embeddedScheduleDates;
@@ -1255,7 +1258,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {...publicationOptions, skillsContext,
-        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        scheduleView:null,
         skillsContextVerified:contexts.some(item => item.key === skillsContext)};
     }
 
@@ -1295,7 +1298,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const box = document.createElement('div');
       box.className = 'empty asap-alternative';
       const message = document.createElement('p');
-      message.textContent = `${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`;
+      message.textContent = "No matching times for this course. Compare dates if another Heartsaver course meets your requirement.";
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'asap-alternative-button';

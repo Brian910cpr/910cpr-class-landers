@@ -1176,7 +1176,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">Heartsaver Group</h3>
             <p>Train your team in First Aid, CPR, and AED use. Ask about pediatric training for childcare and school teams.</p>
           </div>
-          <a href="/group-training.html#group-heartsaver">Request Group Training</a>
+          <a href="/group-training.html#group-heartsaver" aria-label="Get Quote for Heartsaver Group">Get Quote</a>
         </section>''',
         "arc.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/arc-in-person-training.png" width="1536" height="1024" loading="lazy" alt="Learners practicing CPR together on training manikins">
@@ -1384,6 +1384,14 @@ def render_html(payload: dict[str, Any]) -> str:
     )
     option_groups_json = json.dumps(option_groups, ensure_ascii=False)
     compare_label_json = json.dumps(str(page_config.get("compare_mode", {}).get("label") or "Show all options"), ensure_ascii=False)
+    alternative_message = page_config.get("compare_mode", {}).get("alternative_message")
+    alternative_message_js = json.dumps(alternative_message, ensure_ascii=False) if alternative_message else (
+        "`${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`"
+    )
+    schedule_view_js = (
+        "null" if page_config.get("bookable_times_only") is True
+        else "ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath)"
+    )
     availability_url_json = json.dumps(availability_url)
     unsupported_options = [
         option
@@ -1950,7 +1958,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {{...publicationOptions, skillsContext,
-        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        scheduleView:{schedule_view_js},
         skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
     }}
 
@@ -1990,7 +1998,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const box = document.createElement('div');
       box.className = 'empty asap-alternative';
       const message = document.createElement('p');
-      message.textContent = `${{selectedCourseLabel()}} has no matching near-term result, but another acceptable option is available.`;
+      message.textContent = {alternative_message_js};
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'asap-alternative-button';
