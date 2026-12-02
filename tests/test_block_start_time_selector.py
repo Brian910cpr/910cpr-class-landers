@@ -1056,6 +1056,45 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
         self.assertTrue(conflict(20, 45, 21, 15))
         self.assertFalse(conflict(21, 0, 22, 30))
 
+    def test_exact_retirement_applies_to_both_legacy_occupancy_projections(self):
+        retired = {
+            "session_id": "123456",
+            "start_at": "2026-07-04T15:00:00-04:00",
+            "end_at": "2026-07-04T16:00:00-04:00",
+            "lead_instructor_name": "Test Instructor",
+            "location_name": "Test Room",
+        }
+        other_instant = dict(retired, start_at="2026-07-05T15:00:00-04:00",
+                             end_at="2026-07-05T16:00:00-04:00")
+        other_identity = dict(retired, session_id="654321")
+        loaded = {
+            "sessions_current": {"sessions": [retired, other_instant]},
+            "schedule_future": {"sessions": [retired, other_identity]},
+            "canonical_demand": {"retired_session_sources": [{
+                "external_class_id": "123456", "start_at": "2026-07-04T19:00:00Z",
+            }]},
+            "live_availability_snapshot": {"availability_blocks": [{
+                "availability_status": "blocked",
+                "start_datetime": retired["start_at"],
+                "end_datetime": retired["end_at"],
+                "instructor_name": "Test Instructor",
+                "location_name": "Test Room",
+                "source_event_id": "independent-block",
+            }]},
+        }
+        occupancy = block_start_time_selector.build_occupancy(loaded, {}, allow_unresolved=True)
+        self.assertEqual(3, len(occupancy))
+        self.assertCountEqual(
+            ["123456", "654321", "independent-block"],
+            [row["source_event_id"] for row in occupancy],
+        )
+        remaining = next(row for row in occupancy if row["source_event_id"] == "123456")
+        self.assertEqual("2026-07-05", remaining["start"].date().isoformat())
+        self.assertEqual(2, len(loaded["schedule_future"]["sessions"]))
+        without_proof = dict(loaded, canonical_demand={})
+        self.assertEqual(5, len(block_start_time_selector.build_occupancy(
+            without_proof, {}, allow_unresolved=True)))
+
     def test_offsite_events_are_not_silently_expanded_with_travel_time(self):
         occupancy = block_start_time_selector.build_occupancy(
             {
