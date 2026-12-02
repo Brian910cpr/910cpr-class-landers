@@ -166,7 +166,11 @@ export async function handleRequest(req: Request) {
       active_registration_statuses: [...ACTIVE],
       sessions: await loadDemand(range.start, range.stop),
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
-      retired_session_sources: await loadRetiredSessionSources(range.start, range.stop),
+      retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
+        // On an optional-source failure, retain legacy occupancy instead of guessing.
+        console.warn(JSON.stringify({ event: "canonical_retired_sources_unavailable" }));
+        return [];
+      }),
     });
   } catch (error) {
     if (error instanceof RangeError) return response(origin, { error: error.message }, 400);
