@@ -119,6 +119,16 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertTrue(all(start >= '12:00' for start in self.starts(report, '209806')))
         self.assertEqual(len(report['normalized_occupancy']), 2)
 
+    def test_adr_retains_only_the_explicit_90_minute_lead(self):
+        self.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        self.busy = [dict(start=self.at('18:00'), end=self.at('20:00'), instructor='Brian',
+                          location='ADR physical venue', kind='commitment', course_title='Shift: ADR',
+                          source_file='live_availability_snapshot.blocked[1]')]
+        report = self.report('08:00','23:00',10)
+        self.assertTrue(all(c['end'] <= self.at('16:30') or c['start'] >= self.at('20:00')
+                            for c in report['accepted']))
+        self.assertIn('20:00',self.starts(report,'209806'))
+
     def test_legacy_free_time_manual_mode_keeps_cleanup_and_real_blocks(self):
         from scripts.free_time_scheduler import evaluate_candidate_session, CalendarEvent
         config = {'locations': {'Wilmington Office': {'address':'Shipyard','city':'Wilmington'},
@@ -129,6 +139,10 @@ class LayeredAdapterTests(unittest.TestCase):
         shift = CalendarEvent('adr', 'Shift', '', 'ADR Station', self.at('12:00'), self.at('16:00'), 'ADR Station')
         self.assertIsNotNone(evaluate_candidate_session(course,self.at('09:30'),[shift],config)[0])
         self.assertIsNone(evaluate_candidate_session(course,self.at('09:45'),[shift],config)[0])
+        self.assertIsNotNone(evaluate_candidate_session(course,self.at('08:00'),[shift],
+                                                          dict(config, adr_lead_minutes=90))[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('08:15'),[shift],
+                                                       dict(config, adr_lead_minutes=90))[0])
         self.assertIsNone(evaluate_candidate_session(course,self.at('09:30'),[shift],
                                                        dict(config, automatic_travel_buffers=True))[0])
 

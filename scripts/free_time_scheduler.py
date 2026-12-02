@@ -94,6 +94,7 @@ def load_config() -> dict[str, Any]:
         with policy_path.open("r", encoding="utf-8") as handle:
             policy = json.load(handle)
         config["automatic_travel_buffers"] = policy.get("automatic_travel_buffers") is not False
+        config["adr_lead_minutes"] = int(policy.get("adr_lead_minutes", 0))
     return config
 
 
@@ -816,7 +817,15 @@ def evaluate_candidate_session(
     class_location = resolve_location(course["location"], config)
     end = start + timedelta(minutes=course["duration_minutes"])
     cleanup_end = end + timedelta(minutes=course["cleanup_minutes"])
+    use_travel = config.get("automatic_travel_buffers") is not False
+    adr_lead = 0 if use_travel else int(config.get("adr_lead_minutes", 0))
+    if adr_lead < 0:
+        raise ValueError("ADR lead must not be negative")
     conflicts = overlapping_blocks(blocks, start, cleanup_end)
+    if adr_lead:
+        conflicts.extend(block for block in blocks
+                         if block.calendar == "adr" and block not in conflicts
+                         and start < block.start and cleanup_end > block.start - timedelta(minutes=adr_lead))
     base = {
         "course_key": course["course_key"],
         "course_title": course["course_title"],
@@ -837,7 +846,6 @@ def evaluate_candidate_session(
         names = ", ".join(f"{block.calendar}: {block.summary or '(untitled)'}" for block in conflicts[:3])
         return None, {**base, "reason": f"Rejected because it overlaps blocking event(s): {names}."}
 
-    use_travel = config.get("automatic_travel_buffers") is not False
     previous = find_previous_block(blocks, start) if use_travel else None
     if previous:
         previous_location = resolve_location(previous.location, config, is_adr_event=(previous.calendar == "adr"))
@@ -885,7 +893,7 @@ def evaluate_candidate_session(
         "enrollware_enroll_url": course.get("enrollware_enroll_url"),
         "page_slug": slug,
         "availability_explanation": ("No occupied time or cleanup conflicts; automatic travel checks satisfied."
-                                     if use_travel else "No occupied time or cleanup conflicts. Travel is blocked manually."),
+                                     if use_travel else "No occupied time, cleanup, or ADR lead-in conflicts."),
     }, None
 
 

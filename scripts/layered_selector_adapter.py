@@ -49,6 +49,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         "full_class_consolidation_scope": policy.get("full_class_consolidation_scope", "family"),
         "travel_minutes": {}, "instructor_family_eligibility": {},
         "automatic_travel_buffers": policy.get("automatic_travel_buffers") is not False,
+        "adr_lead_minutes": int(policy.get("adr_lead_minutes", 0)),
         "shared_room_edges": shared_room_edges,
         "reject_unknown_full_family_count": commitment_coverage is not None})
     for course in courses:
