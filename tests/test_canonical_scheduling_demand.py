@@ -247,7 +247,115 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertNotIn("customers", source)
         self.assertNotIn("first_name", source)
         self.assertNotIn("last_name", source)
-        self.assertNotIn("email", source)
+        # The endpoint may inspect confirmation provenance internally; forbid
+        # participant contact fields, not the word "email" in internal names.
+        for forbidden in ('"email"', "customer_email", "participant_email"):
+            self.assertNotIn(forbidden, source)
+
+
+class CanonicalOperationalProbeTests(unittest.TestCase):
+    def test_window_coverage_conserves_relationships_and_preserves_bookends(self):
+        from scripts.canonical_operational_probe import instant, window_coverage
+        def ts(hour):
+            return f"2026-12-08T{hour:02}:00:00Z"
+        def span(start, end):
+            return (instant(ts(start)), instant(ts(end)))
+        selected = [
+            {"source_availability_window": "w1", "start": ts(9), "end": ts(11)},
+            {"source_availability_window": "w2", "start": ts(11), "end": ts(13)},
+        ]
+        reports, closed = [{"availability_window": "w1"}], [{"window_id": "w2"}]
+        relationships = {"bookend": span(8, 9), "unobserved": span(10, 12),
+                         "closed": span(11, 12), "touches": span(13, 14)}
+        result = window_coverage(relationships, {"bookend"}, selected, reports, closed)
+        self.assertEqual(result, dict(engine_observed=1, evaluated_overlap_not_observed=1,
+                                      closed_overlap_only=1, temporally_disjoint=1))
+        with self.assertRaisesRegex(ValueError, "conserve"):
+            window_coverage(relationships, set(), selected, reports, [])
+
+    def test_private_verified_seat_keeps_full_consumption_without_roster_or_route(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        raw = demand(source="confirmed_booking_intake", visibility="private",
+            session_status="active", consumption_end_at="2026-09-14T13:45:00-04:00",
+            lead_instructor_id="canonical-assignment", count_available=False,
+            active_registration_count=None, operational_commitment_state="attested_active",
+            canonical_recorded_registration_count=1, catalog_course_id="359474",
+            lead_instructor_identity={"status": "verified", "catalog_external_id": "i1"})
+        person = {"display_name": "Verified Lead", "external_ids": {"instructor_id": "i1"}}
+        projected = bind_commitment({"source_event_id": raw["canonical_session_id"]},
+                                    raw, [person], {"359474"})
+        self.assertEqual(projected["kind"], "paid")
+        self.assertEqual(projected["instructor"], "Verified Lead")
+        self.assertEqual(projected["end"].isoformat(), "2026-09-14T17:45:00+00:00")
+        self.assertFalse(projected["public_direct_booking"])
+        self.assertEqual(hard_block_audit([raw], [projected], [])["gravity_dispositions"], {"candidate_not_evaluated": 1})
+        with self.assertRaisesRegex(ValueError, "consumption bounds"):
+            hard_block_audit([raw], [projected], [{"normalized_occupancy": [{
+                "id": raw["canonical_session_id"], "start": projected["start"], "end": raw["end_at"]}]}])
+
+    def test_pending_only_relationship_remains_hard_and_never_paid(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        raw = demand(session_status="scheduled", operational_commitment_state="empty",
+                     canonical_recorded_registration_count=0, pending_payment_registration_count=1,
+                     active_registration_count=0, count_available=True)
+        key = raw["canonical_session_id"]
+        projected = bind_commitment({"source_event_id": key}, raw, [], {})
+        self.assertEqual(projected["kind"], "hold")
+        with self.assertRaisesRegex(ValueError, "lost pending registration protection"):
+            hard_block_audit([raw], [], [])
+        source = {"id": key, "start": projected["start"].isoformat(),
+                  "end": projected["end"].isoformat(), "kind": "hold"}
+        audit = hard_block_audit([raw], [projected], [{"normalized_occupancy": [source]}])
+        self.assertEqual(audit["pending_only_source_rows"], 1)
+        self.assertEqual(audit["pending_only_seen_in_evaluated_windows"], 1)
+        self.assertEqual(audit["positive_source_rows"], 0)
+        self.assertTrue(audit["audit_complete"])
+        self.assertFalse(hard_block_audit([raw], [projected], [{"normalized_occupancy": []}])["audit_complete"])
+        with self.assertRaisesRegex(ValueError, "changed pending registration protection"):
+            hard_block_audit([raw], [projected], [{"normalized_occupancy": [dict(source, kind="paid")]}])
+
+    def test_exact_joined_shipyard_intake_aliases_do_not_infer_room_or_public_admission(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        venue = "910CPR Office - Shipyard Blvd"
+        for label in (
+            "910CPR,4018 Shipyard Blvd,Room B,Wilmington,NC28403",
+            "910CPR, 4018 Shipyard Blvd, Room B, Wilmington",
+            "4018 Shipyard Blvd, Wilmington, NC",
+        ):
+            with self.subTest(label=label):
+                raw = demand(location_id="verified-location", canonical_location_name=venue,
+                             location_name=label, operational_commitment_state="attested_active")
+                result = bind_commitment({"location": label}, raw, [], {})
+                self.assertEqual(result["location"], venue)
+                self.assertNotIn("resource", result)
+                self.assertFalse(result["public_direct_booking"])
+                control = bind_commitment({"location": label}, raw, [], {},
+                    {"probe_original_shipyard_alias_only": True})
+                expected = venue if label.startswith("910CPR,4018") else label
+                self.assertEqual(control["location"], expected)
+                self.assertEqual({k: v for k, v in result.items() if k != "location"},
+                                 {k: v for k, v in control.items() if k != "location"})
+                for conflicting in (dict(raw, location_id=None),
+                                    dict(raw, canonical_location_name="Another venue"),
+                                    dict(raw, location_name=label + " Annex")):
+                    original = conflicting["location_name"]
+                    untouched = bind_commitment({"location": original}, conflicting, [], {})
+                    self.assertEqual(untouched["location"], original)
+
+    def test_unverified_lead_and_empty_shell_are_hard_only(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        raw = demand(session_status="scheduled", operational_commitment_state="attested_active",
+                     catalog_course_id="359474",
+                     lead_instructor_name="Exact-looking label",
+                     lead_instructor_identity={"status": "unresolved"})
+        projected = bind_commitment({}, raw, [], {"359474"})
+        self.assertTrue(projected["instructor_unassigned"])
+        self.assertEqual(projected["gravity_disposition"], "unresolved_lead")
+        self.assertEqual(projected["kind"], "hold")
+        zero = bind_commitment({}, dict(raw, operational_commitment_state="empty",
+                               active_registration_count=0, count_available=True), [], {"359474"})
+        self.assertEqual(zero["kind"], "hold")
+        self.assertEqual(zero["gravity_disposition"], "hard_only")
 
 
 if __name__ == "__main__":

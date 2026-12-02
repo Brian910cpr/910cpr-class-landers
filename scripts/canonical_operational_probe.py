@@ -1,0 +1,254 @@
+"""Read-only canonical commitments for the gated scheduler rehearsal."""
+from collections import Counter
+from datetime import datetime, timezone
+
+LIVE = {"scheduled", "active"}
+OCCUPIED = {"attested_active", "stale_external_hard_only", "unverified_external_hard_only"}
+
+
+# These canonical historical keys have an active, approved legacy alias to the
+# class label. The exact public catalog key and numeric ID must still agree.
+# Sources: historical_course_aliases, data/config/course_map.json (Initial),
+# and course_catalog.json plus block_schedule_pages.json (both). Operational
+# occupancy only; never an external enrollment alias or public booking route.
+HISTORICAL_COURSE_KEYS = {
+    "hist-course:7107a1c4f42ee0b1": ("252737", "aha_family_friends_cpr"),
+    "hist-course:ece0e61a2f5e2edc": ("209806", "aha_bls_provider"),
+}
+
+
+def course_binding(raw, catalog):
+    joined = str(raw.get("catalog_course_id") or "")
+    alias = str(raw.get("external_course_id") or "")
+    historical = HISTORICAL_COURSE_KEYS.get(raw.get("course_key"))
+    if historical:
+        cid, expected_key = historical
+        metadata = catalog.get(cid, {}) if isinstance(catalog, dict) else {}
+        if (metadata.get("course_key") != expected_key
+                or any(value and value != cid for value in (joined, alias))):
+            return None, "historical_key_conflict"
+        return cid, "verified_historical_course_key"
+    if joined in catalog and (alias not in catalog or alias == joined):
+        return joined, "joined_catalog_id"
+    return None, "unresolved_course"
+
+
+def instant(value):
+    try:
+        result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return result.astimezone(timezone.utc) if result.tzinfo is not None else None
+    except (ValueError, TypeError):
+        return None
+
+
+def bounds(raw):
+    instruction_start = instant(raw.get("start_at"))
+    instruction_end = instant(raw.get("end_at"))
+    start = instant(raw.get("consumption_start_at") or raw.get("start_at"))
+    end = instant(raw.get("consumption_end_at") or raw.get("end_at"))
+    if not start or not end or start >= end:
+        return None, None
+    # Keep the entire independently recorded instructional interval even if
+    # populated consumption bounds contradict it. Never invent a duration.
+    if instruction_start and instruction_end and instruction_start < instruction_end:
+        start = min(start, instruction_start)
+        end = max(end, instruction_end)
+    return start, end
+
+
+def contradictory_bounds(raw):
+    instruction_start = instant(raw.get("start_at"))
+    instruction_end = instant(raw.get("end_at"))
+    start = instant(raw.get("consumption_start_at") or raw.get("start_at"))
+    end = instant(raw.get("consumption_end_at") or raw.get("end_at"))
+    return bool(instruction_start and instruction_end and instruction_start < instruction_end
+                and start and end and (start > instruction_start or end < instruction_end))
+
+
+# Verified class-to-location FK and original source label describe the same
+# Shipyard venue. Use the joined venue label for conservative blocking only;
+# neither the label nor the default proves a resource assignment.
+SHIPYARD_JOINED_LABEL = "910cpr office - shipyard blvd"
+SHIPYARD_INTAKE_LABELS = frozenset({
+    "910cpr,4018 shipyard blvd,room b,wilmington,nc28403",
+    "910cpr, 4018 shipyard blvd, room b, wilmington",
+    "4018 shipyard blvd, wilmington, nc",
+})
+
+
+def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None):
+    identity = raw.get("lead_instructor_identity") or {}
+    external = identity.get("catalog_external_id")
+    candidates = [person for person in people
+                  if str((person.get("external_ids") or {}).get("instructor_id") or "") == str(external)]
+    lead = (candidates[0] if raw.get("lead_instructor_id") and external
+            and identity.get("status") == "verified" and len(candidates) == 1 else None)
+    course, course_evidence = course_binding(raw, catalog)
+    state = raw.get("operational_commitment_state")
+    unassigned = (identity.get("status") == "unassigned" and raw.get("lead_instructor_id") is None
+                  and not raw.get("lead_instructor_name"))
+    binding = "explicit_catalog_lead" if lead else "unresolved_lead"
+    if unassigned:
+        binding = "unassigned_no_verified_default"
+        owner_id = (policy or {}).get("brian_person_id")
+        owners = [p for p in people if owner_id and p.get("person_id") == owner_id]
+        if (state == "attested_active" and len(owners) == 1
+                and course and qualified and qualified(owners[0], catalog[course])
+                and str(catalog[course].get("course_family") or catalog[course].get("family") or "")
+                not in (policy or {}).get("brian_excluded_families", [])):
+            lead, binding = owners[0], "qualified_owner_default"
+    instructor = str(lead.get("display_name") or "").strip() if lead else ""
+    start, end = bounds(raw)
+    conflict = contradictory_bounds(raw)
+    gravity = bool(state == "attested_active" and start and end and instructor and course and not conflict)
+    disposition = (
+        "candidate" if gravity else "contradictory_consumption_bounds" if conflict else
+        state if state in OCCUPIED - {"attested_active"} else
+        "unresolved_course" if state == "attested_active" and not course else
+        binding if state == "attested_active" else "hard_only"
+    )
+    joined_location = str(raw.get("canonical_location_name") or "").strip()
+    raw_location = str(raw.get("location_name") or "").strip()
+    labels = ({"910cpr,4018 shipyard blvd,room b,wilmington,nc28403"}
+              if (policy or {}).get("probe_original_shipyard_alias_only") is True
+              else SHIPYARD_INTAKE_LABELS)
+    if (raw.get("location_id") and joined_location.casefold() == SHIPYARD_JOINED_LABEL
+            and raw_location.casefold() in labels):
+        canonical["location"] = joined_location
+    canonical.update(start=start, end=end, instructor=instructor or "Unknown",
+                     source_lead_unassigned=unassigned,
+                     instructor_unassigned=not instructor, course_id=course,
+                     kind="paid" if gravity else "hold", strict_canonical_commitment=True,
+                     gravity_disposition=disposition, instructor_binding=binding, course_binding=course_evidence,
+                     public_direct_booking=False)
+    return canonical
+
+
+def window_coverage(relationships, observed, selected, reports, closed):
+    """Classify every commitment by actual selected-window geometry, without exporting IDs."""
+    def index(rows, field):
+        keys = [row.get(field) for row in rows]
+        if any(not isinstance(key, str) or not key.strip() for key in keys) or len(set(keys)) != len(keys):
+            raise ValueError("Invalid availability identity in window coverage")
+        return set(keys)
+
+    selected_ids = index(selected, "source_availability_window")
+    evaluated_ids = index(reports, "availability_window")
+    closed_ids = index(closed, "window_id")
+    if evaluated_ids & closed_ids or evaluated_ids | closed_ids != selected_ids:
+        raise ValueError("Availability coverage dispositions do not conserve selected windows")
+    ranges = {"evaluated": [], "closed": []}
+    for row in selected:
+        start, end = instant(row.get("start")), instant(row.get("end"))
+        if start is None or end is None or start >= end:
+            raise ValueError("Invalid selected availability bounds in window coverage")
+        group = "closed" if row["source_availability_window"] in closed_ids else "evaluated"
+        ranges[group].append((start, end))
+
+    result = dict(engine_observed=0, evaluated_overlap_not_observed=0,
+                  closed_overlap_only=0, temporally_disjoint=0)
+    for key, (start, end) in relationships.items():
+        if key in observed:
+            # Engine observations may legitimately include travel bookends.
+            result["engine_observed"] += 1
+        elif any(left < end and right > start for left, right in ranges["evaluated"]):
+            result["evaluated_overlap_not_observed"] += 1
+        elif any(left < end and right > start for left, right in ranges["closed"]):
+            result["closed_overlap_only"] += 1
+        else:
+            result["temporally_disjoint"] += 1
+    return result
+
+
+def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None):
+    # Compare an independent relationship count to the endpoint's classified
+    # state. A legacy count/flag cannot silently shrink the denominator.
+    live = [r for r in rows if r.get("session_status") in LIVE]
+    if any(not r.get("canonical_session_id") for r in live):
+        raise ValueError("Live operational row is missing canonical identity")
+    if len({r["canonical_session_id"] for r in live}) != len(live):
+        raise ValueError("Duplicate canonical commitment identity")
+    raw = {}
+    pending_only = {}
+    for row in live:
+        count = row.get("canonical_recorded_registration_count")
+        state = row.get("operational_commitment_state")
+        if type(count) is not int or count < 0 or (
+                count > 0 and state not in OCCUPIED) or (count == 0 and state != "empty"):
+            raise ValueError("Operational endpoint contract missing or disagrees with relationship count")
+        pending = row.get("pending_payment_registration_count")
+        if pending is not None and (type(pending) is not int or pending < 0):
+            raise ValueError("Invalid pending registration relationship count")
+        if pending and count == 0:
+            pair = bounds(row)
+            if pair == (None, None):
+                raise ValueError("Pending registration has invalid consumption bounds")
+            pending_only[row["canonical_session_id"]] = pair
+        if count > 0:
+            pair = bounds(row)
+            if pair == (None, None):
+                raise ValueError("Occupied relationship has invalid consumption bounds")
+            raw[row["canonical_session_id"]] = pair
+    canonical_projections = [row for row in projected if row.get("strict_canonical_commitment")]
+    canon = {row["source_event_id"]: row for row in canonical_projections}
+    if len(canon) != len(canonical_projections):
+        raise ValueError("Duplicate projected canonical relationship")
+    if any(row.get("public_direct_booking") is not False for row in canonical_projections):
+        raise ValueError("Operational projection allowed public admission")
+    if any(key not in canon or pair != (canon[key]["start"], canon[key]["end"]) for key, pair in raw.items()):
+        raise ValueError("Operational projection lost an occupied canonical relationship")
+    # Pending-only relationships are not paid demand. Until independently
+    # proven expired, keep their complete physical interval and reject any
+    # rehearsal that silently drops them or converts them into paid gravity.
+    if any(key not in canon or pair != (canon[key]["start"], canon[key]["end"])
+           or canon[key].get("kind") != "hold" for key, pair in pending_only.items()):
+        raise ValueError("Operational projection lost pending registration protection")
+    engine_seen, engine_gravity, pending_seen = set(), set(), set()
+    for report in reports:
+        for source in report.get("normalized_occupancy", []):
+            key = source.get("id")
+            if key in pending_only:
+                pair = pending_only[key]
+                if (instant(source["start"]) != pair[0] or instant(source["end"]) != pair[1]
+                        or source.get("kind") != "hold"):
+                    raise ValueError("Operational calculation changed pending registration protection")
+                pending_seen.add(key)
+            if key not in raw:
+                continue
+            pair = raw[key]
+            engine_seen.add(key)
+            if source.get("kind") in {"paid", "seated"} and source.get("course"):
+                engine_gravity.add(key)
+            if instant(source["start"]) != pair[0] or instant(source["end"]) != pair[1]:
+                raise ValueError("Operational calculation changed canonical consumption bounds")
+    declared_candidates = {key for key in raw if canon[key]["gravity_disposition"] == "candidate"}
+    candidates = {key for key in declared_candidates if scoped_courses is None
+                  or canon[key]["course_id"] in scoped_courses}
+    if engine_gravity - candidates:
+        raise ValueError("A hard-only relationship acquired demand gravity")
+    dispositions = Counter(canon[key]["gravity_disposition"] for key in raw)
+    dispositions.pop("candidate", None)
+    dispositions.update({"outside_evaluated_course_scope": len(declared_candidates - candidates),
+                         "gravity_observed": len(engine_gravity),
+                         "candidate_not_evaluated": len(candidates - engine_gravity)})
+    coverage = {}
+    if selected is not None:
+        coverage = {
+            "occupied_window_coverage": window_coverage(raw, engine_seen, selected, reports, closed or []),
+            "pending_window_coverage": window_coverage(pending_only, pending_seen, selected, reports, closed or []),
+        }
+    return {
+        **coverage,
+        "pending_only_source_rows": len(pending_only),
+        "pending_only_seen_in_evaluated_windows": len(pending_seen),
+        "positive_source_rows": len(raw),
+        "positive_hard_rows": len(raw),
+        "global_hard_projection_verified": True,
+        "positive_seen_in_evaluated_windows": len(engine_seen),
+        "positive_gravity_seen_in_evaluated_windows": len(engine_gravity),
+        "occupied_without_evaluated_window": len(set(raw) - engine_seen),
+        "occupied_course_bindings": dict(Counter(canon[key]["course_binding"] for key in raw)),
+        "audit_complete": bool(reports) and engine_seen == set(raw) and candidates == engine_gravity
+                          and pending_seen == set(pending_only),
+        "gravity_dispositions": {key: n for key, n in dispositions.items() if n},
+    }

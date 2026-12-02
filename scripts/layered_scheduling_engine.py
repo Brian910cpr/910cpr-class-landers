@@ -68,6 +68,19 @@ def instructor_course_eligible(fixture, instructor, course, layered=False):
     return course in fixture['capabilities'].get(instructor, [])
 
 
+class MissingDirectionalTravel(ValueError):
+    """Internal failure witness; ordinary exception message remains unchanged."""
+    def __init__(self, a, b, phase, source, side):
+        super().__init__("missing directional travel assumption: " + a + "->" + b)
+        self.phase = phase
+        self.side = side
+        self.source_ids = tuple(source.get("source_ids", (source.get("id"),)))
+        self.source_kind = source.get("kind", "bookend")
+        self.instructor = source.get("instructor")
+        self.from_location = a
+        self.to_location = b
+
+
 def run(fixture):
     fixture, layered_windows = intersect_resource_layers(fixture)
     courses = fixture["courses"]
@@ -79,12 +92,12 @@ def run(fixture):
     travel = policy.get("travel_minutes", {})
     if cleanup < 0 or any(value < 0 for value in travel.values()):
         raise ValueError("cleanup and travel must be nonnegative")
-    def transition(a, b):
+    def transition(a, b, phase, source, side):
         if a == b:
             return cleanup
         key = a + "->" + b
         if key not in travel:
-            raise ValueError("missing directional travel assumption: " + key)
+            raise MissingDirectionalTravel(a, b, phase, source, side)
         return cleanup + travel[key]
 
     # Durable facts are explicit inputs, never removed merely because a refresh omits them.
@@ -181,10 +194,22 @@ def run(fixture):
                 or (policy.get('location_capacity_one', False) and busy['location'] == location
                     and (busy.get('kind') != 'uncertain' or busy.get('resource_uncertain', False))))
 
-    def buffers(busy, instructor, location):
+    def buffers(busy, instructor, location, phase):
         if busy['instructor'] != instructor:
             return cleanup, cleanup  # Shared room; another instructor's commute is not ours.
-        return transition(location, busy['location']), transition(busy['location'], location)
+        return (transition(location, busy['location'], phase, busy, 'before'),
+                transition(busy['location'], location, phase, busy, 'after'))
+
+    directional = policy.get('directional_travel_on_relevant_side', False)
+
+    def relevant_buffers(busy, instructor, location, start, end, phase):
+        if not directional or busy['instructor'] != instructor:
+            return buffers(busy, instructor, location, phase)
+        # An occupied interval's side outside the window cannot expose any
+        # free time inside it. Do not require a route on that side.
+        before = transition(location, busy['location'], phase, busy, 'before') if start < busy['start'] else 0
+        after = transition(busy['location'], location, phase, busy, 'after') if busy['end'] < end else 0
+        return before, after
 
     # Calculate resource free time first, independently of course selection or gravity.
     resource_availability = []
@@ -196,7 +221,7 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, window['instructor'], window['location']):
                 continue
-            before, after = buffers(busy, window['instructor'], window['location'])
+            before, after = relevant_buffers(busy, window['instructor'], window['location'], ws, we, 'resource_free')
             left, right = busy['start'] - minutes(before), busy['end'] + minutes(after)
             if left < we and right > ws:
                 blockers.append({'source_id': busy['id'], 'start': left, 'end': right,
@@ -252,14 +277,27 @@ def run(fixture):
                         edges.append(edge)
                     for course, meta in courses.items():
                         boundary_location = block["start_location" if side == "left" else "end_location"]
-                        gap = transition(location, boundary_location) if side == "left" else transition(boundary_location, location)
+                        if directional:
+                            # Nonnegative travel cannot rescue these impossible
+                            # edges. Avoid requiring a route for them.
+                            if side == "left" and edge["time"] - minutes(meta["duration_minutes"]) < ws:
+                                continue
+                            if side == "right" and edge["time"] + minutes(meta["duration_minutes"]) > we:
+                                continue
+                        gap = (cleanup if directional and block["instructor"] != instructor
+                               else transition(location, boundary_location, "bookend", block, side) if side == "left"
+                               else transition(boundary_location, location, "bookend", block, side))
                         start = edge["time"] - minutes(gap + meta["duration_minutes"]) if side == "left" else edge["time"] + minutes(gap)
+                        if directional and not (ws <= start and start + minutes(meta["duration_minutes"]) <= we):
+                            continue
                         candidate(course, start, instructor, location,
                                   {"mode": "barnacle", "edge_id": edge["id"], "source_ids": edge["source_ids"]})
         else:
             intervals = resource_availability[index]['free']
             for a, b in intervals:
-                step = 60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30
+                # Explicit V2 grid governs clear qualified windows; retain legacy lab cadence.
+                step = grid if layered_windows and grid is not None else (
+                    60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30)
                 free_intervals.append({"start": a, "end": b, "step_minutes": step, "instructor": instructor, "location": location})
                 for course, meta in courses.items():
                     course_step = meta.get('display_step_minutes', step) if layered_windows else step
@@ -288,7 +326,17 @@ def run(fixture):
         raise ValueError('invalid full class consolidation scope')
     def consolidation_identity(course_id):
         return course_id if consolidation_scope == 'course' else courses[course_id]['family']
+    repeat_minutes = policy.get('full_course_repeat_gap_minutes', 0)
+    if type(repeat_minutes) is not int or repeat_minutes < 0:
+        raise ValueError('invalid full-course repeat gap')
+    paid_full_starts = {}
     zone = ZoneInfo(policy['business_timezone']) if policy.get('business_timezone') else datetime.fromisoformat(fixture['availability'][0]['start'].replace('Z', '+00:00')).tzinfo
+    if repeat_minutes:
+        for demand in fixture.get('repeat_demand', []):
+            cid = demand['course']
+            if courses.get(cid, {}).get('kind') != 'full':
+                raise ValueError('repeat demand requires a known full course')
+            paid_full_starts.setdefault((demand['instructor'], consolidation_identity(cid)), set()).add(stamp(demand['start']))
     for busy in occupied:
         meta = courses.get(busy.get('course'), {})
         if meta.get('kind') != 'full': continue
@@ -299,6 +347,7 @@ def run(fixture):
             continue
         group = (busy['instructor'], busy['start'].astimezone(zone).date().isoformat(), consolidation_identity(busy['course']))
         seating_positions.setdefault(group, {}).setdefault((busy['start'], busy['location']), []).append(busy['id'])
+        paid_full_starts.setdefault((busy['instructor'], consolidation_identity(busy['course'])), set()).add(busy['start'])
     for group, positions in seating_positions.items(): family_counts[group] = len(positions)
     for c in sorted(candidates, key=lambda x: (x["start"], x["course"])):
         reasons = []
@@ -321,9 +370,21 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, c['instructor'], c['location']):
                 continue
-            before, after = buffers(busy, c['instructor'], c['location'])
-            if interval_conflict(c["start"], c["end"], busy["start"], busy["end"],
-                                 before, after):
+            if directional:
+                # Physical overlap is already a conflict; only an actually
+                # preceding or following interval requires a transition.
+                if c["end"] <= busy["start"]:
+                    before, _ = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"], "final_candidate")
+                    conflict = c["end"] + minutes(before) > busy["start"]
+                elif c["start"] >= busy["end"]:
+                    _, after = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"], "final_candidate")
+                    conflict = c["start"] < busy["end"] + minutes(after)
+                else:
+                    conflict = True
+            else:
+                before, after = buffers(busy, c['instructor'], c['location'], 'final_candidate')
+                conflict = interval_conflict(c["start"], c["end"], busy["start"], busy["end"], before, after)
+            if conflict:
                 reasons.append("conflict_or_transition:" + busy["id"])
                 if busy['kind'] == 'uncertain':
                     reasons.append('commitment_coverage_unknown:' + busy['id'])
@@ -332,6 +393,12 @@ def run(fixture):
         key = (c["instructor"], day, consolidation_identity(c['course']))
         if meta["kind"] == "full" and family_counts[key] >= policy.get("paid_full_positions_per_family_day", 1):
             reasons.append("full_course_already_paid_seated" if consolidation_scope == 'course' else "full_family_already_paid_seated")
+        # The owner rule is elapsed time, not a calendar-day boundary. Only
+        # confirmed full-course demand counts; hypothetical offers do not.
+        if meta["kind"] == "full" and repeat_minutes and any(
+                abs(c["start"] - start) < minutes(repeat_minutes)
+                for start in paid_full_starts.get((c["instructor"], consolidation_identity(c["course"])), ())):
+            reasons.append("full_course_repeat_gap")
         if meta["kind"] == "full" and policy.get("reject_unknown_full_family_count") and key in uncertain_family_groups:
             reasons.append("full_course_count_unknown" if consolidation_scope == 'course' else "full_family_count_unknown")
         c["reasons"] = reasons

@@ -15,11 +15,33 @@ class DayCacheTests(unittest.TestCase):
         self.f=LayeredPublicationTests();self.f.setUp();self.f.window(14)
         self.directory=tempfile.TemporaryDirectory();self.addCleanup(self.directory.cleanup)
 
-    def run_cache(self):
+    def run_cache(self, strict=False, witness=None):
         f=self.f
         return cached_calculate(f.windows,f.sources,f.courses,f.policy,f.resources,f.now,
             lambda w:(w['start'],w['end']),lambda w,c:True,f.coverage,
-            cache_dir=Path(self.directory.name),horizon_days=90)
+            cache_dir=Path(self.directory.name),horizon_days=90,strict_source_identity=strict,transition_witness=witness)
+
+    def test_witness_recalculates_without_touching_warm_cache(self):
+        f=self.f
+        f.windows=f.windows[:1];f.coverage=f.coverage[:1]
+        f.sources.append(dict(source_event_id='fixture-private-witness',
+            start=f.at(11,'09:00').isoformat(), end=f.at(11,'10:00').isoformat(),
+            instructor='Brian Ennis', location='fixture-unmapped-offsite',
+            resource='fixture-unmapped-offsite', source_file='canonical_class_sessions',
+            visibility='private', count_available=True, active_registration_count=1))
+        baseline=self.run_cache(strict=True)
+        files=lambda: {p.name:p.read_bytes() for p in Path(self.directory.name).glob('*.json')}
+        original=files();self.assertTrue(original)
+        self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
+        observed=[]
+        diagnostic=self.run_cache(strict=True,witness=lambda w,e:observed.append((w,e)))
+        self.assertEqual(len(observed),1)
+        self.assertEqual(observed[0][1].phase,'resource_free')
+        self.assertEqual(diagnostic,baseline)
+        self.assertEqual(files(),original)
+        self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
+        with self.assertRaisesRegex(ValueError,'requires strict rehearsal'):
+            self.run_cache(witness=lambda w,e:None)
 
     def test_unchanged_reuses_and_paid_growth_rebuilds_only_affected_scope(self):
         f=self.f;f.add(11,'12:00','13:00',count=1)
@@ -84,3 +106,38 @@ class DayCacheTests(unittest.TestCase):
         self.assertEqual({r['date'] for r in result['incremental_cache']['rebuilt']},{'2026-10-11','2026-10-12'})
         self.assertEqual(result['incremental_cache']['hits'],1)
         self.assertEqual(f.sources[0]['active_registration_count'],None)
+
+    def test_strict_adjacent_day_repeat_evidence_changes_only_repeat_decisions(self):
+        f=self.f
+        f.windows=f.windows[:1];f.coverage=f.coverage[:1]
+        def starts(result,cid):
+            return {aware(c['start']).strftime('%H:%M') for c in result['reports'][0]['accepted'] if c['course']==cid}
+        clear=self.run_cache(strict=True)
+        self.assertIn('11:30',starts(clear,'359474'))
+        self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
+        prior=f.add(10,'12:00','13:00',cid='359474',count=1,kind='paid',
+                    strict_canonical_commitment=True,gravity_disposition='candidate',visibility='private')
+        # No physical overlap. A repeat-only source must not invent offsite
+        # travel requirements or convert a clear day into an anchored day.
+        prior.update(resource='unknown-offsite',location='fixture offsite',location_resolution='offsite')
+        changed=self.run_cache(strict=True)
+        self.assertEqual(changed['incremental_cache']['hits'],0)
+        self.assertNotIn('11:30',starts(changed,'359474'))
+        self.assertIn('12:00',starts(changed,'359474'))
+        self.assertEqual(starts(clear,'210549'),starts(changed,'210549'))
+        self.assertEqual(changed['reports'][0]['normalized_occupancy'],[])
+        self.assertTrue(all(c['mode']=='free' for c in changed['reports'][0]['accepted']))
+        self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
+        prior.update(instructor='Other Instructor')
+        self.assertEqual(starts(self.run_cache(strict=True),'359474'),starts(clear,'359474'))
+        prior.update(instructor='Brian Ennis',gravity_disposition='hard_only')
+        self.assertEqual(starts(self.run_cache(strict=True),'359474'),starts(clear,'359474'))
+        f.sources=[]
+        future=f.add(12,'12:00','13:00',cid='359474',count=1,kind='paid',
+                     strict_canonical_commitment=True,gravity_disposition='candidate',visibility='private')
+        future.update(resource='unknown-offsite',location='fixture offsite',location_resolution='offsite')
+        changed=self.run_cache(strict=True)
+        self.assertIn('12:00',starts(changed,'359474'))
+        self.assertNotIn('12:30',starts(changed,'359474'))
+        f.sources=[]
+        self.assertEqual(starts(self.run_cache(strict=True),'359474'),starts(clear,'359474'))

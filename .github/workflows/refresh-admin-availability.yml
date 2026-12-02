@@ -7,11 +7,16 @@ on:
         description: Read current sources and validate V2 without publication
         type: boolean
         default: false
+      staged_canonical_probe:
+        description: Use isolated canonical rehearsal endpoint (V2 probe only)
+        type: boolean
+        default: false
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"
   push:
     branches:
       - main
+      - supervisor/p0-canonical-operational-seam-20261128
     paths:
       - '.github/workflows/refresh-admin-availability.yml'
       - 'scripts/build_sessions_current.py'
@@ -27,6 +32,8 @@ on:
       - 'scripts/publish_scheduling_landscape.py'
       - 'scripts/publish_admin_reference_data.py'
       - 'scripts/block_start_time_selector.py'
+      - 'scripts/canonical_operational_probe.py'
+      - 'tests/test_canonical_scheduling_demand.py'
       - 'scripts/layered_publication_adapter.py'
       - 'scripts/layered_day_cache.py'
       - 'scripts/build_bls_block_schedule_pilot.py'
@@ -34,6 +41,9 @@ on:
       - 'scripts/apply_anchor_seat_overrides.py'
       - 'scripts/apply_anchor_policy.py'
       - 'scripts/fetch_canonical_scheduling_demand.py'
+      - 'scripts/run_layered_release_probe.py'
+      - 'scripts/audit_family_publication_coverage.py'
+      - 'tests/test_family_publication_coverage.py'
       - 'scripts/canonical_scheduling_demand.py'
       - 'scripts/ensure_dashboard_refresh_controls.py'
       - 'scripts/validate_public_refresh_output.py'
@@ -60,7 +70,7 @@ jobs:
     concurrency:
       group: schedule-publish-main
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && !inputs.v2_release_probe
+    if: github.ref == 'refs/heads/main' && !inputs.v2_release_probe && !inputs.staged_canonical_probe
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -294,12 +304,16 @@ jobs:
     concurrency:
       group: v2-release-probe-${{ github.ref_name }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' && inputs.v2_release_probe
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.v2_release_probe) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/supervisor/p0-canonical-operational-seam-20261128')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -310,22 +324,66 @@ jobs:
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -B -m scripts.fetch_hot_sync_snapshot
-      - name: Read current canonical registrations
-        env:
-          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
-        run: python -B -m scripts.fetch_canonical_scheduling_demand
-      - name: Refresh schedule and calendar inputs
+      - name: Read current calendar and build commitment evidence
         run: |
-          python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
-      - name: Calculate existing V2 and customer previews
-        run: python -B -m scripts.run_layered_release_probe
+      - name: Freeze protected coverage and selector reference
+        # Observations stamped after the reference fail closed as future evidence.
+        # Preserve microseconds even if the calendar build finishes in this second.
+        run: python -c 'from datetime import datetime, timezone; print("PROBE_REFERENCE=" + datetime.now(timezone.utc).isoformat())' >> "$GITHUB_ENV"
+      - name: Verify staged endpoint rejects unauthorized requests
+        if: inputs.staged_canonical_probe || github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          url='https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/canonical-scheduling-demand-probe'
+          for mode in anonymous invalid; do
+            args=()
+            if [[ "$mode" == invalid ]]; then args=(-H 'x-hot-sync-admin-key: invalid-rehearsal-key'); fi
+            code=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "${args[@]}" "$url")
+            if [[ "$code" != 401 && "$code" != 403 ]]; then echo "Authorization negative control failed ($mode): HTTP $code"; exit 1; fi
+            echo "Authorization negative control passed ($mode): HTTP $code"
+          done
+      - name: Read current canonical registrations with verified bounds
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: |
+          if [[ "${{ inputs.staged_canonical_probe }}" == "true" || "${{ github.event_name }}" == "push" ]]; then
+            python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE" --staged-probe
+          else
+            python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
+          fi
+      - name: Build seated schedule from the bounded canonical fetch
+        run: python -B -m scripts.build_schedule_future
+      - name: Compare ordinary and strict V2 without publication
+        run: python -B -m scripts.run_layered_release_probe --paired --compare-scoped-travel --compare-shipyard-aliases --coverage-reference "$PROBE_REFERENCE"
+      - name: Summarize protected proof without exposing schedules
+        run: |
+          python -B - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("data/runtime/audit_previews/v2_release_probe")
+          families = ("bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg_first_aid_cpr_aed")
+          print("Diagnostic rehearsal only: not published and not a checkout test.")
+          for mode in ("ordinary", "operational", "scoped_travel", "original_shipyard_alias"):
+              payload = json.loads((root / f"{mode}.json").read_text(encoding="utf-8"))
+              for family in families:
+                  page = payload["pages"][family]
+                  counts = [page.get(key) for key in ("evaluated_windows", "reconciliation_issue_count", "rendered_choice_count")]
+                  safe = [value if type(value) is int and value >= 0 else "unavailable" for value in counts]
+                  print(f"{mode} {family}: evaluated={safe[0]}, reconciliation issues={safe[1]}, rendered choices={safe[2]}")
+          PY
       - name: Upload public-safe proof only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v2-release-probe-${{ github.run_id }}
-          path: data/runtime/audit_previews/v2_release_probe/proof.json
+          path: |
+            data/runtime/audit_previews/v2_release_probe/ordinary.json
+            data/runtime/audit_previews/v2_release_probe/operational.json
+            data/runtime/audit_previews/v2_release_probe/scoped_travel.json
+            data/runtime/audit_previews/v2_release_probe/original_shipyard_alias.json
+            data/runtime/audit_previews/v2_release_probe/paired.json
           if-no-files-found: warn
           retention-days: 7

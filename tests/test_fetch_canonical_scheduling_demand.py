@@ -6,7 +6,8 @@ import urllib.error
 import urllib.parse
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest.mock import patch
 
@@ -48,6 +49,83 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
         start = datetime.fromisoformat(query["from"][0])
         stop = datetime.fromisoformat(query["to"][0])
         self.assertEqual((stop - start).days, 366)
+
+    def test_protected_dates_cover_elapsed_repeat_gap_across_dst(self):
+        zone = ZoneInfo("America/New_York")
+        for reference in (datetime(2026, 3, 9, 12, tzinfo=timezone.utc),
+                          datetime(2026, 11, 2, 12, tzinfo=timezone.utc),
+                          datetime(2025, 12, 8, 12, tzinfo=timezone.utc),
+                          datetime(2026, 8, 4, 12, tzinfo=timezone.utc)):
+            start, stop = subject.protected_scan_dates(reference)
+            first = reference.astimezone(zone).date()
+            midnight = lambda day: datetime.combine(day, time.min, zone).astimezone(timezone.utc)
+            self.assertGreaterEqual(midnight(first) - midnight(start), timedelta(hours=24))
+            self.assertGreaterEqual(midnight(stop) - midnight(first + timedelta(days=90)), timedelta(hours=24))
+            self.assertLessEqual((stop - start).days, 94)
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(subject.request_url(subject.DEFAULT_URL, dates=(start, stop))).query)
+            self.assertEqual(query, {"from": [start.isoformat()], "to": [stop.isoformat()]})
+
+    def test_protected_coverage_requires_exact_bounds_count_and_unique_identity(self):
+        dates = subject.protected_scan_dates(NOW)
+        zone = ZoneInfo("America/New_York")
+        value = payload()
+        value["scan_coverage"] = {
+            "start_at": datetime.combine(dates[0], time.min, zone).isoformat(),
+            "stop_at_exclusive": datetime.combine(dates[1], time.min, zone).isoformat(),
+            "session_count": 1, "pagination": "exact_count_verified",
+        }
+        subject.validate_scan_coverage(value, dates)
+        for change in ({"pagination": "unknown"}, {"session_count": True},
+                       {"session_count": 0}, {"start_at": "2026-09-11T00:00:00Z"},
+                       {"stop_at_exclusive": None}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                subject.validate_scan_coverage({**value, "scan_coverage": {**value["scan_coverage"], **change}}, dates)
+        with self.assertRaises(ValueError):
+            subject.validate_scan_coverage(payload(), dates)
+        duplicate = {**value, "sessions": value["sessions"] * 2,
+                     "scan_coverage": {**value["scan_coverage"], "session_count": 2}}
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            subject.validate_scan_coverage(duplicate, dates)
+        empty = {**value, "sessions": [], "scan_coverage": {**value["scan_coverage"], "session_count": 0}}
+        subject.validate_scan_coverage(empty, dates)
+
+    def test_protected_run_rejects_legacy_coverage_without_replacing_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output, status = Path(directory) / "demand.json", Path(directory) / "status.json"
+            output.write_text('{"last":"good"}', encoding="utf-8")
+            with patch.object(subject, "OUTPUT", output), patch.object(subject, "STATUS_OUTPUT", status), patch.object(subject, "fetch", return_value=payload()) as fetch_mock, patch.dict(subject.os.environ, {"HOT_SYNC_ADMIN_KEY": "test-key"}, clear=True):
+                self.assertEqual(subject.run(now=NOW, coverage_reference=NOW), 1)
+                self.assertEqual(fetch_mock.call_args.kwargs["dates"], subject.protected_scan_dates(NOW))
+            self.assertEqual(output.read_text(), '{"last":"good"}')
+            self.assertFalse(json.loads(status.read_text())["success"])
+
+    def test_staged_endpoint_is_fixed_and_requires_explicit_protected_bounds(self):
+        dates = subject.protected_scan_dates(NOW)
+        with self.assertRaises(ValueError):
+            subject.request_url(subject.STAGED_PROBE_URL, dates=dates)
+        with self.assertRaises(ValueError):
+            subject.request_url(subject.STAGED_PROBE_URL, staged_probe=True)
+        for url in (subject.DEFAULT_URL, subject.STAGED_PROBE_URL + "-other", "https://evil.test/functions/v1/canonical-scheduling-demand-probe"):
+            with self.assertRaises(ValueError):
+                subject.request_url(url, dates=dates, staged_probe=True)
+        self.assertEqual(urllib.parse.urlsplit(subject.request_url(subject.STAGED_PROBE_URL, dates=dates, staged_probe=True)).path,
+                         "/functions/v1/canonical-scheduling-demand-probe")
+
+    def test_redirect_does_not_forward_admin_header(self):
+        from urllib.request import Request
+        req = Request(subject.DEFAULT_URL, headers={"X-Hot-Sync-Admin-Key": "synthetic"})
+        self.assertIsNone(subject.NoRedirect().redirect_request(req, None, 302, "Found", {}, "https://evil.test/"))
+
+    def test_staged_run_requires_coverage_and_ignores_environment_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output, status = Path(directory) / "demand.json", Path(directory) / "status.json"
+            with patch.object(subject, "OUTPUT", output), patch.object(subject, "STATUS_OUTPUT", status), patch.object(subject, "fetch", return_value=payload()) as fetch_mock, patch.dict(subject.os.environ, {"HOT_SYNC_ADMIN_KEY": "test-key", "CANONICAL_SCHEDULING_DEMAND_URL": "https://evil.test"}, clear=True):
+                self.assertEqual(subject.run(now=NOW, staged_probe=True), 1)
+                fetch_mock.assert_not_called()
+                self.assertEqual(subject.run(now=NOW, coverage_reference=NOW, staged_probe=True), 1)
+                self.assertEqual(fetch_mock.call_args.kwargs["url"], subject.STAGED_PROBE_URL)
+                self.assertTrue(fetch_mock.call_args.kwargs["staged_probe"])
+                self.assertFalse(output.exists())
 
     def test_request_rejects_credential_leaking_targets(self):
         for url in ("https://evil.test/read", subject.DEFAULT_URL.replace("https://", "https://key@"), subject.DEFAULT_URL + "#private"):
@@ -105,6 +183,109 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertFalse(row["count_available"])
         self.assertEqual(row["demand_status"], "stale_reconciliation")
         self.assertEqual(original["sessions"][0]["active_registration_count"], 2)
+
+    def test_expired_external_watermark_cannot_retain_anchor_gravity(self):
+        original = payload(
+            freshness_minutes=60, source_observed_at="2026-09-11T21:59:00Z",
+            registration_backend="enrollware", operational_commitment_state="attested_active",
+            operational_has_active_seat=True, canonical_recorded_registration_count=2,
+        )
+        row = subject.validate_payload(original, now=NOW)["sessions"][0]
+        self.assertEqual(row["operational_commitment_state"], "unverified_external_hard_only")
+        self.assertFalse(row["operational_has_active_seat"])
+        self.assertEqual(row["canonical_recorded_registration_count"], 2)
+        self.assertIsNone(row["active_registration_count"])
+        self.assertEqual(original["sessions"][0]["operational_commitment_state"], "attested_active")
+
+    def test_expired_external_watermark_does_not_erase_native_commitment(self):
+        original = payload(
+            freshness_minutes=60, source_observed_at="2026-09-11T21:59:00Z",
+            registration_backend="landerware", operational_commitment_state="attested_active",
+            operational_has_active_seat=True, canonical_recorded_registration_count=2,
+        )
+        row = subject.validate_payload(original, now=NOW)["sessions"][0]
+        self.assertEqual(row["operational_commitment_state"], "attested_active")
+        self.assertTrue(row["operational_has_active_seat"])
+        self.assertEqual(row["canonical_recorded_registration_count"], 2)
+        self.assertIsNone(row["active_registration_count"])
+
+    def test_already_unknown_external_count_cannot_attest_current_seat(self):
+        for state in ("attested_active", "stale_external_hard_only"):
+            with self.subTest(state=state):
+                original = payload(
+                    active_registration_count=None, count_available=False,
+                    demand_basis="unknown", demand_status="stale_reconciliation",
+                    registration_backend="enrollware", operational_commitment_state=state,
+                    operational_has_active_seat=True, canonical_recorded_registration_count=2,
+                    consumption_end_at="2026-09-12T01:00:00Z",
+                )
+                validated = subject.validate_payload(original, now=NOW)
+                row = validated["sessions"][0]
+                expected = "unverified_external_hard_only" if state == "attested_active" else state
+                self.assertEqual(row["operational_commitment_state"], expected)
+                self.assertFalse(row["operational_has_active_seat"])
+                self.assertEqual(row["canonical_recorded_registration_count"], 2)
+                self.assertEqual(row["consumption_end_at"], "2026-09-12T01:00:00Z")
+                self.assertEqual(subject.validate_payload(validated, now=NOW), validated)
+                self.assertTrue(original["sessions"][0]["operational_has_active_seat"])
+
+    def test_already_unknown_external_count_preserves_native_lifecycle(self):
+        original = payload(
+            active_registration_count=None, count_available=False,
+            demand_basis="unknown", demand_status="stale_reconciliation",
+            registration_backend="landerware", operational_commitment_state="attested_active",
+            operational_has_active_seat=True, canonical_recorded_registration_count=1,
+        )
+        self.assertEqual(subject.validate_payload(original, now=NOW), original)
+
+    def test_zero_or_unknown_non_native_count_never_acquires_engine_gravity(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        from scripts.layered_selector_adapter import build_shadow
+
+        root = Path(__file__).resolve().parents[1]
+        policy = json.loads((root / "data/config/layered_scheduling_policy.json").read_text())
+        resources = json.loads((root / "data/config/location_resource_map.json").read_text())
+        course = {"course_id": "210549", "course_family": "BLS", "kind": "skills"}
+        catalog = {"210549": course}
+        owner = {"display_name": "Brian Ennis", "person_id": policy["brian_person_id"],
+                 "external_ids": {"instructor_id": "42"}}
+        window = {"instructor_name": "Brian Ennis", "person_id": policy["brian_person_id"],
+                  "location_name": ":: Wilmington; Shipyard Blvd"}
+        interval = (datetime.fromisoformat("2026-09-12T12:00:00Z"),
+                    datetime.fromisoformat("2026-09-12T23:00:00Z"))
+        for backend, count, expected in [
+            ("enrollware", 0, "hold"), ("unknown-backend", None, "hold"),
+            ("manual", None, "hold"), ("landerware", None, "paid"),
+            ("manual", 1, "paid"), ("enrollware", 1, "paid"),
+        ]:
+            with self.subTest(backend=backend, count=count):
+                packet = payload(registration_backend=backend,
+                    active_registration_count=count, count_available=count is not None,
+                    demand_basis="unknown" if count is None else "canonical_active_registrations",
+                    operational_commitment_state="attested_active", operational_has_active_seat=True,
+                    canonical_recorded_registration_count=1, session_status="scheduled",
+                    visibility="private", catalog_course_id="210549",
+                    lead_instructor_id="lead", lead_instructor_identity={
+                        "status": "verified", "catalog_external_id": "42"},
+                    start_at="2026-09-12T16:00:00Z", end_at="2026-09-12T17:00:00Z",
+                    consumption_end_at="2026-09-12T17:15:00Z")
+                validated = subject.validate_payload(packet, now=NOW)
+                self.assertEqual(subject.validate_payload(validated, now=NOW), validated)
+                row = validated["sessions"][0]
+                projected = bind_commitment({"source_event_id": row["canonical_session_id"],
+                    "resource": policy["primary_resource"], "location_resolution": "location_resource_map"},
+                    row, [owner], catalog, policy, lambda *_: True)
+                self.assertEqual(projected["kind"], expected)
+                self.assertFalse(projected["public_direct_booking"])
+                report = build_shadow([window], [projected], [course], policy, resources,
+                    NOW, lambda _: interval, lambda *_: True, lead_minutes=0,
+                    verified_demand_only=True)
+                source = next(s for s in report["normalized_occupancy"]
+                              if s["id"] == row["canonical_session_id"])
+                self.assertEqual(source["kind"], expected)
+                audit = hard_block_audit([row], [projected], [report])
+                self.assertTrue(audit["audit_complete"])
+                self.assertEqual(audit["positive_hard_rows"], 1)
 
     def test_current_external_roster_and_native_counts_remain_known(self):
         for fields in ({"freshness_minutes":60,"source_observed_at":"2026-09-11T22:01:00Z"},

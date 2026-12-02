@@ -38,6 +38,28 @@ class LayeredAdapterTests(unittest.TestCase):
         return {c['start'].astimezone(self.at('00:00').tzinfo).strftime('%H:%M')
                 for c in report['accepted'] if c['course']==cid}
 
+    def test_strict_transition_origin_tracks_actual_unassigned_copy(self):
+        from scripts.layered_scheduling_engine import MissingDirectionalTravel
+        self.add('12:00','13:00', strict_canonical_commitment=True,
+                 gravity_disposition='unresolved_instructor', instructor_unassigned=True)
+        self.busy[0].update(instructor='Unknown', resource=None,
+                            location_resolution='unresolved', location='synthetic offsite',
+                            kind='hold')
+        with self.assertRaises(MissingDirectionalTravel) as caught:
+            build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+                         self.at('00:00',1), lambda w:(self.at('08:00'),self.at('18:00')),
+                         lambda w,c:True, verified_demand_only=True)
+        self.assertEqual(caught.exception.origin_categories,
+                         (('canonical_hard_only', 'physical_label_unresolved', 'unassigned_copy'),))
+        # An explicit time-only blocker still reserves its interval, without a physical trip.
+        self.busy[0]['availability_location_mode'] = 'instructor_time_only'
+        result = build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+                              self.at('00:00',1), lambda w:(self.at('08:00'),self.at('18:00')),
+                              lambda w,c:True, verified_demand_only=True)
+        self.assertTrue(result['normalized_occupancy'])
+        self.assertFalse(any(c['start'] < self.at('13:00') and c['end'] > self.at('12:00')
+                             for c in result['accepted']))
+
     def test_actual_source_identity_and_growth_both_skills_at_each_edge(self):
         self.add('12:00','13:00')
         for cid in ['210549','209808']:
@@ -82,6 +104,47 @@ class LayeredAdapterTests(unittest.TestCase):
         self.add('12:00','13:00',active_registration_count=1)
         self.assertEqual(self.starts(self.report(),'pals-skills'),{'11:00','13:00'})
         self.assertFalse(self.starts(self.report(),'advanced-full'))
+
+    def test_synthetic_advanced_qualification_and_duration_on_clear_day(self):
+        # Test-only course durations and instructor identity; no production
+        # authorization, availability or duration policy is inferred here.
+        ids = [(family + '-' + variant, family, kind)
+               for family in ('ACLS', 'PALS')
+               for variant, kind in (('initial', 'full'), ('renewal', 'full'),
+                                     ('heartcode', 'skills'), ('skills-only', 'skills'))]
+        courses = [dict(course_id=cid, course_family=family, kind=kind)
+                   for cid, family, kind in ids]
+        policy = dict(self.policy, course_duration_overrides={
+            cid: dict(instruction_minutes=240 if kind == 'full' else 90,
+                      cleanup_minutes=30 if kind == 'full' else 15,
+                      evidence='synthetic test fixture only')
+            for cid, _, kind in ids})
+        window = dict(self.window, instructor_name='Synthetic advanced instructor',
+                      person_id='synthetic-advanced', source_availability_window='synthetic')
+        def report(end, qualified):
+            return build_shadow([window], [], courses, policy, self.resources,
+                self.at('00:00', 1), lambda w: (self.at('08:00'), self.at(end)),
+                qualified, verified_demand_only=True)
+        full = report('18:00', lambda w, c: True)
+        for cid, _, kind in ids:
+            with self.subTest(course=cid):
+                expected_last = '13:30' if kind == 'full' else '16:00'
+                expected_count = 12 if kind == 'full' else 17
+                starts = self.starts(full, cid)
+                self.assertEqual(len(starts), expected_count)
+                self.assertEqual(min(starts), '08:00')
+                self.assertEqual(max(starts), expected_last)
+        short = report('10:00', lambda w, c: True)
+        for cid, _, kind in ids:
+            self.assertEqual(self.starts(short, cid), set() if kind == 'full' else {'08:00'})
+        wrong = report('18:00', lambda w, c: False)
+        self.assertEqual(wrong['accepted'], [])
+        self.assertTrue(wrong['rejected'])
+        self.assertTrue(all('instructor_not_qualified' in c['reasons']
+                            for c in wrong['rejected']))
+        scoped = report('18:00', lambda w, c: c['course_family'] == 'ACLS')
+        for cid, family, _ in ids:
+            self.assertEqual(bool(self.starts(scoped, cid)), family == 'ACLS')
 
     def test_empty_day_includes_midnight_and_tight_intervals(self):
         self.assertIn('00:00',self.starts(self.report()))
@@ -171,6 +234,99 @@ class LayeredAdapterTests(unittest.TestCase):
             lambda w,c:False)
         for cid in ['210549','209808','329495']:
             self.assertEqual(self.starts(report,cid),{'13:00','16:30'})
+
+    def test_strict_repeat_gap_crosses_dates_in_both_directions(self):
+        for busy_day, offer_day, expected_blocked, expected_allowed in [
+                (9, 10, '11:30', '12:00'),
+                (11, 10, '12:30', '12:00')]:
+            with self.subTest(busy_day=busy_day):
+                self.busy = [dict(start=self.at('12:00', busy_day),
+                    end=self.at('14:30', busy_day), instructor='Brian',
+                    course_id='209806', resource=self.policy['primary_resource'],
+                    location_resolution='location_resource_map',
+                    source_event_id='confirmed-full', active_registration_count=1,
+                    count_available=True, kind='paid')]
+                def calc(strict):
+                    return build_shadow([self.window], self.busy, self.courses,
+                        self.policy, self.resources, self.at('00:00', 1),
+                        lambda w: (self.at('08:00', offer_day), self.at('18:00', offer_day)),
+                        lambda w,c: False, verified_demand_only=strict)
+                report = calc(True)
+                self.assertNotIn(expected_blocked, self.starts(report, '209806'))
+                self.assertIn(expected_allowed, self.starts(report, '209806'))
+                self.assertIn(expected_blocked, self.starts(report, '210549'))
+                self.assertIn(expected_blocked, self.starts(report, '209809'))
+                self.assertIn(expected_blocked, self.starts(calc(False), '209806'))
+                self.assertTrue(any('full_course_repeat_gap' in c['reasons']
+                                    for c in report['rejected']))
+                self.busy[0].update(kind='planted', active_registration_count=0)
+                self.assertIn(expected_blocked, self.starts(calc(True), '209806'))
+
+    def test_strict_occupancy_preserves_distinct_fall_back_instants(self):
+        # Same displayed clock time, different elapsed instants; both commitments remain.
+        def calc(intervals):
+            self.busy = [dict(start=datetime.fromisoformat(start), end=datetime.fromisoformat(end),
+                instructor='Brian', course_id='210549', resource=self.policy['primary_resource'],
+                location_resolution='location_resource_map', source_event_id='fold-'+str(i),
+                active_registration_count=1, count_available=True, kind='paid')
+                for i, (start, end) in enumerate(intervals)]
+            return build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+                self.at('00:00', 1), lambda w: (
+                    datetime.fromisoformat('2026-11-01T00:00:00-04:00'),
+                    datetime.fromisoformat('2026-11-01T04:00:00-05:00')),
+                lambda w,c: False, verified_demand_only=True)
+        result = calc([('2026-11-01T01:15:00-04:00', '2026-11-01T01:45:00-04:00'),
+                       ('2026-11-01T01:15:00-05:00', '2026-11-01T01:45:00-05:00')])
+        self.assertEqual(len(result['normalized_occupancy']), 2)
+        result = calc([('2026-11-01T01:45:00-04:00', '2026-11-01T01:15:00-05:00')])
+        row = result['normalized_occupancy'][0]
+        self.assertEqual((row['end'] - row['start']).total_seconds(), 1800)
+
+    def test_strict_travel_uses_only_relevant_side_and_preserves_occupancy(self):
+        room = self.policy['primary_resource']
+        def calc(rules, strict=True):
+            return build_shadow([self.window], self.busy, self.courses,
+                self.policy, self.resources, self.at('00:00', 1),
+                lambda w: (self.at('08:00'), self.at('18:00')),
+                lambda w,c: False, travel_minutes=rules, verified_demand_only=strict)
+        for start, end, rule, expected in [
+                ('06:00', '08:00', 'offsite->'+room, '09:00'),
+                ('18:00', '20:00', room+'->offsite', '16:00')]:
+            with self.subTest(rule=rule):
+                self.busy = [dict(start=self.at(start), end=self.at(end),
+                    instructor='Brian', location='offsite', kind='commitment',
+                    source_event_id='occupied-offsite')]
+                report = calc({rule:60})
+                self.assertEqual(len(report['normalized_occupancy']), 1)
+                self.assertIn(expected, self.starts(report))
+                self.assertNotIn('08:00' if start=='06:00' else '17:00', self.starts(report))
+                with self.assertRaisesRegex(ValueError, 'missing directional travel'):
+                    calc({})
+                with self.assertRaisesRegex(ValueError, 'missing directional travel'):
+                    calc({rule:60}, strict=False)
+
+        self.busy[0].update(start=self.at('12:00'), end=self.at('13:00'))
+        with self.assertRaisesRegex(ValueError, 'missing directional travel'):
+            calc({'offsite->'+room:60})
+        report = calc({'offsite->'+room:60, room+'->offsite':30})
+        self.assertNotIn('12:00', self.starts(report))
+        self.assertNotIn('11:00', self.starts(report))
+        self.assertIn('14:00', self.starts(report))
+        # Another instructor at an unrelated venue does not require our commute.
+        self.busy[0].update(instructor='another instructor')
+        self.assertIn('12:00', self.starts(calc({})))
+
+    def test_strict_travel_ignores_impossible_bookend_not_required_direction(self):
+        room = self.policy['primary_resource']
+        self.busy = [dict(start=self.at('06:00'), end=self.at('08:00'),
+            instructor='Brian', location='offsite', kind='paid', count_available=True,
+            active_registration_count=1, course_id='210549', source_event_id='real-anchor')]
+        report = build_shadow([self.window], self.busy, self.courses,
+            self.policy, self.resources, self.at('00:00', 1),
+            lambda w: (self.at('08:00'), self.at('18:00')), lambda w,c: False,
+            travel_minutes={'offsite->'+room:60}, shared_room_edges=True, verified_demand_only=True)
+        self.assertEqual(self.starts(report), {'09:00'})
+        self.assertEqual(len(report['normalized_occupancy']), 1)
 
     def test_unknown_instructor_venue_is_not_assigned_to_shipyard(self):
         self.window['location_name']='unknown venue'

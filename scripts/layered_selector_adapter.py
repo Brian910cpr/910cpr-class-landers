@@ -3,9 +3,9 @@
 Shadow adapter; never calls services, changes bookings or creates room records.
 Room hours come from the owner's explicit policy; occupancy always wins.
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from scripts.layered_scheduling_engine import run
+from scripts.layered_scheduling_engine import MissingDirectionalTravel, run
 
 ZONE = ZoneInfo("America/New_York")
 
@@ -18,7 +18,7 @@ def aware(value):
 
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
-                 shared_room_edges=False):
+                 shared_room_edges=False, *, verified_demand_only=False, repeat_occupancy=()):
     """All room assignments are explicit or conservatively use the primary room.
 
     The selector's existing freshness/roster/booking guards remain separate.
@@ -47,6 +47,9 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         "require_commitment_coverage": True,
         "paid_full_positions_per_family_day": policy["full_family_paid_positions_per_day"],
         "full_class_consolidation_scope": policy.get("full_class_consolidation_scope", "family"),
+        # Strict rehearsal only: owner full-course +/- 24h rule; skills exempt.
+        "full_course_repeat_gap_minutes": 1440 if verified_demand_only else 0,
+        "directional_travel_on_relevant_side": verified_demand_only,
         "travel_minutes": {}, "instructor_family_eligibility": {},
         "shared_room_edges": shared_room_edges,
         "reject_unknown_full_family_count": commitment_coverage is not None})
@@ -102,10 +105,27 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
     source_keys = set()
-    for index, busy in enumerate(occupancy):
+    # Local-only identity index. Do not infer provenance from engine kind.
+    transition_origins = {}
+    def identities(row):
+        return {str(row[key]) for key in ("source_event_id", "external_class_id")
+                if row.get(key) is not None and str(row[key]).strip()}
+    canonical_ids = set()
+    ordered_occupancy = list(enumerate(occupancy))
+    if verified_demand_only:
+        for row in occupancy:
+            if row.get("strict_canonical_commitment"):
+                canonical_ids.update(identities(row))
+        # Canonical identity wins over a public-looking exact-geometry mirror.
+        # Nonidentical geometry is still conservatively retained as occupancy.
+        ordered_occupancy.sort(key=lambda pair: not pair[1].get("strict_canonical_commitment"))
+    for index, busy in ordered_occupancy:
         if not busy.get("start") or not busy.get("end"):
             raise ValueError("unresolved occupied interval")
         start, end = aware(busy["start"]), aware(busy["end"])
+        if verified_demand_only:
+            # Compare and deduplicate actual instants, not repeated local clock labels.
+            start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
         if end <= start:
             raise ValueError("unresolved zero-duration occupancy")
         # Office is the venue/container label, not permission for a second room.
@@ -120,13 +140,24 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         # Preserve real physical occupancy; source-provided travel buffers are
         # separate commitments and cannot move the paid block's actual edges.
         key = (instructor, location, start, end)
-        if key in source_keys:
+        if key in source_keys and not busy.get("strict_canonical_commitment"):
             continue
         source_keys.add(key)
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
-        if isinstance(count, int) and count > 0 and kind == "planted":
+        if verified_demand_only:
+            if busy.get("strict_canonical_commitment"):
+                verified = busy.get("gravity_disposition") == "candidate"
+            else:
+                verified = not identities(busy).intersection(canonical_ids) and (
+                    busy.get("operational_has_active_seat") is True or
+                    (busy.get("count_available") is True and type(count) is int and count > 0))
+            if kind in {"paid", "seated", "planted"}:
+                # A hard interval is not necessarily a settled class. Only
+                # attested demand may enter the engine's bookend/day gravity.
+                kind = "paid" if verified else "commitment"
+        elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
@@ -135,10 +166,55 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             resource_uncertain=busy.get("resource_uncertain", False),
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))
+        origin = fixture["sources"][-1]
+        if verified_demand_only:
+            provenance = ("canonical_anchor" if busy.get("gravity_disposition") == "candidate"
+                          else "canonical_hard_only") if busy.get("strict_canonical_commitment") else "noncanonical"
+            geometry = ("explicit_instructor_time_only" if busy.get("availability_location_mode") == "instructor_time_only"
+                        else "mapped_venue" if same_venue else "physical_label_unresolved" if busy.get("location")
+                        else "physical_location_missing")
+            transition_origins[origin["id"]] = (provenance, geometry, "original")
         if busy.get("instructor_unassigned"):
             for name in fixture["capabilities"]:
-                fixture["sources"].append(dict(fixture["sources"][-1],
-                    id="unassigned-"+str(index)+"-"+name, instructor=name, kind="hold"))
+                copy = dict(origin, id="unassigned-"+str(index)+"-"+name, instructor=name, kind="hold")
+                fixture["sources"].append(copy)
+                if verified_demand_only:
+                    transition_origins[copy["id"]] = (provenance, geometry, "unassigned_copy")
+    # Separate confirmed full-course starts from physical intervals. Cache
+    # lookaround must not create extra routes, room blockers or Anchor edges.
+    if verified_demand_only:
+        repeat_canonical_ids = set(canonical_ids)
+        for row in repeat_occupancy:
+            if row.get("strict_canonical_commitment"):
+                repeat_canonical_ids.update(identities(row))
+        repeat_demand = []
+        for row in repeat_occupancy:
+            cid = str(row.get("course_id") or "")
+            if (fixture["courses"].get(cid, {}).get("kind") != "full"
+                    or row.get("instructor_unassigned") or not row.get("instructor")
+                    or row.get("normalization_issue")):
+                continue
+            kind = row.get("kind") or ("commitment" if "blocked" in str(row.get("source_file")) else "planted")
+            count = row.get("active_registration_count")
+            verified = (row.get("gravity_disposition") == "candidate"
+                        if row.get("strict_canonical_commitment") else
+                        not identities(row).intersection(repeat_canonical_ids) and
+                        (row.get("operational_has_active_seat") is True or
+                         (row.get("count_available") is True and type(count) is int and count > 0)))
+            if not verified or kind not in {"paid", "seated", "planted"}:
+                continue
+            try:
+                start, end = aware(row["start"]), aware(row["end"])
+                if end.timestamp() <= start.timestamp():
+                    continue
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            instructor = str(row["instructor"]).strip().casefold()
+            for name in fixture["capabilities"]:
+                if (instructor == name.strip().casefold() or
+                        (name in brian_names and instructor in {"brian", "brian ennis"})):
+                    repeat_demand.append(dict(instructor=name, course=cid, start=start.isoformat()))
+        fixture["repeat_demand"] = repeat_demand
     locations = {s["location"] for s in fixture["sources"]} | {primary}
     for left in locations:
         for right in locations:
@@ -153,9 +229,19 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             else:
                 gap = (travel_minutes or {}).get(left+"->"+right)
                 if gap is None:
+                    if verified_demand_only:
+                        continue  # The engine requires only geometrically relevant directions.
                     raise ValueError("missing directional travel rule: "+left+"->"+right)
             fixture["policy"]["travel_minutes"][left+"->"+right] = gap
-    report = run(fixture)
+    try:
+        report = run(fixture)
+    except MissingDirectionalTravel as error:
+        if verified_demand_only:
+            error.origin_categories = tuple(sorted({
+                transition_origins.get(ident, ("unresolved_origin", "unresolved_geometry", "unresolved_copy"))
+                for ident in error.source_ids
+            }))
+        raise
     report["adapter_mode"] = "shadow"
     report["room_hours_policy"] = policy["owner_room_hours_evidence"]
     report["manual_overlap_resources"] = sorted(manual)

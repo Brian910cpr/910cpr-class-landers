@@ -60,6 +60,427 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_scoped_travel_trial_keeps_near_unknown_route_and_global_projection(self):
+        source = dict(source_event_id='fixture-offsite', start=self.at(24,'09:00').isoformat(),
+                      end=self.at(24,'10:00').isoformat(), instructor='Brian Ennis',
+                      location='fixture-unmapped-offsite', resource='fixture-unmapped-offsite',
+                      source_file='canonical_class_sessions', visibility='private',
+                      count_available=True, active_registration_count=1)
+        self.sources.append(source)
+        self.policy['probe_scope_distant_travel'] = True
+        def strict():
+            return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                self.policy.get('travel_minutes'),strict_source_identity=True)
+        distant = strict()
+        self.assertEqual(distant['counts']['evaluated_windows'], 1)
+        self.assertEqual(distant['projected_sources'][0]['active_registration_count'], 1)
+        source.update(start=self.at(11,'09:00').isoformat(), end=self.at(11,'10:00').isoformat())
+        nearby = strict()
+        self.assertEqual(nearby['counts']['failed_windows'], 1)
+        self.assertEqual(nearby['closed_windows'][0]['reason'], 'missing_directional_travel_rule')
+        source.update(start=self.at(24,'09:00').isoformat(), end=self.at(24,'10:00').isoformat())
+        # Ordinary mode cannot use the diagnostic switch even if set.
+        self.assertEqual(self.calculation()['counts']['failed_windows'], 1)
+
+    def test_strict_transition_witness_is_internal_and_preserves_closure(self):
+        self.sources.append(dict(source_event_id='fixture-private-witness',
+            start=self.at(11,'09:00').isoformat(), end=self.at(11,'10:00').isoformat(),
+            instructor='Brian Ennis', location='fixture-unmapped-offsite',
+            resource='fixture-unmapped-offsite', source_file='canonical_class_sessions',
+            visibility='private', count_available=True, active_registration_count=1))
+        def calculate_strict(collector=None):
+            return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                self.policy.get('travel_minutes'),strict_source_identity=True,
+                transition_witness=collector)
+        observed = []
+        baseline = calculate_strict()
+        result = calculate_strict(lambda window, error: observed.append((window,error)))
+        self.assertEqual(result, baseline)
+        self.assertEqual(result['closed_windows'][0]['reason'], 'missing_directional_travel_rule')
+        self.assertEqual(len(observed), 1)
+        window, error = observed[0]
+        self.assertEqual(window['person_id'], self.policy['brian_person_id'])
+        self.assertEqual(error.phase, 'resource_free')
+        self.assertIn(error.side, ('before', 'after'))
+        self.assertTrue(error.source_ids)
+        self.assertTrue(str(error).startswith('missing directional travel assumption: '))
+        self.assertNotIn('phase', result['issues'][0])
+        self.assertNotIn('transition_witness', result)
+        with self.assertRaisesRegex(ValueError, 'requires strict rehearsal'):
+            calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                transition_witness=lambda window,error: None)
+
+    def test_strict_seated_admission_requires_exact_source_and_independent_route(self):
+        row = self.add(11,'12:00','13:00',count=1,visibility='public',
+                       public_direct_booking=True,kind='paid',
+                       strict_canonical_commitment=True,gravity_disposition='candidate')
+        offer = dict(session_id=row['source_event_id'],date='2026-10-11',
+                     startTime='12:00',courseId='210549',courseName='fixture',
+                     offerType='seated_class',instructor='Brian Ennis',
+                     registrationUrl='https://fixture.invalid/verified')
+        def verifier(source, choice):
+            return (source['source_event_id'] == choice['session_id']
+                    and choice['registrationUrl'] == 'https://fixture.invalid/verified')
+        def run(source, choice, verify=None):
+            return publish(dict(reports=[],projected_sources=source,issues=[],counts={}),self.page,self.courses,
+                self.windows,self.now,lambda *args: (None,None,None,None),lambda *args: [],
+                [choice],verified_demand_only=True,seated_route_verified=verify)
+        cases = [
+            ([],offer,verifier,'seated_demand_not_verified'),
+            ([dict(row,gravity_disposition='hard_only')],offer,verifier,'seated_demand_not_verified'),
+            ([dict(row,visibility='private')],offer,verifier,'nonpublic_occupied_not_joinable'),
+            ([dict(row,visibility='')],offer,verifier,'seated_public_joinability_not_verified'),
+            ([row],dict(offer,courseId='329495'),verifier,'seated_source_geometry_mismatch'),
+            ([row],dict(offer,startTime='12:30'),verifier,'seated_source_geometry_mismatch'),
+            ([row],dict(offer,instructor='Other'),verifier,'seated_source_geometry_mismatch'),
+            ([row],offer,None,'seated_hosted_route_not_verified'),
+            ([row],dict(offer,registrationUrl='https://fixture.invalid/wrong'),verifier,
+             'seated_hosted_route_not_verified'),
+        ]
+        for source,choice,verify,reason in cases:
+            with self.subTest(reason=reason,choice=choice):
+                result=run(source,choice,verify)
+                self.assertFalse(result['offers'])
+                self.assertIn(reason,result['rejectionReasonCounts'])
+                self.assertEqual(result['rejectedCourseStartTimes'],[{'reasons':[reason]}])
+        self.assertEqual(run([row],offer,verifier)['offers'],[offer])
+
+    def test_strict_publication_preserves_legal_open_choices_around_hard_only_mirror(self):
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        mirror=self.add(11,'12:00','13:00',count=1,external_class_id='shared-fixture',kind='paid')
+        self.sources.append(dict(mirror,source_event_id='hard-only-canonical',
+            strict_canonical_commitment=True,gravity_disposition='stale_external_hard_only',
+            kind='hold',public_direct_booking=False))
+        calc=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+            self.policy.get('travel_minutes'),strict_source_identity=True)
+        def publish_fixture():
+            return publish(calc,self.page,self.courses,self.windows,self.now,
+                lambda w,s,c:('fixture-day','fixture-container','https://fixture.invalid/test',None),
+                lambda s,c:[],verified_demand_only=True)
+        result=publish_fixture()
+        expected={(self.at(11,'08:00')+timedelta(minutes=30*i)).strftime('%H:%M')
+                  for i in range(19)}-{'11:30','12:00','12:30'}
+        choices=[o for o in result['offers'] if o['courseId']=='210549']
+        self.assertEqual({o['startTime'] for o in choices},expected)
+        self.assertTrue(all(o['scheduleRole']=='open_day' for o in choices))
+        self.assertNotIn('anchored_day_requires_attached_offer',result['rejectionReasonCounts'])
+        # A real private seat, in contrast, retains only the engine's legal bookends.
+        self.sources=[dict(self.sources[1],kind='paid',gravity_disposition='candidate',
+                           course_id='329495',visibility='private')]
+        calc=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+            self.policy.get('travel_minutes'),strict_source_identity=True)
+        result=publish_fixture()
+        self.assertEqual({o['startTime'] for o in result['offers'] if o['courseId']=='210549'},
+                         {'11:00','13:00'})
+        self.assertFalse(any(o['offerType']=='seated_class' for o in result['offers']))
+
+    def test_strict_rehearsal_hard_only_shell_and_hold_do_not_create_day_gravity(self):
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        def calculate_strict():
+            return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                self.policy.get('travel_minutes'),strict_source_identity=True)['reports'][0]
+        expected = { (self.at(11, '08:00') + timedelta(minutes=30*i)).strftime('%H:%M')
+                     for i in range(19) } - {'11:30','12:00','12:30'}
+        for count, kind in ((None, 'planted'), (0, 'planted'), (0, 'hold')):
+            with self.subTest(count=count,kind=kind):
+                self.sources=[]
+                self.add(11,'12:00','13:00',count=count,kind=kind)
+                report=calculate_strict()
+                choices=[c for c in report['accepted'] if c['course']=='210549']
+                self.assertEqual({aware(c['start']).strftime('%H:%M') for c in choices},expected)
+                self.assertTrue(all(c['mode']=='free' for c in choices))
+                self.assertEqual(len(report['normalized_occupancy']),1)
+                self.assertFalse(report['blocks'])
+        # The same physical commitment with an attested private seat is a
+        # real Anchor; exact legal adjacent skill starts survive.
+        self.sources=[]
+        self.add(11,'12:00','13:00',count=1,kind='paid',visibility='private',
+                 strict_canonical_commitment=True,gravity_disposition='candidate',
+                 public_direct_booking=False)
+        report=calculate_strict()
+        choices=[c for c in report['accepted'] if c['course']=='210549']
+        self.assertEqual({aware(c['start']).strftime('%H:%M') for c in choices},{'11:00','13:00'})
+        self.assertTrue(all(c['mode']=='barnacle' for c in choices))
+
+    def test_strict_rehearsal_canonical_hard_only_wins_over_paid_mirror(self):
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11,'08:00','18:00',next_day=False)
+        mirror=self.add(11,'12:00','13:00',count=1,external_class_id='shared-fixture',kind='paid')
+        self.sources.append(dict(mirror,source_event_id='hard-only-canonical',
+            strict_canonical_commitment=True,gravity_disposition='stale_external_hard_only',
+            kind='hold',public_direct_booking=False))
+        result=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+            self.policy.get('travel_minutes'),strict_source_identity=True)['reports'][0]
+        self.assertEqual([o['id'] for o in result['normalized_occupancy']],['hard-only-canonical'])
+        self.assertFalse(result['blocks'])
+        choices=[c for c in result['accepted'] if c['course']=='210549']
+        self.assertIn('08:00',{aware(c['start']).strftime('%H:%M') for c in choices})
+        self.assertTrue(all(c['end'] <= self.at(11,'12:00') or c['start'] >= self.at(11,'13:00')
+                            for c in choices))
+
+    def test_strict_rehearsal_rejects_fabricated_and_duplicate_source_window_ids(self):
+        from scripts import block_start_time_selector as selector
+        first = dict(source_type="google_calendar", source_event_id="fixture-source-1")
+        second = dict(first, source_event_id="fixture-source-2")
+        with patch.object(selector.generate_dynamic_offers, "availability_windows", return_value=[first, second]) as source, \
+             patch.object(selector.generate_dynamic_offers, "valid_available_window", return_value=True), \
+             patch.object(selector.generate_dynamic_offers, "normalize_live_availability_window", side_effect=lambda *a: {}):
+            windows, _ = selector.selected_public_page_live_windows({}, {}, strict_source_identity=True)
+            self.assertEqual([w["source_availability_window"] for w in windows],
+                             ["fixture-source-1", "fixture-source-2"])
+            source.return_value = [first, dict(first)]
+            with self.assertRaisesRegex(selector.BlockSelectorInputError, "duplicate"):
+                selector.selected_public_page_live_windows({}, {}, strict_source_identity=True)
+            source.return_value = [dict(source_type="google_calendar")]
+            with self.assertRaisesRegex(selector.BlockSelectorInputError, "Missing"):
+                selector.selected_public_page_live_windows({}, {}, strict_source_identity=True)
+            # Ordinary publication retains its existing fallback.
+            windows, _ = selector.selected_public_page_live_windows({}, {})
+            self.assertEqual(windows[0]["source_availability_window"], "live_availability_snapshot[1]")
+
+    def test_strict_rehearsal_does_not_silently_drop_malformed_eligible_raw_window(self):
+        from scripts import block_start_time_selector as selector
+        malformed = dict(source_type="google_calendar", availability_status="available",
+                         source_event_id="fixture-invalid-bounds")
+        payload = {"availability_blocks": [malformed]}
+        with self.assertRaisesRegex(selector.BlockSelectorInputError, "Invalid eligible raw"):
+            selector.selected_public_page_live_windows(payload, {}, strict_source_identity=True)
+        windows, _ = selector.selected_public_page_live_windows(payload, {})
+        self.assertEqual(windows, [])
+        # A closed block is not a claimed availability window.
+        malformed["availability_status"] = "unavailable"
+        windows, _ = selector.selected_public_page_live_windows(payload, {}, strict_source_identity=True)
+        self.assertEqual(windows, [])
+
+    def test_strict_cache_checks_identity_on_hits_and_rejects_duplicates(self):
+        import tempfile
+        from scripts.layered_day_cache import cached_calculate
+        def run(directory):
+            return cached_calculate(self.windows, self.sources, self.courses, self.policy,
+                self.resources, self.now, lambda w:(w["start"],w["end"]), lambda w,c:True,
+                self.coverage, self.policy.get("travel_minutes"), cache_dir=directory,
+                strict_source_identity=True)
+        with tempfile.TemporaryDirectory() as directory:
+            first = run(directory)
+            second = run(directory)
+            def witness(result):
+                return [(report["availability_window"],
+                    sorted((row["course"], aware(row["start"]).timestamp()) for row in report["accepted"]),
+                    sorted((row["id"], aware(row["start"]).timestamp(), aware(row["end"]).timestamp())
+                           for row in report["normalized_occupancy"]))
+                    for report in result["reports"]]
+            self.assertEqual(witness(first), witness(second))
+            self.assertEqual(second["incremental_cache"]["hits"], 1)
+            self.windows.append(dict(self.windows[0]))
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                run(directory)
+            self.windows.pop()
+            self.windows[0].pop("source_availability_window")
+            with self.assertRaisesRegex(ValueError, "Missing"):
+                run(directory)
+
+    def test_strict_cache_requires_exact_classified_window_closure(self):
+        import tempfile
+        from scripts import layered_day_cache as cache
+        self.sources.append(dict(source_event_id='offsite', start=self.at(11,'09:00').isoformat(),
+            end=self.at(11,'11:00').isoformat(), instructor='Brian Ennis', location='offsite',
+            course_id='210549'))
+        def run(directory):
+            return cache.cached_calculate(self.windows, self.sources, self.courses, self.policy,
+                self.resources, self.now, lambda w:(w['start'],w['end']), lambda w,c:True,
+                self.coverage, self.policy.get('travel_minutes'), cache_dir=directory,
+                strict_source_identity=True)
+        with tempfile.TemporaryDirectory() as directory:
+            first = run(directory)
+            second = run(directory)
+            self.assertFalse(first['reports'])
+            self.assertEqual(first['closed_windows'][0]['reason'], 'missing_directional_travel_rule')
+            self.assertEqual(second['closed_windows'][0]['window_id'],
+                             self.windows[0]['source_availability_window'])
+            self.assertEqual(second['incremental_cache']['hits'], 1)
+        with tempfile.TemporaryDirectory() as directory, patch.object(cache, 'calculate',
+                return_value=dict(reports=[], issues=[dict(reason='unrelated warning')])):
+            with self.assertRaisesRegex(ValueError, 'unique calculation disposition'):
+                run(directory)
+        bad = copy.deepcopy(first)
+        bad['closed_windows'][0]['window_id'] = 'wrong-source-id'
+        with tempfile.TemporaryDirectory() as directory, patch.object(cache, 'calculate', return_value=bad):
+            with self.assertRaisesRegex(ValueError, 'matching classified evidence'):
+                run(directory)
+
+    def test_operational_page_never_calls_legacy_route_or_v1_consolidation(self):
+        from scripts import block_start_time_selector as selector
+        from scripts import layered_day_cache, layered_publication_adapter, canonical_operational_probe
+        config = {"page_key": "fixture", "allowed_course_ids": ["209809"],
+                  "include_seated_classes": True}
+        course = {"course_id": "209809", "course_family": "Heartsaver"}
+        inputs = {"sessions": [], "locations": [], **self.policy}
+        calculation = {"selected_windows": [], "projected_sources": [], "reports": [], "closed_windows": []}
+        def reject_legacy(*args, **kwargs):
+            raise AssertionError("legacy-only input called")
+        def read_without_routes(path):
+            if path == selector.APPOINTMENT_CONTAINERS_PATH:
+                raise AssertionError("legacy container read called")
+            return dict(inputs)
+        with patch.multiple(selector,
+                require_current_live_availability_snapshot=lambda: {},
+                load_block_schedule_page_configs=reject_legacy,
+                course_consolidation_groups=reject_legacy,
+                read_required_json=read_without_routes,
+                load_publication_demand=lambda _: {"sessions": []},
+                apply_demand_projection=lambda *_: ([], {}),
+                sessions_with_canonical_demand=lambda *_: ([], {}),
+                course_rules_by_id=lambda _: {"209809": course},
+                courses_by_id=lambda _: {"209809": course},
+                people_lookup=lambda _: {},
+                active_containers=reject_legacy,
+                selected_public_page_live_windows=lambda *a, **k: ([], {}),
+                build_occupancy=lambda *args, **kwargs: [],
+                selector_reference_datetime=lambda: self.now,
+                seated_family_anchors=reject_legacy,
+                confirmed_calendar_training_anchors=reject_legacy,
+                contextual_course=lambda *_: course), \
+             patch.object(layered_publication_adapter, "active", return_value=True), \
+             patch.object(layered_day_cache, "cached_calculate", side_effect=lambda *a, **k: dict(calculation)), \
+             patch.object(layered_publication_adapter, "publish", return_value={"offers": []}) as publish_mock, \
+             patch.object(canonical_operational_probe, "hard_block_audit", return_value={}), \
+             patch.object(selector, "seated_class_selector_offers",
+                          side_effect=AssertionError("legacy route admission called")) as legacy:
+            result = selector.build_block_schedule_page(config, canonical_operational_probe=True)
+            self.assertEqual([], result["offers"])
+            self.assertEqual((), publish_mock.call_args.args[-1])
+            legacy.assert_not_called()
+            with self.assertRaisesRegex(AssertionError, "legacy container read called"):
+                selector.build_block_schedule_page(config)
+            with patch.object(selector, "read_required_json", return_value=dict(inputs)), \
+                 patch.object(selector, "active_containers", return_value=[object()]):
+                with self.assertRaisesRegex(AssertionError, "legacy route admission called"):
+                    selector.build_block_schedule_page(config)
+
+    def test_operational_private_anchor_and_adjacent_hold_never_become_public_seats(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+        raw = {"canonical_session_id": "private-exact-no-legacy-mirror", "session_status": "active",
+               "visibility": "private", "start_at": self.at(11, "12:00").isoformat(),
+               "end_at": self.at(11, "14:00").isoformat(),
+               "consumption_end_at": self.at(11, "14:30").isoformat(),
+               "catalog_course_id": "209809", "lead_instructor_id": "assignment",
+               "lead_instructor_identity": {"status": "verified", "catalog_external_id": "lead-1"},
+               "operational_commitment_state": "attested_active",
+               "canonical_recorded_registration_count": 1, "count_available": False}
+        base = dict(source_event_id=raw["canonical_session_id"], resource=self.room,
+                    source_file="canonical_class_sessions", location_resolution="location_resource_map")
+        people = [{"display_name": "Brian Ennis", "external_ids": {"instructor_id": "lead-1"}}]
+        self.sources = [bind_commitment(base, raw, people, {"209809"})]
+        self.add(11, "11:30", "12:00", kind="hold")
+        calculation = self.calculation()
+        report = calculation["reports"][0]
+        audit = hard_block_audit([raw], calculation["projected_sources"], calculation["reports"])
+        self.assertEqual(audit["positive_hard_rows"], 1)
+        self.assertEqual(audit["positive_gravity_seen_in_evaluated_windows"], 1)
+        self.assertFalse(any(c["course"] == "209809" for c in report["accepted"]))
+        starts = {c["start"] for c in report["accepted"] if c["course"] == "210549"}
+        self.assertIn(self.at(11, "14:30"), starts)
+        self.assertNotIn(self.at(11, "11:00"), starts)
+        payload = publish(calculation, self.page, self.courses, self.windows, self.now,
+                          lambda *_: (None, None, None, "no_routes"), lambda *_: [])
+        self.assertFalse(payload["offers"])
+        self.assertNotIn(raw["canonical_session_id"], render_html(payload))
+        self.assertNotIn(raw["canonical_session_id"], repr(public_selector_availability_payload(payload)))
+
+    def test_owner_default_reserves_owner_and_verified_room_without_cloning_other_instructor(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+
+        self.window(11, name="Other Qualified Instructor")
+        alternate_room = next(resource["resource_name"]
+            for location in self.resources["locations"] for resource in location["internal_resources"]
+            if resource["resource_name"].endswith("Shipyard Blvd - C"))
+        raw = dict(canonical_session_id="attested-class", session_status="active",
+            start_at=self.at(11, "12:00").isoformat(), end_at=self.at(11, "14:00").isoformat(),
+            consumption_end_at=self.at(11, "14:30").isoformat(), catalog_course_id="209809",
+            lead_instructor_id=None, lead_instructor_identity={"status": "unassigned"},
+            operational_commitment_state="attested_active", canonical_recorded_registration_count=1)
+        base = dict(source_event_id=raw["canonical_session_id"], resource=alternate_room,
+            source_file="canonical_class_sessions", location_resolution="location_resource_map")
+        owner = dict(person_id=self.policy["brian_person_id"], display_name="Brian Ennis")
+        catalog = {course["course_id"]:course for course in self.courses}
+        self.sources = [bind_commitment(base.copy(), raw, [owner], catalog, self.policy, lambda *_: True)]
+        allocation = self.sources[0]
+        self.assertTrue(allocation["source_lead_unassigned"])
+        self.assertFalse(allocation["instructor_unassigned"])
+        self.assertEqual(allocation["instructor_binding"], "qualified_owner_default")
+        actual = self.calculation()
+        self.assertEqual(len(actual["reports"]), 2)
+        self.assertTrue(hard_block_audit([raw], actual["projected_sources"], actual["reports"])["audit_complete"])
+        owner_report, other_report = actual["reports"]
+        (occupied,) = owner_report["normalized_occupancy"]
+        self.assertEqual((occupied["instructor"], occupied["location"]), ("Brian Ennis", alternate_room))
+        self.assertEqual(other_report["normalized_occupancy"], [])
+        self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in owner_report["accepted"]))
+        self.assertTrue(any(c["start"] == self.at(11, "12:00") for c in other_report["accepted"]))
+
+        # Sharing the actual room must still block a different instructor.
+        self.sources = [dict(allocation, resource=self.room)]
+        shared = self.calculation()
+        self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in shared["reports"][1]["accepted"]))
+        external = bind_commitment(base.copy(), dict(raw, operational_commitment_state="unverified_external_hard_only"),
+                                   [owner], catalog, self.policy, lambda *_: True)
+        self.assertTrue(external["instructor_unassigned"])
+        self.assertEqual(external["kind"], "hold")
+
+        self.sources = [bind_commitment(base.copy(), raw, [owner], catalog, self.policy, lambda *_: False)]
+        self.assertTrue(self.sources[0]["source_lead_unassigned"])
+        self.assertTrue(self.sources[0]["instructor_unassigned"])
+        self.assertEqual(self.sources[0]["kind"], "hold")
+        unresolved = self.calculation()
+        self.assertTrue(any(row["instructor"] == "Other Qualified Instructor" and row["kind"] == "hold"
+                            for row in unresolved["reports"][1]["normalized_occupancy"]))
+        self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in unresolved["reports"][1]["accepted"]))
+
+    def test_verified_same_venue_intake_does_not_create_a_phantom_travel_pair(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        from scripts.generate_dynamic_offers import normalize_location_resource
+
+        raw_label = "910CPR,4018 Shipyard Blvd,Room B,Wilmington,NC28403"
+        raw = {"location_id": "known-fk", "location_name": raw_label,
+               "canonical_location_name": "910CPR Office - Shipyard Blvd",
+               "booking_route": "not_authorized", "catalog_course_id": "210549",
+               "start_at": self.at(11, "12:00").isoformat(),
+               "end_at": self.at(11, "12:45").isoformat(),
+               "operational_commitment_state": "empty", "session_status": "scheduled",
+               "lead_instructor_id": "assignment",
+               "lead_instructor_identity": {"status": "verified", "catalog_external_id": "42"}}
+        self.add(11, "10:00", "12:00", "359474", count=1, kind="paid")
+        original = dict(source_event_id="intake-case", source_file="canonical_class_sessions",
+                        location=raw_label, instructor="Brian Ennis", start=raw["start_at"], end=raw["end_at"])
+        self.sources.append(original)
+        rejected = self.calculation()
+        self.assertFalse(rejected["reports"])
+        self.assertTrue(any(issue["reason"].startswith("missing directional travel rule")
+                            for issue in rejected["issues"]))
+        row = bind_commitment(original.copy(), raw,
+                              [{"display_name": "Brian Ennis", "external_ids": {"instructor_id": "42"}}],
+                              {"210549": {}})
+        name, resource, ok = normalize_location_resource(row["location"], row["location"], self.resources)
+        self.assertTrue(ok)
+        row.update(location=name, resource=resource, location_resolution="location_resource_map")
+        self.sources[-1] = row
+        accepted = self.calculation()
+        self.assertEqual(len(accepted["reports"]), 1)
+        self.assertEqual(accepted["issues"], [])
+        self.assertTrue(any(busy["id"] == "intake-case" and busy["kind"] == "hold"
+                            and aware(busy["end"]) == self.at(11, "12:45")
+                            for busy in accepted["reports"][0]["normalized_occupancy"]))
+        self.assertFalse(row["public_direct_booking"])
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public
@@ -121,6 +542,32 @@ class LayeredPublicationTests(unittest.TestCase):
             self.sources[-1]['source_file']='live_availability_snapshot.blocked'
         self.assertEqual(self.starts(),set())
         self.assertTrue(self.calculation()['reports'][0]['rejected'])
+
+    def test_restricted_canonical_mirror_never_admitted_even_with_public_first_match(self):
+        from scripts.layered_publication_adapter import public_rejection_diagnostics
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.add(11, '12:00', '14:30', cid='209809', count=1,
+                 external_class_id='shared-fixture', visibility='public')
+        private = dict(self.sources[0], source_event_id='restricted-fixture',
+                       visibility='private', strict_canonical_commitment=True,
+                       kind='paid', gravity_disposition='candidate',
+                       public_direct_booking=False)
+        self.sources.append(private)
+        seated = dict(session_id='shared-fixture', date='2026-10-11',
+                      startTime='12:00', courseId='209809', courseName='restricted-fixture',
+                      offerType='seated_class', instructor='Brian Ennis')
+        for visibility in ('private', 'unlisted', 'internal', 'public'):
+            with self.subTest(visibility=visibility):
+                private['visibility'] = visibility
+                result = self.payload([seated])
+                self.assertFalse(any(o['offerType']=='seated_class' for o in result['offers']))
+                self.assertTrue(any(o['id']=='restricted-fixture'
+                                    for report in result['layeredDiagnostics']['reports']
+                                    for o in report['normalized_occupancy']))
+                rejected = public_rejection_diagnostics(result['rejectedCourseStartTimes'])
+                restricted = [r for r in rejected if 'nonpublic_occupied_not_joinable' in r.get('reasons', [])]
+                self.assertEqual(restricted, [{'reasons': ['nonpublic_occupied_not_joinable']}])
 
     def test_positive_count_changes_keep_occupied_edges_and_zero_does_not_free_room(self):
         row=self.add(11,'12:00','13:00',count=1)
@@ -290,7 +737,27 @@ class LayeredPublicationTests(unittest.TestCase):
         row['duration_minutes']=60
         self.assertEqual(self.starts('329495'),{'11:00','13:00'})
 
-    def test_overnight_full_offer_preserves_next_date_end_and_free_day_thinning(self):
+    def test_clear_day_offers_all_qualified_courses_at_every_half_hour(self):
+        # Owner doctrine #16: an open ten-hour qualified window does not
+        # automatically thin a course's valid starts to an hourly cadence.
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        report = self.calculation()['reports'][0]
+        for course in self.courses:
+            cid = course['course_id']
+            last = 18 if course['kind'] == 'skills' else 15
+            expected = {(self.at(11, '08:00') + timedelta(minutes=30*i)).strftime('%H:%M')
+                        for i in range(last+1)}
+            with self.subTest(cid=cid):
+                calculated = {aware(c['start']).strftime('%H:%M') for c in report['accepted'] if c['course'] == cid}
+                self.assertEqual(calculated, expected)
+                self.assertEqual(self.starts(cid, day=11), expected)
+        self.assertTrue(all(x['step_minutes'] == 30
+            for report in self.calculation()['reports']
+            for x in report['free_intervals']))
+
+
+    def test_overnight_full_offer_preserves_next_date_end_and_free_day_grid(self):
         self.add(11,'20:00','21:30','359474')
         self.windows[0]['end']=self.at(12,'06:00').isoformat()
         self.coverage[0]['end']=self.windows[0]['end']
@@ -298,7 +765,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(full['occupiedUntil'].startswith('2026-10-12T00:00'))
         self.sources=[]
         self.assertIn('00:00',self.starts('210549'))
-        self.assertNotIn('00:30',self.starts('210549'))
+        self.assertIn('00:30',self.starts('210549'))
         self.windows=[];self.coverage=[];self.window(11,'03:00','05:00',next_day=False)
         self.assertEqual(self.starts('210549'),{'03:00','03:30','04:00'})
 
