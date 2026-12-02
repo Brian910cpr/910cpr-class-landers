@@ -83,6 +83,36 @@ class LayeredPublicationTests(unittest.TestCase):
         # Ordinary mode cannot use the diagnostic switch even if set.
         self.assertEqual(self.calculation()['counts']['failed_windows'], 1)
 
+    def test_strict_transition_witness_is_internal_and_preserves_closure(self):
+        self.sources.append(dict(source_event_id='fixture-private-witness',
+            start=self.at(11,'09:00').isoformat(), end=self.at(11,'10:00').isoformat(),
+            instructor='Brian Ennis', location='fixture-unmapped-offsite',
+            resource='fixture-unmapped-offsite', source_file='canonical_class_sessions',
+            visibility='private', count_available=True, active_registration_count=1))
+        def calculate_strict(collector=None):
+            return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                self.policy.get('travel_minutes'),strict_source_identity=True,
+                transition_witness=collector)
+        observed = []
+        baseline = calculate_strict()
+        result = calculate_strict(lambda window, error: observed.append((window,error)))
+        self.assertEqual(result, baseline)
+        self.assertEqual(result['closed_windows'][0]['reason'], 'missing_directional_travel_rule')
+        self.assertEqual(len(observed), 1)
+        window, error = observed[0]
+        self.assertEqual(window['person_id'], self.policy['brian_person_id'])
+        self.assertEqual(error.phase, 'resource_free')
+        self.assertIn(error.side, ('before', 'after'))
+        self.assertTrue(error.source_ids)
+        self.assertTrue(str(error).startswith('missing directional travel assumption: '))
+        self.assertNotIn('phase', result['issues'][0])
+        self.assertNotIn('transition_witness', result)
+        with self.assertRaisesRegex(ValueError, 'requires strict rehearsal'):
+            calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
+                lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
+                transition_witness=lambda window,error: None)
+
     def test_strict_seated_admission_requires_exact_source_and_independent_route(self):
         row = self.add(11,'12:00','13:00',count=1,visibility='public',
                        public_direct_booking=True,kind='paid',
