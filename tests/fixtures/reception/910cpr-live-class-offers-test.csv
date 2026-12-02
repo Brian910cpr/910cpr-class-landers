@@ -1,0 +1,3 @@
+snapshot_id,mode,course,location,date,start_time_et,seats_left,registration_url
+A,TEST_ONLY,TEST ONLY - BLS Renewal,TEST ONLY - Wilmington,2030-01-07,10:00,2,https://example.invalid/test-offer-a1
+A,TEST_ONLY,TEST ONLY - BLS Initial,TEST ONLY - Wilmington,2030-01-08,11:00,1,https://example.invalid/test-offer-a2
