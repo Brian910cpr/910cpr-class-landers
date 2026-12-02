@@ -8,7 +8,7 @@ from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
 from scripts.layered_selector_adapter import aware, build_shadow
-from scripts.layered_scheduling_engine import encode as encode_value
+from scripts.layered_scheduling_engine import encode as encode_value, MissingDirectionalTravel
 import json
 
 
@@ -53,13 +53,16 @@ def project_sources(rows, course_metadata):
 
 
 def calculate(windows, occupancy, courses, policy, resources, now, interval,
-              qualified, coverage, travel_minutes=None, *, strict_source_identity=False, repeat_occupancy=()):
+              qualified, coverage, travel_minutes=None, *, strict_source_identity=False, repeat_occupancy=(),
+              transition_witness=None):
     """Partition normalization errors by window, retaining all relevant occupancy.
 
     A bad source cannot be removed to manufacture free space. Unknown offsite
     travel for the selected instructor closes that window; other instructors can
     remain eligible if they do not share the uncertain resource.
     """
+    if transition_witness is not None and not strict_source_identity:
+        raise ValueError("transition witness requires strict rehearsal")
     if not active(policy):
         raise ValueError("V2 requires explicit active_local_v2 configuration")
     # Leases measure elapsed time, not Eastern wall time. During the fall-back
@@ -173,6 +176,8 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             report["valid_until"] = min((aware(p["valid_until"]).astimezone(timezone.utc) for p in matched), default=now)
             reports.append(report)
         except ValueError as error:
+            if transition_witness is not None and isinstance(error, MissingDirectionalTravel):
+                transition_witness(window, error)
             message = str(error)
             issues.append(dict(reason=message, instructor=window.get("instructor_name"),
                 resource=room, start=ws.isoformat(), end=we.isoformat()))
