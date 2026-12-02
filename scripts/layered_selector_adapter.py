@@ -5,7 +5,7 @@ Room hours come from the owner's explicit policy; occupancy always wins.
 """
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from scripts.layered_scheduling_engine import run
+from scripts.layered_scheduling_engine import MissingDirectionalTravel, run
 
 ZONE = ZoneInfo("America/New_York")
 
@@ -105,6 +105,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
     source_keys = set()
+    # Local-only identity index. Do not infer provenance from engine kind.
+    transition_origins = {}
     def identities(row):
         return {str(row[key]) for key in ("source_event_id", "external_class_id")
                 if row.get(key) is not None and str(row[key]).strip()}
@@ -164,10 +166,20 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             resource_uncertain=busy.get("resource_uncertain", False),
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))
+        origin = fixture["sources"][-1]
+        if verified_demand_only:
+            provenance = ("canonical_anchor" if busy.get("gravity_disposition") == "candidate"
+                          else "canonical_hard_only") if busy.get("strict_canonical_commitment") else "noncanonical"
+            geometry = ("explicit_instructor_time_only" if busy.get("availability_location_mode") == "instructor_time_only"
+                        else "mapped_venue" if same_venue else "physical_label_unresolved" if busy.get("location")
+                        else "physical_location_missing")
+            transition_origins[origin["id"]] = (provenance, geometry, "original")
         if busy.get("instructor_unassigned"):
             for name in fixture["capabilities"]:
-                fixture["sources"].append(dict(fixture["sources"][-1],
-                    id="unassigned-"+str(index)+"-"+name, instructor=name, kind="hold"))
+                copy = dict(origin, id="unassigned-"+str(index)+"-"+name, instructor=name, kind="hold")
+                fixture["sources"].append(copy)
+                if verified_demand_only:
+                    transition_origins[copy["id"]] = (provenance, geometry, "unassigned_copy")
     # Separate confirmed full-course starts from physical intervals. Cache
     # lookaround must not create extra routes, room blockers or Anchor edges.
     if verified_demand_only:
@@ -221,7 +233,15 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                         continue  # The engine requires only geometrically relevant directions.
                     raise ValueError("missing directional travel rule: "+left+"->"+right)
             fixture["policy"]["travel_minutes"][left+"->"+right] = gap
-    report = run(fixture)
+    try:
+        report = run(fixture)
+    except MissingDirectionalTravel as error:
+        if verified_demand_only:
+            error.origin_categories = tuple(sorted({
+                transition_origins.get(ident, ("unresolved_origin", "unresolved_geometry", "unresolved_copy"))
+                for ident in error.source_ids
+            }))
+        raise
     report["adapter_mode"] = "shadow"
     report["room_hours_policy"] = policy["owner_room_hours_evidence"]
     report["manual_overlap_resources"] = sorted(manual)

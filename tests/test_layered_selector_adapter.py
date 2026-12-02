@@ -38,6 +38,28 @@ class LayeredAdapterTests(unittest.TestCase):
         return {c['start'].astimezone(self.at('00:00').tzinfo).strftime('%H:%M')
                 for c in report['accepted'] if c['course']==cid}
 
+    def test_strict_transition_origin_tracks_actual_unassigned_copy(self):
+        from scripts.layered_scheduling_engine import MissingDirectionalTravel
+        self.add('12:00','13:00', strict_canonical_commitment=True,
+                 gravity_disposition='unresolved_instructor', instructor_unassigned=True)
+        self.busy[0].update(instructor='Unknown', resource=None,
+                            location_resolution='unresolved', location='synthetic offsite',
+                            kind='hold')
+        with self.assertRaises(MissingDirectionalTravel) as caught:
+            build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+                         self.at('00:00',1), lambda w:(self.at('08:00'),self.at('18:00')),
+                         lambda w,c:True, verified_demand_only=True)
+        self.assertEqual(caught.exception.origin_categories,
+                         (('canonical_hard_only', 'physical_label_unresolved', 'unassigned_copy'),))
+        # An explicit time-only blocker still reserves its interval, without a physical trip.
+        self.busy[0]['availability_location_mode'] = 'instructor_time_only'
+        result = build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+                              self.at('00:00',1), lambda w:(self.at('08:00'),self.at('18:00')),
+                              lambda w,c:True, verified_demand_only=True)
+        self.assertTrue(result['normalized_occupancy'])
+        self.assertFalse(any(c['start'] < self.at('13:00') and c['end'] > self.at('12:00')
+                             for c in result['accepted']))
+
     def test_actual_source_identity_and_growth_both_skills_at_each_edge(self):
         self.add('12:00','13:00')
         for cid in ['210549','209808']:

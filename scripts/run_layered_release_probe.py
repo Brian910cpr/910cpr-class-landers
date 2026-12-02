@@ -327,14 +327,32 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
     closure_sets = {}
     # Raw identities stay local; export bounded categorical counts only.
     witnesses = {}
+    origin_witnesses = {}
+    def window_identity(window_id, person_id, start, end):
+        def instant(value):
+            try:
+                return _parse_instant(value).astimezone(timezone.utc).isoformat()
+            except (TypeError, ValueError, AttributeError):
+                return str(value)
+        return (window_id, person_id, instant(start), instant(end))
     def observe(window, error):
-        identity = (window.get('source_availability_window'), window.get('person_id'),
-                    window.get('start'), window.get('end'))
+        identity = window_identity(window.get('source_availability_window'), window.get('person_id'),
+                                   window.get('start'), window.get('end'))
         phase = error.phase if error.phase in ('resource_free', 'bookend', 'final_candidate') else 'other'
         kind = error.source_kind if error.source_kind in ('paid', 'seated', 'planted', 'hold', 'commitment', 'uncertain', 'bookend') else 'other'
         side = error.side if error.side in ('before', 'after') else 'other'
         owner = 'unknown' if not error.instructor else ('window_owner' if error.instructor == window.get('instructor_name') else 'other_owner')
         witnesses.setdefault(identity, set()).add((phase, kind, side, owner))
+        allowed = (
+            {'canonical_anchor', 'canonical_hard_only', 'noncanonical', 'unresolved_origin'},
+            {'explicit_instructor_time_only', 'mapped_venue', 'physical_label_unresolved',
+             'physical_location_missing', 'unresolved_geometry'},
+            {'original', 'unassigned_copy', 'unresolved_copy'},
+        )
+        for category in getattr(error, 'origin_categories', ()) or (('unresolved_origin', 'unresolved_geometry', 'unresolved_copy'),):
+            if len(category) != 3 or any(value not in permitted for value, permitted in zip(category, allowed)):
+                category = ('unresolved_origin', 'unresolved_geometry', 'unresolved_copy')
+            origin_witnesses.setdefault(identity, set()).add(tuple(category))
     try:
         rules_path = ROOT / "data/config/travel_time_rules.json"
         travel_rules = json.loads(rules_path.read_text()) if operational and rules_path.is_file() else None
@@ -375,7 +393,7 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 closures = diagnostics.get("closed_windows")
                 if isinstance(closures, list):
                     # Internal identity comparison only; never serialize keys or bounds.
-                    closure_sets[key] = {(
+                    closure_sets[key] = {window_identity(
                         row.get("window_id"), row.get("person_id"), row.get("start"), row.get("end")
                     ) for row in closures
                         if row.get("reason") == "missing_directional_travel_rule"}
@@ -400,6 +418,21 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
             result['transition_witness_census'] = {
                 'distinct_windows': len(witnesses), 'category_window_counts': counts,
                 'multi_category_windows': sum(len(v) > 1 for v in witnesses.values())}
+            origin_counts = {}
+            for categories in origin_witnesses.values():
+                for category in categories:
+                    key = '/'.join(category)
+                    origin_counts[key] = origin_counts.get(key, 0) + 1
+            result['transition_origin_census'] = {
+                'category_window_counts': origin_counts,
+                'multi_category_windows': sum(len(v) > 1 for v in origin_witnesses.values()),
+            }
+            if closure_sets and set(closure_sets) == set(configs):
+                closed = set.union(*closure_sets.values())
+                result['transition_origin_census'].update(
+                    matched_closed_windows=len(closed & set(origin_witnesses)),
+                    closed_without_witness=len(closed - set(origin_witnesses)),
+                    witness_without_closure=len(set(origin_witnesses) - closed))
         result["calculation_completed"] = bool(result["pages"])
         result["all_configured_families_evaluated"] = set(result["pages"]) == FAMILIES
     finally:

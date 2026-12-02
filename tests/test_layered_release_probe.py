@@ -103,7 +103,8 @@ class ProbeTests(unittest.TestCase):
                     window = {'source_availability_window': private, 'person_id': private,
                               'instructor_name': private, 'start': 'private-start', 'end': 'private-end'}
                     error = SimpleNamespace(phase='resource_free', source_kind='commitment',
-                                            side='after', instructor=private)
+                                            side='after', instructor=private,
+                                            origin_categories=(('canonical_hard_only', 'physical_label_unresolved', 'unassigned_copy'),))
                     witness(window, error)
                     witness(window, error)
                     witness(window, SimpleNamespace(phase=private, source_kind=private,
@@ -118,6 +119,9 @@ class ProbeTests(unittest.TestCase):
                 proof = root / 'data/runtime/audit_previews/v2_release_probe/proof.json'
                 self.assertNotIn(private, proof.read_text())
                 result = json.loads(proof.read_text())
+                self.assertEqual(result['transition_origin_census']['category_window_counts'],
+                    {'canonical_hard_only/physical_label_unresolved/unassigned_copy': 1,
+                     'unresolved_origin/unresolved_geometry/unresolved_copy': 1})
                 self.assertFalse(result['release_passed'])
                 self.assertFalse(result['all_configured_families_evaluated'])
                 self.assertTrue(result['pages']['bls']['operational']['global_hard_projection_verified'])
