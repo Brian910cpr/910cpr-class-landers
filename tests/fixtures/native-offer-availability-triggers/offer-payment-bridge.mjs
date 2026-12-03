@@ -67,6 +67,9 @@ export async function reportOfferPayment(checkoutId,{stripe,loadHeldOrder,applyP
       client_reference_id:session.client_reference_id,amount_total:session.amount_total,currency:session.currency,
       payment_intent:session.payment_intent,metadata:{landerware_order_id:session.metadata.landerware_order_id,
         landerware_offer_order_id:session.metadata.landerware_offer_order_id}}});
-  if (hold.state==='unpaid_released' || result?.status!=='paid' || !result.classSessionId) return {status:'payment_review'};
-  return {status:'confirmed'};
+  if (result?.status==='payment_review') return {status:'payment_review'};
+  if (hold.state!=='unpaid_released' && result?.status==='paid' && ORDER.test(result.classSessionId||''))
+    return {status:'confirmed'};
+  // Unknown output is not a durable review receipt. Keep Stripe retrying.
+  throw Error('settlement_not_confirmed');
 }

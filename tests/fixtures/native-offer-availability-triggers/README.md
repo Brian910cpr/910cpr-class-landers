@@ -196,3 +196,19 @@ The latter uses a signed synthetic event and replaces DB/provider calls;
 it does not deploy the function or test live account permissions. Do not
 install until a scoped service-only connection supplies exact account-bound
 Stripe retrieval, private hold lookup and atomic payment finalization.
+
+### Private staging bindings
+
+The callback adapter uses a dedicated sandbox credential to read its own Stripe
+account, then retrieves the exact test Checkout Session with the same key and
+no connected-account override. The private database connection reads only the
+matching hold and passes verified evidence to the existing atomic paid writer.
+Do not acknowledge settlement unless that writer returns a committed seat or a
+recorded review. The connection must resolve after commit. The restricted key
+needs access to read the account and Checkout Session; verify those permissions
+in the isolated runtime before any hosted smoke test.
+
+Run `node --test hosted-offer-staging-bindings.test.mjs`. The API and database
+are mocked in this suite. No hosted deployment, live credentials, or customer
+traffic changes are included.
+

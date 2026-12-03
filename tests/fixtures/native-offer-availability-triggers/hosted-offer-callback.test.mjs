@@ -45,4 +45,6 @@ test('out-of-scope course, changed totals and wrong checkout never settle or fal
 test('acknowledges durable review; storage failure leaves Stripe retrying',async()=>{
   assert.equal((await createHostedOfferCallback(base({applyPaid:async()=>({status:'payment_review'})}))(ev())).body.status,'payment_review');
   assert.equal((await createHostedOfferCallback(base({applyPaid:async()=>{throw Error('write failed')}}))(ev())).status,503);
+  for (const receipt of [null, {}, {status:'paid'}, {status:'paid',classSessionId:'invalid'}])
+    assert.equal((await createHostedOfferCallback(base({applyPaid:async()=>receipt}))(ev())).status,503);
 });
