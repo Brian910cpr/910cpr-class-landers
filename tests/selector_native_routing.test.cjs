@@ -70,16 +70,26 @@ test('customer publication hides unsupported starts in a batch without hiding a 
  assert.deepEqual(out[0].startTimes,[{startTime:keep.startTime,courses:[keep]}]);
 });
 
-test('only fresh, explicitly scoped BLS preview rows offer an email request; payment admission stays unchanged',()=>{
- const keep=row('14996400'), preview={...keep,offerType:'dynamic_appointment',courseFamily:'BLS',startTime:'12:30'};
- const o={showSchedulePreview:true}, ctx={...o,pagePath:'/bls.html'}, end='2026-12-02T23:59:59-05:00', before=Date.parse('2026-11-29T10:00:00-05:00');
- const dates=[{date:keep.date,startTimes:[{startTime:keep.startTime,courses:[keep]},{startTime:'12:30',courses:[preview,{...preview,publicSelectable:false},{...preview,status:'closed'},{...preview,isFull:true}]}]}];
+test('only fresh, publisher-proven BLS preview rows offer an email request; payment admission stays unchanged',()=>{
+ const keep=row('14996400'), preview={...keep,offerType:'dynamic_appointment',courseFamily:'BLS',startTime:'12:30',availabilityBlockId:'published-block',durationMinutes:120};
+ const end='2026-12-02T23:59:59-05:00', before=Date.parse('2026-11-29T10:00:00-05:00');
+ const proof=api.scheduleViewProof({publicPage:'docs/bls.html',generatedAt:new Date(before).toISOString(),validUntil:end,
+   liveAvailabilityGuard:{enabled:true,renderedDates:[keep.date],sourceBlocksUsed:['published-block']}},'/bls.html');
+ const o={showSchedulePreview:true,pagePath:'/bls.html',scheduleView:proof},ctx={...o,instant:before};
+ const rejected=[{...preview,publicSelectable:false},{...preview,status:'closed'},{...preview,isFull:true},
+   {...preview,isPrivate:true},{...preview,publicVisible:false},{...preview,availabilityBlockId:'unproven'},
+   {...preview,validUntil:new Date(before).toISOString()}];
+ const dates=[{date:keep.date,startTimes:[{startTime:keep.startTime,courses:[keep]},{startTime:'12:30',courses:[preview,...rejected]}]}];
  assert.equal(api.datesForPublication(dates,end,before,caps)[0].startTimes.length,1);
  assert.deepEqual(api.datesForPublication(dates,end,before,caps,o)[0].startTimes[1].courses,[preview]);
  assert.equal(api.datesForPublication(dates,end,Date.parse(end)+1,caps,o)[0].startTimes.length,1);
+ assert.equal(api.datesForPublication(dates,end,before,caps,{...o,scheduleView:null})[0].startTimes.length,1);
  assert.equal(api.registrationAction(keep,ctx,caps).mode,'native');
  const action=api.registrationAction(preview,ctx,caps);
  assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request by email');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
+ for(const bad of rejected) request(api.registrationAction(bad,ctx,caps));
+ request(api.registrationAction(preview,{...ctx,scheduleView:null},caps));
+ request(api.registrationAction(preview,{...ctx,instant:before+46*60*1000},caps));
  request(api.registrationAction(preview,{...ctx,pagePath:'/pals.html'},caps));
 });
 
