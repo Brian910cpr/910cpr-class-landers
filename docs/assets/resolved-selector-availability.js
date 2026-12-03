@@ -93,22 +93,25 @@
       return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
         label:'Request by email',notice:'This sends a request, not a reservation. 910CPR will confirm availability.'};
     }
-    // Temporary Heartsaver intake: only a fresh, public publisher-owned time.
+    // Temporary customer intake: accept only a publisher-owned public time.
     // Keep genuine native and skills actions above this fallback.
-    if (context.pagePath === '/heartsaver.html' &&
-        context.scheduleView?.validUntil > (context.instant ?? Date.now()) &&
+    if (Object.hasOwn(emailRequestFamilies, context.pagePath) &&
         scheduleViewEligible(course, date, time, context)) {
       const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
-      const subject = 'Heartsaver class request: ' + date + ' ' + time;
+      const family = emailRequestFamilies[context.pagePath];
+      const seated = course.offerType === 'seated_class';
+      const subject = family + ' class request: ' + date + ' ' + time;
       const body = [
-        'I would like to request this class. I understand this is not a confirmed reservation.',
-        '', 'Course: ' + clean(course.courseName || 'AHA Heartsaver'),
+        seated ? 'I would like to request a seat in this scheduled class. I understand my seat is not reserved until 910CPR confirms.'
+          : 'I would like to request this time. I understand this is not a confirmed reservation.',
+        '', 'Course: ' + clean(course.courseName || family),
         'Course ID: ' + clean(course.courseId), 'Date: ' + date, 'Start: ' + time + ' Eastern',
         'Duration: ' + clean(course.durationMinutes) + ' minutes',
         'Location: ' + clean(course.location), '', 'My name: '
       ].join('\r\n');
       return {mode:'schedule-email-request',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
-        label:'Request by email',notice:'Opens an email request. Your seat is not reserved until 910CPR confirms.'};
+        label:'Request by email',notice:seated ? 'Scheduled class. Your seat is not reserved until 910CPR confirms.'
+          : 'Opens an email request. Your seat is not reserved until 910CPR confirms.'};
     }
     if (scheduleViewEligible(course, date, time, context)) {
       return {mode:'schedule-view',href:'',label:'',
@@ -290,7 +293,11 @@
       Number.isFinite(startMinutes(time)) && ['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location);
   }
 
+  // USCG uses the general email request only; a generic Heartsaver row is not a USCG class.
+  const emailRequestFamilies = Object.freeze({"/bls.html":"BLS","/acls.html":"ACLS","/pals.html":"PALS","/heartsaver.html":"Heartsaver","/arc.html":"Red Cross","/hsi.html":"HSI","/family-cpr.html":"Family & Friends CPR"});
+
   const scheduleViewFamilies = {
+    '/bls.html': ['BLS'],
     '/acls.html': ['ACLS'], '/pals.html': ['PALS'],
     '/heartsaver.html': ['HEARTSAVER'], '/family-cpr.html': ['HEARTSAVER'],
     '/arc.html': ['ARC'], '/hsi.html': ['HSI', 'BLS'],

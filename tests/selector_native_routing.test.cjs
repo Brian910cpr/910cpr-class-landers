@@ -42,7 +42,7 @@ for family,config in g.load_block_schedule_page_configs().items():
   assert f'href="/group-training.html#group-{quote_key}" aria-label="Get Quote for ' in a, family
  if family == 'heartsaver':
   assert 'Compare dates across Heartsaver courses' in a
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version=('resolved-selector-availability.js?v=20261202-heartsaver-email1' if family=='heartsaver' else 'resolved-selector-availability.js?v=20261202-fresh-feed1') in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261202-email-requests-all1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
@@ -100,7 +100,7 @@ test('each existing skills context survives the same projection that guards the 
 });
 
 
-test('calendar rollback shows only guarded schedule evidence and cannot supply payment or fallback email', () => {
+test('ACLS availability provides a seat request only for guarded published evidence', () => {
  const date='2031-01-01', startTime='14:00', pagePath='/acls.html', instant=Date.parse(date+'T13:00:00Z');
  const row={courseId:'209818', courseFamily:'ACLS',date,startTime,location:'Wilmington; Shipyard Blvd',
    offerType:'seated_class', instructor:'Fixture',durationMinutes:120,availabilityBlockId:'seated:321',
@@ -123,8 +123,8 @@ test('calendar rollback shows only guarded schedule evidence and cannot supply p
  assert.equal(api.scheduleViewProof({...payload,liveAvailabilityGuard:{...payload.liveAvailabilityGuard,enabled:false}},pagePath),null);
  for (const c of [row,dynamic]) {
    const act=api.registrationAction(c,{...opts,instant},caps);
-   assert.equal(act.mode,'schedule-view'); assert.equal(act.href,''); assert.equal(act.label,'');
-   assert.match(act.notice,/online registration is not available/i);
+   assert.equal(act.mode,'schedule-email-request'); assert.match(act.href,/^mailto:brian@910cpr.com/); assert.equal(act.label,'Request by email');
+   assert.match(act.notice,/not reserved until 910CPR confirms/i);
  }
 });
 
@@ -152,5 +152,26 @@ test('fresh public Heartsaver slots expose an email request, not a fake checkout
  assert.notEqual(api.registrationAction(dynamic,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
  const seated={...dynamic,offerType:'seated_class',availabilityBlockId:'seated:321',instructor:'Fixture'};
  assert.equal(api.registrationAction(seated,opts,caps).mode,'schedule-email-request');
- assert.notEqual(api.registrationAction(seated,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
+ assert.equal(api.registrationAction(seated,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
+});
+
+test('request fallback covers all family pages without promoting generic offers to USCG',()=>{
+ const date='2031-01-01', startTime='14:00', instant=Date.parse(date+'T13:00:00Z');
+ for(const [pagePath,courseFamily,courseId] of [
+  ['/bls.html','BLS','209806'],['/acls.html','ACLS','209818'],['/pals.html','PALS','209805'],
+  ['/heartsaver.html','HEARTSAVER','209809'],['/family-cpr.html','HEARTSAVER','252737'],
+  ['/arc.html','ARC','248288'],['/hsi.html','HSI','463743'],
+ ]) {
+   const c={courseId,courseFamily,date,startTime,location:'Wilmington; Shipyard Blvd',offerType:'seated_class',
+    instructor:'Fixture',durationMinutes:120,availabilityBlockId:'seated:321'};
+   const payload={publicPage:'docs'+pagePath,generatedAt:date+'T12:59:00Z',validUntil:date+'T13:10:00Z',
+    liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['seated:321']}};
+   const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
+   const action=api.registrationAction(c,opts,caps);
+   assert.equal(action.mode,'schedule-email-request',pagePath);
+   assert.match(action.notice,/^Scheduled class/);
+   assert.match(new URL(action.href).searchParams.get('body'),/seat in this scheduled class/);
+   assert.notEqual(api.registrationAction({...c,isPrivate:true},opts,caps).mode,'schedule-email-request');
+   assert.notEqual(api.registrationAction(c,{...opts,pagePath:'/courses/uscg-first-aid-cpr-aed.html'},caps).mode,'schedule-email-request');
+ }
 });

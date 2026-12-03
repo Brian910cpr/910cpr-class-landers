@@ -1443,6 +1443,11 @@ def render_html(payload: dict[str, Any]) -> str:
     explanation = html.escape(str(page_config.get("explanation") or ""))
     selector_intro = html.escape(str(page_config.get("selector_intro") or "Pick the option you need, then choose a date and start time."))
     registration_heading = html.escape(str(page_config.get("registration_heading") or "Register"))
+    request_family_names = {"/bls.html":"BLS","/acls.html":"ACLS","/pals.html":"PALS","/heartsaver.html":"Heartsaver","/arc.html":"Red Cross","/hsi.html":"HSI","/family-cpr.html":"Family & Friends CPR","/courses/uscg-first-aid-cpr-aed.html":"USCG First Aid / CPR / AED"}
+    request_family_name = request_family_names.get(public_page_path, "910CPR")
+    request_subject = quote(request_family_name + " class request", safe="")
+    request_body = quote("I would like to request a class. I understand this is not a reservation.\n\nCourse or credential needed:\nPreferred date or time (optional):\nMy name: ", safe="")
+    general_email_request = f'<p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject={request_subject}&amp;body={request_body}">Request a class by email</a>. This is not a reservation.</p>'
     registration_note = html.escape(str(
         "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
         if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
@@ -1658,6 +1663,7 @@ def render_html(payload: dict[str, Any]) -> str:
           <h2>{registration_heading}</h2>
           <p class="register-note">{registration_note}</p>
           <div id="course-list" class="course-list"></div>
+          {general_email_request}
         </div>
       </div>
     </section>
@@ -1673,7 +1679,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v={'20261202-heartsaver-email1' if public_page_path == '/heartsaver.html' else '20261202-fresh-feed1'}"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
