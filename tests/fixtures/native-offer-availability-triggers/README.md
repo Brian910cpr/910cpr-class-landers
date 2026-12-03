@@ -164,3 +164,17 @@ reused, expires it, and confirms no payment. It sends no customer data. It
 uses an in-memory hold and does not prove paid settlement, a real customer
 seat, or live scheduling authority. Without a test key the case skips;
 never count a skip as a passing sandbox test. Production is not involved.
+
+## Verified Stripe callback dispatch (staging only)
+Call `dispatchVerifiedOfferEvent` inside the shared Stripe webhook **after**
+raw-body signature and account verification, but before the existing public
+order or retail lookup. A native offer has a committed hold before any
+`landerware_public_orders` row exists. Never fall through to a different
+order handler when the offer marker is present, even if it is malformed.
+The dispatcher handles immediate and asynchronous success through the same
+provider re-read and canonical paid writer. Pending or expired events do not
+release inventory. A provider or binding race remains retryable, while an
+acknowledged payment review must already have a durable record. The worker
+still owns safe expiry and alerts for unresolved reviews. The dispatch logic
+is shared across courses; this staging rehearsal opens only the verified
+Heartsaver-shaped fixture and does not activate any course in production.

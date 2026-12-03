@@ -172,7 +172,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.ok(bundle.calendar.replace(/\r\n /g,'').includes(bundle.web.offers[0].registrationUrl));
  const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
  const checkoutId='cs_test_exactheart';
- const e={id:checkoutId,payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
+ const e={id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
    livemode:false,client_reference_id:uuid(n),amount_total:9500,currency:'usd',
    metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
  const scalar=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
@@ -186,7 +186,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
    applyPaid:x=>settle(n,x.providerEvidence),
    verifyWebhook:async req=>{
-     assert.equal(req.headers.get('stripe-signature'),'fixture-only');return {livemode:false,checkoutId};
+     assert.equal(req.headers.get('stripe-signature'),'fixture-only');return {livemode:false,type:'checkout.session.completed',data:{object:e}};
    },
    stripe:{mode:'test',create:async (params)=>{
      assert.equal(params.get('line_items[0][price_data][unit_amount]'),'9500');
@@ -203,7 +203,8 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
  const notify=()=>transport.callback(new Request(siteOrigin+'/webhooks/stripe/',{method:'POST',headers:{'stripe-signature':'fixture-only'},body:'fixture'}));
- assert.equal((await notify()).status,200);assert.equal((await notify()).status,200);
+ const firstPayment=await notify(); assert.equal(firstPayment.status,200); assert.equal((await firstPayment.json()).status,'confirmed');
+ const repeatPayment=await notify(); assert.equal(repeatPayment.status,200); assert.equal((await repeatPayment.json()).status,'confirmed');
  assert.equal(await scalar("select count(*)::integer from public.landerware_messages where idempotency_key=$1",
    ['public-order-paid:'+uuid(n)+':test0@example.com']),1);
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);

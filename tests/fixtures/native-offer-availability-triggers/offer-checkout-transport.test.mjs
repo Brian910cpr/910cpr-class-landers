@@ -27,10 +27,11 @@ function setup(flags={}){
    stripe:{mode:'test',create:async(p,key)=>{trace.push('stripe create');
        assert.equal(p.get('line_items[0][price_data][unit_amount]'),'9500');assert.equal(key,'calendar-offer:'+intentId);
        assert.ok(![...p.values()].includes(customer.payerEmail));
+       assert.ok(![...p.keys()].some(k=>k.startsWith('payment_method_types')));
        return {...session, ...(flags.stripeLive?{id:'cs_live_wrong',livemode:true}:{})};},
      retrieve:async()=>{trace.push('stripe retrieve');return {...session,status:'complete',payment_status:'paid',payment_intent:'pi_exactPilot'};}},
    verifyWebhook:async input=>{trace.push('verify webhook');if(input.headers.get('stripe-signature')!=='fixture-signature')throw Error('signature');
-     return {livemode:false,checkoutId:id};},
+     return {type:'checkout.session.completed',livemode:false,data:{object:{...session,object:'checkout.session',payment_status:'paid'}}};},
    loadHeldOrder:async()=>hold,
    applyPaid:async x=>{assert.equal(x.checkoutId,id);assert.equal(x.amountCents,9500);
      if(!confirmed){trace.push('paid canonical roster');confirmed=true;}return {status:'paid',classSessionId:'fixture-canonical'};}

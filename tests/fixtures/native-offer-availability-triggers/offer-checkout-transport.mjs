@@ -1,6 +1,7 @@
 // Staging-only transport for the shared offer checkout. Inject private SQL
 // adapters; never pass a database/Stripe key or raw row to the browser.
 import {beginOfferPayment,reportOfferPayment} from './offer-payment-bridge.mjs';
+import {dispatchVerifiedOfferEvent} from './offer-webhook-dispatch.mjs';
 
 const OFFER=/^lw-offer-v2-[0-9a-f]{64}$/;
 const ID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -108,11 +109,7 @@ export function createOfferPaymentCallback({verifyWebhook,report,mode}) {
     if(req.method!=='POST')return send({message:'Method not allowed.'},405);
     let e;
     try{e=await verifyWebhook(req);}catch{return send({message:'Invalid notification.'},400);}
-    if(e?.livemode!==false||!TEST_SESSION.test(e?.checkoutId||''))
-      return send({message:'Invalid notification.'},400);
-    try{
-      await report(e.checkoutId);
-      return send({received:true});
-    }catch{return send({message:'Payment verification temporarily unavailable.'},503);}
+    const outcome=await dispatchVerifiedOfferEvent(e,{expectedLive:false,report});
+    return outcome?send(outcome.body,outcome.status):send({message:'Invalid notification.'},400);
   };
 }
