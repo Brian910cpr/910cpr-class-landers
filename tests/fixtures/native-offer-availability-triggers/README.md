@@ -126,3 +126,19 @@ are recorded for paid review and must be retried only after fresh readback.
 This does not cover external calendar blocker imports, instructor calendar
 changes, or resource/qualification mutations. Production writer roles, the
 worker, multi-connection race tests and operational recovery still need proof.
+
+The same finalizer rehearsal can use two clients against a fresh, local
+PostgreSQL 17.6 cluster, with the optional `embedded-postgres@17.6.0-beta.15`
+module installed in a temporary directory. Run as a non-root OS user:
+
+```sh
+LW_EMBEDDED_POSTGRES_MODULE=/absolute/path/to/embedded-postgres/dist/index.js \
+LW_VERIFIED_FINALIZER_SQL=/path/to/reviewed-finalizer.sql \
+  node --test rehearse-installed-finalizer.mjs
+```
+
+The cluster accepts loopback only, uses generated disposable credentials and
+is shut down after the test. No external database DSN is accepted. The
+extra concurrency cases require this optional mode and are skipped in WASM.
+They cover the busy writer payment retry, single seating, and rejecting a
+publisher with a revision made stale by a committed private class.

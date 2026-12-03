@@ -1,11 +1,34 @@
 import test from 'node:test';
 import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomBytes, randomInt} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 import {PGlite} from '@electric-sql/pglite';
 const uuid=n=>'cce15e24-9f0a-4b00-9600-'+String(n).padStart(12,'0');
 const offer=n=>'lw-offer-v2-'+String(n).padStart(64,'0');
-const db=new PGlite();
+// Optional real multi-connection rehearsal. Always create a new disposable
+// loopback cluster; never take a user-supplied connection string or credential.
+const embeddedModule=process.env.LW_EMBEDDED_POSTGRES_MODULE;
+let db, cluster, client, probe, disposableRoot;
+if(embeddedModule){
+ const {default: EmbeddedPostgres}=await import(pathToFileURL(embeddedModule).href);
+ disposableRoot=await mkdtemp(join(tmpdir(),'lw-isolated-postgres-'));
+ cluster=new EmbeddedPostgres({
+   databaseDir:join(disposableRoot,'db'), user:'lw_fixture_test', password:randomBytes(24).toString('hex'),
+   port:randomInt(20000,60000), persistent:false, createPostgresUser:false, autoRehydrateSymlinks:true,
+   postgresFlags:['-c','listen_addresses=127.0.0.1','-c','timezone=UTC','-c','unix_socket_directories='], onLog:()=>{},
+ });
+ test.after(async()=>{await probe?.end();await client?.end();try{await cluster.stop()}finally{await rm(disposableRoot,{recursive:true,force:true})}});
+ await cluster.initialise();await cluster.start();
+ client=cluster.getPgClient('postgres','127.0.0.1');await client.connect();
+ probe=cluster.getPgClient('postgres','127.0.0.1');await probe.connect();
+ await client.query("set statement_timeout='3s'");
+ await probe.query("set statement_timeout='3s'");
+ db={exec:sql=>client.query(sql),query:(sql,args)=>client.query(sql,args)};
+} else db=new PGlite();
 await db.exec(`
 create role anon;create role authenticated;create role service_role;
 create table public.class_sessions(id uuid primary key,course_id uuid,start_at timestamptz,end_at timestamptz,lead_instructor_id uuid,resource_id uuid,location_id uuid,visibility text,status text,registration_status text,registration_backend text,external_class_id text,max_students integer,price integer,consumption_start_at timestamptz,consumption_end_at timestamptz,source text,record_scope text,timezone text,source_offer_id text,advertised_duration_minutes integer,external_session_evidence jsonb);
@@ -177,7 +200,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    ['public-order-paid:'+uuid(n)+':test0@example.com']),1);
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
 });
-test.after(()=>db.close());
+test.after(()=>db.close?.());
 test('operational blocker fences an in-flight publication without touching unrelated grants; rollback restores the fence',async()=>{
  const n=70;
  await publish(n);
@@ -195,4 +218,39 @@ test('operational blocker fences an in-flight publication without touching unrel
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where id=$1',[uuid(n)])).rows[0].n,0);
  await db.query(`insert into public.class_sessions(id,record_scope,status) values($1,'historical','scheduled')`,[uuid(n)]);
  assert.equal(await revision(),before);
+});
+test('real PostgreSQL: an admin writer cannot deadlock with a paid completion, and retry seats once',
+ {skip:!embeddedModule},async()=>{
+ const n=71, e=await setup(n);
+ await probe.query('begin');
+ try{
+   // The concurrent writer owns the class table lock. The callback stores the
+   // paid evidence for review and does not wait for the reverse lock edge.
+   await probe.query('lock table public.class_sessions in row exclusive mode');
+   const busy=await settle(n,e);
+   assert.equal(busy.status,'payment_review');
+   assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(n)])).rows[0].reason,'canonical_promotion_concurrent_schedule_write');
+   assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(n)])).rows[0].n,0);
+ }finally{await probe.query('rollback')}
+ const result=await settle(n,e);
+ assert.equal(result.status,'paid');
+ assert.equal((await settle(n,e)).idempotentReplay,true);
+ assert.equal((await db.query('select count(*)::integer n from public.registrations where class_session_id=$1',[result.classSessionId])).rows[0].n,2);
+});
+test('real PostgreSQL: committed blocker invalidates a worker revision from another connection',
+ {skip:!embeddedModule},async()=>{
+ const n=72, e=await setup(n);
+ const before=(await db.query('select source_revision from lw_offer_events.publication')).rows[0].source_revision;
+ await probe.query('begin');
+ try{
+   await probe.query(`insert into public.class_sessions(id,course_id,start_at,end_at,lead_instructor_id,resource_id,location_id,
+     visibility,status,registration_status,consumption_start_at,consumption_end_at,record_scope)
+     select $2,course_id,starts_at,ends_at,instructor_id,resource_id,location_id,'private','scheduled','closed',
+       occupied_from,occupied_until,'operational' from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n),uuid(n)]);
+   assert.equal((await db.query('select source_revision from lw_offer_events.publication')).rows[0].source_revision,before);
+   await probe.query('commit');
+ }catch(err){await probe.query('rollback');throw err}
+ assert.equal((await db.query(`select lw_offer_events.commit_publication($1,now(),now()+interval '5 min','{}','test','test') as committed`,[before])).rows[0].committed,false);
+ assert.equal((await settle(n,e)).status,'payment_review');
+ assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(n)])).rows[0].n,0);
 });
