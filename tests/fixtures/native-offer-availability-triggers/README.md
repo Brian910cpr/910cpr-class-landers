@@ -58,3 +58,22 @@ verified payment adapter and canonical seat writer; prohibit the raw hold
 entry point in customer traffic, define bounded retention for abandoned
 intake, and exercise the actual sandbox checkout and finalizer. No
 production migration or route activation is included.
+
+### Projecting a verified BLS Initial payment into native-v1
+
+The order projection writes the bound native order and normalized students
+only after verified payment, with the same order ID and Stripe session.
+It requires the canonical writer to supply the exact locked class and
+checks its occupancy before adding the native hold. It does not create an
+anchor, publish an offer, or run the availability engine. In the ordinary
+fixture tests the class writer, seat-state function and finalizer are
+stand-ins. The optional rehearsal uses the actual finalizer with synthetic
+rows and a simulated canonical class writer and seat-state function:
+
+```sh
+LW_VERIFIED_FINALIZER_SQL=/path/to/reviewed-finalizer.sql node --test rehearse-installed-finalizer.mjs
+```
+
+Run this only on the disposable in-process database. Success proves native
+order/customer/registration/outbox interoperability, not live authority,
+provider settlement, or a production release.

@@ -1,0 +1,81 @@
+-- Staging-only bridge. The canonical writer must already have locked and
+-- attached/promoted the exact held class inside the verified paid transaction.
+-- This module never creates a class or changes existing native orders.
+create function lw_offer_events.project_paid_bls_native_order(
+  p_order uuid,p_class uuid
+) returns void language plpgsql security invoker set search_path='' as $$
+declare
+  h lw_offer_events.offer_hold;
+  s public.class_sessions;
+  a lw_offer_events.offer_checkout_intake;
+  v_unit integer;
+  v_seats jsonb;
+begin
+  -- Same lock order as apply_offer_paid. Match the installed native finalizer's
+  -- class-before-native-order ordering after acquiring the calendar fence.
+  perform 1 from lw_offer_events.publication where singleton for update;
+  select * into h from lw_offer_events.offer_hold where id=p_order for update;
+  if not found or h.state is distinct from 'held' or h.checkout_create_started_at is null
+    or h.checkout_id is null or h.payment_intent_id is null
+    or not exists(select 1 from lw_offer_events.paid_offer_reconciliation r where r.order_id=h.id
+       and r.checkout_id=h.checkout_id and r.payment_intent_id=h.payment_intent_id
+       and r.result in ('seating','payment_review'))
+    then raise exception using errcode='P7501',message='native_projection_needs_paid_evidence'; end if;
+  select * into s from public.class_sessions where id=p_class for update;
+  if not found or s.course_id::text is distinct from h.snapshot->>'course_id'
+    or s.location_id::text is distinct from h.snapshot->>'location_id'
+    or s.lead_instructor_id is distinct from h.instructor_id or s.resource_id is distinct from h.resource_id
+    or s.start_at is distinct from (h.snapshot->>'starts_at')::timestamptz
+    or s.end_at is distinct from (h.snapshot->>'ends_at')::timestamptz
+    or s.consumption_start_at is distinct from lower(h.occupied)
+    or s.consumption_end_at is distinct from upper(h.occupied)
+    or (h.snapshot->>'class_session_id' is not null and s.id::text is distinct from h.snapshot->>'class_session_id')
+    or s.registration_backend is distinct from 'landerware' or s.visibility is distinct from 'public'
+    or s.registration_status is distinct from 'open' or coalesce(s.status,'') not in ('scheduled','active')
+    or nullif(s.external_class_id,'') is null or s.external_class_id ~ '^[0-9]+$'
+    or not exists(select 1 from public.courses where id=s.course_id and course_key='aha-bls-provider'
+       and registration_profile_key='native_bls_209806_v1')
+    then raise exception using errcode='P7501',message='native_projection_session_mismatch'; end if;
+  select * into a from lw_offer_events.offer_checkout_intake where order_id=h.id;
+  v_unit:=(h.snapshot->>'unit_cents')::integer;
+  if not found or jsonb_array_length(a.students)<>h.quantity
+    or (select count(distinct st->>'email') from jsonb_array_elements(a.students) st)<>h.quantity
+    or v_unit is null or v_unit::bigint*h.quantity<>h.final_cents
+    then raise exception using errcode='P7501',message='native_projection_intake_mismatch'; end if;
+
+  -- Check occupancy before adding this order to the native hold count. The
+  -- installed finalizer adds back its own hold after clamping remaining to 0.
+  -- This protects a class changed by an independent canonical admin writer.
+  begin
+    v_seats:=public.landerware_public_seat_state(s.id);
+  exception when raise_exception then
+    if sqlerrm in ('unverified_capacity','external_reconciliation_required','native_occupancy_conflict',
+                   'native_authority_identity_changed','native_authority_disabled','session_not_open')
+      then raise exception using errcode='P7501',message='native_projection_seat_authority_unverified';
+    else raise; end if;
+  end;
+  if coalesce((v_seats->>'remaining')::integer,-1)<h.quantity
+     then raise exception using errcode='P7501',message='native_projection_seats_unavailable'; end if;
+
+  -- Existing native-v1 finalizer consumes this precise schema. Populate it
+  -- once as part of the same transaction; conflicts are reviewed, never overwritten.
+  begin
+    insert into public.landerware_public_orders(
+      id,idempotency_key,external_class_id,class_session_id,course_id,payer_email,payer_phone,status,currency,
+      subtotal,discount,total,stripe_checkout_session_id,hold_expires_at,registration_profile_snapshot,checkout_runtime_version)
+    values(h.id,'lw-offer-'||h.id,s.external_class_id,s.id,'209806',a.payer_email,a.payer_phone,'checkout_open',h.currency,
+      h.final_cents,0,h.final_cents,h.checkout_id,h.expires_at,
+      jsonb_build_object('profileKey','native_bls_209806_v1','offerId',h.offer_id),
+      'native-v1');
+    insert into public.landerware_public_order_students(
+      order_id,first_name,last_name,email,phone,unit_amount,selected_addons,discount,selected_options)
+    select h.id,v.st->>'firstName',v.st->>'lastName',v.st->>'email',v.st->>'phone',v_unit,'[]',0,
+      jsonb_build_object('clientIndex',v.ix-1)
+    from jsonb_array_elements(a.students) with ordinality v(st,ix);
+  exception when unique_violation then
+    raise exception using errcode='P7501',message='native_projection_order_conflict';
+  end;
+end;
+$$;
+revoke all on function lw_offer_events.project_paid_bls_native_order(uuid,uuid) from public,anon,authenticated;
+grant execute on function lw_offer_events.project_paid_bls_native_order(uuid,uuid) to service_role;

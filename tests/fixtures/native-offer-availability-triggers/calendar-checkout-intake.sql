@@ -54,6 +54,8 @@ begin
       or v_student_phone !~ '^[+0-9(). -]{7,32}$'
       or length(regexp_replace(v_student_phone,'[^0-9]','','g')) not between 7 and 15
       then raise exception 'invalid_checkout_student'; end if;
+    if exists(select 1 from jsonb_array_elements(v_students) v where v->>'email'=v_student_email)
+       then raise exception 'duplicate_checkout_student'; end if;
     v_students:=v_students||jsonb_build_array(jsonb_build_object(
       'firstName',v_first,'lastName',v_last,'email',v_student_email,'phone',v_student_phone));
   end loop;

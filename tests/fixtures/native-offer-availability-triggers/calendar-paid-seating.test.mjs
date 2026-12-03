@@ -7,28 +7,31 @@ const offer=n=>'lw-offer-v2-'+String(n).padStart(64,'0');
 const db=new PGlite();
 await db.exec(`
 create role anon;create role authenticated;create role service_role;
-create table public.class_sessions(id uuid primary key,course_id uuid,start_at timestamptz,end_at timestamptz,lead_instructor_id uuid,resource_id uuid,location_id uuid,visibility text,status text,registration_status text,max_students integer,price integer,consumption_start_at timestamptz,consumption_end_at timestamptz);
-create table public.landerware_public_orders(id uuid primary key,class_session_id uuid,status text,hold_expires_at timestamptz,paid_at timestamptz,stripe_checkout_session_id text,stripe_payment_intent_id text,total integer,currency text,checkout_runtime_version text);
+create table public.class_sessions(id uuid primary key,course_id uuid,start_at timestamptz,end_at timestamptz,lead_instructor_id uuid,resource_id uuid,location_id uuid,visibility text,status text,registration_status text,registration_backend text,external_class_id text,max_students integer,price integer,consumption_start_at timestamptz,consumption_end_at timestamptz);
+create table public.courses(id uuid primary key,course_key text,registration_profile_key text);
+insert into public.courses values ('cce15e24-9f0a-4b00-9600-000000000013','aha-bls-provider','native_bls_209806_v1');
+create table public.landerware_public_orders(id uuid primary key,class_session_id uuid,status text,hold_expires_at timestamptz,paid_at timestamptz,stripe_checkout_session_id text unique,stripe_payment_intent_id text,total integer,currency text,checkout_runtime_version text,
+  idempotency_key text unique,external_class_id text,course_id text,payer_email text,payer_phone text,subtotal integer,discount integer,registration_profile_snapshot jsonb);
 create table public.native_checkout_generated_sessions(class_session_id uuid,state text);
-create table public.landerware_public_order_students(order_id uuid, ix integer, registration_id uuid, first_name text, email text);
+create table public.landerware_public_order_students(order_id uuid, registration_id uuid, first_name text, last_name text, email text, phone text, unit_amount integer, selected_addons jsonb, discount integer, selected_options jsonb);
 create table public.registrations(id uuid primary key,class_session_id uuid,status text);
+create function public.landerware_public_seat_state(session_id uuid) returns jsonb language sql as $$
+ select jsonb_build_object('remaining',max_students-(select count(*) from public.registrations where class_session_id=session_id))
+ from public.class_sessions where id=session_id
+$$;
 create table public.test_receipt(id uuid primary key);
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 await db.exec(`
 -- Deliberately use isolated stand-ins for the canonical writer and native finalizer.
 create function lw_offer_events.prepare_offer_native_order(h lw_offer_events.offer_hold) returns uuid language plpgsql as $$
 begin
  insert into public.class_sessions values(h.id,(h.snapshot->>'course_id')::uuid,(h.snapshot->>'starts_at')::timestamptz,(h.snapshot->>'ends_at')::timestamptz,
-   h.instructor_id,h.resource_id,(h.snapshot->>'location_id')::uuid,'public','active','open',4,h.final_cents,lower(h.occupied),upper(h.occupied));
- insert into public.landerware_public_orders values(h.id,h.id,'checkout_open',h.expires_at,null,h.checkout_id,null,h.final_cents,h.currency,'native-v1');
- insert into public.landerware_public_order_students
- select h.id, st.ord::integer,null,st.student->>'firstName',st.student->>'email'
- from lw_offer_events.offer_checkout_intake i,
- jsonb_array_elements(i.students) with ordinality st(student,ord) where i.order_id=h.id;
+   h.instructor_id,h.resource_id,(h.snapshot->>'location_id')::uuid,'public','active','open','landerware','lw-class-'||h.id,4,h.final_cents,lower(h.occupied),upper(h.occupied));
+ perform lw_offer_events.project_paid_bls_native_order(h.id,h.id);
  return h.id;
 end$$;
 create function public.native_checkout_finalize_order(id uuid,pi text,e jsonb) returns jsonb language plpgsql as $$
@@ -60,13 +63,14 @@ const settle=async(n,e)=>(await db.query('select lw_offer_events.apply_offer_pai
 const count=async(table)=>(await db.query('select count(*)::integer as n from public.'+table)).rows[0].n;
 test('verified paid after local expiry promotes and seats exactly once',async()=>{
  const e=await setup(1);
+ await assert.rejects(db.query('select lw_offer_events.project_paid_bls_native_order($1,$1)',[uuid(1)]),/native_projection_needs_paid_evidence/);
  assert.equal(await count('class_sessions'),0);
  assert.equal(await count('landerware_public_orders'),0);
  assert.equal(await count('landerware_public_order_students'),0);
  await db.exec("update lw_offer_events.offer_hold set expires_at=now()-interval '1 minute'");
  await assert.rejects(settle(1,{...e,amount_total:14999}),/checkout_evidence_mismatch/);
  const result=await settle(1,e);assert.equal(result.status,'paid');assert.equal(result.classSessionId,uuid(1));assert.equal(await count('registrations'),2);assert.equal(await count('test_receipt'),1);
- assert.deepEqual((await db.query('select first_name,email from public.landerware_public_order_students order by ix')).rows,
+ assert.deepEqual((await db.query('select first_name,email from public.landerware_public_order_students order by email')).rows,
  [{first_name:'Test 0',email:'test0@example.com'},{first_name:'Test 1',email:'test1@example.com'}]);
  assert.equal((await settle(1,e)).idempotentReplay,true);assert.equal(await count('test_receipt'),1);
 });
@@ -92,6 +96,7 @@ test('invalid contacts, unsupported options and browser amounts cannot create a 
  await publish(4);
  await assert.rejects(claim(4,[{...students(1)[0],unitAmount:1}]),/invalid_checkout_student/);
  await assert.rejects(claim(4,[{...students(1)[0],firstName:'   '}]),/invalid_checkout_student/);
+ await assert.rejects(claim(4,[students(1)[0],{...students(1)[0],email:'test0@example.com'}]),/duplicate_checkout_student/);
  await assert.rejects(claim(4,students(1),'not-an-email'),/invalid_checkout_intake/);
  await assert.rejects(claim(4,students(1),'payer@example.com',1),/calendar_offer_price_changed/);
  assert.equal((await db.query('select id from lw_offer_events.offer_hold where id=$1',[uuid(4)])).rows.length,0);
@@ -107,5 +112,24 @@ test('same hold accepts normalized retry, rejects substituted payer and students
    has_table_privilege('authenticated','lw_offer_events.offer_checkout_intake','select') authenticated,
    has_function_privilege('anon','lw_offer_events.claim_offer_checkout_intake(uuid,text,integer,text,text,jsonb)','execute') anon_claim`)).rows[0];
  assert.deepEqual(grants,{anon:false,authenticated:false,anon_claim:false});
+});
+test('paid evidence cannot attach a changed canonical location',async()=>{
+ const e=await setup(6,1);
+ await db.exec(`create function public.test_wrong_room() returns trigger language plpgsql as $$
+ begin new.location_id:='cce15e24-9f0a-4b00-9600-000000000999'; return new; end$$;
+ create trigger test_wrong_room before insert on public.class_sessions for each row execute function public.test_wrong_room();`);
+ assert.equal((await settle(6,e)).status,'payment_review');
+ assert.equal((await db.query('select count(*)::integer n from public.class_sessions where id=$1',[uuid(6)])).rows[0].n,0);
+ assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(6)])).rows[0].n,0);
+ await db.exec('drop trigger test_wrong_room on public.class_sessions');
+});
+test('changed physical capacity cannot be masked by adding back our own hold',async()=>{
+ const e=await setup(7,2);
+ await db.exec(`create function public.test_reduce_capacity() returns trigger language plpgsql as $$
+ begin new.max_students:=1; return new; end$$;
+ create trigger test_reduce_capacity before insert on public.class_sessions for each row execute function public.test_reduce_capacity();`);
+ assert.equal((await settle(7,e)).status,'payment_review');
+ assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(7)])).rows[0].n,0);
+ await db.exec('drop trigger test_reduce_capacity on public.class_sessions');
 });
 test.after(()=>db.close());
