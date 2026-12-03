@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {stripTypeScriptTypes} from 'node:module';
+import {overlaySource} from './hosted-offer-overlay.mjs';
+import {createStagingOfferHandler} from './hosted-offer-staging-bindings.mjs';
 import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
@@ -248,9 +251,33 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
    }).then(result=>{if(result.status==='confirmed')delivered(result);return result;})
  });
+ // Optional exact v16 path: the true webhook supplies signature verification,
+ // then forwards to account readback and the same private PostgreSQL writer.
+ // The fetch double is used only for deterministic synthetic sandbox tests.
+ const sourcePath=process.env.LW_EXACT_V16_SOURCE;
+ let installedHandler;
+ if(sourcePath&&!forward&&!capture){
+   const account='acct_StagingFixture';
+   const bindings=createStagingOfferHandler({enabled:true,stripeAccount:account,
+     sandboxKey:['rk','test','fixture'].join('_'),query:(sql,args)=>db.query(sql,args),
+     fetcher:async (url,opts)=>{
+       assert.equal(opts.method,'GET');
+       const path=new URL(url).pathname;
+       assert.ok(['/v1/account','/v1/checkout/sessions/'+checkoutId].includes(path));
+       return {ok:true,json:async()=>path==='/v1/account'?{id:account,object:'account'}:e};
+     }});
+   const source=await readFile(sourcePath,'utf8');
+   const code=stripTypeScriptTypes(overlaySource(source).split('\n').filter(l=>!l.startsWith('import ')).join('\n'));
+   const dbForSignature={from(table){
+     assert.equal(table,'landerware_integration_secrets');
+     return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{secret_value:secret}})})})};
+   }};
+   Function('Deno','createClient','offerCallback',code)({serve:h=>{installedHandler=h},env:{get:()=>undefined}},()=>dbForSignature,bindings);
+   assert.equal(typeof installedHandler,'function');
+ }
  const server=createServer(async (req,res)=>{
    try{
-     const result=await receiver(new Request(new URL(req.url,'http://127.0.0.1'),{method:req.method,headers:req.headers,
+     const result=await (installedHandler??receiver)(new Request(new URL(req.url,'http://127.0.0.1'),{method:req.method,headers:req.headers,
        ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})}));
      res.writeHead(result.status,Object.fromEntries(result.headers));
      res.end(await result.text());
@@ -274,6 +301,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
    const firstPayment=await notify(); assert.equal(firstPayment.status,200); assert.equal((await firstPayment.json()).status,'confirmed');
    const repeatPayment=await notify(); assert.equal(repeatPayment.status,200); assert.equal((await repeatPayment.json()).status,'confirmed');
+   if(installedHandler) console.log('Exact installed webhook confirmed through private checkout bindings and isolated PostgreSQL; replay did not add a seat.');
    }
  }finally{
    await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));

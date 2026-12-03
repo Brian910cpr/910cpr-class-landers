@@ -212,3 +212,15 @@ Run `node --test hosted-offer-staging-bindings.test.mjs`. The API and database
 are mocked in this suite. No hosted deployment, live credentials, or customer
 traffic changes are included.
 
+### Full loopback rehearsal with the installed webhook
+
+Set both `LW_EXACT_V16_SOURCE` and `LW_VERIFIED_FINALIZER_SQL` to local,
+read-only snapshots and run `node --test rehearse-installed-finalizer.mjs`.
+This connects the exact signature verification code, account-bound Stripe
+response adapter, private hold and settlement bindings, and installed native
+finalizer in one synthetic run. The test drives the offer HTTP handlers,
+rejects a changed signed body, replays a paid event, and verifies one class,
+one seat and one confirmation record. The Stripe API responses are mocked.
+Use the optional embedded PostgreSQL mode for real database and concurrency
+checks. This is not a hosted browser test. Do not commit runtime snapshots or
+connect to a production database for this rehearsal.
