@@ -198,6 +198,9 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(c.amount_total,9500);assert.equal(c.currency,'usd');
    assert.equal(c.status,'complete');assert.equal(c.payment_status,'paid');
  }
+ // Historical captured evidence is $95; new synthetic and forwarded runs use two seats.
+ const seatQuantity=capture?1:2;
+ const expectedTotal=9500*seatQuantity;
  const forward=process.env.LW_STRIPE_FORWARD==='1';
  const intentId=forward?randomUUID():uuid(n);
  if(forward&&capture)throw Error('choose_either_real_delivery_or_captured_replay');
@@ -208,7 +211,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const actual=forward?stripeTestCliProvider(process.env.LW_STRIPE_CLI_BINARY,process.env.LW_STRIPE_CLI_HOME):null;
  let checkoutId=capture?.data.object.id??'cs_test_exactheart';
  const e=capture?.data.object??{id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
-   livemode:false,client_reference_id:intentId,amount_total:9500,currency:'usd',
+   livemode:false,client_reference_id:intentId,amount_total:expectedTotal,currency:'usd',
    metadata:{landerware_order_id:intentId,landerware_offer_order_id:intentId}};
  const scalar=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
  const transport=createOfferCheckoutTransport({
@@ -224,7 +227,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      assert.equal(req.headers.get('stripe-signature'),'fixture-only');return capture??{livemode:false,type:'checkout.session.completed',data:{object:e}};
    },
    stripe:{mode:'test',create:async (params)=>{
-     assert.equal(params.get('line_items[0][price_data][unit_amount]'),'9500');
+     assert.equal(params.get('line_items[0][price_data][unit_amount]'),String(expectedTotal));
      if(actual){const checkout=await actual.create(params,'calendar-offer:'+intentId);checkoutId=checkout.id;return checkout;}
      return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/'+checkoutId};
    },retrieve:actual?actual.retrieve:async()=>e}
@@ -234,9 +237,11 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal((await open.json()).amountCents,9500);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
  const post=await transport.handle(new Request(url,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json'},
-   body:JSON.stringify({intentId:intentId,offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(1)})}));
+   body:JSON.stringify({intentId:intentId,offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(seatQuantity)})}));
  assert.equal(post.status,200);
  const {checkoutUrl}=await post.json();
+ const held=(await db.query('select quantity,final_cents from lw_offer_events.offer_hold where id=$1',[intentId])).rows[0];
+ assert.deepEqual(held,{quantity:seatQuantity,final_cents:expectedTotal});
  if(!forward)assert.equal(checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
  else{assert.equal(new URL(checkoutUrl).origin,'https://checkout.stripe.com');assert.equal(new URL(checkoutUrl).pathname.split('/').at(-1),checkoutId);}
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
@@ -301,18 +306,21 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
    const firstPayment=await notify(); assert.equal(firstPayment.status,200); assert.equal((await firstPayment.json()).status,'confirmed');
    const repeatPayment=await notify(); assert.equal(repeatPayment.status,200); assert.equal((await repeatPayment.json()).status,'confirmed');
-   if(installedHandler) console.log('Exact installed webhook confirmed through private checkout bindings and isolated PostgreSQL; replay did not add a seat.');
+   if(installedHandler) console.log('Exact installed webhook confirmed through private checkout bindings and isolated PostgreSQL; replay did not add duplicate seats.');
    }
  }finally{
    await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
    if(forward){await rm(file,{force:true});const s=await actual.retrieve(checkoutId);
      if(s.status==='open'&&s.payment_status==='unpaid')await actual.expire(checkoutId);}
  }
- assert.equal(await scalar("select count(*)::integer from public.landerware_messages where idempotency_key=$1",
-   ['public-order-paid:'+intentId+':test0@example.com']),1);
+ const notices=(await db.query('select recipient from public.landerware_messages where idempotency_key like $1 and delivery_status=$2 order by recipient',
+   ['public-order-paid:'+intentId+':%','pending'])).rows;
+ assert.deepEqual(notices,students(seatQuantity).map(({email})=>({recipient:email.toLowerCase()})));
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
  assert.equal(await scalar(`select count(*)::integer from public.registrations r
-  join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),1);
+  join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),seatQuantity);
+ const paid=(await db.query('select total,status from public.landerware_public_orders where id=$1',[intentId])).rows[0];
+ assert.deepEqual(paid,{total:expectedTotal,status:'paid'});
  if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after authenticated loopback HTTP delivery and duplicate replay.');
 
 });
