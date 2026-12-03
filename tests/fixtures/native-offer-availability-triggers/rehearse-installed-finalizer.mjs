@@ -34,7 +34,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -107,7 +107,8 @@ test('Heartsaver paid path fails closed without exact verified scope; then uses 
 });
 test('a revoked grant holds the payment for review and writes no new class, seats or email',async()=>{
  const e=await setup(9,1,true);
- await db.query('update lw_offer_events.promotion_grant set revoked_at=now() where offer_id=$1',[offer(9)]);
+ assert.equal((await db.query('select lw_offer_events.withdraw_heartsaver_pilot($1) as withdrew',[offer(9)])).rows[0].withdrew,true);
+ assert.equal((await db.query('select lw_offer_events.withdraw_heartsaver_pilot($1) as withdrew',[offer(9)])).rows[0].withdrew,false);
  assert.equal((await settle(9,e)).status,'payment_review');
  assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(9)])).rows[0].reason,'canonical_promotion_grant_not_current');
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offer(9)])).rows[0].n,0);
@@ -119,5 +120,33 @@ test('a newer overlapping class is detected without opening or replacing it',asy
    from lw_offer_events.bookable_offer where offer_id=$1`,[offer(10)]);
  assert.equal((await settle(10,e)).status,'payment_review');
  assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(10)])).rows[0].reason,'canonical_promotion_occupancy_changed');
+});
+test('calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster',async()=>{
+ const n=11, classStart=new Date(Date.now()+4*86400000).toISOString();
+ await db.query('insert into public.people values($1,$2,true)',[uuid(21+n),'Fixture Instructor']);
+ await db.query('insert into public.resources values($1,$2,4,true)',[uuid(31+n),uuid(14)]);
+ await db.query('update public.instructor_qualifications set instructor_id=$1 where id=$2',[uuid(21+n),uuid(200)]);
+ const rev=(await db.query('select source_revision from lw_offer_events.publication')).rows[0].source_revision;
+ const args=[rev,classStart,uuid(14),uuid(21+n),uuid(31+n)];
+ const sql=`select lw_offer_events.publish_heartsaver_pilot($1,clock_timestamp(),clock_timestamp()+interval '10 min',$2,$3,$4,$5) as offer`;
+ // Stale renderer cannot publish a plausible looking but unclaimable URL.
+ assert.equal((await db.query(sql,[Number(rev)-1,...args.slice(1)])).rows[0].offer,null);
+ const offered=(await db.query(sql,args)).rows[0].offer;
+ assert.match(offered,/^lw-offer-v2-[0-9a-f]{64}$/);
+ const bundle=(await db.query('select web,csv,calendar from lw_offer_events.fresh_publication')).rows[0];
+ assert.equal(bundle.web.offers[0].offerId,offered);
+ assert.equal(bundle.web.offers[0].amountCents,9500);
+ assert.ok(bundle.csv.includes(bundle.web.offers[0].registrationUrl));
+ assert.ok(bundle.calendar.replace(/\r\n /g,'').includes(bundle.web.offers[0].registrationUrl));
+ const argsClaim=[uuid(n),offered,9500,'payer@example.com',JSON.stringify(students(1))];
+ await db.query('select lw_offer_events.claim_offer_checkout_intake($1,$2,$3,$4,null,$5::jsonb)',argsClaim);
+ assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,0);
+ assert.equal((await db.query('select count(*)::integer n from lw_offer_events.fresh_publication')).rows[0].n,0);
+ await db.query('select lw_offer_events.begin_offer_checkout($1)',[uuid(n)]);
+ await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[uuid(n),'cs_test_exactheart']);
+ const e={id:'cs_test_exactheart',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
+   client_reference_id:uuid(n),amount_total:9500,currency:'usd',metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
+ assert.equal((await settle(n,e)).status,'paid');
+ assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
 });
 test.after(()=>db.close());

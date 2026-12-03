@@ -93,3 +93,12 @@ a canonical class plus workspace only during verified paid processing. A
 separate unverified or revoked grant is never sufficient to open a class.
 No live resource configuration, publisher, Stripe endpoint or URLs are
 created by this fixture.
+
+The narrow Heartsaver calendar-to-payment test runs one authoritative-source
+fixture through an atomic publication of web, calendar and CSV, a stable
+offer ID, intake/hold, provider binding, paid session creation and native
+roster/outbox. The publication adapter rejects mixed active course ledgers;
+it is not a production multi-family worker. The published registration URL
+is a contract example, not a deployed route. A production calendar/availability
+worker must invoke the adapter with a real verified revision and call the
+withdrawal hook in the same transaction as new blockers.
