@@ -1,7 +1,7 @@
 -- Staging-only bridge. The canonical writer must already have locked and
 -- attached/promoted the exact held class inside the verified paid transaction.
 -- This module never creates a class or changes existing native orders.
-create function lw_offer_events.project_paid_bls_native_order(
+create function lw_offer_events.project_paid_native_order(
   p_order uuid,p_class uuid
 ) returns void language plpgsql security invoker set search_path='' as $$
 declare
@@ -10,6 +10,12 @@ declare
   a lw_offer_events.offer_checkout_intake;
   v_unit integer;
   v_seats jsonb;
+  v_course_key text;
+  v_profile text;
+  v_public_course text;
+  v_scope_cap integer;
+  v_scope_unit integer;
+  v_scope_instructor uuid;
 begin
   -- Same lock order as apply_offer_paid. Match the installed native finalizer's
   -- class-before-native-order ordering after acquiring the calendar fence.
@@ -33,11 +39,37 @@ begin
     or s.registration_backend is distinct from 'landerware' or s.visibility is distinct from 'public'
     or s.registration_status is distinct from 'open' or coalesce(s.status,'') not in ('scheduled','active')
     or nullif(s.external_class_id,'') is null or s.external_class_id ~ '^[0-9]+$'
-    or not exists(select 1 from public.courses where id=s.course_id and course_key='aha-bls-provider'
-       and registration_profile_key='native_bls_209806_v1')
     then raise exception using errcode='P7501',message='native_projection_session_mismatch'; end if;
-  select * into a from lw_offer_events.offer_checkout_intake where order_id=h.id;
+  select course_key,registration_profile_key into v_course_key,v_profile
+    from public.courses where id=s.course_id;
   v_unit:=(h.snapshot->>'unit_cents')::integer;
+  if v_course_key='aha-bls-provider' and v_profile='native_bls_209806_v1' then
+    v_public_course:='209806';
+  elsif v_course_key='aha-heartsaver-fa-cpr-aed' and v_profile='native_heartsaver_209809_draft'
+        and s.course_id='23dfcfa7-4224-46ed-8d45-64d43d5425db'::uuid then
+    -- Installed by the independent Heartsaver scope migration, deliberately
+    -- disabled until verified. This is not a fallback to the corporate profile.
+    if to_regclass('public.native_heartsaver_full_course_policy') is null
+       or to_regprocedure('public.native_heartsaver_full_course_ready(text,timestamptz)') is null
+       then raise exception using errcode='P7501',message='heartsaver_scope_not_installed'; end if;
+    select p.max_students,p.unit_amount,q.instructor_id into v_scope_cap,v_scope_unit,v_scope_instructor
+      from public.native_heartsaver_full_course_policy p
+      join public.instructor_qualifications q on q.id=p.source_qualification_id
+      join public.locations venue on venue.id=s.location_id and venue.location_key='910cpr-office-shipyard'
+       and venue.scheduling_status='active'
+      where p.public_course_id='209809' and p.course_id=s.course_id
+        and p.profile_key=v_profile and p.scope_id='brian-shipyard-b.v1'
+        and p.enabled and p.verified and p.publication_enabled
+        and public.native_heartsaver_full_course_ready('209809',s.end_at)
+        and s.end_at=s.start_at+make_interval(mins=>p.instruction_minutes)
+        and s.consumption_end_at=s.end_at+make_interval(mins=>p.cleanup_minutes);
+    if not found or s.max_students is null or s.max_students>v_scope_cap
+       or v_scope_instructor is distinct from h.instructor_id or v_scope_unit is distinct from v_unit
+       then raise exception using errcode='P7501',message='heartsaver_scope_not_verified'; end if;
+    v_public_course:='209809';
+  else raise exception using errcode='P7501',message='native_projection_course_not_supported';
+  end if;
+  select * into a from lw_offer_events.offer_checkout_intake where order_id=h.id;
   if not found or jsonb_array_length(a.students)<>h.quantity
     or (select count(distinct st->>'email') from jsonb_array_elements(a.students) st)<>h.quantity
     or v_unit is null or v_unit::bigint*h.quantity<>h.final_cents
@@ -63,9 +95,9 @@ begin
     insert into public.landerware_public_orders(
       id,idempotency_key,external_class_id,class_session_id,course_id,payer_email,payer_phone,status,currency,
       subtotal,discount,total,stripe_checkout_session_id,hold_expires_at,registration_profile_snapshot,checkout_runtime_version)
-    values(h.id,'lw-offer-'||h.id,s.external_class_id,s.id,'209806',a.payer_email,a.payer_phone,'checkout_open',h.currency,
+    values(h.id,'lw-offer-'||h.id,s.external_class_id,s.id,v_public_course,a.payer_email,a.payer_phone,'checkout_open',h.currency,
       h.final_cents,0,h.final_cents,h.checkout_id,h.expires_at,
-      jsonb_build_object('profileKey','native_bls_209806_v1','offerId',h.offer_id),
+      jsonb_build_object('profileKey',v_profile,'offerId',h.offer_id),
       'native-v1');
     insert into public.landerware_public_order_students(
       order_id,first_name,last_name,email,phone,unit_amount,selected_addons,discount,selected_options)
@@ -77,5 +109,5 @@ begin
   end;
 end;
 $$;
-revoke all on function lw_offer_events.project_paid_bls_native_order(uuid,uuid) from public,anon,authenticated;
-grant execute on function lw_offer_events.project_paid_bls_native_order(uuid,uuid) to service_role;
+revoke all on function lw_offer_events.project_paid_native_order(uuid,uuid) from public,anon,authenticated;
+grant execute on function lw_offer_events.project_paid_native_order(uuid,uuid) to service_role;

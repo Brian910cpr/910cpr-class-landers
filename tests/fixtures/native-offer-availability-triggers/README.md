@@ -77,3 +77,10 @@ LW_VERIFIED_FINALIZER_SQL=/path/to/reviewed-finalizer.sql node --test rehearse-i
 Run this only on the disposable in-process database. Success proves native
 order/customer/registration/outbox interoperability, not live authority,
 provider settlement, or a production release.
+
+Heartsaver First Aid/CPR/AED (209809) now uses the same paid-order
+projection as BLS Initial. It is accepted only for the exact canonical course,
+approved instructor, reviewed Shipyard scope, approved price and duration, and
+verified physical capacity. The optional rehearsal also proves the missing
+and disabled scope cases stay in review before a successful synthetic run.
+This is not the corporate Maxim path, CPR/AED-only, blended, or Pediatric.

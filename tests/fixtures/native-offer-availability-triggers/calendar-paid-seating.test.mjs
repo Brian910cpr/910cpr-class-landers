@@ -31,7 +31,7 @@ create function lw_offer_events.prepare_offer_native_order(h lw_offer_events.off
 begin
  insert into public.class_sessions values(h.id,(h.snapshot->>'course_id')::uuid,(h.snapshot->>'starts_at')::timestamptz,(h.snapshot->>'ends_at')::timestamptz,
    h.instructor_id,h.resource_id,(h.snapshot->>'location_id')::uuid,'public','active','open','landerware','lw-class-'||h.id,4,h.final_cents,lower(h.occupied),upper(h.occupied));
- perform lw_offer_events.project_paid_bls_native_order(h.id,h.id);
+ perform lw_offer_events.project_paid_native_order(h.id,h.id);
  return h.id;
 end$$;
 create function public.native_checkout_finalize_order(id uuid,pi text,e jsonb) returns jsonb language plpgsql as $$
@@ -63,7 +63,7 @@ const settle=async(n,e)=>(await db.query('select lw_offer_events.apply_offer_pai
 const count=async(table)=>(await db.query('select count(*)::integer as n from public.'+table)).rows[0].n;
 test('verified paid after local expiry promotes and seats exactly once',async()=>{
  const e=await setup(1);
- await assert.rejects(db.query('select lw_offer_events.project_paid_bls_native_order($1,$1)',[uuid(1)]),/native_projection_needs_paid_evidence/);
+ await assert.rejects(db.query('select lw_offer_events.project_paid_native_order($1,$1)',[uuid(1)]),/native_projection_needs_paid_evidence/);
  assert.equal(await count('class_sessions'),0);
  assert.equal(await count('landerware_public_orders'),0);
  assert.equal(await count('landerware_public_order_students'),0);

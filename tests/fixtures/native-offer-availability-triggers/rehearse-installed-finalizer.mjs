@@ -16,8 +16,8 @@ create table public.native_checkout_generated_sessions(class_session_id uuid,sta
 create table public.landerware_public_order_students(id uuid default gen_random_uuid(), order_id uuid, registration_id uuid, first_name text, last_name text, email text, phone text, unit_amount integer, selected_addons jsonb, discount integer, selected_options jsonb);
 create table public.registrations(id uuid default gen_random_uuid() primary key,class_session_id uuid,status text,customer_id uuid,registration_source text,optional_survey jsonb);
 create table public.customers(id uuid default gen_random_uuid() primary key,first_name text,last_name text,email text,phone text,updated_at timestamptz default now());
-create table public.locations(id uuid primary key,name text,address_line1 text,address_line2 text,city text,state text,postal_code text);
-insert into public.locations values('cce15e24-9f0a-4b00-9600-000000000014','Staging Test Location','123 Example St',null,'Wilmington','NC','00000');
+create table public.locations(id uuid primary key,name text,address_line1 text,address_line2 text,city text,state text,postal_code text,location_key text,scheduling_status text);
+insert into public.locations values('cce15e24-9f0a-4b00-9600-000000000014','Staging Test Location','123 Example St',null,'Wilmington','NC','00000','910cpr-office-shipyard','active');
 create table public.product_inventory_units(id uuid default gen_random_uuid(),public_order_student_id uuid,product_id uuid,status text,reserved_for_registration_id uuid,exposed_at timestamptz,fulfilled_at timestamptz,public_order_hold_expires_at timestamptz,updated_at timestamptz);
 create function public.landerware_public_seat_state(session_id uuid) returns jsonb language sql as $$
  select jsonb_build_object('remaining',max_students-(select count(*) from public.registrations where class_session_id=session_id))
@@ -36,7 +36,7 @@ create function lw_offer_events.prepare_offer_native_order(h lw_offer_events.off
 begin
  insert into public.class_sessions values(h.id,(h.snapshot->>'course_id')::uuid,(h.snapshot->>'starts_at')::timestamptz,(h.snapshot->>'ends_at')::timestamptz,
    h.instructor_id,h.resource_id,(h.snapshot->>'location_id')::uuid,'public','active','open','landerware','lw-class-'||h.id,4,h.final_cents,lower(h.occupied),upper(h.occupied));
- perform lw_offer_events.project_paid_bls_native_order(h.id,h.id);
+ perform lw_offer_events.project_paid_native_order(h.id,h.id);
  return h.id;
 end$$;
 `);
@@ -51,18 +51,19 @@ async function publish(n){
  await db.query(`update lw_offer_events.bookable_offer set source_revision=(select source_revision from lw_offer_events.publication) where offer_id=$1`,[offer(n)]);
  await db.exec(`update lw_offer_events.publication set published_revision=source_revision,valid_until=now()+interval '5 min'`);
 }
-async function setup(n,nSeats=2){
+async function setup(n,nSeats=2,heartsaver=false){
  await publish(n);
- await claim(n,students(nSeats));
+ if(heartsaver) await db.query("update lw_offer_events.bookable_offer set course_id='23dfcfa7-4224-46ed-8d45-64d43d5425db',unit_cents=9500,occupied_until=ends_at+interval '30 minutes' where offer_id=$1",[offer(n)]);
+ await claim(n,students(nSeats),'PAYER@Example.com',heartsaver?9500:7500);
  await db.query('select lw_offer_events.begin_offer_checkout($1)',[uuid(n)]);
  await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[uuid(n),'cs_test_held'+n]);
- return {id:'cs_test_held'+n,payment_intent:'pi_paid'+n,mode:'payment',status:'complete',payment_status:'paid',client_reference_id:uuid(n),amount_total:7500*nSeats,currency:'usd',metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
+ return {id:'cs_test_held'+n,payment_intent:'pi_paid'+n,mode:'payment',status:'complete',payment_status:'paid',client_reference_id:uuid(n),amount_total:(heartsaver?9500:7500)*nSeats,currency:'usd',metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
 }
 const settle=async(n,e)=>(await db.query('select lw_offer_events.apply_offer_paid($1,$2) as result',[uuid(n),e])).rows[0].result;
 const count=async(table)=>(await db.query('select count(*)::integer as n from public.'+table)).rows[0].n;
 test('verified paid after local expiry promotes and seats exactly once',async()=>{
  const e=await setup(1);
- await assert.rejects(db.query('select lw_offer_events.project_paid_bls_native_order($1,$1)',[uuid(1)]),/native_projection_needs_paid_evidence/);
+ await assert.rejects(db.query('select lw_offer_events.project_paid_native_order($1,$1)',[uuid(1)]),/native_projection_needs_paid_evidence/);
  assert.equal(await count('class_sessions'),0);
  assert.equal(await count('landerware_public_orders'),0);
  assert.equal(await count('landerware_public_order_students'),0);
@@ -73,5 +74,30 @@ test('verified paid after local expiry promotes and seats exactly once',async()=
  [{first_name:'Test 0',email:'test0@example.com'},{first_name:'Test 1',email:'test1@example.com'}]);
  assert.equal((await db.query("select count(*)::integer n from public.landerware_messages where template_key='retail-paid-confirmation-v3' and delivery_status='pending'")).rows[0].n,2);
  assert.equal((await settle(1,e)).idempotentReplay,true);assert.equal(await count('test_receipt'),1);
+});
+test('Heartsaver paid path fails closed without exact verified scope; then uses the same native writer',async()=>{
+ await db.exec(`insert into public.courses values
+    ('23dfcfa7-4224-46ed-8d45-64d43d5425db','aha-heartsaver-fa-cpr-aed','native_heartsaver_209809_draft','AHA Heartsaver First Aid CPR AED')`);
+ const e=await setup(8,1,true);
+ assert.equal((await settle(8,e)).status,'payment_review');
+ assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(8)])).rows[0].reason,'heartsaver_scope_not_installed');
+ assert.equal(await count('class_sessions'),1,'unapproved payment cannot leave a class');
+ // Synthetic authority only; matches the narrow interface to the separate
+ // independently tested Heartsaver scope migration, not a go-live fixture.
+ await db.exec(`
+  create table public.instructor_qualifications(id uuid primary key,instructor_id uuid);
+  create table public.native_heartsaver_full_course_policy(public_course_id text,course_id uuid,profile_key text,scope_id text,max_students integer,unit_amount integer,source_qualification_id uuid,enabled boolean,verified boolean,publication_enabled boolean,instruction_minutes integer,cleanup_minutes integer);
+  create function public.native_heartsaver_full_course_ready(text,timestamptz) returns boolean language sql as $$select $1='209809' and $2>now()$$;
+ `);
+ await db.query('insert into public.instructor_qualifications values($1,$2)',[uuid(200),uuid(28)]);
+ await db.query(`insert into public.native_heartsaver_full_course_policy values
+  ('209809','23dfcfa7-4224-46ed-8d45-64d43d5425db','native_heartsaver_209809_draft','brian-shipyard-b.v1',4,9500,$1,true,true,false,120,30)`,[uuid(200)]);
+ assert.equal((await settle(8,e)).status,'payment_review');
+ assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(8)])).rows[0].reason,'heartsaver_scope_not_verified');
+ await db.exec('update public.native_heartsaver_full_course_policy set publication_enabled=true');
+ const result=await settle(8,e);assert.equal(result.status,'paid');
+ assert.deepEqual((await db.query('select course_id,total,status from public.landerware_public_orders where id=$1',[uuid(8)])).rows[0],{course_id:'209809',total:9500,status:'paid'});
+ assert.equal((await db.query("select count(*)::integer n from public.landerware_messages where idempotency_key=$1 and subject like '%Heartsaver%'",['public-order-paid:'+uuid(8)+':test0@example.com'])).rows[0].n,1);
+ assert.equal((await settle(8,e)).idempotentReplay,true);
 });
 test.after(()=>db.close());
