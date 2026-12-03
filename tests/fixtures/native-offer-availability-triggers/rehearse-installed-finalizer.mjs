@@ -2,14 +2,15 @@ import test from 'node:test';
 import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
+import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
 import assert from 'node:assert/strict';
-import {readFile, mkdtemp, rm} from 'node:fs/promises';
+import {readFile, writeFile, mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {randomBytes, randomInt, createHmac} from 'node:crypto';
+import {randomBytes, randomInt, createHmac, randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {PGlite} from '@electric-sql/pglite';
 const uuid=n=>'cce15e24-9f0a-4b00-9600-'+String(n).padStart(12,'0');
@@ -150,7 +151,7 @@ test('a newer overlapping class is detected without opening or replacing it',asy
  assert.equal((await settle(10,e)).status,'payment_review');
  assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(10)])).rows[0].reason,'canonical_promotion_grant_not_current');
 });
-test('calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster',async()=>{
+test('calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster',{timeout:270000},async()=>{
  const n=11, classStart=new Date(Date.now()+4*86400000).toISOString();
  await db.query('insert into public.people values($1,$2,true)',[uuid(21+n),'Fixture Instructor']);
  await db.query('insert into public.resources values($1,$2,4,true)',[uuid(31+n),uuid(14)]);
@@ -194,10 +195,18 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(c.amount_total,9500);assert.equal(c.currency,'usd');
    assert.equal(c.status,'complete');assert.equal(c.payment_status,'paid');
  }
- const checkoutId=capture?.data.object.id??'cs_test_exactheart';
+ const forward=process.env.LW_STRIPE_FORWARD==='1';
+ const intentId=forward?randomUUID():uuid(n);
+ if(forward&&capture)throw Error('choose_either_real_delivery_or_captured_replay');
+ const port=forward?Number(process.env.LW_STRIPE_FORWARD_PORT||42723):0;
+ const file=process.env.LW_STRIPE_TEST_URL_FILE;
+ if(forward&&(!Number.isSafeInteger(port)||port<1024||port>65535||!file||!process.env.LW_STRIPE_FORWARD_SECRET))
+   throw Error('missing_forwarding_test_configuration');
+ const actual=forward?stripeTestCliProvider(process.env.LW_STRIPE_CLI_BINARY,process.env.LW_STRIPE_CLI_HOME):null;
+ let checkoutId=capture?.data.object.id??'cs_test_exactheart';
  const e=capture?.data.object??{id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
-   livemode:false,client_reference_id:uuid(n),amount_total:9500,currency:'usd',
-   metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
+   livemode:false,client_reference_id:intentId,amount_total:9500,currency:'usd',
+   metadata:{landerware_order_id:intentId,landerware_offer_order_id:intentId}};
  const scalar=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
  const transport=createOfferCheckoutTransport({
    siteOrigin,admitRequest:async()=>true,
@@ -207,32 +216,37 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    beginCreation:v=>scalar('select to_jsonb(lw_offer_events.begin_offer_checkout($1))',[v]),
    bindCheckout:(v,id)=>scalar('select lw_offer_events.bind_offer_checkout($1,$2)',[v,id]),
    loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
-   applyPaid:x=>settle(n,x.providerEvidence),
+   applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence]),
    verifyWebhook:async req=>{
      assert.equal(req.headers.get('stripe-signature'),'fixture-only');return capture??{livemode:false,type:'checkout.session.completed',data:{object:e}};
    },
    stripe:{mode:'test',create:async (params)=>{
      assert.equal(params.get('line_items[0][price_data][unit_amount]'),'9500');
+     if(actual){const checkout=await actual.create(params,'calendar-offer:'+intentId);checkoutId=checkout.id;return checkout;}
      return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/'+checkoutId};
-   },retrieve:async()=>e}
+   },retrieve:actual?actual.retrieve:async()=>e}
  });
  const open=await transport.handle(new Request(url+'?offer='+offered));
  assert.equal(open.status,200);
  assert.equal((await open.json()).amountCents,9500);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
  const post=await transport.handle(new Request(url,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json'},
-   body:JSON.stringify({intentId:uuid(n),offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(1)})}));
- assert.equal(post.status,200);assert.equal((await post.json()).checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
+   body:JSON.stringify({intentId:intentId,offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(1)})}));
+ assert.equal(post.status,200);
+ const {checkoutUrl}=await post.json();
+ if(!forward)assert.equal(checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
+ else{assert.equal(new URL(checkoutUrl).origin,'https://checkout.stripe.com');assert.equal(new URL(checkoutUrl).pathname.split('/').at(-1),checkoutId);}
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
- const secret='whsec_'+randomBytes(32).toString('hex');
+ const secret=forward?process.env.LW_STRIPE_FORWARD_SECRET:'whsec_'+randomBytes(32).toString('hex');
+ let delivered; const arrived=new Promise(resolve=>{delivered=resolve;});
  const receiver=createStripeSignedTestReceiver({signingSecret:secret,
-   scope:async scope=>scope.checkoutId===checkoutId&&scope.holdId===uuid(n)&&scope.account===null,
-   report:id=>reportOfferPayment(id,{
-     stripe:{retrieve:async()=>e},
+   scope:async scope=>scope.checkoutId===checkoutId&&scope.holdId===intentId&&scope.account===null,
+   report:async id=>reportOfferPayment(id,{
+     stripe:{retrieve:actual?actual.retrieve:async()=>e},
      loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
-     applyPaid:x=>settle(n,x.providerEvidence)
-   })
+     applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
+   }).then(result=>{if(result.status==='confirmed')delivered(result);return result;})
  });
  const server=createServer(async (req,res)=>{
    try{
@@ -241,10 +255,17 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      res.writeHead(result.status,Object.fromEntries(result.headers));
      res.end(await result.text());
    }catch { res.writeHead(500).end(); }
- }).listen(0,'127.0.0.1');
+ }).listen(port,'127.0.0.1');
  try{
    await once(server,'listening');
    const endpoint='http://127.0.0.1:'+server.address().port+'/webhooks/stripe/test-offer';
+   if(forward){
+     await writeFile(file,JSON.stringify({checkoutUrl,checkoutId})+'\n',{mode:0o600,flag:'wx'});
+     let timer;try{
+       const result=await Promise.race([arrived,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('sandbox_forwarding_timed_out')),210000);})]);
+       assert.equal(result.status,'confirmed');console.log('Actual signed Stripe notice arrived automatically and confirmed the isolated test order.');
+     }finally{clearTimeout(timer);}
+   }else{
    const body=JSON.stringify(capture??{livemode:false,type:'checkout.session.completed',data:{object:e}});
    const t=Math.floor(Date.now()/1000);
    const sig=createHmac('sha256',secret).update(t+'.').update(body).digest('hex');
@@ -253,9 +274,14 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
    const firstPayment=await notify(); assert.equal(firstPayment.status,200); assert.equal((await firstPayment.json()).status,'confirmed');
    const repeatPayment=await notify(); assert.equal(repeatPayment.status,200); assert.equal((await repeatPayment.json()).status,'confirmed');
- }finally{ await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve())); }
+   }
+ }finally{
+   await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
+   if(forward){await rm(file,{force:true});const s=await actual.retrieve(checkoutId);
+     if(s.status==='open'&&s.payment_status==='unpaid')await actual.expire(checkoutId);}
+ }
  assert.equal(await scalar("select count(*)::integer from public.landerware_messages where idempotency_key=$1",
-   ['public-order-paid:'+uuid(n)+':test0@example.com']),1);
+   ['public-order-paid:'+intentId+':test0@example.com']),1);
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
  assert.equal(await scalar(`select count(*)::integer from public.registrations r
   join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),1);
