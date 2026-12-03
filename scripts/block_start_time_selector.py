@@ -750,6 +750,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "instructor": session.get("lead_instructor_name") or UNKNOWN,
             "course_title": session.get("course_name") or "Canonical class",
             "source_file": "canonical_class_sessions",
+            "visibility": session.get("visibility"),
             "source_event_id": session.get("canonical_session_id"),
             "external_class_id": session.get("external_class_id"),
             "course_id": session.get("course_id") or session.get("external_course_id"),
@@ -1544,3 +1545,4 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
         "rejectionReasonCounts": dict(rejected_counts.most_common()),
     }
     return resolve_selector_payload(payload)
+

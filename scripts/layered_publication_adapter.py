@@ -22,6 +22,15 @@ def active(policy):
     return policy.get("mode") == "active_local_v2"
 
 
+def _private(source):
+    return str(source.get("visibility") or "").strip().lower() in {"private", "internal"}
+
+
+def _identities(source):
+    return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
+            if value is not None and str(value).strip()}
+
+
 def project_sources(rows, course_metadata):
     """Read-only durable projection. Unknown counts stay unknown; zero is explicit.
 
@@ -29,8 +38,15 @@ def project_sources(rows, course_metadata):
     does not reconcile source identities, infer headcounts, or write registrations.
     """
     result = []
+    # Reconcile privacy only by exact canonical IDs/aliases. Do not infer
+    # that another appointment is private from a similar time or location.
+    private_ids = {ident for row in rows
+                   if row.get("source_file") == "canonical_class_sessions" and _private(row)
+                   for ident in _identities(row)}
     for original in rows:
         row = deepcopy(original)
+        if _identities(row) & private_ids:
+            row["visibility"] = "private"
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
         try:
@@ -218,13 +234,18 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # Never retire a source record. Confirmed-zero booking choices are retired
     # only from this projection; their occupied interval remains in calculation.
     counts = {}
+    private_ids = {identity for source in calculation["projected_sources"] if _private(source)
+                   for identity in _identities(source)}
     for source in calculation["projected_sources"]:
         for identity in [source.get("source_event_id"), source.get("external_class_id")]:
             if identity is not None and str(identity) not in counts:
                 counts[str(identity)] = source
     for original in seated_offers:
-        source = counts.get(str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId")))
-        if source and source.get("count_available") is True and source.get("active_registration_count") == 0:
+        identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
+        source = counts.get(identity)
+        if _private(original) or identity in private_ids:
+            rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
+        elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
         else:
             accepted.append(deepcopy(original))
@@ -236,11 +257,11 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     def instructor_key(name):
         key = str(name or '').strip().casefold()
         return 'brian ennis' if key == 'brian' else key
-    # Class occupancy comes from every program, not just the page's selected
-    # courses. A second calendar gap does not reset an instructor's anchored day.
+    # Public/unknown course occupancy still preserves existing anchor policy.
+    # A verified private commitment has already blocked its actual interval.
     anchored_days = set()
     for source in calculation['projected_sources']:
-        if (source.get('course_id') and source.get('start') and source.get('end') and
+        if (not _private(source) and source.get('course_id') and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
             anchored_days.add((aware(source['start']).date().isoformat(),
                                instructor_key(source.get('instructor'))))
@@ -319,3 +340,4 @@ def finalize(payload, now=None):
     result["rejectedCourseStartTimes"] = public_rejection_diagnostics(
         result.get("rejectedCourseStartTimes", []))
     return result
+

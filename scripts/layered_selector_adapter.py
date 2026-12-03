@@ -128,6 +128,10 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
+        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal"}
+                and kind in {"paid", "seated", "planted"}):
+            kind = "commitment"
+            cid = ""  # Not public course inventory; keep the same occupied interval.
         if isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
@@ -163,3 +167,4 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     report["room_hours_policy"] = policy["owner_room_hours_evidence"]
     report["manual_overlap_resources"] = sorted(manual)
     return report
+

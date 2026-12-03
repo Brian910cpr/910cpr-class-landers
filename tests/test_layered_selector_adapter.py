@@ -146,6 +146,38 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertIsNone(evaluate_candidate_session(course,self.at('09:30'),[shift],
                                                        dict(config, automatic_travel_buffers=True))[0])
 
+    def test_private_class_blocks_interval_but_does_not_block_same_course_on_that_day(self):
+        self.add('12:00', '14:30', '209806', active_registration_count=1, visibility='private')
+        report = self.report('08:00', '18:00', 10)
+        self.assertEqual(report['seated_offers'], [])
+        self.assertIn('08:00', self.starts(report, '209806'))
+        self.assertIn('14:30', self.starts(report, '209806'))
+        self.assertNotIn('12:00', self.starts(report, '209806'))
+        self.busy[0]['visibility'] = 'public'
+        self.assertEqual(len(self.report('08:00', '18:00', 10)['seated_offers']), 1)
+
+    def test_private_offsite_class_keeps_travel_and_leaves_unrelated_hours(self):
+        self.busy = [dict(start=self.at('08:00'), end=self.at('10:30'), instructor='Brian',
+            course_id='209806', location='Synthetic offsite venue', visibility='private',
+            source_file='canonical_class_sessions', active_registration_count=1)]
+        room = self.policy['primary_resource']
+        travel = {room+'->Synthetic offsite venue':30, 'Synthetic offsite venue->'+room:30}
+        report = build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+            self.at('00:00',1), lambda w:(self.at('07:00'),self.at('16:00')),
+            lambda w,c:False, travel_minutes=travel)
+        self.assertFalse(report['seated_offers'])
+        starts = self.starts(report, '209806')
+        self.assertTrue(starts)
+        self.assertTrue(all(start >= '11:00' for start in starts))
+
+    def test_private_anchor_promotion_is_not_public_even_when_registered(self):
+        from scripts.anchor_state import anchor_promotion_reason
+        row = dict(demand_basis='canonical_active_registrations', active_registration_count=1,
+                   visibility='private')
+        self.assertFalse(anchor_promotion_reason(row))
+        self.assertEqual(anchor_promotion_reason(dict(row, visibility='public')),
+                         'canonical_active_registration')
+
     def test_missing_travel_fails_closed_not_no_travel_assumption(self):
         self.busy=[dict(start=self.at('09:00'),end=self.at('11:00'),instructor='Brian',
                         location='offsite',source_file='canonical_class_sessions')]
@@ -222,3 +254,4 @@ class LayeredAdapterTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
