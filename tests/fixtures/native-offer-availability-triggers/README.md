@@ -153,3 +153,14 @@ eligible. Three attempts back off; exhausted or permanent failures remain for
 manual review. No retry creates a new payment, expires a hold, or releases seats.
 The worker requires a private scheduler and an operator alert for exhausted
 reviews before production use; no schedule or route is deployed here.
+
+### Optional real Stripe sandbox readback and expiry
+
+With a dedicated, authorized Stripe sandbox, provide `LW_STRIPE_SANDBOX_KEY`
+through the secret environment and run `node --test rehearse-stripe-sandbox-expiry.mjs`.
+The test rejects live keys and live Checkout Session IDs before requesting
+Stripe. It uses a synthetic $95 hold, verifies the exact open session is
+reused, expires it, and confirms no payment. It sends no customer data. It
+uses an in-memory hold and does not prove paid settlement, a real customer
+seat, or live scheduling authority. Without a test key the case skips;
+never count a skip as a passing sandbox test. Production is not involved.
