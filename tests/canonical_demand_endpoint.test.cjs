@@ -357,3 +357,45 @@ test('additive endpoint keeps exact retirement response and retains occupancy on
     assert.deepEqual((await response.json()).retired_session_sources,fail?[]:[{external_class_id:'80001',start_at:'2026-11-01T15:00:00Z'}]);
   }
 });
+
+test('protected commitment contract preserves numeric manual occupancy without public roster proof', () => {
+  const row={id:'manual',status:'scheduled',registration_backend:'landerware',
+    source:'landerware_public_offer',external_class_id:'80003',visibility:'private',
+    registration_status:'closed',registrations:[{status:'registered',registration_source:'manual'}]};
+  const p=api.projectDemand(row);
+  assert.equal(p.operational_commitment_state,'unverified_external_hard_only');
+  assert.equal(p.canonical_recorded_registration_count,1);
+  assert.equal(p.active_registration_count,null);
+  assert.equal(p.operational_has_active_seat,false);
+  assert.equal(p.visibility,'private');
+  assert.equal(api.projectDemand({...row,external_class_id:null}).operational_commitment_state,'attested_active');
+  assert.equal(api.projectDemand({...row,status:'canceled'}).operational_commitment_state,'non_live');
+  assert.equal(api.projectDemand({...row,registrations:null}).operational_commitment_state,'unknown_relationship');
+  const pending=api.projectDemand({...row,registrations:[
+    {status:'active',canceled_at:'2026-01-01T12:00:00Z'},
+    {status:'payment_pending'}, {status:'payment_pending',canceled_at:'2026-01-01T12:00:00Z'}
+  ]});
+  assert.equal(pending.operational_commitment_state,'empty');
+  assert.equal(pending.canonical_recorded_registration_count,0);
+  assert.equal(pending.pending_payment_registration_count,1);
+  assert.equal(pending.operational_has_active_seat,false);
+});
+
+test('joined identity is explicit, conservative, and never inferred from a label', () => {
+  const row={status:'scheduled',lead_instructor_id:'person-a',
+    people:{id:'person-a',active:true,display_name:'Example Instructor',enrollware_instructor_id:123},
+    source_instructor_label:' example  instructor ',locations:{name:'Office'},
+    source_location_label:'Intake Office',registrations:[]};
+  const project=change=>api.projectDemand({...row,...change});
+  assert.equal(project({}).lead_instructor_identity.status,'verified');
+  assert.equal(project({}).lead_instructor_identity.catalog_external_id,'123');
+  assert.equal(project({}).canonical_location_name,'Office');
+  assert.equal(project({}).location_name,'Intake Office');
+  for (const change of [{source_instructor_label:'Different Person'},{lead_instructor_id:'person-b'},
+    {people:{...row.people,active:false}},{people:{...row.people,enrollware_instructor_id:null}},
+    {lead_instructor_id:null}]) {
+    assert.equal(project(change).lead_instructor_identity.status,'unresolved');
+    assert.equal(project(change).lead_instructor_identity.catalog_external_id,null);
+  }
+  assert.equal(project({lead_instructor_id:null,source_instructor_label:null}).lead_instructor_identity.status,'unassigned');
+});

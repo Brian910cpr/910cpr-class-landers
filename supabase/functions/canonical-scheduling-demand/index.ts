@@ -43,6 +43,20 @@ function catalogCourseId(value: unknown): string | null {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value) ? value : null;
 }
 
+function joinedLeadIdentity(row: any) {
+  if (!row.lead_instructor_id) return {
+    status: row.source_instructor_label ? "unresolved" : "unassigned", catalog_external_id: null,
+  };
+  const external = catalogCourseId(row.people?.enrollware_instructor_id);
+  const normalized = (value: unknown) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
+  const label = normalized(row.source_instructor_label);
+  const joined = normalized(row.people?.display_name);
+  const labelCompatible = !label || (!!joined && label === joined);
+  return row.people?.id === row.lead_instructor_id && row.people?.active === true && external && labelCompatible
+    ? { status: "verified", catalog_external_id: external }
+    : { status: "unresolved", catalog_external_id: null };
+}
+
 export function projectDemand(row: any) {
   const now = new Date();
   const lifecycleActive = (item: any) => ACTIVE.has(item.status) && item.canceled_at == null;
@@ -95,6 +109,14 @@ export function projectDemand(row: any) {
           && proof.active_registration_count > 0) || nativeCommittedSeat || confirmedEmailIntakeSeat);
   const operationalHasStaleCommitment = ["scheduled", "active"].includes(row.status)
     && !operationalHasActiveSeat && staleExactCommitment;
+  // Keep every positive local relationship visible to the protected geometry probe,
+  // but do not elevate an unverified external roster to current demand.
+  const operationalCommitmentState = !["scheduled", "active"].includes(row.status) ? "non_live"
+    : registrations == null ? "unknown_relationship"
+    : registrations.length === 0 ? "empty"
+    : operationalHasActiveSeat ? "attested_active"
+    : operationalHasStaleCommitment ? "stale_external_hard_only"
+    : "unverified_external_hard_only";
   const workspaces = row.landerware_sessions || [];
   const workspace = workspaces.length === 1 ? workspaces[0] : null;
   const workspaceStatus = !workspaces.length ? "missing" : !workspace
@@ -112,7 +134,9 @@ export function projectDemand(row: any) {
     consumption_end_at: row.consumption_end_at,
     location_id: row.location_id,
     location_name: row.source_location_label || row.locations?.name || null,
+    canonical_location_name: row.locations?.name || null,
     lead_instructor_id: row.lead_instructor_id,
+    lead_instructor_identity: joinedLeadIdentity(row),
     lead_instructor_name: row.source_instructor_label || row.people?.display_name || null,
     course_name: row.courses?.name || null,
     visibility: row.visibility,
@@ -122,8 +146,12 @@ export function projectDemand(row: any) {
     workspace_session_id: workspace?.id || null,
     // Operational demand is not proof of public joinability or total roster size.
     operational_has_active_seat: operationalHasActiveSeat,
+    operational_commitment_state: operationalCommitmentState,
     // A prior exact roster can reserve time, but must never create current paid-seat gravity.
     operational_has_stale_commitment: operationalHasStaleCommitment,
+    pending_payment_registration_count: Array.isArray(row.registrations)
+      ? row.registrations.filter((item: any) => item.status === "payment_pending" && item.canceled_at == null).length
+      : null,
     canonical_recorded_registration_count: registrations?.length ?? null,
     source: row.source,
     session_status: row.status,
@@ -140,7 +168,7 @@ export async function loadDemand(start: string, stop: string) {
     "consumption_start_at", "consumption_end_at", "source_location_label", "source_instructor_label", "visibility", "registration_status",
     "courses!class_sessions_course_id_fkey(course_key,name,enrollware_course_id)",
     "locations!class_sessions_location_id_fkey(name)",
-    "people!class_sessions_lead_instructor_id_fkey(display_name)",
+    "people!class_sessions_lead_instructor_id_fkey(id,display_name,active,enrollware_instructor_id)",
     "landerware_sessions!landerware_sessions_class_session_id_fkey(id,starts_at,ends_at)",
     "registrations!registrations_class_session_id_fkey(status,external_registration_id,registration_source,canceled_at)",
   ].join(",");
