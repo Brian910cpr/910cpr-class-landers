@@ -5,9 +5,18 @@ const INTENT=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const CHECKOUT=/^\/c\/pay\/cs_test_[a-zA-Z0-9]+\/?$/;
 const ENDPOINT='/api/offer-checkout/';
 
+// Calendar links use the same session query parameter as the existing
+// registration page. The old offer alias is accepted only by this isolated
+// fixture so earlier test links still work; never combine the two.
+export function previewOfferId(search) {
+ const entries=[...new URLSearchParams(search)];
+ const [key,offer]=entries[0]||[];
+ if(entries.length!==1 || !['session','offer'].includes(key) || !OFFER.test(offer??''))
+   throw Error('Choose a test offer from the preview calendar.');
+ return offer;
+}
 export async function previewQuote(search, request=fetch) {
- const params=new URLSearchParams(search), offer=params.get('offer');
- if(!OFFER.test(offer??'') || [...params].length!==1) throw Error('Choose a test offer from the preview calendar.');
+ const offer=previewOfferId(search);
  const response=await request(ENDPOINT+'?offer='+encodeURIComponent(offer),{cache:'no-store'});
  if(!response.ok) throw Error('This test time is no longer available.');
  const q=await response.json();
@@ -50,7 +59,7 @@ function replaceBetween(source,first,last,change) {
 export function renderOfferPreview(source){
  let s=replaceBetween(source,"const API=","const esc=",[
   "import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';",
-  "const app=document.getElementById('app'),params=new URLSearchParams(location.search),sessionId=params.get('offer')||'';",
+  "const app=document.getElementById('app'),params=new URLSearchParams(location.search),sessionId=params.get('session')||params.get('offer')||'';",
   ""
  ].join('\n'));
  s=replaceExact(s,'<script>\nimport {previewQuote','<script type="module">\nimport {previewQuote');
