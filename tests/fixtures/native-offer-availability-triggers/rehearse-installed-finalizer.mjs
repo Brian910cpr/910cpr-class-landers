@@ -171,8 +171,26 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.ok(bundle.csv.includes(bundle.web.offers[0].registrationUrl));
  assert.ok(bundle.calendar.replace(/\r\n /g,'').includes(bundle.web.offers[0].registrationUrl));
  const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
- const checkoutId='cs_test_exactheart';
- const e={id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
+ // This option replays sanitized operator-captured test evidence only.
+ // It does not assert network delivery, verify a provider signature here,
+ // or call the provider. The checkout create adapter is still a fixture.
+ const capturedPath=process.env.LW_CAPTURED_STRIPE_TEST_EVENT;
+ const capture=capturedPath?JSON.parse(await readFile(capturedPath,'utf8')):null;
+ if(capture){
+   const c=capture.data?.object;
+   assert.ok(/^evt_[a-zA-Z0-9]+$/.test(capture.id));
+   assert.equal(capture.type,'checkout.session.completed');
+   assert.equal(capture.livemode,false);assert.equal(c?.livemode,false);
+   assert.ok(/^cs_test_[a-zA-Z0-9]+$/.test(c.id));
+   assert.ok(/^pi_[a-zA-Z0-9]+$/.test(c.payment_intent));
+   assert.equal(c.client_reference_id,uuid(n));
+   assert.equal(c.metadata?.landerware_order_id,uuid(n));
+   assert.equal(c.metadata?.landerware_offer_order_id,uuid(n));
+   assert.equal(c.amount_total,9500);assert.equal(c.currency,'usd');
+   assert.equal(c.status,'complete');assert.equal(c.payment_status,'paid');
+ }
+ const checkoutId=capture?.data.object.id??'cs_test_exactheart';
+ const e=capture?.data.object??{id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
    livemode:false,client_reference_id:uuid(n),amount_total:9500,currency:'usd',
    metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
  const scalar=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
@@ -186,11 +204,11 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
    applyPaid:x=>settle(n,x.providerEvidence),
    verifyWebhook:async req=>{
-     assert.equal(req.headers.get('stripe-signature'),'fixture-only');return {livemode:false,type:'checkout.session.completed',data:{object:e}};
+     assert.equal(req.headers.get('stripe-signature'),'fixture-only');return capture??{livemode:false,type:'checkout.session.completed',data:{object:e}};
    },
    stripe:{mode:'test',create:async (params)=>{
      assert.equal(params.get('line_items[0][price_data][unit_amount]'),'9500');
-     return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/cs_test_exactheart'};
+     return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/'+checkoutId};
    },retrieve:async()=>e}
  });
  const open=await transport.handle(new Request(url+'?offer='+offered));
@@ -199,7 +217,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
  const post=await transport.handle(new Request(url,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json'},
    body:JSON.stringify({intentId:uuid(n),offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(1)})}));
- assert.equal(post.status,200);assert.match((await post.json()).checkoutUrl,/cs_test_exactheart/);
+ assert.equal(post.status,200);assert.equal((await post.json()).checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
  const notify=()=>transport.callback(new Request(siteOrigin+'/webhooks/stripe/',{method:'POST',headers:{'stripe-signature':'fixture-only'},body:'fixture'}));
@@ -208,6 +226,10 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(await scalar("select count(*)::integer from public.landerware_messages where idempotency_key=$1",
    ['public-order-paid:'+uuid(n)+':test0@example.com']),1);
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
+ assert.equal(await scalar(`select count(*)::integer from public.registrations r
+  join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),1);
+ if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after replay.');
+
 });
 test.after(()=>db.close?.());
 test('operational blocker fences an in-flight publication without touching unrelated grants; rollback restores the fence',async()=>{
