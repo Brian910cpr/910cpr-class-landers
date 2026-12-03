@@ -22,7 +22,7 @@ test('verified Stripe completion must produce an actual class before confirmatio
  const paid={...checkout,status:'complete',payment_status:'paid',payment_intent:'pi_example1'};
  const d={stripe:{retrieve:async()=>paid},loadHeldOrder:async()=>({...order,checkout_id:checkoutId}),
   applyPaid:async p=>{assert.equal(p.orderId,id);assert.equal(p.amountCents,7500); assert.equal(p.providerEvidence.metadata.landerware_order_id,id);return {status:'paid'}}};
- assert.equal((await reportOfferPayment(checkoutId,d)).status,'payment_review');
+ await assert.rejects(reportOfferPayment(checkoutId,d),/settlement_not_confirmed/);
  d.applyPaid=async()=>({status:'paid',classSessionId:'cce15e24-9f0a-4b00-9600-000000000002'});
  assert.equal((await reportOfferPayment(checkoutId,d)).status,'confirmed');
  d.loadHeldOrder=async()=>({...order,checkout_id:checkoutId,state:'unpaid_released'});
