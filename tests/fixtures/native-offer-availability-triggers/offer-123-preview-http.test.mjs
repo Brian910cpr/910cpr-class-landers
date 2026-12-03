@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {previewQuote, startPreviewPayment, renderOfferPreview} from './offer-123-preview.mjs';
+
+test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boundary', async t => {
+ const original = readFileSync(process.env.LW_REGISTER_SOURCE || new URL('../../../docs/register/index.html', import.meta.url), 'utf8');
+ const html = renderOfferPreview(original);
+ const module = readFileSync(new URL('./offer-123-preview.mjs', import.meta.url));
+ const offerId = 'lw-offer-v2-'+'a'.repeat(64);
+ const quote = {offerId,course:'Heartsaver Test',location:'Shipyard fixture',startsAt:'2026-12-05T15:00:00Z',endsAt:'2026-12-05T17:00:00Z',amountCents:9500,currency:'usd',seatCount:2};
+ const intentId = '10000000-0000-4000-8000-000000000000';
+ const students = ['One','Two'].map((lastName,i)=>({firstName:'Test',lastName,email:lastName.toLowerCase()+'@example.test',phone:'910555010'+i}));
+ let received, posts=0, available=true;
+ const server = createServer(async (req,res)=>{
+   const url = new URL(req.url,'http://localhost');
+   const send = (status,type,body)=>{res.writeHead(status,{'content-type':type,'cache-control':'no-store'});res.end(body)};
+   if(url.pathname==='/register/')return send(200,'text/html; charset=utf-8',html);
+   if(url.pathname==='/register/offer-123-preview.mjs')return send(200,'text/javascript',module);
+   if(url.pathname!=='/api/offer-checkout/')return send(404,'application/json','{}');
+   if(req.method==='GET')return available&&url.searchParams.get('offer')===offerId?send(200,'application/json',JSON.stringify(quote)):send(404,'application/json','{}');
+   if(req.method!=='POST')return send(405,'application/json','{}');
+   posts++; let body='';
+   for await(const chunk of req){body+=chunk;if(body.length>8192)return send(413,'application/json','{}')}
+   received=JSON.parse(body);
+   return send(409,'application/json','{"error":"insufficient_seats"}');
+ });
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ t.after(()=>{server.close();server.closeAllConnections()});
+ const request=(path,options)=>fetch('http://127.0.0.1:'+server.address().port+path,options);
+ const page=await request('/register/?offer='+offerId);
+ assert.equal(page.status,200);
+ const payload=(await page.text()).match(/<script type="module">([\s\S]*?)<\/script>/);
+ assert.ok(payload,'rendered HTML supplies an executable module');
+ const check=spawnSync(process.execPath,['--input-type=module','--check'],{input:payload[1],encoding:'utf8'});
+ assert.equal(check.status,0,check.stderr);
+ assert.match((await request('/register/offer-123-preview.mjs')).headers.get('content-type'),/^text\/javascript/);
+ const selected=await previewQuote('?offer='+offerId,request);
+ assert.equal(selected.seatCount,2);
+ await assert.rejects(startPreviewPayment(selected,intentId,[...students,students[0]],request),/insufficient_seats/);
+ assert.equal(posts,0);
+ await assert.rejects(startPreviewPayment(selected,intentId,students,request),/insufficient_seats/);
+ assert.equal(posts,1);
+ assert.deepEqual(received,{offerId,intentId,seenUnitCents:9500,payerEmail:students[0].email,payerPhone:students[0].phone,students});
+ available=false;
+ await assert.rejects(previewQuote('?offer='+offerId,request),/no longer available/);
+ assert.equal(posts,1);
+});
