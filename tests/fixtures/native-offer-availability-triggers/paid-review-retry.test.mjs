@@ -68,7 +68,7 @@ test('retry re-reads Stripe and never applies another order or unconfirmed payme
       assert.equal(o.orderId,expected);
       assert.equal(o.checkoutId,'cs_test_match');
       calls.push('apply-current-paid');
-      return {status:'paid',classSessionId:'exact'};
+      return {status:'paid',classSessionId:'00000000-0000-0000-0000-000000000003'};
     }
   };
   assert.deepEqual(await retryBusyPaidSeating({claimOne:async()=>rows.shift(),payment}),

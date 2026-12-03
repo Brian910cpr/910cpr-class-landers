@@ -34,7 +34,7 @@ function setup(flags={}){
      return {type:'checkout.session.completed',livemode:false,data:{object:{...session,object:'checkout.session',payment_status:'paid'}}};},
    loadHeldOrder:async()=>hold,
    applyPaid:async x=>{assert.equal(x.checkoutId,id);assert.equal(x.amountCents,9500);
-     if(!confirmed){trace.push('paid canonical roster');confirmed=true;}return {status:'paid',classSessionId:'fixture-canonical'};}
+     if(!confirmed){trace.push('paid canonical roster');confirmed=true;}return {status:'paid',classSessionId:'cce15e24-9f0a-4b00-9600-000000000002'};}
  };
  return {...createOfferCheckoutTransport(adapters),trace,adapters};
 }
