@@ -54,3 +54,16 @@ test('cannot load arbitrary links or redirect to live checkout',async()=>{
   await assert.rejects(startPreviewPayment(q,intent,entries,async()=>({ok:true,json:async()=>({checkoutUrl})})),/registration_failed/);
  }
 });
+
+test('calendar session links resolve only one stable offer identity',async()=>{
+ const {previewOfferId}=await import('./offer-123-preview.mjs');
+ const id='lw-offer-v2-'+'2'.repeat(64);
+ assert.equal(previewOfferId('?session='+id),id);
+ assert.equal(previewOfferId('?offer='+id),id);
+ for(const qs of ['?session='+id+'&offer='+id,'?session='+id+'&session='+id,
+                 '?session=14801194','?session='+id+'&fee=1','?session=']){
+  let calls=0;
+  await assert.rejects(previewQuote(qs,()=>{calls++}),/Choose a test offer/);
+  assert.equal(calls,0);
+ }
+});
