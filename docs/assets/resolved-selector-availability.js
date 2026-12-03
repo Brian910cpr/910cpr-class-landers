@@ -93,6 +93,23 @@
       return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
         label:'Request by email',notice:'This sends a request, not a reservation. 910CPR will confirm availability.'};
     }
+    // Temporary Heartsaver intake: only a fresh, public publisher-owned time.
+    // Keep genuine native and skills actions above this fallback.
+    if (context.pagePath === '/heartsaver.html' &&
+        context.scheduleView?.validUntil > (context.instant ?? Date.now()) &&
+        scheduleViewEligible(course, date, time, context)) {
+      const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
+      const subject = 'Heartsaver class request: ' + date + ' ' + time;
+      const body = [
+        'I would like to request this class. I understand this is not a confirmed reservation.',
+        '', 'Course: ' + clean(course.courseName || 'AHA Heartsaver'),
+        'Course ID: ' + clean(course.courseId), 'Date: ' + date, 'Start: ' + time + ' Eastern',
+        'Duration: ' + clean(course.durationMinutes) + ' minutes',
+        'Location: ' + clean(course.location), '', 'My name: '
+      ].join('\r\n');
+      return {mode:'schedule-email-request',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
+        label:'Request by email',notice:'Opens an email request. Your seat is not reserved until 910CPR confirms.'};
+    }
     if (scheduleViewEligible(course, date, time, context)) {
       return {mode:'schedule-view',href:'',label:'',
         notice:course.offerType === 'seated_class'
@@ -329,7 +346,7 @@
             skillsContext:options.skillsContext, skillsContextVerified:options.skillsContextVerified,
             date:day.date, startTime:slot.startTime, scheduleView:options.scheduleView, scheduleViewClock, instant,
           }, cap || {}).mode;
-          return mode === 'native' || mode === 'skills-reservation' || mode === 'schedule-view' ||
+          return mode === 'native' || mode === 'skills-reservation' || mode === 'schedule-email-request' || mode === 'schedule-view' ||
             (options.showSchedulePreview === true && previewEligible(course, day.date, slot.startTime));
         }),
       })).filter(slot => slot.courses.length),

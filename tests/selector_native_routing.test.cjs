@@ -42,7 +42,7 @@ for family,config in g.load_block_schedule_page_configs().items():
   assert f'href="/group-training.html#group-{quote_key}" aria-label="Get Quote for ' in a, family
  if family == 'heartsaver':
   assert 'Compare dates across Heartsaver courses' in a
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261202-fresh-feed1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version=('resolved-selector-availability.js?v=20261202-heartsaver-email1' if family=='heartsaver' else 'resolved-selector-availability.js?v=20261202-fresh-feed1') in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
@@ -126,4 +126,31 @@ test('calendar rollback shows only guarded schedule evidence and cannot supply p
    assert.equal(act.mode,'schedule-view'); assert.equal(act.href,''); assert.equal(act.label,'');
    assert.match(act.notice,/online registration is not available/i);
  }
+});
+
+test('fresh public Heartsaver slots expose an email request, not a fake checkout',()=>{
+ const date='2031-01-01', startTime='14:00', pagePath='/heartsaver.html', instant=Date.parse(date+'T13:00:00Z');
+ const dynamic={courseId:'209809', courseName:'AHA Heartsaver First Aid CPR AED', courseFamily:'HEARTSAVER',date,startTime,
+   location:'Wilmington; Shipyard Blvd',offerType:'dynamic_appointment',durationMinutes:120,
+   availabilityBlockId:'fixture-window',appointmentUrl:'https://coastalcprtraining.enrollware.com/enroll?id=999'};
+ const payload={publicPage:'docs'+pagePath,generatedAt:date+'T12:59:00Z',validUntil:date+'T13:10:00Z',
+   liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['fixture-window','seated:321']}};
+ const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
+ const result=api.registrationAction(dynamic,opts,caps);
+ assert.equal(result.mode,'schedule-email-request');assert.equal(result.label,'Request by email');
+ assert.match(result.notice,/not reserved until 910CPR confirms/);
+ const url=new URL(result.href);
+ assert.equal(url.protocol,'mailto:');assert.equal(url.pathname,'brian@910cpr.com');
+ assert.match(url.searchParams.get('subject'),/Heartsaver class request: 2031-01-01 14:00/);
+ assert.match(url.searchParams.get('body'),/Course ID: 209809\r\nDate: 2031-01-01\r\nStart: 14:00 Eastern/);
+ assert.doesNotMatch(result.href,/enrollware|\/register\//i);
+ assert.equal(api.datesForPublication([{date,startTimes:[{startTime,courses:[dynamic]}]}],payload.validUntil,instant,caps,opts).length,1);
+ for(const bad of [{isPrivate:true},{isFull:true},{registrationStatus:'closed'},{courseId:'509474'},
+                   {availabilityBlockId:'unknown'},{location:'Private venue'}])
+   assert.notEqual(api.registrationAction({...dynamic,...bad},opts,caps).mode,'schedule-email-request');
+ assert.notEqual(api.registrationAction(dynamic,{...opts,scheduleView:null},caps).mode,'schedule-email-request');
+ assert.notEqual(api.registrationAction(dynamic,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
+ const seated={...dynamic,offerType:'seated_class',availabilityBlockId:'seated:321',instructor:'Fixture'};
+ assert.equal(api.registrationAction(seated,opts,caps).mode,'schedule-email-request');
+ assert.notEqual(api.registrationAction(seated,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
 });
