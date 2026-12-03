@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T20:06:55.149797+00:00",
+  "generated_at": "2026-12-03T20:11:50.290646+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -6956,10 +6956,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-03T20:06:51.670155+00:00",
-      "end": "2027-03-03T20:06:51.670155+00:00",
-      "observed_at": "2026-12-03T20:06:53.282957+00:00",
-      "valid_until": "2026-12-03T20:21:53.282957+00:00",
+      "start": "2026-12-03T20:11:48.773928+00:00",
+      "end": "2027-03-03T20:11:48.773928+00:00",
+      "observed_at": "2026-12-03T20:11:50.219340+00:00",
+      "valid_until": "2026-12-03T20:26:50.219340+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
