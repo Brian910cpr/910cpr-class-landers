@@ -142,3 +142,14 @@ is shut down after the test. No external database DSN is accepted. The
 extra concurrency cases require this optional mode and are skipped in WASM.
 They cover the busy writer payment retry, single seating, and rejecting a
 publisher with a revision made stale by a committed private class.
+
+### Bounded recovery from concurrent schedule writes
+
+Install `paid-review-retry.sql` after paid seating, only in isolated staging.
+The private worker commits a one-row claim before reading Stripe, checks live
+provider evidence through the existing payment bridge, and retries the same
+idempotent calendar transaction. Only the exact busy-writer review reason is
+eligible. Three attempts back off; exhausted or permanent failures remain for
+manual review. No retry creates a new payment, expires a hold, or releases seats.
+The worker requires a private scheduler and an operator alert for exhausted
+reviews before production use; no schedule or route is deployed here.
