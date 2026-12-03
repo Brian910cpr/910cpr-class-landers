@@ -1679,7 +1679,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1-uscg1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};

@@ -11,6 +11,7 @@
     course = course || {};
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
+    const mariner = context.pagePath === uscgTotalPage;
     // The already-deployed skills service validates current availability again.
     const skillsByPage = {
       '/heartsaver.html': ['heartsaver', ['cpr-aed', 'first-aid-cpr-aed']],
@@ -73,7 +74,7 @@
     const sid = ids[0] || '';
     const cap = capabilities.sessions?.[sid];
     const closed = ['closed','full','cancelled','canceled','completed'].includes(String(course.registrationStatus || course.registration_status || course.status || '').toLowerCase()) || course.isFull === true;
-    if (!badIdentity && ids.length && ids.every(id => id === sid) && cap && !closed &&
+    if (!mariner && !badIdentity && ids.length && ids.every(id => id === sid) && cap && !closed &&
         course.offerType === 'seated_class' && String(course.courseId) === String(cap.courseId) &&
         date === cap.date && Number.isFinite(startMinutes(time)) && startMinutes(time) === startMinutes(cap.startTime) &&
         course.location === cap.location) {
@@ -107,10 +108,13 @@
         '', 'Course: ' + clean(course.courseName || family),
         'Course ID: ' + clean(course.courseId), 'Date: ' + date, 'Start: ' + time + ' Eastern',
         'Duration: ' + clean(course.durationMinutes) + ' minutes',
-        'Location: ' + clean(course.location), '', 'My name: '
+        'Location: ' + clean(course.location),
+        ...(mariner ? ['Requested documentation: USCG AMERHA-216 (full AHA Heartsaver Total curriculum)'] : []),
+        '', 'My name: '
       ].join('\r\n');
       return {mode:'schedule-email-request',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
-        label:'Request by email',notice:seated ? 'Scheduled class. Your seat is not reserved until 910CPR confirms.'
+        label:'Request by email',notice:mariner ? '910CPR will confirm this time can cover the full Heartsaver Total course and AMERHA-216 documentation. This is not a reservation.'
+          : seated ? 'Scheduled class. Your seat is not reserved until 910CPR confirms.'
           : 'Opens an email request. Your seat is not reserved until 910CPR confirms.'};
     }
     if (scheduleViewEligible(course, date, time, context)) {
@@ -293,13 +297,15 @@
       Number.isFinite(startMinutes(time)) && ['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location);
   }
 
-  // USCG uses the general email request only; a generic Heartsaver row is not a USCG class.
-  const emailRequestFamilies = Object.freeze({"/bls.html":"BLS","/acls.html":"ACLS","/pals.html":"PALS","/heartsaver.html":"Heartsaver","/arc.html":"Red Cross","/hsi.html":"HSI","/family-cpr.html":"Family & Friends CPR"});
+  // The maritime cover page shares both public Total course options, not unrelated Heartsaver or standalone skills.
+  const uscgTotalPage = "/courses/uscg-first-aid-cpr-aed.html";
+  const uscgTotalCourses = new Set(["209809","329495"]);
+  const emailRequestFamilies = Object.freeze({"/bls.html":"BLS","/acls.html":"ACLS","/pals.html":"PALS","/heartsaver.html":"Heartsaver",[uscgTotalPage]:"USCG Heartsaver Total","/arc.html":"Red Cross","/hsi.html":"HSI","/family-cpr.html":"Family & Friends CPR"});
 
   const scheduleViewFamilies = {
     '/bls.html': ['BLS'],
     '/acls.html': ['ACLS'], '/pals.html': ['PALS'],
-    '/heartsaver.html': ['HEARTSAVER'], '/family-cpr.html': ['HEARTSAVER'],
+    '/heartsaver.html': ['HEARTSAVER'], [uscgTotalPage]: ['HEARTSAVER'], '/family-cpr.html': ['HEARTSAVER'],
     '/arc.html': ['ARC'], '/hsi.html': ['HSI', 'BLS'],
   };
 
@@ -309,7 +315,7 @@
     const guard = payload?.liveAvailabilityGuard;
     if (!Object.hasOwn(scheduleViewFamilies, pagePath) || payload?.publicPage !== 'docs' + pagePath ||
         guard?.enabled !== true || !Array.isArray(guard.renderedDates) || !Array.isArray(guard.sourceBlocksUsed)) return null;
-    return {generatedAt:Date.parse(payload.generatedAt), validUntil:Date.parse(payload.validUntil),
+    return {pagePath, generatedAt:Date.parse(payload.generatedAt), validUntil:Date.parse(payload.validUntil),
       days:new Set(guard.renderedDates), blocks:new Set(guard.sourceBlocksUsed)};
   }
 
@@ -318,7 +324,8 @@
     const families = Object.hasOwn(scheduleViewFamilies, path) ? scheduleViewFamilies[path] : null;
     const proof = context.scheduleView;
     const now = context.instant ?? Date.now();
-    if (!families?.includes(String(course.courseFamily || '').toUpperCase()) || !proof ||
+    if ((path === uscgTotalPage && (!uscgTotalCourses.has(String(course.courseId)) || proof?.pagePath !== path)) ||
+        !families?.includes(String(course.courseFamily || '').toUpperCase()) || !proof ||
         !Number.isFinite(proof.generatedAt) || proof.generatedAt > now || now - proof.generatedAt > 45 * 60 * 1000 ||
         !proof.days.has(date) || !proof.blocks.has(course.availabilityBlockId) ||
         course.publicSelectable === false || course.isFull || course.isPrivate || course.publicVisible === false ||
