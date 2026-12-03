@@ -1,10 +1,15 @@
 import test from 'node:test';
 import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
+import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
+import {reportOfferPayment} from './offer-payment-bridge.mjs';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {Readable} from 'node:stream';
 import assert from 'node:assert/strict';
 import {readFile, mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {randomBytes, randomInt} from 'node:crypto';
+import {randomBytes, randomInt, createHmac} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {PGlite} from '@electric-sql/pglite';
 const uuid=n=>'cce15e24-9f0a-4b00-9600-'+String(n).padStart(12,'0');
@@ -220,15 +225,41 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(post.status,200);assert.equal((await post.json()).checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
- const notify=()=>transport.callback(new Request(siteOrigin+'/webhooks/stripe/',{method:'POST',headers:{'stripe-signature':'fixture-only'},body:'fixture'}));
- const firstPayment=await notify(); assert.equal(firstPayment.status,200); assert.equal((await firstPayment.json()).status,'confirmed');
- const repeatPayment=await notify(); assert.equal(repeatPayment.status,200); assert.equal((await repeatPayment.json()).status,'confirmed');
+ const secret='whsec_'+randomBytes(32).toString('hex');
+ const receiver=createStripeSignedTestReceiver({signingSecret:secret,
+   scope:async scope=>scope.checkoutId===checkoutId&&scope.holdId===uuid(n)&&scope.account===null,
+   report:id=>reportOfferPayment(id,{
+     stripe:{retrieve:async()=>e},
+     loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
+     applyPaid:x=>settle(n,x.providerEvidence)
+   })
+ });
+ const server=createServer(async (req,res)=>{
+   try{
+     const result=await receiver(new Request(new URL(req.url,'http://127.0.0.1'),{method:req.method,headers:req.headers,
+       ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})}));
+     res.writeHead(result.status,Object.fromEntries(result.headers));
+     res.end(await result.text());
+   }catch { res.writeHead(500).end(); }
+ }).listen(0,'127.0.0.1');
+ try{
+   await once(server,'listening');
+   const endpoint='http://127.0.0.1:'+server.address().port+'/webhooks/stripe/test-offer';
+   const body=JSON.stringify(capture??{livemode:false,type:'checkout.session.completed',data:{object:e}});
+   const t=Math.floor(Date.now()/1000);
+   const sig=createHmac('sha256',secret).update(t+'.').update(body).digest('hex');
+   const notify=(raw=body)=>fetch(endpoint,{method:'POST',headers:{'stripe-signature':'t='+t+',v1='+sig},body:raw});
+   assert.equal((await notify(body+' ')).status,400);
+   assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
+   const firstPayment=await notify(); assert.equal(firstPayment.status,200); assert.equal((await firstPayment.json()).status,'confirmed');
+   const repeatPayment=await notify(); assert.equal(repeatPayment.status,200); assert.equal((await repeatPayment.json()).status,'confirmed');
+ }finally{ await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve())); }
  assert.equal(await scalar("select count(*)::integer from public.landerware_messages where idempotency_key=$1",
    ['public-order-paid:'+uuid(n)+':test0@example.com']),1);
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
  assert.equal(await scalar(`select count(*)::integer from public.registrations r
   join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),1);
- if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after replay.');
+ if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after authenticated loopback HTTP delivery and duplicate replay.');
 
 });
 test.after(()=>db.close?.());
