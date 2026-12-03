@@ -9,7 +9,7 @@ Private event descriptions are stored only inside the local runtime snapshot JSO
 - Calendar sources found: 3
 - Snapshots written: 3
 - Total events exported: 95
-- Date range exported: 2026-12-03T04:56:34.127735+00:00 through 2027-03-03T04:56:34.127735+00:00
+- Date range exported: 2026-12-03T05:10:42.606987+00:00 through 2027-03-03T05:10:42.606987+00:00
 - Private calendar secrets loaded: False
 
 ## Events Exported Per Source
