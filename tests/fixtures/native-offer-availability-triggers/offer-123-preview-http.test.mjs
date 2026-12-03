@@ -32,14 +32,14 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
  await once(server,'listening');
  t.after(()=>{server.close();server.closeAllConnections()});
  const request=(path,options)=>fetch('http://127.0.0.1:'+server.address().port+path,options);
- const page=await request('/register/?offer='+offerId);
+ const page=await request('/register/?session='+offerId);
  assert.equal(page.status,200);
  const payload=(await page.text()).match(/<script type="module">([\s\S]*?)<\/script>/);
  assert.ok(payload,'rendered HTML supplies an executable module');
  const check=spawnSync(process.execPath,['--input-type=module','--check'],{input:payload[1],encoding:'utf8'});
  assert.equal(check.status,0,check.stderr);
  assert.match((await request('/register/offer-123-preview.mjs')).headers.get('content-type'),/^text\/javascript/);
- const selected=await previewQuote('?offer='+offerId,request);
+ const selected=await previewQuote('?session='+offerId,request);
  assert.equal(selected.seatCount,2);
  await assert.rejects(startPreviewPayment(selected,intentId,[...students,students[0]],request),/insufficient_seats/);
  assert.equal(posts,0);
@@ -47,6 +47,6 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
  assert.equal(posts,1);
  assert.deepEqual(received,{offerId,intentId,seenUnitCents:9500,payerEmail:students[0].email,payerPhone:students[0].phone,students});
  available=false;
- await assert.rejects(previewQuote('?offer='+offerId,request),/no longer available/);
+ await assert.rejects(previewQuote('?session='+offerId,request),/no longer available/);
  assert.equal(posts,1);
 });
