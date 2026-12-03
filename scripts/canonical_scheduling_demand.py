@@ -23,6 +23,23 @@ def load_publication_demand(root: Path) -> dict[str, Any]:
     return payload
 
 
+def exclude_retired_session_sources(
+    occurrences: Iterable[dict[str, Any]], payload: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """LanderWare cancellation wins for the exact imported occurrence only."""
+    values = payload.get("retired_session_sources", [])
+    retired = {(str(row["external_class_id"]), _start(row)) for row in values}
+    kept, removed = [], []
+    for row in occurrences:
+        external_id = _text(row.get("external_session_id")) or _external_class_id(row)
+        start = _start(row) or _start(row.get("timing") or {})
+        if start is not None and (external_id, start) in retired:
+            removed.append(external_id)
+        else:
+            kept.append(row)
+    return kept, removed
+
+
 def exclude_non_session_sources(occurrences: Iterable[dict[str, Any]], payload: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
     """Use only reviewed canonical classifications, never infer from zero demand.
 
@@ -30,6 +47,7 @@ def exclude_non_session_sources(occurrences: Iterable[dict[str, Any]], payload: 
     in the current projection must stop publication for reconciliation.
     """
     excluded = {str(row["external_class_id"]): row for row in payload.get("non_session_sources", [])}
+    occurrences, _ = exclude_retired_session_sources(occurrences, payload)
     kept, removed = [], []
     for row in occurrences:
         external_id = _text(row.get("external_session_id")) or _external_class_id(row)
@@ -243,6 +261,8 @@ def resolve_canonical_demand(
 def summarize_positive_v1_attribution(
     demand_rows: Iterable[dict[str, Any]],
     audits: Iterable[dict[str, Any]],
+    *,
+    raw_demand_rows: Iterable[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Count positive active canonical demand absent from *legacy V1 identity*.
 
@@ -251,6 +271,27 @@ def summarize_positive_v1_attribution(
     an entire day. Keep it out of public selector/anchor payloads.
     """
     rows, results = list(demand_rows), list(audits)
+    raw_rows = rows if raw_demand_rows is None else list(raw_demand_rows)
+
+    def identity(row):
+        return (_text(row.get("canonical_session_id") or row.get("session_id") or row.get("id")),
+                _text(row.get("external_class_id")))
+
+    matches_by_identity = {}
+    occurrence_counts = {}
+    for audit in results:
+        matches_by_identity.setdefault(identity(audit), []).append(audit)
+    for row in rows:
+        key = identity(row)
+        occurrence_counts[key] = occurrence_counts.get(key, 0) + 1
+
+    split = {key: 0 for key in (
+        "matched", "missing_exact_identity", "missing_strict_identity",
+        "stale_start", "unknown_count", "conflict", "unaligned_audit", "other")}
+    raw_scheduled = [row for row in raw_rows if row.get("session_status") in ("scheduled", "active")]
+    active_flag = sum(row.get("operational_has_active_seat") is True for row in raw_scheduled)
+    stale_only = sum(row.get("operational_has_stale_commitment") is True
+                     and row.get("operational_has_active_seat") is not True for row in raw_scheduled)
     summary: dict[str, Any] = {
         "scope": "v1_occurrence_identity_only_not_v2_occupancy",
         "positive_active_sessions": 0,
@@ -259,8 +300,22 @@ def summarize_positive_v1_attribution(
         "unmatched_positive": 0,
         "ambiguous_positive": 0,
         "other_positive": 0,
+        "positive_attribution_split": split,
+        "raw_operational_flags": {
+            "scheduled_or_active_rows": len(raw_scheduled),
+            "active_seat_rows": active_flag,
+            "stale_commitment_only_rows": stale_only,
+            "rows_without_either_flag": len(raw_scheduled) - active_flag - stale_only,
+        },
+        "audit_alignment": {
+            "projection_rows_without_unique_matching_audit": sum(
+                count if not key[0] or count != 1 or len(matches_by_identity.get(key, ())) != 1 else 0
+                for key, count in occurrence_counts.items()),
+            "orphan_audit_rows": sum(len(values) for key, values in matches_by_identity.items()
+                                     if not key[0] or key not in occurrence_counts),
+        },
     }
-    for index, row in enumerate(rows):
+    for row in rows:
         # A canonical registered/confirmed/completed seat is operational
         # demand even when an external roster is unavailable or stale.
         # Keep that distinct from external public-seat/booking authority.
@@ -275,13 +330,30 @@ def summarize_positive_v1_attribution(
         summary["positive_active_sessions"] += 1
         if trusted_recorded and not externally_proven:
             summary["positive_recorded_without_external_roster_proof"] += 1
-        result = results[index].get("result") if index < len(results) else None
+        identity_key = identity(row)
+        possible = matches_by_identity.get(identity_key, ())
+        aligned = bool(identity_key[0] and occurrence_counts[identity_key] == 1 and len(possible) == 1)
+        audit = possible[0] if aligned else {}
+        result = audit.get("result")
+        basis = audit.get("match_basis")
+        if not aligned:
+            reason = "unaligned_audit"
+        elif result == "unmatched" and basis == "external_class_id":
+            reason = "missing_exact_identity"
+        elif result == "unmatched" and basis == "strict_occurrence_identity":
+            reason = "missing_strict_identity"
+        else:
+            reason = {"matched": "matched", "stale_anchor": "stale_start",
+                      "unknown": "unknown_count", "ambiguous": "conflict"}.get(result, "other")
+        split[reason] += 1
         key = {
             "matched": "matched_positive",
             "unmatched": "unmatched_positive",
             "ambiguous": "ambiguous_positive",
         }.get(result, "other_positive")
         summary[key] += 1
+    if sum(split.values()) != summary["positive_active_sessions"]:
+        raise AssertionError("Positive attribution totals disagree")
     summary["v1_identity_gap_positive"] = (
         summary["unmatched_positive"] + summary["ambiguous_positive"]
         + summary["other_positive"]

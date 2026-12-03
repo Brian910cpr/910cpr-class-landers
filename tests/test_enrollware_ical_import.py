@@ -50,6 +50,30 @@ class EnrollwareIcalImportTests(unittest.TestCase):
                         reader("https://www.enrollware.com/test")
                 self.assertEqual(fetch.call_count, 1)
 
+    def test_feed_retry_reads_a_fresh_response_after_body_timeout(self) -> None:
+        timed_out = MagicMock()
+        timed_out.__enter__.return_value.read.side_effect = TimeoutError("read timed out")
+        fresh = MagicMock()
+        fresh.__enter__.return_value.read.return_value = b"BEGIN:VCALENDAR"
+        with patch("scripts.build_sessions_current.urllib.request.urlopen", side_effect=[timed_out, fresh]) as fetch:
+            with patch("scripts.build_sessions_current.time.sleep") as backoff:
+                self.assertEqual(fetch_ical_text("https://www.enrollware.com/test"), "BEGIN:VCALENDAR")
+        self.assertEqual([call.kwargs["timeout"] for call in fetch.call_args_list], [15, 45])
+        self.assertIs(fetch.call_args_list[0].kwargs["context"], fetch.call_args_list[1].kwargs["context"])
+        backoff.assert_called_once_with(1)
+
+    def test_feed_retry_exhaustion_and_http_forbidden_fail_closed(self) -> None:
+        for error, attempts in (
+            (urllib.error.URLError(TimeoutError("timed out")), 2),
+            (urllib.error.HTTPError("https://www.enrollware.com/test", 403, "Forbidden", {}, None), 1),
+        ):
+            with self.subTest(attempts=attempts):
+                with patch("scripts.build_sessions_current.urllib.request.urlopen", side_effect=error) as fetch:
+                    with patch("scripts.build_sessions_current.time.sleep"):
+                        with self.assertRaises(urllib.error.URLError):
+                            fetch_ical_text("https://www.enrollware.com/test")
+                self.assertEqual(fetch.call_count, attempts)
+
     def test_decode_ical_bytes_preserves_cp1252_registered_mark(self) -> None:
         raw = b"SUMMARY:AHA Heartsaver\xae CPR AED Online\r\n"
 

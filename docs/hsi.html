@@ -7,7 +7,7 @@
   <meta name="description" content="HSI options for BLS, CPR, AED, and First Aid requirements.">
   <link rel="canonical" href="https://www.910cpr.com/hsi.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261013.1">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
   <style>
     :root {
       color-scheme: light;
@@ -105,6 +105,9 @@
       max-width: 420px;
       margin-bottom: -24px;
     }
+    .family-hero-media.is-character.is-rotating:not([hidden]) { min-height: 380px; }
+    .family-hero-media.is-rotating > img:not([src]),
+    .family-hero-media img[hidden] { display: none; }
     .family-hero-media.is-character img {
       height: 380px;
       max-height: none;
@@ -214,6 +217,59 @@
     .course-selector-panel {
       display: grid;
       gap: 14px;
+    }
+    .course-selector-footer {
+      display: grid;
+      grid-template-columns: minmax(150px, 28%) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .course-selector-footer img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1.8;
+      object-fit: cover;
+      object-position: 75% 50%;
+      border-radius: 9px;
+      display: block;
+    }
+    .course-selector-footer img.group-card-art-contained { object-fit: contain; object-position: center; background: var(--band); }
+    .course-selector-footer h3 { margin: 0 0 4px; }
+    .course-selector-footer p { margin: 0; }
+    .course-selector-footer a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 16px;
+      border: 1px solid var(--accent-dark);
+      border-radius: 999px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-weight: 750;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .course-selector-footer a:hover,
+    .course-selector-footer a:focus-visible { text-decoration: underline; }
+    .course-selector-footer a:focus-visible {
+      outline: 3px solid #0a66a5;
+      outline-offset: 3px;
+    }
+    html[data-theme="dark"] #group.course-selector-footer a {
+      background: #8fd0f7 !important;
+      border-color: #8fd0f7 !important;
+      color: #09283d !important;
+    }
+    html[data-theme="dark"] #group.course-selector-footer a:focus-visible {
+      outline-color: #8fd0f7;
+    }
+    @media (max-width: 620px) {
+      .course-selector-footer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .course-selector-footer img { aspect-ratio: 2.05; }
     }
     .course-selector-top {
       display: flex;
@@ -680,6 +736,7 @@
         margin-bottom: -14px;
       }
       .family-hero-media.is-character img { height: 280px; max-height: none; }
+      .family-hero-media.is-character.is-rotating:not([hidden]) { min-height: 280px; }
       .header-credential {
         grid-template-columns: 44px minmax(0, 1fr);
         gap: 8px;
@@ -847,6 +904,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
         </div>
+        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/HSI.png" width="1650" height="1581" loading="lazy" alt="HSI Approved Training Center logo" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">HSI Group</h3>
+            <p>Request HSI BLS or First Aid, CPR &amp; AED training for your workplace or team.</p>
+          </div>
+          <a href="/group-training.html#group-hsi" aria-label="Get Quote for HSI Group">Get Quote</a>
+        </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
       <div id="calendar-time-filters"></div>
@@ -863,6 +928,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <h2>Register</h2>
           <p class="register-note">Times shown are start times. Please allow enough time for the course you selected.</p>
           <div id="course-list" class="course-list"></div>
+          <p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject=HSI%20class%20request&amp;body=I%20would%20like%20to%20request%20a%20class.%20I%20understand%20this%20is%20not%20a%20reservation.%0A%0ACourse%20or%20credential%20needed%3A%0APreferred%20date%20or%20time%20%28optional%29%3A%0AMy%20name%3A%20">Request a class by email</a>. This is not a reservation.</p>
         </div>
       </div>
     </section>
@@ -902,15 +968,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </section>
     
   </main>
-  <script src="/assets/family-hero.js?v=6d88341997f7" defer></script>
+  <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261119-request-containment2"></script>
-  <script src="/assets/calendar-time-filters.js?v=20261013.1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1-uscg1"></script>
+  <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/hsi.json?v=2026-11-26T05%3A50%3A48.219605%2B00%3A00";
+    const availabilityUrl = "/data/block-selector-availability/hsi.json?v=2026-12-03T18%3A01%3A58.215611%2B00%3A00";
     const courseOptions = [{"courseId": "463743", "courseName": "HSI BLS Challenge", "family": "HSI", "variant": "challenge", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["challenge", "challenge", "hsi-bls", "bls"], "iconLabel": "HSI", "imageUrl": "/images/Health_and_Safety_Institute_Logo.jpg", "imageFit": "contain", "imageAlt": "HSI BLS Challenge course option", "deliveryBadge": "IN-PERSON", "clarification": "Challenge option for students who meet HSI BLS prerequisite expectations.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 80, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "hsi_bls_challenge", "title": "HSI BLS Challenge", "certifying_body": "HSI", "family": "HSI", "short_description": "HSI BLS Challenge option for experienced providers whose requirement accepts HSI Basic Life Support.", "who_this_is_for": "Experienced healthcare or workplace students who specifically need or are eligible for an HSI BLS Challenge format.", "topics_covered": ["CPR", "AED use", "Ventilation concepts", "Team response", "Choking response"], "required_materials": ["Confirm that you are eligible for the HSI BLS Challenge format before registering."], "certification_issued": "HSI certification issued after successful completion.", "compliance_acceptance_notes": ["Confirm that your employer or program accepts HSI certification and the Challenge course format."], "full_course_page": "/hsi.html"}}, {"courseId": "445670", "courseName": "HSI BLS + Adult First Aid", "family": "HSI", "variant": "bls-first-aid", "deliveryMode": "blended", "recommended": true, "deepLinkAliases": ["bls-first-aid", "bls-first-aid", "hsi-bls-fa", "hsi-bls-first-aid"], "iconLabel": "FA", "imageUrl": "/images/Health_and_Safety_Institute_Logo.jpg", "imageFit": "contain", "imageAlt": "HSI BLS + Adult First Aid course option", "deliveryBadge": "BLENDED", "clarification": "Complete the assigned online coursework first, then attend the in-person skills session.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 90, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "hsi_bls_adult_first_aid", "title": "HSI BLS + Adult First Aid", "certifying_body": "HSI", "family": "HSI", "short_description": "HSI blended option combining Basic Life Support with Adult First Aid/CPR/AED.", "who_this_is_for": "Workplaces, healthcare-adjacent teams, dental offices, ABA providers, and organizations that accept HSI and need both BLS and first aid coverage.", "topics_covered": ["HSI BLS", "Adult first aid", "CPR and AED", "Online coursework", "In-person skills verification"], "required_materials": ["Completed assigned HSI online coursework before the skills session."], "certification_issued": "HSI certification issued after successful completion and valid for two years.", "compliance_acceptance_notes": ["Confirm that your employer or program accepts HSI certification."], "full_course_page": "/hsi.html"}}, {"courseId": "509474", "courseName": "Skills Session Only", "family": "HSI", "variant": "skills-session-only", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["skills-session-only", "skills-only", "509474"], "iconLabel": "HSI", "imageUrl": "/images/Health_and_Safety_Institute_Logo.jpg", "imageFit": "contain", "imageAlt": "Skills Session Only course option", "deliveryBadge": "SKILLS SESSION ONLY", "clarification": "Already completed your online portion? Choose your in-person skills date. Online coursework is not included.", "familyGroup": "", "familyLabel": "", "optionLabel": "Skills Session Only — $55", "price": 55, "fullWidth": true, "skillsContexts": [{"key": "hsi-blended", "label": "HSI", "template_course_id": "445670"}], "details": {}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
+    const showSchedulePreview = false;
+    const publicationOptions = {showSchedulePreview, pagePath:"/hsi.html",
+      familyContext:"hsi"};
     const optionGroups = {"HSI": {"family": "HSI", "label": "All HSI options", "courseIds": ["463743", "445670", "509474"]}};
     const asapOptionLabel = "Need HSI ASAP? Show all HSI options";
     const unsupportedOptions = [];
@@ -1177,9 +1246,20 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }
 
+    function currentPublicationOptions() {
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {...publicationOptions, skillsContext,
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)};
+    }
+
     function currentPublicationDates() {
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }
 
@@ -1584,8 +1664,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? 'additional options at ' + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
-            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : 'Available.'));
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {
               if (!isSelectableDate(available)) {
@@ -1654,7 +1734,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         }
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : ' available option') + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {
           if (isPastStart(day, slot)) {
@@ -1723,14 +1803,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
         const action = ResolvedSelectorAvailability.registrationAction(course, {date:selectedDate, startTime:slot.startTime,
-          pagePath:"/hsi.html", familyContext:"",
-          skillsContext:selectedSkillsContext,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}, nativeClassCapabilities);
-        link.href = action.href;
+          ...currentPublicationOptions()}, nativeClassCapabilities);
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
+        if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {
+          link.classList.remove('register-link');
+          const cue = document.createElement('div');
+          cue.className = 'schedule-cue';
+          cue.textContent = 'Possible start time';
+          summary.prepend(cue);
+        }
         if (requestNotice) {
           requestNotice.className = 'registration-request-notice';
           requestNotice.textContent = action.notice;
@@ -1738,13 +1822,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         link.addEventListener('click', event => {
           if (!availabilityReady() || isPastStart(day, {...slot, courses: [course]}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil
+                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {
             event.preventDefault();
             loadResolvedAvailability();
           }
         });
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       });
@@ -1802,6 +1887,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     });
 
     const timingPreferences = CalendarTimeFilters.mount(byId('calendar-time-filters'), {
+      showShiftPrompt: true,
       today: () => businessNow().dateKey,
       onChange: () => {
         mobileMonthIndex = 0;
@@ -1824,53 +1910,46 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     });
 
     let availabilityRequestId = 0;
-    async function loadResolvedAvailability() {
+    async function loadResolvedAvailability(latest = false) {
       const requestId = ++availabilityRequestId;
-      availabilityState = 'checking';
-      setAvailabilityMessage('Checking current class times...');
-      renderAll();
+      const keepCurrent = availabilityReady() && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability);
+      if (!keepCurrent) {
+        availabilityState = 'checking';
+        setAvailabilityMessage('Checking current class times...');
+        renderAll();
+      }
       try {
-        const response = await fetch(availabilityUrl, { cache: 'no-store' });
-        if (!response.ok) {
-          throw new Error(`availability fetch failed: ${response.status}`);
-        }
-        const payload = await response.json();
-        if (!payload || payload.schemaVersion !== 'selector-resolved-availability.v1' || !Array.isArray(payload.dates)) {
-          throw new Error('availability payload has an unexpected shape');
-        }
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {latest, request: fetch});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();
       } catch (error) {
         if (requestId !== availabilityRequestId) return;
         console.error(error);
+        if (keepCurrent && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) return;
         resolvedAvailability = null;
         scheduleDates = [];
         availabilityState = 'failed';
-        setAvailabilityMessage('Current class times are temporarily unavailable. Please retry in a moment or contact 910CPR.');
+        setAvailabilityMessage('Class times are being refreshed. This page will check again automatically.');
         renderAll();
       }
     }
 
     function refreshVisibleAvailability() {
-      if (document.hidden || !availabilityReady()) return;
-      renderAll();
-      const hasDynamicOffers = resolvedAvailability?.dates?.some(day =>
-        day.startTimes?.some(slot => slot.courses?.some(course => course.offerType !== 'seated_class'))
-      );
-      const expiresAt = Date.parse(resolvedAvailability?.validUntil);
-      if (hasDynamicOffers && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
-        return loadResolvedAvailability();
+      if (document.hidden || availabilityState === 'checking') return;
+      if (!availabilityReady() || ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) {
+        return loadResolvedAvailability(true);
       }
+      renderAll();
     }
 
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) loadResolvedAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     });
   </script>
 </body>

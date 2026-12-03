@@ -12,3 +12,7 @@
 /carolinabeachpt /cbpt 301
 /carolinabeachpt/ /cbpt 301
 /carolinabeachpt.html /cbpt 301
+
+# Keep old Group Training bookmarks working with query and hash intact.
+/group/ /group.html 200
+/group-training/ /group-training.html 200

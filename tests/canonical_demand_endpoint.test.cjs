@@ -174,6 +174,7 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
     if (String(url).includes('/admin/hot-sync')) return new Response('{}');
     if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
     const query = new URL(url).searchParams;
+    if (query.get('registration_status') === 'eq.closed') return Response.json([]);
     calls.push(query);
     const count = query.get('offset') === '0' ? 500 : 1;
     return Response.json(Array.from({length:count},(_,i)=>({id:`session-${query.get('offset')}-${i}`,registration_backend:'landerware',registrations:[],external_course_id:'359474'})));
@@ -182,8 +183,8 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
   assert.equal(response.status,200);
   const body = await response.json();
   assert.equal(body.sessions.length,501);
-  assert.deepEqual(calls[0].getAll('start_at'),['lt.2026-11-02T05:00:00.000Z']);
-  assert.equal(calls[0].get('or'),'(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,and(consumption_end_at.is.null,end_at.gt.2026-11-01T04:00:00.000Z))');
+  assert.deepEqual(calls[0].getAll('start_at'),[]);
+  assert.equal(calls[0].get('and'),'(or(start_at.lt.2026-11-02T05:00:00.000Z,consumption_start_at.lt.2026-11-02T05:00:00.000Z),or(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,and(consumption_end_at.is.null,end_at.gt.2026-11-01T04:00:00.000Z)))');
   assert.equal(calls[1].get('offset'),'500');
   assert.doesNotMatch(calls[0].get('select'),/customers|email|phone/);
   assert.match(calls[0].get('select'), /courses!class_sessions_course_id_fkey\(course_key,name,enrollware_course_id\)/);
@@ -223,7 +224,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.match(response.headers.get('cache-control'),/no-store/);
   const body = await response.json();
   assert.deepEqual(Object.keys(body).sort(), [
-    'active_registration_statuses','generated_at','non_session_sources','schema_version','sessions',
+    'active_registration_statuses','generated_at','non_session_sources','retired_session_sources','schema_version','sessions',
   ].sort());
   const row = body.sessions[0];
   assert.equal(row.external_course_id,null);
@@ -270,29 +271,29 @@ test('HTTP demand includes ongoing carry-in until exclusive consumption end, wit
     {id:'instruction-exact-end',start_at:prior,end_at:start,consumption_end_at:null},
     {id:'in-range',start_at:start,end_at:later,consumption_end_at:later},
     {id:'in-range-missing-end',start_at:later,end_at:null,consumption_end_at:null},
-    {id:'stop-boundary',start_at:stop,end_at:stop,consumption_end_at:stop}
+    {id:'stop-boundary',start_at:stop,end_at:stop,consumption_end_at:stop},
+    {id:'setup-carry-out',start_at:'2026-11-02T06:00:00.000Z',consumption_start_at:'2026-11-02T04:30:00.000Z',end_at:'2026-11-02T07:00:00.000Z'},
+    {id:'setup-exact-stop',start_at:'2026-11-02T06:00:00.000Z',consumption_start_at:stop,end_at:'2026-11-02T07:00:00.000Z'}
   ];
   const calls=[];
   const endpoint=loadEndpoint(async url=>{
     if(String(url).includes('/admin/hot-sync')) return Response.json({});
     if(String(url).includes('/rpc/')) return Response.json({sessions:[]});
     const query=new URL(url).searchParams;
+    if (query.get('registration_status') === 'eq.closed') return Response.json([]);
     calls.push(query);
-    const bounds=query.getAll('start_at');
-    const carry=query.get('or');
-    // Simulate the PostgREST logic expression; the old lower start filter excludes carry-ins.
-    const included=rows.filter(row=>row.start_at<stop &&
-      (!bounds.includes('gte.'+start)||row.start_at>=start) &&
-      (!carry||row.start_at>=start||(row.consumption_end_at??row.end_at)>start));
+    assert.equal(query.get('and'),`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},and(consumption_end_at.is.null,end_at.gt.${start})))`);
+    // Simulate the two explicit OR groups; hosted database semantics require separate proof.
+    const included=rows.filter(row=>(row.start_at<stop||row.consumption_start_at<stop) &&
+      (row.start_at>=start||(row.consumption_end_at??row.end_at)>start));
     return Response.json(included.map(row=>({...row,status:'scheduled',registration_backend:'landerware',registrations:[]})));
   });
   const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
   assert.equal(response.status,200);
   const body=await response.json();
-  assert.deepEqual(body.sessions.map(row=>row.canonical_session_id).sort(),['cleanup-carry-in','in-range','in-range-missing-end','instruction-carry-in']);
+  assert.deepEqual(body.sessions.map(row=>row.canonical_session_id).sort(),['cleanup-carry-in','in-range','in-range-missing-end','instruction-carry-in','setup-carry-out']);
   assert.equal(calls.length,1);
-  assert.deepEqual(calls[0].getAll('start_at'),['lt.'+stop]);
-  assert.equal(calls[0].get('or'),`(start_at.gte.${start},consumption_end_at.gt.${start},and(consumption_end_at.is.null,end_at.gt.${start}))`);
+  assert.deepEqual(calls[0].getAll('start_at'),[]);
   assert.equal(body.sessions.find(row=>row.canonical_session_id==='cleanup-carry-in').consumption_end_at,later);
 });
 
@@ -336,5 +337,23 @@ test('expired exact external roster retains operational commitment without certi
     assert.equal(denied.operational_has_active_seat,false,JSON.stringify(change));
     assert.equal(denied.operational_has_stale_commitment,false,JSON.stringify(change));
     assert.equal(denied.active_registration_count,null);
+  }
+});
+
+
+test('additive endpoint keeps exact retirement response and retains occupancy on retirement failure', async () => {
+  for (const fail of [false,true]) {
+    const endpoint=loadEndpoint(async url=>{
+      if(String(url).includes('/admin/hot-sync')) return Response.json({});
+      if(String(url).includes('/rpc/')) return Response.json({sessions:[]});
+      if(new URL(url).searchParams.get('registration_status')==='eq.closed') {
+        if(fail) return Response.json({error:'unavailable'},{status:503});
+        return Response.json([{external_class_id:'80001',start_at:'2026-11-01T15:00:00Z',registrations:[{status:'canceled'}]}]);
+      }
+      return Response.json([]);
+    });
+    const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
+    assert.equal(response.status,200);
+    assert.deepEqual((await response.json()).retired_session_sources,fail?[]:[{external_class_id:'80001',start_at:'2026-11-01T15:00:00Z'}]);
   }
 });

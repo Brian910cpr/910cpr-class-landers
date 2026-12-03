@@ -104,3 +104,66 @@
 @media (prefers-reduced-motion: reduce) {
   .calendar-timing-pill.calendar-filter-attention { animation: none; }
 }
+
+/* One still portrait per page load. The shortcut uses the actual calendar filters. */
+.calendar-timing-pill.calendar-shift-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+  align-items: stretch;
+  gap: 10px 16px;
+}
+.calendar-shift-controls { min-width: 0; }
+.calendar-time-filters .calendar-shift-prompt {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line, #c7cdd3);
+  border-radius: 8px;
+  background: var(--surface, white);
+  color: var(--ink, #253342);
+  box-shadow: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.calendar-shift-picture {
+  position: relative;
+  min-height: 103px;
+  background: color-mix(in srgb, var(--accent, #0a66a5) 12%, var(--surface, white));
+  border-bottom: 1px solid var(--line, #c7cdd3);
+}
+.calendar-time-filters .calendar-shift-prompt img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.calendar-shift-copy {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+.calendar-shift-quote { color: inherit; }
+.calendar-time-filters .calendar-shift-prompt strong {
+  display: block;
+  color: inherit;
+  text-decoration: underline;
+}
+@media (max-width: 620px) {
+  .calendar-timing-pill.calendar-shift-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.calendar-time-filters .calendar-shift-prompt:hover,
+.calendar-time-filters .calendar-shift-prompt[aria-pressed="true"] {
+  border-color: var(--accent, #0a66a5);
+  background: color-mix(in srgb, var(--accent, #0a66a5) 8%, var(--surface, white));
+}
+:root[data-theme="dark"] .calendar-time-filters .calendar-shift-prompt { color: inherit; }

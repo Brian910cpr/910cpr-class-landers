@@ -265,3 +265,23 @@ test("BLS and ACLS real artifacts are only narrowed, preserving course IDs and r
     assert.equal(JSON.stringify(source), original);
   }
 });
+
+test('an expired pinned BLS feed reloads a newer lease without making stale rows selectable', async () => {
+  const now = Date.parse('2026-12-02T13:56:13Z');
+  const versioned = '/data/block-selector-availability/bls.json?v=stale-build';
+  const old = {schemaVersion:'selector-resolved-availability.v1',pageKey:'bls',
+    generatedAt:'2026-12-02T13:40:25Z',validUntil:'2026-12-02T13:55:25Z',
+    dates:[{startTimes:[{courses:[{offerType:'dynamic_appointment'}]}]}]};
+  const fresh = {...old,generatedAt:'2026-12-02T13:55:13Z',validUntil:'2026-12-02T14:10:12Z'};
+  const urls = [];
+  const request = async (url, {cache}) => {
+    assert.equal(cache, 'no-store'); urls.push(url);
+    return {ok:true,json:async () => url === versioned ? old : fresh};
+  };
+  assert.equal(await shared.fetchCurrentPublication(versioned, {request, now:()=>now}), fresh);
+  assert.deepEqual(urls,[versioned,'/data/block-selector-availability/bls.json?current='+Math.floor(now/30000)]);
+  await assert.rejects(shared.fetchCurrentPublication(versioned,{latest:true,now:()=>now,
+    request:async()=>({ok:true,json:async()=>old})}),/awaiting refresh/);
+  await assert.rejects(shared.fetchCurrentPublication(versioned,{latest:true,now:()=>now,
+    request:async()=>({ok:true,json:async()=>({...fresh,pageKey:'acls'})})}),/awaiting refresh/);
+});

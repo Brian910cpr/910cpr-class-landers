@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><title>Data Groups | LanderWare</title>
+<link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
+<link rel="stylesheet" href="/admin/data-groups.css?v=1">
+<script src="/assets/site-theme.js"></script><script src="/admin/admin-auth.js?v=20260914-session1"></script>
+<link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
+<script src="/assets/site-theme.js"></script>
+</head>
+<body class="data-groups">
+<div id="adminNav"></div>
+<main class="dg-shell">
+<header class="dg-intro">
+<p class="dg-eyebrow">910CPR ADMIN · LANDERWARE</p><h1>Data Groups</h1>
+<p>Find a class, then follow the people, client, and date connected to it.</p>
+</header>
+<section id="dg-workspace" hidden aria-label="LanderWare records">
+<form id="dg-range" class="dg-range" aria-label="Class date range">
+<label>From<input type="date" id="dg-from" required></label>
+<label>Through<input type="date" id="dg-until" required></label>
+<button type="submit">Load records</button><small>Eastern time · Up to one year per view</small>
+</form>
+<div class="dg-modes" aria-label="Group records by">
+<button type="button" data-mode="instructor">Instructor</button>
+<button type="button" data-mode="participant">Participant</button>
+<button type="button" data-mode="session">Session</button>
+<button type="button" data-mode="client">Client</button>
+<button type="button" data-mode="date">Date</button>
+</div>
+<label class="dg-search">Find in this view <input type="search" id="dg-filter" autocomplete="off" placeholder="Search names, courses, clients, or dates"></label>
+<p id="dg-count" class="dg-muted" role="status"></p>
+<div class="dg-columns"><section aria-label="Matching groups" id="dg-results"></section><section aria-label="Selected group" id="dg-detail" tabindex="-1"></section></div>
+</section>
+<p id="dg-status" role="status">Sign in to see LanderWare records.</p>
+</main>
+<script src="/admin/admin-nav.js?v=20261130-groups"></script><script src="/admin/data-groups.js?v=1"></script>
+</body></html>

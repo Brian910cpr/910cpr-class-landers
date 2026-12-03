@@ -77,7 +77,8 @@ def normalize_internal_href(href: str, source_file: Path) -> tuple[str, str]:
     raw_path = unquote(parsed.path or "")
     fragment = unquote(parsed.fragment or "")
 
-    if href.startswith("#"):
+    # Query-only and fragment-only references stay on the current document.
+    if href.startswith(("#", "?")):
         rel = source_file.relative_to(DOCS_DIR).as_posix()
         public_path = "/" if rel == "index.html" else "/" + rel
         return public_path, fragment

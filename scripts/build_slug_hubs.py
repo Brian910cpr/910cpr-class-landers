@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timedelta
 from html import escape, unescape
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 if __package__ in (None, ""):
@@ -2760,10 +2760,20 @@ def render_hero_actions(page: dict[str, Any], first_tab: dict[str, Any], *, grou
     return ""
 
 
+def unified_group_href(slug: str, program: str | None = None) -> str:
+    if slug == "bls":
+        return "/group-training.html#group-bls"
+    if slug in {"acls", "pals", "heartsaver", "arc", "hsi"}:
+        return f"/group-training.html#group-{slug}"
+    if program:
+        return f"/group-training.html?program={quote(program)}#request-form"
+    return "/group-training.html"
+
+
 def render_group_training_push(page: dict[str, Any], first_tab: dict[str, Any], *, group_mode: bool) -> str:
     if group_mode:
         return ""
-    onsite_href = group_request_href(first_tab.get("program") or page.get("hero_title"))
+    onsite_href = unified_group_href(str(page.get("slug") or ""), first_tab.get("program") or page.get("hero_title"))
     classes_href = "#ecosystem-categories" if page.get("ecosystem_hub") else f"#slug-tabs-{escape(page['slug'], quote=True)}"
     if str(page.get("slug") or "") == "heartsaver":
         classes_href = "/courses/heartsaver-first-aid-cpr-aed.html"
@@ -2775,7 +2785,7 @@ def render_group_training_push(page: dict[str, Any], first_tab: dict[str, Any], 
       <p>No travel. No scheduling headaches. Your team already knows where to go.</p>
     </div>
     <div class="group-training-actions">
-      <a class="button primary group-training-primary" href="{escape(onsite_href, quote=True)}">Schedule On-Site Training</a>
+      <a class="button primary group-training-primary" href="{escape(onsite_href, quote=True)}">Explore Group Training</a>
       <div class="group-training-individual">
         <p>Just need a seat for yourself? Scroll down. We’ve got you covered.</p>
         <a class="button secondary" href="{classes_href}">View Upcoming Classes</a>
@@ -2985,7 +2995,7 @@ def render_group_request_form(page: dict[str, Any]) -> str:
     <section class="section-box request-form-card" id="request-form">
       <div class="request-form-head">
         <div><div class="eyebrow">Request details</div><h2>Tell us about your group</h2></div>
-        <p class="muted">Share the basics and we will follow up with the best scheduling path for your team.</p>
+        <p class="muted">Tell us what your team needs. A date is optional, and sending a request does not reserve a class.</p>
       </div>
       <form data-group-request>
         <label hidden aria-hidden="true">Website<input name="companyWebsite" tabindex="-1" autocomplete="off"></label>
@@ -3000,7 +3010,7 @@ def render_group_request_form(page: dict[str, Any]) -> str:
           <label class="field"><span>Estimated headcount</span><input type="number" min="1" name="headcount"></label>
           <label class="field"><span>Desired dates / times</span><input type="text" name="preferred_times" placeholder="Any Thursday in May could work"></label>
         </div>
-        <label class="field"><span>Program</span><input id="program" type="text" name="program" value="BLS On-Site"></label>
+        <label class="field"><span>Program</span><input id="program" type="text" name="program" required maxlength="200" placeholder="Course or credential your team needs"></label>
         <label class="field"><span>Comments / special requests</span><textarea name="comments" placeholder="Tell us about course requirements, staff roles, timing constraints, and anything else we should know."></textarea></label>
         <div class="request-submit-row">
           <button class="button primary" type="submit" disabled>Send Request</button>
@@ -3025,10 +3035,10 @@ def render_group_legacy_alias() -> str:
 <meta name="description" content="Request on-site CPR, BLS, ACLS, PALS, First Aid, and AED group training from 910CPR.">
 <meta name="robots" content="noindex,follow">
 <link rel="canonical" href="https://www.910cpr.com/group-training.html">
-<meta http-equiv="refresh" content="0; url=/group-training.html#request-form">
+<script src="/assets/group-training-flow.js?v=1"></script>
 </head>
 <body>
-<main><p>This group-training page has moved. <a href="/group-training.html#request-form">Open the current on-site training request page</a>.</p></main>
+<main><p>This group-training page has moved. <a href="/group-training.html#request-form">Open Group Training</a>.</p></main>
 </body>
 </html>
 """
@@ -3250,6 +3260,48 @@ def render_heartsaver_course_flow(
     return "\n".join(rendered)
 
 
+# Use the live family selector as the only inventory view for this landing page.
+# The static course page must not publish a second schedule from legacy seeds.
+FIRST_AID_CPR_AED_FORMATS = (
+    (
+        "hs-fa-cpr-aed-ip",
+        "Fully in person",
+        "Learn and practice first aid, CPR, and AED skills in a classroom.",
+        "/heartsaver.html#first-aid-cpr-aed",
+        "See in-person options",
+    ),
+    (
+        "hs-fa-cpr-aed-bl",
+        "Online + in-person skills",
+        "Complete the online lessons first, then attend an in-person skills session.",
+        "/heartsaver.html#first-aid-cpr-aed-blended",
+        "See blended options",
+    ),
+)
+
+
+def render_first_aid_cpr_aed_formats() -> str:
+    cards = "\n".join(
+        f"""
+      <article class="training-option-card" id="{escape(anchor, quote=True)}">
+        <h3>{escape(title)}</h3>
+        <p>{escape(copy)}</p>
+        <a class="button primary" href="{escape(href, quote=True)}">{escape(label)}</a>
+      </article>
+"""
+        for anchor, title, copy, href, label in FIRST_AID_CPR_AED_FORMATS
+    )
+    return f"""
+  <section class="section-box heartsaver-course-flow" id="heartsaver-first-aid-cpr-aed" aria-labelledby="first-aid-cpr-aed-formats">
+    <div class="section-heading heartsaver-course-heading">
+      <h2 id="first-aid-cpr-aed-formats">Choose your class format</h2>
+      <p class="section-copy">The 910CPR schedule shows the available options and whether you can register or need to request a time.</p>
+    </div>
+    <div class="training-option-grid">{cards}</div>
+  </section>
+"""
+
+
 def render_heartsaver_split_course_page(
     page: dict[str, Any],
     visible_tabs: list[tuple[dict[str, Any], list[dict[str, Any]]]],
@@ -3261,7 +3313,8 @@ def render_heartsaver_split_course_page(
     requestable_offers: list[dict[str, Any]],
     universal_offers: list[dict[str, Any]],
 ) -> str:
-    flow = render_heartsaver_course_flow(
+    use_live_selector = group_id == "heartsaver-first-aid-cpr-aed"
+    flow = render_first_aid_cpr_aed_formats() if use_live_selector else render_heartsaver_course_flow(
         page,
         visible_tabs,
         group_mode=False,
@@ -3295,6 +3348,12 @@ def render_heartsaver_split_course_page(
   {render_other_training_options(page)}
 </div>
 """
+    # Never let the retired inventory scripts rehydrate this static entry point.
+    inventory_scripts = "" if use_live_selector else """
+<script src="/assets/hub-ui.js?v=20260511-hash-tabs"></script>
+<script src="/assets/live-sessions.js"></script>
+<script src="/assets/session-expiry.js"></script>
+<script src="/assets/hybrid-inventory.js"></script>""".strip()
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3315,10 +3374,7 @@ def render_heartsaver_split_course_page(
     {body}
   </div>
 </div>
-<script src="/assets/hub-ui.js?v=20260511-hash-tabs"></script>
-<script src="/assets/live-sessions.js"></script>
-<script src="/assets/session-expiry.js"></script>
-<script src="/assets/hybrid-inventory.js"></script>
+{inventory_scripts}
 </body>
 </html>"""
 
@@ -3585,7 +3641,7 @@ def render_ecosystem_page(
       <p class="subhead">{escape(page['hero_copy'])}</p>
       <div class="hero-actions">
         <a class="button primary" href="#ecosystem-categories">{escape(page.get('primary_cta_label') or 'Compare course options')}</a>
-        <a class="button secondary" href="{escape(group_request_href(page.get('hero_title')), quote=True)}">{escape(page.get('secondary_cta_label') or 'Request group training')}</a>
+        <a class="button secondary" href="{escape(unified_group_href(str(page.get('slug') or ''), page.get('hero_title')), quote=True)}">{escape(page.get('secondary_cta_label') or 'Request group training')}</a>
       </div>
     </div>
     <div class="hero-side">
@@ -3741,7 +3797,23 @@ def render_page(
             )
         )
 
-    if page_slug == "heartsaver":
+    if group_mode:
+        tabs_html = """
+  <section class="section-box" id="slug-tabs-group-training" aria-labelledby="group-paths-heading">
+    <h2 id="group-paths-heading">Choose training for your team</h2>
+    <p><a href="#request-form">Ask about another program</a></p>
+    <p>We come to you. Train at your facility or ask us to bring the 910CPR mobile classroom.</p>
+    <div class="training-option-grid">
+      <article class="training-option-card" id="group-bls"><h3>AHA BLS Group</h3><p>For healthcare and dental teams. Compare fully in-person training with HeartCode online plus hands-on skills. See your estimate and choose a preferred start.</p><a class="button primary" href="/bls-group/">Get BLS Group Quote</a></article>
+      <article class="training-option-card" id="group-heartsaver"><h3>First Aid, CPR &amp; AED</h3><p>For workplace, childcare and community teams. Tell us whether you need AHA Heartsaver, including pediatric training.</p><a class="button secondary" href="?program=AHA%20Heartsaver%20First%20Aid%20CPR%20AED#request-form">Request Heartsaver</a></article>
+      <article class="training-option-card" id="group-arc"><h3>American Red Cross</h3><p>Request Red Cross BLS or First Aid, CPR &amp; AED.</p><a class="button secondary" href="?program=American%20Red%20Cross%20Group%20Training#request-form">Request Red Cross</a></article>
+      <article class="training-option-card" id="group-hsi"><h3>HSI</h3><p>Request HSI BLS or First Aid, CPR &amp; AED.</p><a class="button secondary" href="?program=HSI%20Group%20Training#request-form">Request HSI</a></article>
+      <article class="training-option-card" id="group-acls"><h3>ACLS</h3><p>Request training for your advanced cardiac life support team.</p><a class="button secondary" href="?program=AHA%20ACLS%20Group#request-form">Request ACLS</a></article>
+      <article class="training-option-card" id="group-pals"><h3>PALS</h3><p>Request pediatric advanced life support training for your clinical team.</p><a class="button secondary" href="?program=AHA%20PALS%20Group#request-form">Request PALS</a></article>
+    </div>
+  </section>
+"""
+    elif page_slug == "heartsaver":
         tabs_html = ""
     else:
         tabs_html = (
@@ -3815,13 +3887,38 @@ def render_page(
 <script src="assets/live-sessions.js"></script>
 <script src="assets/session-expiry.js"></script>
 <script src="assets/hybrid-inventory.js"></script>
-{'<script defer src="/assets/group-request.js?v=20260913-1"></script>' if group_mode else ''}
+{'<script defer src="/assets/group-training-flow.js?v=1"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>' if group_mode else ''}
 </body>
 </html>"""
 
 
 def clean_generated_html(html: str) -> str:
     return "\n".join(line.rstrip() for line in html.splitlines()).rstrip() + "\n"
+
+
+def write_slug_hub_page(page: dict[str, Any], render: Callable[[], str], build_meta: Any) -> Path:
+    """The group quote page is maintained directly, not by the legacy hub template."""
+    slug = str(page["slug"])
+    output = OUTPUT_DIR / f"{slug}.html"
+    if slug == "group-training":
+        # Never replace the maintained quote/request flow with the old hub
+        # renderer. A missing or incomplete source is a build failure, not
+        # permission to publish a degraded page.
+        html = output.read_text(encoding="utf-8")
+        required = (
+            'id="group-bls"', 'id="group-family-cpr"', 'id="group-heartsaver"',
+            'id="group-arc"', 'id="group-hsi"', 'id="group-acls"',
+            'id="group-pals"', 'id="group-other"', 'id="request-form"',
+            'id="group-quote-printout"', '/assets/group-training-flow.js',
+            '/assets/group-quote-document.js', '/assets/group-training-quotes.js',
+            '/assets/group-request.js',
+        )
+        if any(marker not in html for marker in required):
+            raise ValueError("Maintained group-training page is missing required quote/request navigation")
+        return output
+    html = clean_generated_html(apply_build_metadata(render(), build_meta))
+    output.write_text(html, encoding="utf-8")
+    return output
 
 
 def build() -> None:
@@ -3868,18 +3965,18 @@ def build() -> None:
             page_universal_offers = universal_offers_by_page.get(page_slug, [])
             requestable_offer_summary_by_page[page_slug] = summarize_requestable_offers(page_requestable_offers)
             schedule_rows_by_page[page_slug] = hub_group_schedule_summary(page, sessions, page_requestable_offers, now=now)
-            html = render_page(
+            last_output = write_slug_hub_page(
                 page,
-                sessions,
-                banner_library,
-                requestable_offers=page_requestable_offers,
-                appointment_seed_offers=page_appointment_seed_offers,
-                universal_offers=page_universal_offers,
+                lambda: render_page(
+                    page,
+                    sessions,
+                    banner_library,
+                    requestable_offers=page_requestable_offers,
+                    appointment_seed_offers=page_appointment_seed_offers,
+                    universal_offers=page_universal_offers,
+                ),
+                build_meta,
             )
-            html = apply_build_metadata(html, build_meta)
-            html = clean_generated_html(html)
-            last_output = OUTPUT_DIR / f"{page['slug']}.html"
-            last_output.write_text(html, encoding="utf-8")
             if page_slug == "group-training":
                 legacy_group_path = OUTPUT_DIR / "group.html"
                 legacy_group_html = apply_build_metadata(render_group_legacy_alias(), build_meta)

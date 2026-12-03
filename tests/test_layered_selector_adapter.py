@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LayeredAdapterTests(unittest.TestCase):
     def setUp(self):
         self.policy = json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
+        self.policy['automatic_travel_buffers'] = True  # Legacy transition behavior fixtures.
         self.resources = json.loads((ROOT/'data/config/location_resource_map.json').read_text())
         self.window = dict(instructor_name='Brian Ennis', person_id=self.policy['brian_person_id'],
                            location_name=':: Wilmington; Shipyard Blvd',
@@ -104,6 +105,79 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertEqual(self.starts(self.report()),{'11:00'})
         self.assertTrue(all(c['location']==self.policy['primary_resource'] for c in self.report()['accepted']))
 
+    def test_manual_travel_reserves_calendar_blocks_without_requiring_routes(self):
+        production = json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
+        self.assertIs(production['automatic_travel_buffers'], False)
+        self.policy['automatic_travel_buffers'] = False
+        self.busy = [dict(start=self.at('09:00'), end=self.at('11:00'), instructor='Brian',
+                          location='unknown physical venue', kind='commitment', source_file='canonical_class_sessions'),
+                     dict(start=self.at('11:00'), end=self.at('12:00'), instructor='Brian',
+                          location='manually blocked travel', source_file='live_availability_snapshot.blocked[1]',
+                          availability_location_mode='instructor_time_only')]
+        report = self.report('08:00','16:00',10)
+        self.assertTrue(self.starts(report,'209806'))
+        self.assertTrue(all(start >= '12:00' for start in self.starts(report, '209806')))
+        self.assertEqual(len(report['normalized_occupancy']), 2)
+
+    def test_adr_retains_only_the_explicit_90_minute_lead(self):
+        self.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        self.busy = [dict(start=self.at('18:00'), end=self.at('20:00'), instructor='Brian',
+                          location='ADR physical venue', kind='commitment', course_title='Shift: ADR',
+                          source_file='live_availability_snapshot.blocked[1]')]
+        report = self.report('08:00','23:00',10)
+        self.assertTrue(all(c['end'] <= self.at('16:30') or c['start'] >= self.at('20:00')
+                            for c in report['accepted']))
+        self.assertIn('20:00',self.starts(report,'209806'))
+
+    def test_legacy_free_time_manual_mode_keeps_cleanup_and_real_blocks(self):
+        from scripts.free_time_scheduler import evaluate_candidate_session, CalendarEvent
+        config = {'locations': {'Wilmington Office': {'address':'Shipyard','city':'Wilmington'},
+                                'ADR Station': {'address':'Riegelwood','city':'Riegelwood'}},
+                  'automatic_travel_buffers': False}
+        course = dict(course_key='bls', course_title='BLS', location='Wilmington Office',
+                      duration_minutes=120, cleanup_minutes=30, capacity=12)
+        shift = CalendarEvent('adr', 'Shift', '', 'ADR Station', self.at('12:00'), self.at('16:00'), 'ADR Station')
+        self.assertIsNotNone(evaluate_candidate_session(course,self.at('09:30'),[shift],config)[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('09:45'),[shift],config)[0])
+        self.assertIsNotNone(evaluate_candidate_session(course,self.at('08:00'),[shift],
+                                                          dict(config, adr_lead_minutes=90))[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('08:15'),[shift],
+                                                       dict(config, adr_lead_minutes=90))[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('09:30'),[shift],
+                                                       dict(config, automatic_travel_buffers=True))[0])
+
+    def test_private_class_blocks_interval_but_does_not_block_same_course_on_that_day(self):
+        self.add('12:00', '14:30', '209806', active_registration_count=1, visibility='private')
+        report = self.report('08:00', '18:00', 10)
+        self.assertEqual(report['seated_offers'], [])
+        self.assertIn('08:00', self.starts(report, '209806'))
+        self.assertIn('14:30', self.starts(report, '209806'))
+        self.assertNotIn('12:00', self.starts(report, '209806'))
+        self.busy[0]['visibility'] = 'public'
+        self.assertEqual(len(self.report('08:00', '18:00', 10)['seated_offers']), 1)
+
+    def test_private_offsite_class_keeps_travel_and_leaves_unrelated_hours(self):
+        self.busy = [dict(start=self.at('08:00'), end=self.at('10:30'), instructor='Brian',
+            course_id='209806', location='Synthetic offsite venue', visibility='private',
+            source_file='canonical_class_sessions', active_registration_count=1)]
+        room = self.policy['primary_resource']
+        travel = {room+'->Synthetic offsite venue':30, 'Synthetic offsite venue->'+room:30}
+        report = build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+            self.at('00:00',1), lambda w:(self.at('07:00'),self.at('16:00')),
+            lambda w,c:False, travel_minutes=travel)
+        self.assertFalse(report['seated_offers'])
+        starts = self.starts(report, '209806')
+        self.assertTrue(starts)
+        self.assertTrue(all(start >= '11:00' for start in starts))
+
+    def test_private_anchor_promotion_is_not_public_even_when_registered(self):
+        from scripts.anchor_state import anchor_promotion_reason
+        row = dict(demand_basis='canonical_active_registrations', active_registration_count=1,
+                   visibility='private')
+        self.assertFalse(anchor_promotion_reason(row))
+        self.assertEqual(anchor_promotion_reason(dict(row, visibility='public')),
+                         'canonical_active_registration')
+
     def test_missing_travel_fails_closed_not_no_travel_assumption(self):
         self.busy=[dict(start=self.at('09:00'),end=self.at('11:00'),instructor='Brian',
                         location='offsite',source_file='canonical_class_sessions')]
@@ -180,3 +254,4 @@ class LayeredAdapterTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+

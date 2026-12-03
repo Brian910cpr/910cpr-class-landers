@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
 from scripts import generate_dynamic_offers
 from scripts.anchor_state import anchor_promotion_reason
 from scripts.apply_anchor_policy import sessions_with_canonical_demand, resolve_selector_payload
-from scripts.canonical_scheduling_demand import load_publication_demand
+from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand
 from scripts.build_seed_appointment_url_preview import (
     active_containers,
     build_registration_url,
@@ -708,9 +708,14 @@ def normalize_live_calendar_block_occupancy(payload: Any, allow_unresolved: bool
 
 def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
+    raw_current = loaded.get("sessions_current")
+    if isinstance(raw_current, dict):
+        live_rows, _ = exclude_retired_session_sources(
+            raw_current.get("sessions", []), loaded.get("canonical_demand", {}))
+        raw_current = dict(raw_current, sessions=live_rows)
     sessions_current = apply_occupancy_duration_rules(
-        generate_dynamic_offers.normalize_occupancy(loaded.get("sessions_current"), "data/sessions_current.json"),
-        loaded.get("sessions_current"),
+        generate_dynamic_offers.normalize_occupancy(raw_current, "data/sessions_current.json"),
+        raw_current,
         course_rules,
     )
     schedule_future = apply_occupancy_duration_rules(
@@ -721,7 +726,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
     if allow_unresolved:
         # The V1 normalizer predates durable source identities. Carry them only
         # for the opt-in V2 path without changing the stable generic normalizer.
-        for normalized, source in [(sessions_current, loaded.get("sessions_current")),
+        for normalized, source in [(sessions_current, raw_current),
                                    (schedule_future, loaded.get("schedule_future"))]:
             raw = source.get("sessions", []) if isinstance(source, dict) else []
             for block, session in zip(normalized, [r for r in raw if isinstance(r, dict)]):
@@ -745,6 +750,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "instructor": session.get("lead_instructor_name") or UNKNOWN,
             "course_title": session.get("course_name") or "Canonical class",
             "source_file": "canonical_class_sessions",
+            "visibility": session.get("visibility"),
             "source_event_id": session.get("canonical_session_id"),
             "external_class_id": session.get("external_class_id"),
             "course_id": session.get("course_id") or session.get("external_course_id"),
@@ -1539,3 +1545,4 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
         "rejectionReasonCounts": dict(rejected_counts.most_common()),
     }
     return resolve_selector_payload(payload)
+

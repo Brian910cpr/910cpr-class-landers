@@ -48,6 +48,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         "paid_full_positions_per_family_day": policy["full_family_paid_positions_per_day"],
         "full_class_consolidation_scope": policy.get("full_class_consolidation_scope", "family"),
         "travel_minutes": {}, "instructor_family_eligibility": {},
+        "automatic_travel_buffers": policy.get("automatic_travel_buffers") is not False,
+        "adr_lead_minutes": int(policy.get("adr_lead_minutes", 0)),
         "shared_room_edges": shared_room_edges,
         "reject_unknown_full_family_count": commitment_coverage is not None})
     for course in courses:
@@ -126,6 +128,10 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
+        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal"}
+                and kind in {"paid", "seated", "planted"}):
+            kind = "commitment"
+            cid = ""  # Not public course inventory; keep the same occupied interval.
         if isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
@@ -139,7 +145,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             for name in fixture["capabilities"]:
                 fixture["sources"].append(dict(fixture["sources"][-1],
                     id="unassigned-"+str(index)+"-"+name, instructor=name, kind="hold"))
-    locations = {s["location"] for s in fixture["sources"]} | {primary}
+    locations = ({s["location"] for s in fixture["sources"]} | {primary}
+                 if fixture["policy"]["automatic_travel_buffers"] else set())
     for left in locations:
         for right in locations:
             if left == right:
@@ -160,3 +167,4 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     report["room_hours_policy"] = policy["owner_room_hours_evidence"]
     report["manual_overlap_resources"] = sorted(manual)
     return report
+

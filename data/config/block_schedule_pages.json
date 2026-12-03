@@ -127,9 +127,18 @@
         }
       ],
       "hero_image": {
-        "url": "/images/characters/BLS-1.webp",
+        "url": "/images/characters/bls/BLS-1.webp",
         "alt": "Anjla pointing toward the BLS class choices with her Schedule it reminder.",
-        "variant": "character"
+        "variant": "character",
+        "rotation_prefix": "BLS",
+        "rotation_directory": "bls",
+        "rotation_alts": {
+          "BLS-1": "Anjla pointing toward the BLS class choices with her Schedule it reminder.",
+          "BLS-2": "Nurse in teal scrubs pointing toward the class choices: My coffee can wait.",
+          "BLS-3": "Nurse beside CPR training equipment: Practice makes less panic.",
+          "BLS-4": "Instructor holding an AED trainer. “The AED has two settings: off and telling you what to do.”",
+          "BLS-5": "Clinician beside a CPR manikin. “Full recoil. Save the leaning for the nurses’ station.”"
+        }
       },
       "certification_notice": {
         "title": "Does this meet an AHA BLS requirement?",
@@ -138,19 +147,19 @@
     },
     "acls": {
       "page_key": "acls",
-      "selector_intro": "Choose an option, date and start time to request a class.",
-      "registration_heading": "Request a class",
-      "registration_note": "910CPR will confirm the date and time. Your request does not reserve a seat.",
+      "selector_intro": "Choose a course to see dates and start times.",
+      "registration_heading": "Registration",
+      "registration_note": "Online registration is available only when a Register button appears.",
       "family": "ACLS",
       "certifying_body": "AHA",
       "title": "AHA ACLS Certification & Renewal in Wilmington, NC",
-      "meta_description": "Compare AHA ACLS initial, renewal and HeartCode skills training in Wilmington, NC. Request a class; 910CPR confirms the date and time.",
+      "meta_description": "Compare AHA ACLS initial, renewal and HeartCode skills training in Wilmington, NC. See the class calendar and check whether online registration is available.",
       "subtitle": "For clinicians who need an American Heart Association ACLS Provider eCard",
       "intro": "New or expired ACLS: choose Provider. Current ACLS card: choose Renewal. Prefer online coursework: choose HeartCode ACLS plus an in-person skills session.",
       "explanation": "910CPR provides American Heart Association Advanced Cardiovascular Life Support training for clinicians who manage adult cardiovascular emergencies.",
       "documentation_note": {
         "title": "Choose the ACLS path that matches your requirement",
-        "body": "Compare the three public AHA ACLS paths in Wilmington and request a class. 910CPR will confirm the date and time.",
+        "body": "Compare the three public AHA ACLS paths in Wilmington. The calendar can show class times that are not open for online registration.",
         "bullets": [
           "ACLS Provider is the complete instructor-led path for initial certification or an expired card.",
           "ACLS Renewal is the focused classroom path for currently certified providers.",
@@ -261,14 +270,17 @@
         }
       ],
       "hero_image": {
-        "url": "/images/characters/ACLS-1.webp",
+        "url": "/images/characters/acls/ACLS-1.webp",
         "alt": "Approved ACLS nurse character with RN badge and a reminder to be ready when the room turns to you.",
         "variant": "character",
         "rotation_prefix": "ACLS",
+        "rotation_directory": "acls",
         "rotation_alts": {
           "ACLS-1": "Approved ACLS nurse character with RN badge and a reminder to be ready when the room turns to you.",
           "ACLS-2": "Approved ACLS paramedic character: I am the designated adult? Yikes.",
-          "ACLS-3": "Approved ACLS emergency department pharmacist character with an imposter-syndrome reminder."
+          "ACLS-3": "Approved ACLS emergency department pharmacist character with an imposter-syndrome reminder.",
+          "ACLS-4": "Emergency nurse holding a run sheet. “Repeat the order back. My telepathy’s on break”",
+          "ACLS-5": "Critical care clinician with a clipboard. “Name that rhythm. The monitor loves drama.”"
         }
       },
       "certification_notice": {
@@ -278,19 +290,19 @@
     },
     "pals": {
       "page_key": "pals",
-      "selector_intro": "Choose an option, date and start time to request a class.",
-      "registration_heading": "Request a class",
-      "registration_note": "910CPR will confirm the date and time. Your request does not reserve a seat.",
+      "selector_intro": "Choose a course to see dates and start times.",
+      "registration_heading": "Registration",
+      "registration_note": "Online registration is available only when a Register button appears.",
       "family": "PALS",
       "certifying_body": "AHA",
       "title": "AHA PALS Certification & Renewal in Wilmington, NC",
-      "meta_description": "Compare AHA PALS initial, renewal and HeartCode skills training in Wilmington, NC. Request a class; 910CPR confirms the date and time.",
+      "meta_description": "Compare AHA PALS initial, renewal and HeartCode skills training in Wilmington, NC. See the class calendar and check whether online registration is available.",
       "subtitle": "For clinicians who need an American Heart Association PALS Provider eCard",
       "intro": "New or expired PALS: choose Provider. Current PALS card: choose Renewal. Prefer online coursework: choose HeartCode PALS plus an in-person skills session.",
       "explanation": "910CPR provides American Heart Association Pediatric Advanced Life Support training for clinicians who respond to pediatric respiratory, shock, and cardiac emergencies.",
       "documentation_note": {
         "title": "Choose the PALS path that matches your requirement",
-        "body": "Compare the three public AHA PALS paths in Wilmington and request a class. 910CPR will confirm the date and time.",
+        "body": "Compare the three public AHA PALS paths in Wilmington. The calendar can show class times that are not open for online registration.",
         "bullets": [
           "PALS Provider is the complete instructor-led path for initial certification or an expired card.",
           "PALS Renewal is the focused classroom path for currently certified providers.",
@@ -401,16 +413,19 @@
         }
       ],
       "hero_image": {
-        "url": "/images/characters/PALS-1.webp",
+        "url": "/images/characters/pals/PALS-1.webp",
         "alt": "Smiling baby saying You got dis! — Don’t make this weird.",
         "variant": "character",
         "rotation_prefix": "PALS",
+        "rotation_directory": "pals",
         "rotation_alts": {
           "PALS-1": "Smiling baby saying You got dis! — Don’t make this weird.",
           "PALS-2": "Respiratory therapist holding a bag-mask device with a Circulation, Airway, Breathing speech bubble.",
           "PALS-3": "Respiratory therapist in blue scrubs holding a bag-mask device in a critical-care setting.",
           "PALS-4": "Respiratory therapy team in blue scrubs at a critical-care bedside.",
-          "PALS-5": "Respiratory therapy team together in a critical-care setting."
+          "PALS-5": "Respiratory therapy team together in a critical-care setting.",
+          "PALS-6": "Pediatric nurse beside a simulation manikin. “Weight in kilos. Pounds can sit this one out.”",
+          "PALS-7": "Respiratory therapist holding a pediatric bag-mask trainer. “Chest rise. Save the big squeeze for your stress ball.”"
         }
       },
       "certification_notice": {
@@ -452,8 +467,9 @@
       "show_all_enabled": false,
       "group_course_options": true,
       "compare_mode": {
-        "enabled": false,
-        "label": "Need First Aid or CPR ASAP? Show all AHA Heartsaver options",
+        "enabled": true,
+        "label": "Compare dates across Heartsaver courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Heartsaver course meets your requirement.",
         "groups": {
           "Heartsaver": {
             "label": "All AHA Heartsaver options",
@@ -672,8 +688,8 @@
       "show_all_label": "Show all delivery options",
       "show_all_enabled": false,
       "compare_mode": {
-        "enabled": false,
-        "label": "",
+        "enabled": true,
+        "label": "Compare dates for classroom and blended training",
         "groups": {
           "USCG_AHA_HEARTSAVER_FIRST_AID_CPR_AED": {
             "label": "AHA Heartsaver First Aid CPR AED Total options",
@@ -881,8 +897,9 @@
       },
       "show_all_label": "Show all Red Cross course options",
       "compare_mode": {
-        "enabled": false,
-        "label": "All Red Cross options",
+        "enabled": true,
+        "label": "Compare dates across Red Cross courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Red Cross course meets your requirement.",
         "groups": {
           "ARC": {
             "label": "All Red Cross options",

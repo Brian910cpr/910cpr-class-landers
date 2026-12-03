@@ -93,6 +93,21 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
         if external_id in seen or external_id in canonical_external_ids:
             raise ValueError("Conflicting non-session classification")
         seen.add(external_id)
+    retirements = payload.get("retired_session_sources", [])
+    if not isinstance(retirements, list):
+        raise ValueError("retired_session_sources must be a list")
+    active_keys = {(_parse_instant(row["start_at"]), str(row.get("external_class_id")))
+                   for row in sessions if row.get("start_at") and row.get("external_class_id")}
+    retired_keys = set()
+    for row in retirements:
+        if (not isinstance(row, dict) or set(row) != {"external_class_id", "start_at"}
+                or not str(row.get("external_class_id") or "").isascii()
+                or not str(row.get("external_class_id") or "").isdigit()):
+            raise ValueError("Invalid LanderWare session retirement")
+        key = (_parse_instant(row.get("start_at")), str(row["external_class_id"]))
+        if key in retired_keys or key in active_keys:
+            raise ValueError("Conflicting LanderWare session retirement")
+        retired_keys.add(key)
     # Recheck external source time at consumption as well as endpoint fetch.
     # A fresh database response must not extend an almost-expired roster proof
     # through a long build or a later pass over the same runtime snapshot.

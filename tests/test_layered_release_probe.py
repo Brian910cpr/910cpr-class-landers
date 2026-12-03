@@ -20,3 +20,43 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(policy.read_bytes(),original)
             result=json.loads((root/'data/runtime/audit_previews/v2_release_probe/proof.json').read_text())
             self.assertFalse(result['published']);self.assertNotIn('calculation_completed',result)
+
+    def test_proof_contains_counts_only_and_writes_no_source_previews(self):
+        private = 'private-customer-id@fixture.test'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy = root / 'data/config/layered_scheduling_policy.json'
+            policy.parent.mkdir(parents=True)
+            policy.write_text('{"mode":"shadow"}')
+            snap = root / 'data/audit/live_availability_snapshot_preview.json'
+            snap.parent.mkdir(parents=True)
+            snap.write_text(json.dumps({'layered_commitment_coverage':[private]}))
+            canonical = root / 'data/runtime/canonical_scheduling_demand.json'
+            canonical.parent.mkdir(parents=True)
+            canonical.write_text(json.dumps({'sessions':[{'private':private}], 'generated_at':private}))
+            payload = {
+                'counts': {'input_windows': 9, 'evaluated_windows': 9, 'instructor_id':private},
+                'reconciliationIssues': [{'reason': 'missing route for ' + private}],
+                'synthesisBlockedDates': [{private: 'date'}],
+                'rejectionReasonCounts': {private: 1},
+            }
+            feed = {'dates':[{'date': '2026-12-01', 'startTimes':[
+                {'startTime': '21:00', 'courses':[{'courseId':private}]}]}]}
+            with patch.object(probe, 'ROOT', root), \
+                 patch.object(probe, 'load_block_schedule_page_configs',
+                              return_value={key:{} for key in probe.FAMILIES}), \
+                 patch.object(probe, 'build_block_schedule_page', return_value=payload), \
+                 patch.object(probe, 'apply_final_live_availability_guard', return_value=payload), \
+                 patch.object(probe, 'public_selector_availability_payload', return_value=feed):
+                probe.run()
+            proof = root / 'data/runtime/audit_previews/v2_release_probe/proof.json'
+            self.assertEqual([path.name for path in proof.parent.iterdir()], ['proof.json'])
+            result = json.loads(proof.read_text())
+            self.assertNotIn(private, proof.read_text())
+            self.assertNotIn('21:00', proof.read_text())
+            self.assertFalse(result['release_passed'])
+            self.assertTrue(result['calculation_completed'])
+            self.assertTrue(result['all_configured_families_evaluated'])
+            self.assertEqual(result['pages']['bls'], {
+                'input_windows':9,'evaluated_windows':9,
+                'reconciliation_issue_count':1,'rendered_choice_count':1})

@@ -46,12 +46,17 @@ def selector_registration_capabilities() -> dict[str, Any]:
 
 def selector_registration_action_script(page_path: str) -> str:
     return f'''        const action = ResolvedSelectorAvailability.registrationAction(course, {{date:selectedDate, startTime:slot.startTime,
-          pagePath:{json.dumps(page_path)}, familyContext:{json.dumps('heartsaver' if page_path.lower() == '/heartsaver.html' else '')},
-          skillsContext:selectedSkillsContext,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}}, nativeClassCapabilities);
-        link.href = action.href;
+          ...currentPublicationOptions()}}, nativeClassCapabilities);
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
+        if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {{
+          link.classList.remove('register-link');
+          const cue = document.createElement('div');
+          cue.className = 'schedule-cue';
+          cue.textContent = 'Possible start time';
+          summary.prepend(cue);
+        }}
         if (requestNotice) {{
           requestNotice.className = 'registration-request-notice';
           requestNotice.textContent = action.notice;
@@ -411,6 +416,9 @@ def css() -> str:
       max-width: 420px;
       margin-bottom: -24px;
     }
+    .family-hero-media.is-character.is-rotating:not([hidden]) { min-height: 380px; }
+    .family-hero-media.is-rotating > img:not([src]),
+    .family-hero-media img[hidden] { display: none; }
     .family-hero-media.is-character img {
       height: 380px;
       max-height: none;
@@ -520,6 +528,59 @@ def css() -> str:
     .course-selector-panel {
       display: grid;
       gap: 14px;
+    }
+    .course-selector-footer {
+      display: grid;
+      grid-template-columns: minmax(150px, 28%) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .course-selector-footer img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1.8;
+      object-fit: cover;
+      object-position: 75% 50%;
+      border-radius: 9px;
+      display: block;
+    }
+    .course-selector-footer img.group-card-art-contained { object-fit: contain; object-position: center; background: var(--band); }
+    .course-selector-footer h3 { margin: 0 0 4px; }
+    .course-selector-footer p { margin: 0; }
+    .course-selector-footer a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 16px;
+      border: 1px solid var(--accent-dark);
+      border-radius: 999px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-weight: 750;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .course-selector-footer a:hover,
+    .course-selector-footer a:focus-visible { text-decoration: underline; }
+    .course-selector-footer a:focus-visible {
+      outline: 3px solid #0a66a5;
+      outline-offset: 3px;
+    }
+    html[data-theme="dark"] #group.course-selector-footer a {
+      background: #8fd0f7 !important;
+      border-color: #8fd0f7 !important;
+      color: #09283d !important;
+    }
+    html[data-theme="dark"] #group.course-selector-footer a:focus-visible {
+      outline-color: #8fd0f7;
+    }
+    @media (max-width: 620px) {
+      .course-selector-footer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .course-selector-footer img { aspect-ratio: 2.05; }
     }
     .course-selector-top {
       display: flex;
@@ -986,6 +1047,7 @@ def css() -> str:
         margin-bottom: -14px;
       }
       .family-hero-media.is-character img { height: 280px; max-height: none; }
+      .family-hero-media.is-character.is-rotating:not([hidden]) { min-height: 280px; }
       .header-credential {
         grid-template-columns: 44px minmax(0, 1fr);
         gap: 8px;
@@ -1091,6 +1153,66 @@ def render_html(payload: dict[str, Any]) -> str:
         if isinstance(option, dict) and option.get("course_id")
     }
     page_family = str(page_config.get("family") or "BLS")
+    group_footer = '''        <section class="course-selector-footer" id="group" aria-labelledby="bls-group-heading">
+          <img src="/images/bls-group-medical-training.webp" width="1280" height="720" loading="lazy" alt="Illustration of a healthcare team practicing CPR and AED skills on a training manikin">
+          <div>
+            <h3 id="bls-group-heading">BLS Group</h3>
+            <p>Train your healthcare team together in American Heart Association BLS. Choose fully in-person training or HeartCode online with a hands-on skills session.</p>
+          </div>
+          <a href="/group-training.html#group-bls" aria-label="Get Quote for BLS Group">Get Quote</a>
+        </section>''' if page_family == 'BLS' else ''
+    group_cards = {
+        "family-cpr.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/FF-CPR-2.jpg" width="600" height="400" loading="lazy" alt="Group standing together with hands joined">
+          <div>
+            <h3 id="family-group-heading">Family &amp; Friends CPR Group</h3>
+            <p>Bring your family, friends, or community group together for hands-on CPR practice. This is an awareness class, not a certification course.</p>
+          </div>
+          <a href="/group-training.html#group-family-cpr" aria-label="Get Quote for Family &amp; Friends CPR Group">Get Quote</a>
+        </section>''',
+        "heartsaver.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/heartsaver_general.png" width="555" height="332" loading="lazy" alt="AHA Heartsaver training artwork">
+          <div>
+            <h3 id="family-group-heading">Heartsaver Group</h3>
+            <p>Train your team in First Aid, CPR, and AED use. Ask about pediatric training for childcare and school teams.</p>
+          </div>
+          <a href="/group-training.html#group-heartsaver" aria-label="Get Quote for Heartsaver Group">Get Quote</a>
+        </section>''',
+        "arc.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/arc-in-person-training.png" width="1536" height="1024" loading="lazy" alt="Learners practicing CPR together on training manikins">
+          <div>
+            <h3 id="family-group-heading">Red Cross Group</h3>
+            <p>Request American Red Cross BLS or First Aid, CPR &amp; AED training for your team.</p>
+          </div>
+          <a href="/group-training.html#group-arc" aria-label="Get Quote for Red Cross Group">Get Quote</a>
+        </section>''',
+        "hsi.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/HSI.png" width="1650" height="1581" loading="lazy" alt="HSI Approved Training Center logo" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">HSI Group</h3>
+            <p>Request HSI BLS or First Aid, CPR &amp; AED training for your workplace or team.</p>
+          </div>
+          <a href="/group-training.html#group-hsi" aria-label="Get Quote for HSI Group">Get Quote</a>
+        </section>''',
+        "acls.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/acls_general.png" width="450" height="450" loading="lazy" alt="AHA Advanced Cardiovascular Life Support artwork" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">ACLS Group</h3>
+            <p>Request American Heart Association advanced cardiac life support training for your clinical team. We’ll confirm instructor availability.</p>
+          </div>
+          <a href="/group-training.html#group-acls" aria-label="Get Quote for ACLS Group">Get Quote</a>
+        </section>''',
+        "pals.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
+          <img src="/images/pals_general.png" width="450" height="450" loading="lazy" alt="AHA Pediatric Advanced Life Support artwork" class="group-card-art-contained">
+          <div>
+            <h3 id="family-group-heading">PALS Group</h3>
+            <p>Request American Heart Association pediatric advanced life support training for your team. We’ll confirm instructor availability.</p>
+          </div>
+          <a href="/group-training.html#group-pals" aria-label="Get Quote for PALS Group">Get Quote</a>
+        </section>''',
+    }
+    group_page = Path(str(page_config.get("output_path", "")).replace("\\", "/")).name
+    group_footer = group_cards.get(group_page, group_footer)
     course_options_by_id: dict[str, dict[str, Any]] = {
         course_id: {
             "courseId": course_id,
@@ -1262,6 +1384,10 @@ def render_html(payload: dict[str, Any]) -> str:
     )
     option_groups_json = json.dumps(option_groups, ensure_ascii=False)
     compare_label_json = json.dumps(str(page_config.get("compare_mode", {}).get("label") or "Show all options"), ensure_ascii=False)
+    alternative_message = page_config.get("compare_mode", {}).get("alternative_message")
+    alternative_message_js = json.dumps(alternative_message, ensure_ascii=False) if alternative_message else (
+        "`${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`"
+    )
     availability_url_json = json.dumps(availability_url)
     unsupported_options = [
         option
@@ -1317,7 +1443,15 @@ def render_html(payload: dict[str, Any]) -> str:
     explanation = html.escape(str(page_config.get("explanation") or ""))
     selector_intro = html.escape(str(page_config.get("selector_intro") or "Pick the option you need, then choose a date and start time."))
     registration_heading = html.escape(str(page_config.get("registration_heading") or "Register"))
-    registration_note = html.escape(str(page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
+    request_family_names = {"/bls.html":"BLS","/acls.html":"ACLS","/pals.html":"PALS","/heartsaver.html":"Heartsaver","/arc.html":"Red Cross","/hsi.html":"HSI","/family-cpr.html":"Family & Friends CPR","/courses/uscg-first-aid-cpr-aed.html":"USCG First Aid / CPR / AED"}
+    request_family_name = request_family_names.get(public_page_path, "910CPR")
+    request_subject = quote(request_family_name + " class request", safe="")
+    request_body = quote("I would like to request a class. I understand this is not a reservation.\n\nCourse or credential needed:\nPreferred date or time (optional):\nMy name: ", safe="")
+    general_email_request = f'<p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject={request_subject}&amp;body={request_body}">Request a class by email</a>. This is not a reservation.</p>'
+    registration_note = html.escape(str(
+        "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
+        if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
+        else page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
     documentation_note = page_config.get("documentation_note", {})
     student_note = html.escape(str(page_config.get("student_note") or ""))
     context_html = ""
@@ -1465,7 +1599,7 @@ def render_html(payload: dict[str, Any]) -> str:
   <meta name="description" content="{meta_description}">
   <link rel="canonical" href="{canonical_url}">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261013.1">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
   <style>{css()}</style>
   {commerce_schema_html}
   {GTM_HEAD_SNIPPET}
@@ -1512,6 +1646,7 @@ def render_html(payload: dict[str, Any]) -> str:
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
         </div>
+{group_footer}
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
       <div id="calendar-time-filters"></div>
@@ -1528,6 +1663,7 @@ def render_html(payload: dict[str, Any]) -> str:
           <h2>{registration_heading}</h2>
           <p class="register-note">{registration_note}</p>
           <div id="course-list" class="course-list"></div>
+          {general_email_request}
         </div>
       </div>
     </section>
@@ -1543,13 +1679,16 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261119-request-containment2"></script>
-  <script src="/assets/calendar-time-filters.js?v=20261013.1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1-uscg1"></script>
+  <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
     const availabilityUrl = {availability_url_json};
     const courseOptions = {course_options_json};
     const nativeClassCapabilities = {json.dumps(selector_registration_capabilities())};
+    const showSchedulePreview = {json.dumps(str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html")};
+    const publicationOptions = {{showSchedulePreview, pagePath:{json.dumps(public_page_path)},
+      familyContext:{json.dumps({'/heartsaver.html':'heartsaver','/arc.html':'arc','/hsi.html':'hsi'}.get(public_page_path.lower(), ''))}}};
     const optionGroups = {option_groups_json};
     const asapOptionLabel = {compare_label_json};
     const unsupportedOptions = {unsupported_options_json};
@@ -1816,9 +1955,20 @@ def render_html(payload: dict[str, Any]) -> str:
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }}
 
+    function currentPublicationOptions() {{
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {{...publicationOptions, skillsContext,
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
+    }}
+
     function currentPublicationDates() {{
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }}
 
@@ -1850,7 +2000,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const box = document.createElement('div');
       box.className = 'empty asap-alternative';
       const message = document.createElement('p');
-      message.textContent = `${{selectedCourseLabel()}} has no matching near-term result, but another acceptable option is available.`;
+      message.textContent = {alternative_message_js};
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'asap-alternative-button';
@@ -2223,8 +2373,8 @@ def render_html(payload: dict[str, Any]) -> str:
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? 'additional options at ' + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
-            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : 'Available.'));
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {{
               if (!isSelectableDate(available)) {{
@@ -2293,7 +2443,7 @@ def render_html(payload: dict[str, Any]) -> str:
         }}
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : ' available option') + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {{
           if (isPastStart(day, slot)) {{
@@ -2362,18 +2512,18 @@ def render_html(payload: dict[str, Any]) -> str:
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
 {selector_registration_action_script(str(page_config.get("output_path", "docs/bls.html")).removeprefix("docs"))}
         link.addEventListener('click', event => {{
           if (!availabilityReady() || isPastStart(day, {{...slot, courses: [course]}}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{{...day, startTimes: [{{...slot, courses: [course]}}]}}], resolvedAvailability?.validUntil
+                [{{...day, startTimes: [{{...slot, courses: [course]}}]}}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {{
             event.preventDefault();
             loadResolvedAvailability();
           }}
         }});
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       }});
@@ -2431,6 +2581,7 @@ def render_html(payload: dict[str, Any]) -> str:
     }});
 
     const timingPreferences = CalendarTimeFilters.mount(byId('calendar-time-filters'), {{
+      showShiftPrompt: true,
       today: () => businessNow().dateKey,
       onChange: () => {{
         mobileMonthIndex = 0;
@@ -2453,53 +2604,46 @@ def render_html(payload: dict[str, Any]) -> str:
     }});
 
     let availabilityRequestId = 0;
-    async function loadResolvedAvailability() {{
+    async function loadResolvedAvailability(latest = false) {{
       const requestId = ++availabilityRequestId;
-      availabilityState = 'checking';
-      setAvailabilityMessage('Checking current class times...');
-      renderAll();
+      const keepCurrent = availabilityReady() && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability);
+      if (!keepCurrent) {{
+        availabilityState = 'checking';
+        setAvailabilityMessage('Checking current class times...');
+        renderAll();
+      }}
       try {{
-        const response = await fetch(availabilityUrl, {{ cache: 'no-store' }});
-        if (!response.ok) {{
-          throw new Error(`availability fetch failed: ${{response.status}}`);
-        }}
-        const payload = await response.json();
-        if (!payload || payload.schemaVersion !== 'selector-resolved-availability.v1' || !Array.isArray(payload.dates)) {{
-          throw new Error('availability payload has an unexpected shape');
-        }}
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {{latest, request: fetch}});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();
       }} catch (error) {{
         if (requestId !== availabilityRequestId) return;
         console.error(error);
+        if (keepCurrent && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) return;
         resolvedAvailability = null;
         scheduleDates = [];
         availabilityState = 'failed';
-        setAvailabilityMessage('Current class times are temporarily unavailable. Please retry in a moment or contact 910CPR.');
+        setAvailabilityMessage('Class times are being refreshed. This page will check again automatically.');
         renderAll();
       }}
     }}
 
     function refreshVisibleAvailability() {{
-      if (document.hidden || !availabilityReady()) return;
-      renderAll();
-      const hasDynamicOffers = resolvedAvailability?.dates?.some(day =>
-        day.startTimes?.some(slot => slot.courses?.some(course => course.offerType !== 'seated_class'))
-      );
-      const expiresAt = Date.parse(resolvedAvailability?.validUntil);
-      if (hasDynamicOffers && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {{
-        return loadResolvedAvailability();
+      if (document.hidden || availabilityState === 'checking') return;
+      if (!availabilityReady() || ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) {{
+        return loadResolvedAvailability(true);
       }}
+      renderAll();
     }}
 
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {{
-      if (!document.hidden) loadResolvedAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     }});
   </script>
 </body>

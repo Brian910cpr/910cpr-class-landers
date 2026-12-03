@@ -18,17 +18,26 @@ ROOT = Path(__file__).resolve().parents[1]
 FAMILIES = ('bls', 'heartsaver', 'acls', 'pals', 'arc', 'hsi', 'uscg_first_aid_cpr_aed', 'family_cpr')
 
 
+PUBLIC_WINDOW_REASONS = frozenset({"missing_directional_travel_rule", "availability_coverage_unknown"})
+
+
+def safe_window_reason(issue):
+    reason = issue.get('reason') if isinstance(issue, dict) else None
+    return reason if isinstance(reason, str) and reason in PUBLIC_WINDOW_REASONS else 'restricted_or_unknown'
+
+
 def public_diagnostics_safe(issues):
     """Fail closed if a public selector exposes operational issue metadata.
 
     Public issue entries can carry only a coarse reason code and an optional
     Eastern date. Never echo a rejected raw issue into observer artifacts.
     """
-    allowed_reasons = {"missing_directional_travel_rule", "availability_coverage_unknown"}
+    if not isinstance(issues, list):
+        return False
     for issue in issues:
         if not isinstance(issue, dict) or not set(issue).issubset({"reason", "start"}):
             return False
-        if issue.get("reason") not in allowed_reasons:
+        if safe_window_reason(issue) == "restricted_or_unknown":
             return False
         if "start" in issue and (
             not isinstance(issue["start"], str)
@@ -181,7 +190,12 @@ def lead_window_status(day, cutoff):
 def summarize(payload, day, now=None):
     rows = [(d['date'], t['startTime'], c) for d in payload.get('dates', [])
             for t in d.get('startTimes', []) for c in t.get('courses', [])]
-    failures = payload.get('reconciliationIssues', [])
+    raw_failures = payload.get('reconciliationIssues', [])
+    diagnostics_safe = public_diagnostics_safe(raw_failures)
+    failures = raw_failures if isinstance(raw_failures, list) else []
+
+    def on_day(issue, date):
+        return isinstance(issue, dict) and isinstance(issue.get('start'), str) and issue['start'].startswith(date)
     now = now or datetime.now(timezone.utc)
     # Use the policy that the public feed actually carries. A missing or invalid
     # lead is UNKNOWN, not a license to treat an empty day as healthy or blocked.
@@ -200,10 +214,9 @@ def summarize(payload, day, now=None):
             'publishedOffers': sum(d == date for d, _, _ in rows),
             'publishedTimes': sorted({t for d, t, _ in rows if d == date}),
             'perCourse': dict(Counter(str(c['courseId']) for d, _, c in rows if d == date)),
-            'failedWindows': sum(str(i.get('start', '')).startswith(date) for i in failures),
+            'failedWindows': sum(on_day(i, date) for i in failures),
             'failedWindowReasons': dict(Counter(
-                str(i.get('reason') or 'unknown') for i in failures
-                if str(i.get('start', '')).startswith(date))),
+                safe_window_reason(i) for i in failures if on_day(i, date))),
         }
         for date in next_days
     }
@@ -211,7 +224,7 @@ def summarize(payload, day, now=None):
         detail['leadWindowStatus'] = lead_window_status(next_date, lead_cutoff)
     # A healthy lead cutoff and a global failed-window alert can coexist.
     # Preserve the global fail-closed gate while attributing which date is affected.
-    day_failed_windows = sum(str(i.get('start', '')).startswith(day) for i in failures)
+    day_failed_windows = sum(on_day(i, day) for i in failures)
     global_coverage_alert = bool((payload.get('counts') or {}).get('failed_windows'))
     coverage_alert_scope = ('includes_observed_day' if day_failed_windows else
                             'other_or_unscoped_windows' if global_coverage_alert else 'none')
@@ -236,12 +249,12 @@ def summarize(payload, day, now=None):
         'dayTimes': sorted({t for d, t, _ in rows if d == day}),
         'dayPerCourse': dict(Counter(str(c['courseId']) for d, _, c in rows if d == day)),
         'nextThreeDays': next_three_days,
-        'failedWindowReasons': dict(Counter(i.get('reason', 'unknown') for i in failures)),
+        'failedWindowReasons': dict(Counter(safe_window_reason(i) for i in failures)),
         'dayFailedWindows': day_failed_windows,
         'dayCoverageAlert': bool(day_failed_windows),
         'coverageAlert': global_coverage_alert,
         'coverageAlertScope': coverage_alert_scope,
-        'publicDiagnosticsSafe': public_diagnostics_safe(failures),
+        'publicDiagnosticsSafe': diagnostics_safe,
         'publicShipyardAliasSafe': shipyard_alias_safe,
         'shipyardOffersChecked': shipyard_offers_checked,
     }
@@ -305,7 +318,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     print(json.dumps({k: dict(
-        {f: v[f] for f in ('actualOffers','actualDates','dayOffers','dayTimes','dayFailedWindows','dayCoverageAlert','coverageAlert','coverageAlertScope','publicDiagnosticsSafe', 'publicShipyardAliasSafe', 'shipyardOffersChecked', 'minimumLeadHours', 'leadCutoffAtEastern', 'dayLeadWindowStatus')},
+        {f: v[f] for f in ('actualOffers','actualDates','dayOffers','dayTimes','dayFailedWindows','dayCoverageAlert','coverageAlert','coverageAlertScope','failedWindowReasons','publicDiagnosticsSafe', 'publicShipyardAliasSafe', 'shipyardOffersChecked', 'minimumLeadHours', 'leadCutoffAtEastern', 'dayLeadWindowStatus')},
         nextThreeDayOffers={day: item['publishedOffers'] for day, item in v['nextThreeDays'].items()})
         for k,v in feeds.items()}, indent=2))
     if incident:

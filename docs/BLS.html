@@ -7,7 +7,7 @@
   <meta name="description" content="Choose AHA BLS Provider, BLS Renewal, or HeartCode BLS skills in Wilmington, NC. View current 910CPR dates at 4018 Shipyard Boulevard and register online.">
   <link rel="canonical" href="https://www.910cpr.com/bls.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261013.1">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
   <style>
     :root {
       color-scheme: light;
@@ -105,6 +105,9 @@
       max-width: 420px;
       margin-bottom: -24px;
     }
+    .family-hero-media.is-character.is-rotating:not([hidden]) { min-height: 380px; }
+    .family-hero-media.is-rotating > img:not([src]),
+    .family-hero-media img[hidden] { display: none; }
     .family-hero-media.is-character img {
       height: 380px;
       max-height: none;
@@ -214,6 +217,59 @@
     .course-selector-panel {
       display: grid;
       gap: 14px;
+    }
+    .course-selector-footer {
+      display: grid;
+      grid-template-columns: minmax(150px, 28%) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .course-selector-footer img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1.8;
+      object-fit: cover;
+      object-position: 75% 50%;
+      border-radius: 9px;
+      display: block;
+    }
+    .course-selector-footer img.group-card-art-contained { object-fit: contain; object-position: center; background: var(--band); }
+    .course-selector-footer h3 { margin: 0 0 4px; }
+    .course-selector-footer p { margin: 0; }
+    .course-selector-footer a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 16px;
+      border: 1px solid var(--accent-dark);
+      border-radius: 999px;
+      background: var(--accent-dark);
+      color: #fff;
+      font-weight: 750;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .course-selector-footer a:hover,
+    .course-selector-footer a:focus-visible { text-decoration: underline; }
+    .course-selector-footer a:focus-visible {
+      outline: 3px solid #0a66a5;
+      outline-offset: 3px;
+    }
+    html[data-theme="dark"] #group.course-selector-footer a {
+      background: #8fd0f7 !important;
+      border-color: #8fd0f7 !important;
+      color: #09283d !important;
+    }
+    html[data-theme="dark"] #group.course-selector-footer a:focus-visible {
+      outline-color: #8fd0f7;
+    }
+    @media (max-width: 620px) {
+      .course-selector-footer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .course-selector-footer img { aspect-ratio: 2.05; }
     }
     .course-selector-top {
       display: flex;
@@ -680,6 +736,7 @@
         margin-bottom: -14px;
       }
       .family-hero-media.is-character img { height: 280px; max-height: none; }
+      .family-hero-media.is-character.is-rotating:not([hidden]) { min-height: 280px; }
       .header-credential {
         grid-template-columns: 44px minmax(0, 1fr);
         gap: 8px;
@@ -814,8 +871,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <p class="muted">New or expired card: choose BLS Provider. Current BLS card: choose Renewal. Prefer online coursework: choose HeartCode BLS plus an in-person skills session.</p>
       </div>
       
-      <div class="family-hero-media is-character">
-        <img src="/images/characters/BLS-1.webp?v=a48708e29627" srcset="/images/characters/BLS-1-480.webp?v=0151cb601137 480w, /images/characters/BLS-1.webp?v=a48708e29627 960w" sizes="(max-width: 820px) 300px, 420px" alt="Anjla pointing toward the BLS class choices with her Schedule it reminder." loading="eager" fetchpriority="high">
+      <div class="family-hero-media is-character is-rotating">
+        <img data-family-hero="bls" data-hero-images="[{&quot;url&quot;: &quot;/images/characters/bls/BLS-1.webp?v=a48708e29627&quot;, &quot;alt&quot;: &quot;Anjla pointing toward the BLS class choices with her Schedule it reminder.&quot;, &quot;srcset&quot;: &quot;/images/characters/bls/BLS-1-480.webp?v=0151cb601137 480w, /images/characters/bls/BLS-1.webp?v=a48708e29627 960w&quot;}, {&quot;url&quot;: &quot;/images/characters/bls/BLS-2.webp?v=e3017b7973b4&quot;, &quot;alt&quot;: &quot;Nurse in teal scrubs pointing toward the class choices: My coffee can wait.&quot;, &quot;srcset&quot;: &quot;/images/characters/bls/BLS-2-480.webp?v=75a4b7db4e1c 480w, /images/characters/bls/BLS-2.webp?v=e3017b7973b4 960w&quot;}, {&quot;url&quot;: &quot;/images/characters/bls/BLS-3.webp?v=049f6ba0b5aa&quot;, &quot;alt&quot;: &quot;Nurse beside CPR training equipment: Practice makes less panic.&quot;, &quot;srcset&quot;: &quot;/images/characters/bls/BLS-3-480.webp?v=31d6f86b41b2 480w, /images/characters/bls/BLS-3.webp?v=049f6ba0b5aa 960w&quot;}, {&quot;url&quot;: &quot;/images/characters/bls/BLS-4.webp?v=9b6c821a9f8e&quot;, &quot;alt&quot;: &quot;Instructor holding an AED trainer. \u201cThe AED has two settings: off and telling you what to do.\u201d&quot;, &quot;srcset&quot;: &quot;/images/characters/bls/BLS-4-480.webp?v=f88760852012 480w, /images/characters/bls/BLS-4.webp?v=9b6c821a9f8e 960w&quot;}, {&quot;url&quot;: &quot;/images/characters/bls/BLS-5.webp?v=b39584e78ef9&quot;, &quot;alt&quot;: &quot;Clinician beside a CPR manikin. \u201cFull recoil. Save the leaning for the nurses\u2019 station.\u201d&quot;, &quot;srcset&quot;: &quot;/images/characters/bls/BLS-5-480.webp?v=2b0cc430cce4 480w, /images/characters/bls/BLS-5.webp?v=b39584e78ef9 960w&quot;}]" sizes="(max-width: 820px) 300px, 420px" alt="" fetchpriority="high"><noscript><img src="/images/characters/bls/BLS-1.webp?v=a48708e29627" srcset="/images/characters/bls/BLS-1-480.webp?v=0151cb601137 480w, /images/characters/bls/BLS-1.webp?v=a48708e29627 960w" sizes="(max-width: 820px) 300px, 420px" alt="Anjla pointing toward the BLS class choices with her Schedule it reminder." loading="eager" fetchpriority="high"></noscript>
       </div>
     </div>
   </header>
@@ -843,6 +900,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <div id="course-option-list" class="choice-list" tabindex="0" aria-label="Course options"></div>
           <button type="button" class="rail-arrow next" data-course-rail-next aria-label="More course options">›</button>
         </div>
+        <section class="course-selector-footer" id="group" aria-labelledby="bls-group-heading">
+          <img src="/images/bls-group-medical-training.webp" width="1280" height="720" loading="lazy" alt="Illustration of a healthcare team practicing CPR and AED skills on a training manikin">
+          <div>
+            <h3 id="bls-group-heading">BLS Group</h3>
+            <p>Train your healthcare team together in American Heart Association BLS. Choose fully in-person training or HeartCode online with a hands-on skills session.</p>
+          </div>
+          <a href="/group-training.html#group-bls" aria-label="Get Quote for BLS Group">Get Quote</a>
+        </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
       <div id="calendar-time-filters"></div>
@@ -857,8 +922,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </div>
         <div class="panel">
           <h2>Register</h2>
-          <p class="register-note">Times shown are start times. Please allow enough time for the course you selected.</p>
+          <p class="register-note">Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm.</p>
           <div id="course-list" class="course-list"></div>
+          <p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject=BLS%20class%20request&amp;body=I%20would%20like%20to%20request%20a%20class.%20I%20understand%20this%20is%20not%20a%20reservation.%0A%0ACourse%20or%20credential%20needed%3A%0APreferred%20date%20or%20time%20%28optional%29%3A%0AMy%20name%3A%20">Request a class by email</a>. This is not a reservation.</p>
         </div>
       </div>
     </section>
@@ -907,15 +973,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </section>
     
   </main>
-  <script src="/assets/family-hero.js?v=6d88341997f7" defer></script>
+  <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261119-request-containment2"></script>
-  <script src="/assets/calendar-time-filters.js?v=20261013.1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1-uscg1"></script>
+  <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/bls.json?v=2026-11-26T05%3A50%3A29.044196%2B00%3A00";
+    const availabilityUrl = "/data/block-selector-availability/bls.json?v=2026-12-03T18%3A01%3A46.252070%2B00%3A00";
     const courseOptions = [{"courseId": "209806", "courseName": "AHA BLS Provider", "family": "BLS", "variant": "initial", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["initial", "provider", "bls-provider"], "iconLabel": "BLS", "imageUrl": "/images/bls_general.png", "imageFit": "contain", "imageAlt": "AHA BLS Provider course option", "deliveryBadge": "IN-PERSON", "clarification": "Full classroom BLS certification for healthcare providers and clinical students.", "familyGroup": "bls-provider", "familyLabel": "BLS Provider", "optionLabel": "Initial — In Person", "price": 75, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_bls_provider", "title": "AHA BLS Provider", "certifying_body": "AHA", "family": "BLS", "short_description": "Healthcare provider BLS for clinical workers, dental teams, EMS students, and healthcare students.", "who_this_is_for": "Students who need an American Heart Association BLS Provider card for patient care, school, licensing, or healthcare employment.", "topics_covered": ["High-quality CPR", "AED use", "Ventilations", "Choking response", "Team-based resuscitation"], "required_materials": ["Current AHA BLS Provider Student Manual or accepted eBook when required."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Use Heartsaver instead when your requirement is non-healthcare CPR/AED or first aid."], "full_course_page": "/bls.html"}}, {"courseId": "359474", "courseName": "AHA BLS Provider Renewal", "family": "BLS", "variant": "renewal", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["renewal", "provider-renewal", "bls-renewal"], "iconLabel": "RN", "imageUrl": "/images/bls_general.png", "imageFit": "contain", "imageAlt": "AHA BLS Provider Renewal course option", "deliveryBadge": "IN-PERSON", "clarification": "Renewal path for providers who already hold current or recently expired BLS.", "familyGroup": "bls-provider", "familyLabel": "BLS Provider", "optionLabel": "Renewal — In Person", "price": 75, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_bls_provider_renewal", "title": "AHA BLS Provider Renewal", "certifying_body": "AHA", "family": "BLS", "short_description": "Focused BLS renewal for students who already hold or recently held BLS certification.", "who_this_is_for": "Current or recently expired BLS providers renewing an AHA BLS Provider card.", "topics_covered": ["BLS skills review", "CPR and AED practice", "Ventilation practice", "Choking response"], "required_materials": ["Current AHA BLS Provider Student Manual or accepted eBook when required."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Choose the full Provider option if your employer or school requires an initial course."], "full_course_page": "/bls.html"}}, {"courseId": "210549", "courseName": "AHA HeartCode BLS", "family": "BLS", "variant": "heartcode", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["heartcode", "heartcode-bls"], "iconLabel": "HC", "imageUrl": "/images/hc_b.png", "imageFit": "contain", "imageAlt": "AHA HeartCode BLS course option", "deliveryBadge": "ONLINE + SKILLS", "clarification": "For students who already purchased and completed the AHA online course separately.", "familyGroup": "bls-skills-session", "familyLabel": "BLS Skills Session Only", "optionLabel": "In-person Skills Session", "price": 55, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_heartcode_bls", "title": "AHA HeartCode BLS", "certifying_body": "AHA", "family": "BLS", "short_description": "In-person skills session for students who completed the AHA HeartCode BLS online course.", "who_this_is_for": "Healthcare students and providers who already completed the official AHA HeartCode BLS online portion.", "topics_covered": ["BLS skills practice", "CPR and AED skills testing", "Ventilation skills", "Choking response"], "required_materials": ["Completed AHA HeartCode BLS certificate of completion before the skills session."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["This is the skills session, not the online course purchase."], "full_course_page": "/courses/heartcode-bls.html"}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
+    const showSchedulePreview = true;
+    const publicationOptions = {showSchedulePreview, pagePath:"/bls.html",
+      familyContext:""};
     const optionGroups = {"BLS": {"family": "BLS", "label": "All AHA BLS options", "courseIds": ["209806", "359474", "210549"]}};
     const asapOptionLabel = "Need BLS ASAP? Show all AHA BLS options";
     const unsupportedOptions = [];
@@ -1182,9 +1251,20 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       return Boolean(day && day.date >= now.dateKey && selectableStartTimes(day, now).length);
     }
 
+    function currentPublicationOptions() {
+      const selected = courseOptions.find(item => item.courseId === selectedCourseId);
+      const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
+      const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
+      return {...publicationOptions, skillsContext,
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
+        skillsContextVerified:contexts.some(item => item.key === skillsContext)};
+    }
+
     function currentPublicationDates() {
+      const options = currentPublicationOptions();
+      const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
       return ResolvedSelectorAvailability.datesForPublication(
-        scheduleDates, resolvedAvailability?.validUntil
+        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
       );
     }
 
@@ -1589,8 +1669,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? 'additional options at ' + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
-            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : 'Available.'));
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {
               if (!isSelectableDate(available)) {
@@ -1659,7 +1739,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         }
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : ' available option') + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {
           if (isPastStart(day, slot)) {
@@ -1728,14 +1808,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const config = courseOptions.find(option => option.courseId === course.courseId);
         const action = ResolvedSelectorAvailability.registrationAction(course, {date:selectedDate, startTime:slot.startTime,
-          pagePath:"/bls.html", familyContext:"",
-          skillsContext:selectedSkillsContext,
-          skillsContextVerified:config?.fullWidth === true && (config.skillsContexts || []).some(item => item.key === selectedSkillsContext)}, nativeClassCapabilities);
-        link.href = action.href;
+          ...currentPublicationOptions()}, nativeClassCapabilities);
+        if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
+        if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {
+          link.classList.remove('register-link');
+          const cue = document.createElement('div');
+          cue.className = 'schedule-cue';
+          cue.textContent = 'Possible start time';
+          summary.prepend(cue);
+        }
         if (requestNotice) {
           requestNotice.className = 'registration-request-notice';
           requestNotice.textContent = action.notice;
@@ -1743,13 +1827,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         link.addEventListener('click', event => {
           if (!availabilityReady() || isPastStart(day, {...slot, courses: [course]}) ||
               !ResolvedSelectorAvailability.datesForPublication(
-                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil
+                [{...day, startTimes: [{...slot, courses: [course]}]}], resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions()
               ).length) {
             event.preventDefault();
             loadResolvedAvailability();
           }
         });
-        item.append(summary, badge, link);
+        item.append(summary, badge);
+        if (action.href) item.appendChild(link);
         if (requestNotice) item.appendChild(requestNotice);
         host.appendChild(item);
       });
@@ -1807,6 +1892,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     });
 
     const timingPreferences = CalendarTimeFilters.mount(byId('calendar-time-filters'), {
+      showShiftPrompt: true,
       today: () => businessNow().dateKey,
       onChange: () => {
         mobileMonthIndex = 0;
@@ -1829,53 +1915,46 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     });
 
     let availabilityRequestId = 0;
-    async function loadResolvedAvailability() {
+    async function loadResolvedAvailability(latest = false) {
       const requestId = ++availabilityRequestId;
-      availabilityState = 'checking';
-      setAvailabilityMessage('Checking current class times...');
-      renderAll();
+      const keepCurrent = availabilityReady() && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability);
+      if (!keepCurrent) {
+        availabilityState = 'checking';
+        setAvailabilityMessage('Checking current class times...');
+        renderAll();
+      }
       try {
-        const response = await fetch(availabilityUrl, { cache: 'no-store' });
-        if (!response.ok) {
-          throw new Error(`availability fetch failed: ${response.status}`);
-        }
-        const payload = await response.json();
-        if (!payload || payload.schemaVersion !== 'selector-resolved-availability.v1' || !Array.isArray(payload.dates)) {
-          throw new Error('availability payload has an unexpected shape');
-        }
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {latest, request: fetch});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();
       } catch (error) {
         if (requestId !== availabilityRequestId) return;
         console.error(error);
+        if (keepCurrent && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) return;
         resolvedAvailability = null;
         scheduleDates = [];
         availabilityState = 'failed';
-        setAvailabilityMessage('Current class times are temporarily unavailable. Please retry in a moment or contact 910CPR.');
+        setAvailabilityMessage('Class times are being refreshed. This page will check again automatically.');
         renderAll();
       }
     }
 
     function refreshVisibleAvailability() {
-      if (document.hidden || !availabilityReady()) return;
-      renderAll();
-      const hasDynamicOffers = resolvedAvailability?.dates?.some(day =>
-        day.startTimes?.some(slot => slot.courses?.some(course => course.offerType !== 'seated_class'))
-      );
-      const expiresAt = Date.parse(resolvedAvailability?.validUntil);
-      if (hasDynamicOffers && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
-        return loadResolvedAvailability();
+      if (document.hidden || availabilityState === 'checking') return;
+      if (!availabilityReady() || ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) {
+        return loadResolvedAvailability(true);
       }
+      renderAll();
     }
 
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) loadResolvedAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     });
   </script>
 </body>

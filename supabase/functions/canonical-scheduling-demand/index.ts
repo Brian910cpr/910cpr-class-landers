@@ -147,9 +147,9 @@ export async function loadDemand(start: string, stop: string) {
   const params = new URLSearchParams({
     select, record_scope: "eq.operational", status: "in.(scheduled,active,completed)", order: "start_at.asc,id.asc", limit: "500",
   });
-  // Include carry-in commitments until their consumption end (or instructional end if absent).
-  params.set("or", `(start_at.gte.${start},consumption_end_at.gt.${start},and(consumption_end_at.is.null,end_at.gt.${start}))`);
-  params.append("start_at", `lt.${stop}`);
+  // Preserve in-range rows with incomplete geometry; also include carry-in and
+  // carry-out commitments whose setup/cleanup overlaps the requested range.
+  params.set("and", `(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},and(consumption_end_at.is.null,end_at.gt.${start})))`);
   const sessions = [];
   for (let offset = 0; ; offset += 500) {
     params.set("offset", String(offset));
@@ -160,6 +160,33 @@ export async function loadDemand(start: string, stop: string) {
     if (!result.ok || !Array.isArray(body)) throw new Error(`Database request failed (${result.status})`);
     sessions.push(...body.map(projectDemand));
     if (body.length < 500) return sessions;
+  }
+}
+
+// Export only the identity required to retire an obsolete legacy occurrence.
+export async function loadRetiredSessionSources(start: string, stop: string) {
+  const {url, key} = serviceConfig();
+  const params = new URLSearchParams({
+    select: "external_class_id,start_at,registrations!registrations_class_session_id_fkey(status)",
+    record_scope: "eq.operational", status: "in.(cancelled,canceled)", registration_status: "eq.closed",
+    external_class_id: "not.is.null", order: "start_at.asc,id.asc", limit: "500",
+  });
+  params.append("start_at", `gte.${start}`);
+  params.append("start_at", `lt.${stop}`);
+  const retired = [];
+  for (let offset = 0; ; offset += 500) {
+    params.set("offset", String(offset));
+    const result = await fetch(`${url}/rest/v1/class_sessions?${params}`, {
+      headers: { apikey: key, authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000),
+    });
+    const body = await result.json();
+    if (!result.ok || !Array.isArray(body)) throw new Error(`Retired sessions request failed (${result.status})`);
+    for (const row of body) {
+      if (!/^\d{1,12}$/.test(String(row.external_class_id)) || !Array.isArray(row.registrations)
+          || row.registrations.some((item: any) => !["cancelled", "canceled", "rescheduled"].includes(item.status))) continue;
+      retired.push({external_class_id: String(row.external_class_id), start_at: row.start_at});
+    }
+    if (body.length < 500) return retired;
   }
 }
 
@@ -197,6 +224,11 @@ export async function handleRequest(req: Request) {
       active_registration_statuses: [...ACTIVE],
       sessions: await loadDemand(range.start, range.stop),
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
+      retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
+        // On an optional-source failure, retain legacy occupancy instead of guessing.
+        console.warn(JSON.stringify({ event: "canonical_retired_sources_unavailable" }));
+        return [];
+      }),
     });
   } catch (error) {
     if (error instanceof RangeError) return response(origin, { error: error.message }, 400);

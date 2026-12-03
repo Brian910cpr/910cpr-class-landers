@@ -8,6 +8,7 @@ import json
 import os
 import re
 import ssl
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -272,9 +273,25 @@ def enrollware_tls_context() -> ssl.SSLContext:
 
 def fetch_ical_text(url: str) -> str:
     request = urllib.request.Request(url, headers={"User-Agent": ENROLLWARE_ICAL_USER_AGENT})
-    with urllib.request.urlopen(request, timeout=45, context=enrollware_tls_context()) as response:
-        raw = response.read()
-    return decode_ical_bytes(raw)
+    # An intermittent upstream read failure must not blank the next schedule
+    # cycle if one fresh retry succeeds. Never extend the previous snapshot,
+    # skip this source, retry invalid credentials, or relax TLS verification.
+    context = enrollware_tls_context()
+    for attempt, timeout in enumerate((15, 45)):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+                return decode_ical_bytes(response.read())
+        except (urllib.error.URLError, TimeoutError, ConnectionResetError) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                transient = exc.code in {502, 503, 504}
+                exc.close()
+            elif isinstance(exc, urllib.error.URLError):
+                transient = isinstance(exc.reason, (TimeoutError, ConnectionResetError))
+            else:
+                transient = True
+            if not transient or attempt:
+                raise
+            time.sleep(1)
 
 
 def fetch_enrollment_page_text(url: str) -> str:

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LayeredPublicationTests(unittest.TestCase):
     def setUp(self):
         self.policy=json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
-        self.policy.update(mode='active_local_v2',lead_minutes=0)
+        self.policy.update(mode='active_local_v2',lead_minutes=0,automatic_travel_buffers=True)
         self.resources=json.loads((ROOT/'data/config/location_resource_map.json').read_text())
         self.page=json.loads((ROOT/'data/config/block_schedule_pages.json').read_text())['pages']['heartsaver']
         self.courses=[dict(course_id=cid,course_family=family,kind=kind,clean_course_name=name,
@@ -207,6 +207,23 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o.get('instructor')=='Michelle' for o in day))
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o['date']=='2026-10-12' for o in payload['offers']))
         self.assertIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
+
+    def test_private_occupied_interval_keeps_same_course_available_elsewhere(self):
+        self.windows=[]; self.coverage=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.window(11, '20:00', '00:00')
+        row=self.add(11, '12:00', '14:30', '209809', count=2,
+                     visibility='private', external_class_id='exact-private-alias')
+        # Canonical and legacy projections can both contain the same interval.
+        self.sources.append(dict(row, source_file='legacy_projection',
+                                 source_event_id='exact-private-alias', visibility=None))
+        stale_seated=dict(session_id='exact-private-alias', date='2026-10-11', startTime='12:00',
+                          courseId='209809', offerType='seated_class', instructor='Brian Ennis')
+        day=[o for o in self.payload([stale_seated])['offers'] if o['courseId']=='209809']
+        self.assertTrue(any(o['startTime']<'12:00' for o in day))
+        self.assertTrue(any(o['startTime']>='20:00' for o in day))
+        self.assertFalse(any(o['offerType']=='seated_class' for o in day))
+        self.assertFalse(any('12:00'<=o['startTime']<'14:30' for o in day))
 
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
@@ -511,3 +528,4 @@ class LayeredPublicationTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
