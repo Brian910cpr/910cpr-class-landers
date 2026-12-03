@@ -80,7 +80,7 @@
       return {mode:'native',href:'https://www.910cpr.com/register/?session='+encodeURIComponent(sid),label:'Register',notice:''};
     }
     if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
-        previewEligible(course, date, time)) {
+        previewEligible(course, date, time, context)) {
       const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
       const subject = 'BLS class request: ' + date + ' ' + time;
       const body = [
@@ -283,14 +283,9 @@
     }
   }
 
-  function previewEligible(course, date, time) {
-    return course.offerType === 'dynamic_appointment' && course.publicSelectable !== false &&
-      !course.isFull && !['closed','full','cancelled','canceled','completed'].includes(
-        String(course.registrationStatus || course.registration_status || course.status || '').toLowerCase()) &&
-      String(course.courseFamily || '').toUpperCase() === 'BLS' &&
-      course.date === date && course.startTime === time &&
-      /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) &&
-      Number.isFinite(startMinutes(time)) && ['Wilmington; Shipyard Blvd',':: Wilmington; Shipyard Blvd'].includes(course.location);
+  function previewEligible(course, date, time, context) {
+    return context.pagePath === '/bls.html' && course.offerType === 'dynamic_appointment' &&
+      scheduleViewEligible(course, date, time, context);
   }
 
   // USCG uses the general email request only; a generic Heartsaver row is not a USCG class.
@@ -349,12 +344,12 @@
           if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
           if (!cap && !options.skillsContextVerified) return true;
           const mode = registrationAction(course, {
-            pagePath:options.pagePath, familyContext:options.familyContext,
+            pagePath:options.pagePath, familyContext:options.familyContext, showSchedulePreview:options.showSchedulePreview,
             skillsContext:options.skillsContext, skillsContextVerified:options.skillsContextVerified,
             date:day.date, startTime:slot.startTime, scheduleView:options.scheduleView, scheduleViewClock, instant,
           }, cap || {}).mode;
-          return mode === 'native' || mode === 'skills-reservation' || mode === 'schedule-email-request' || mode === 'schedule-view' ||
-            (options.showSchedulePreview === true && previewEligible(course, day.date, slot.startTime));
+          return mode === 'native' || mode === 'skills-reservation' || mode === 'schedule-email-request' ||
+            mode === 'schedule-view' || mode === 'schedule-preview';
         }),
       })).filter(slot => slot.courses.length),
     })).filter(day => day.startTimes.length);
