@@ -232,15 +232,20 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.equal(row.course_key,'fixture-bls');
   assert.deepEqual(Object.keys(row).sort(), [
     'canonical_session_id','external_class_id','external_course_id','catalog_course_id','course_key','start_at','end_at',
-    'consumption_start_at','consumption_end_at','location_id','location_name','lead_instructor_id',
+    'consumption_start_at','consumption_end_at','location_id','location_name','canonical_location_name','lead_instructor_id','lead_instructor_identity',
     'lead_instructor_name','course_name','visibility','registration_backend','registration_status',
     'workspace_projection_status','workspace_session_id','operational_has_active_seat','operational_has_stale_commitment',
+    'operational_commitment_state','pending_payment_registration_count',
     'canonical_recorded_registration_count','source','session_status','active_registration_count',
     'count_available','demand_status','source_observed_at','reconciled_at','source_sha256',
     'freshness_minutes','demand_basis',
   ].sort());
   assert.equal(row.operational_has_active_seat,true);
   assert.equal(row.operational_has_stale_commitment,false);
+  assert.equal(row.operational_commitment_state,'attested_active');
+  assert.equal(row.pending_payment_registration_count,0);
+  assert.equal(row.canonical_location_name,null);
+  assert.deepEqual(row.lead_instructor_identity,{status:'unassigned',catalog_external_id:null});
   assert.equal(row.visibility,'private');
   assert.equal(row.registration_status,'closed');
   assert.equal(row.active_registration_count,null);
