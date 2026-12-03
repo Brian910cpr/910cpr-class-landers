@@ -102,3 +102,14 @@ it is not a production multi-family worker. The published registration URL
 is a contract example, not a deployed route. A production calendar/availability
 worker must invoke the adapter with a real verified revision and call the
 withdrawal hook in the same transaction as new blockers.
+
+### Staging checkout transport
+
+The test-only transport reads the exact calendar publication without holding
+a seat, then sends the submitted offer and student details to the private
+atomic calendar intake. It forwards only the committed amount to Stripe.
+Opening a link cannot create a hold or contact Stripe. The callback requires
+verified webhook input and then retrieves exact test-mode provider evidence
+again. Mock transport tests cover stale/missing availability, same-origin
+submissions, an ingress admission guard, price handoff and replay. The
+isolated adapter has no production routing, credentials or environment.

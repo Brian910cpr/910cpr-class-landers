@@ -1,0 +1,118 @@
+// Staging-only transport for the shared offer checkout. Inject private SQL
+// adapters; never pass a database/Stripe key or raw row to the browser.
+import {beginOfferPayment,reportOfferPayment} from './offer-payment-bridge.mjs';
+
+const OFFER=/^lw-offer-v2-[0-9a-f]{64}$/;
+const ID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const TEST_SESSION=/^cs_test_[a-zA-Z0-9]+$/;
+const JSON_HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store',
+ 'referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
+const send=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:JSON_HEADERS});
+const noOffer=()=>send({message:'This time is no longer available to book online. Check the calendar for another time.'},409);
+const failed=()=>send({message:'Online checkout could not start. No registration is confirmed.'},503);
+async function smallBody(req,limit=12000){
+ if(!req.body)throw Error('body_invalid');
+ const reader=req.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+ let text='', size=0;
+ try {
+   for(;;){
+     const {done,value}=await reader.read();
+     if(done) return text+decoder.decode();
+     size+=value.byteLength;
+     if(size>limit){void reader.cancel().catch(()=>{});throw Error('body_large');}
+     text+=decoder.decode(value,{stream:true});
+   }
+ } finally { reader.releaseLock(); }
+}
+
+export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,claimIntake,admitRequest,
+  beginCreation,bindCheckout,stripe,loadHeldOrder,applyPaid,verifyWebhook}) {
+  const origin=new URL(siteOrigin);
+  if(origin.protocol!=='https:'||origin.href!==origin.origin+'/')throw Error('invalid_site_origin');
+  for (const fn of [lookupPublishedOffer,claimIntake,admitRequest,beginCreation,bindCheckout,loadHeldOrder,applyPaid,verifyWebhook])
+    if(typeof fn!=='function')throw Error('incomplete_checkout_adapters');
+  if(stripe?.mode!=='test')throw Error('staging_stripe_only');
+
+  // Defense in depth: even a test adapter returning a live Session is rejected.
+  const testSession=async promise=>{
+    const s=await promise;
+    if(!TEST_SESSION.test(s?.id||'')||s.livemode!==false)throw Error('staging_stripe_only');
+    return s;
+  };
+  const provider={create:(params,key)=>testSession(stripe.create(params,key)),
+    retrieve:id=>TEST_SESSION.test(id)?testSession(stripe.retrieve(id)):Promise.reject(Error('staging_stripe_only'))};
+  const payment={beginCreation,bindCheckout,stripe:provider,siteOrigin};
+  const paymentReport={stripe:provider,loadHeldOrder,applyPaid};
+
+  const handle=async function (req) {
+    const u=new URL(req.url);
+    if(u.origin!==origin.origin||u.pathname!=='/api/offer-checkout/')return send({message:'Not found.'},404);
+    if(req.method==='GET'){
+      const id=u.searchParams.get('offer')||'';
+      if(!OFFER.test(id)||u.searchParams.getAll('offer').length!==1||[...u.searchParams.keys()].length!==1)
+        return send({message:'Choose a time on the calendar.'},400);
+      try{
+        // Private adapter reads the same unexpired published revision as calendar.
+        // No hold, resource calculation or provider call during link preview.
+        const q=await lookupPublishedOffer(id);
+        if(q?.offerId!==id||!Number.isSafeInteger(q.amountCents)||q.amountCents<=0||
+            !Number.isSafeInteger(q.seatCount)||q.seatCount<1||
+            ![q.course,q.location,q.startsAt,q.endsAt].every(v=>typeof v==='string'&&v.length>0))return noOffer();
+        return send({offerId:q.offerId,course:q.course,location:q.location,startsAt:q.startsAt,endsAt:q.endsAt,
+          amountCents:q.amountCents,currency:'usd',seatCount:q.seatCount});
+      }catch{return failed();}
+    }
+    if(req.method!=='POST') return send({message:'Method not allowed.'},405);
+    if(u.search||req.headers.get('origin')!==origin.origin||
+      req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')
+      return send({message:'Invalid checkout request.'},400);
+    let body;
+    try{
+      body=JSON.parse(await smallBody(req));
+    }catch(e){
+      if(e?.message==='body_large') return send({message:'Request too large.'},413);
+      return send({message:'Invalid checkout request.'},400);
+    }
+    if(!body||typeof body!=='object'||Array.isArray(body)||
+       Object.keys(body).some(k=>!['offerId','intentId','seenUnitCents','payerEmail','payerPhone','students'].includes(k))||
+       typeof body.offerId!=='string'||!OFFER.test(body.offerId)||
+       typeof body.intentId!=='string'||!ID.test(body.intentId)||
+       !Number.isSafeInteger(body.seenUnitCents)||body.seenUnitCents<=0||
+       typeof body.payerEmail!=='string'||(body.payerPhone!=null&&typeof body.payerPhone!=='string')||
+       !Array.isArray(body.students)||body.students.length<1||body.students.length>10)
+      return send({message:'Check the contact and class details.'},400);
+    try{
+      if(!await admitRequest(req,body.offerId))return send({message:'Please try again shortly.'},429);
+      // Calendar atomically claims the offer, compares the displayed price,
+      // validates/saves intake and commits the hold before initiating payment.
+      const order=await claimIntake(body);
+      if(order!==body.intentId)return failed();
+      const {checkoutUrl}=await beginOfferPayment(order,payment);
+      return send({checkoutUrl});
+    }catch(e){
+      if(['calendar_refresh_required','calendar_offer_unavailable','calendar_offer_price_changed','calendar_offer_conflict',
+        'calendar_offer_full','offer_intent_conflict','hold_unavailable'].includes(e?.message))return noOffer();
+      if(['invalid_checkout_intake','invalid_checkout_student','duplicate_checkout_student'].includes(e?.message))
+        return send({message:'Check the contact and student details.'},400);
+      return failed();
+    }
+  };
+  return {handle,callback:createOfferPaymentCallback({verifyWebhook,mode:'test',
+    report:checkoutId=>reportOfferPayment(checkoutId,paymentReport)})};
+}
+
+export function createOfferPaymentCallback({verifyWebhook,report,mode}) {
+  if(mode!=='test'||typeof verifyWebhook!=='function'||typeof report!=='function')
+    throw Error('staging_callback_not_configured');
+  return async req=>{
+    if(req.method!=='POST')return send({message:'Method not allowed.'},405);
+    let e;
+    try{e=await verifyWebhook(req);}catch{return send({message:'Invalid notification.'},400);}
+    if(e?.livemode!==false||!TEST_SESSION.test(e?.checkoutId||''))
+      return send({message:'Invalid notification.'},400);
+    try{
+      await report(e.checkoutId);
+      return send({received:true});
+    }catch{return send({message:'Payment verification temporarily unavailable.'},503);}
+  };
+}

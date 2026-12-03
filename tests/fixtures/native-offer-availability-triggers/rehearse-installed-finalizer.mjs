@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -34,7 +35,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -138,15 +139,42 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(bundle.web.offers[0].amountCents,9500);
  assert.ok(bundle.csv.includes(bundle.web.offers[0].registrationUrl));
  assert.ok(bundle.calendar.replace(/\r\n /g,'').includes(bundle.web.offers[0].registrationUrl));
- const argsClaim=[uuid(n),offered,9500,'payer@example.com',JSON.stringify(students(1))];
- await db.query('select lw_offer_events.claim_offer_checkout_intake($1,$2,$3,$4,null,$5::jsonb)',argsClaim);
- assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,0);
- assert.equal((await db.query('select count(*)::integer n from lw_offer_events.fresh_publication')).rows[0].n,0);
- await db.query('select lw_offer_events.begin_offer_checkout($1)',[uuid(n)]);
- await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[uuid(n),'cs_test_exactheart']);
- const e={id:'cs_test_exactheart',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
-   client_reference_id:uuid(n),amount_total:9500,currency:'usd',metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
- assert.equal((await settle(n,e)).status,'paid');
+ const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
+ const checkoutId='cs_test_exactheart';
+ const e={id:checkoutId,payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
+   livemode:false,client_reference_id:uuid(n),amount_total:9500,currency:'usd',
+   metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
+ const scalar=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
+ const transport=createOfferCheckoutTransport({
+   siteOrigin,admitRequest:async()=>true,
+   lookupPublishedOffer:v=>scalar('select lw_offer_events.lookup_published_offer_checkout($1)',[v]),
+   claimIntake:body=>scalar('select lw_offer_events.claim_offer_checkout_intake($1,$2,$3,$4,null,$5::jsonb)',
+     [body.intentId,body.offerId,body.seenUnitCents,body.payerEmail,JSON.stringify(body.students)]),
+   beginCreation:v=>scalar('select to_jsonb(lw_offer_events.begin_offer_checkout($1))',[v]),
+   bindCheckout:(v,id)=>scalar('select lw_offer_events.bind_offer_checkout($1,$2)',[v,id]),
+   loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
+   applyPaid:x=>settle(n,x.providerEvidence),
+   verifyWebhook:async req=>{
+     assert.equal(req.headers.get('stripe-signature'),'fixture-only');return {livemode:false,checkoutId};
+   },
+   stripe:{mode:'test',create:async (params)=>{
+     assert.equal(params.get('line_items[0][price_data][unit_amount]'),'9500');
+     return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/cs_test_exactheart'};
+   },retrieve:async()=>e}
+ });
+ const open=await transport.handle(new Request(url+'?offer='+offered));
+ assert.equal(open.status,200);
+ assert.equal((await open.json()).amountCents,9500);
+ assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
+ const post=await transport.handle(new Request(url,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json'},
+   body:JSON.stringify({intentId:uuid(n),offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(1)})}));
+ assert.equal(post.status,200);assert.match((await post.json()).checkoutUrl,/cs_test_exactheart/);
+ assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
+ assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
+ const notify=()=>transport.callback(new Request(siteOrigin+'/webhooks/stripe/',{method:'POST',headers:{'stripe-signature':'fixture-only'},body:'fixture'}));
+ assert.equal((await notify()).status,200);assert.equal((await notify()).status,200);
+ assert.equal(await scalar("select count(*)::integer from public.landerware_messages where idempotency_key=$1",
+   ['public-order-paid:'+uuid(n)+':test0@example.com']),1);
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
 });
 test.after(()=>db.close());

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
+const siteOrigin='https://pilot.example.com';
+const base=siteOrigin+'/api/offer-checkout/';
+const offerId='lw-offer-v2-'+'5'.repeat(64);
+const intentId='a1ebc1fa-ad89-4158-9494-111889600001';
+const customer={intentId,offerId,seenUnitCents:9500,payerEmail:'customer@example.com',
+ students:[{firstName:'Test',lastName:'Student',email:'test@example.com',phone:'9105550102'}]};
+const request=(body=customer,h={})=>new Request(base,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json',...h},body:JSON.stringify(body)});
+function setup(flags={}){
+ const trace=[];
+ let hold;
+ const q={offerId,course:'AHA Heartsaver First Aid CPR AED',location:'Shipyard Room B',startsAt:'2030-01-01T15:00:00Z',
+  endsAt:'2030-01-01T17:00:00Z',amountCents:9500,seatCount:4,internalResource:'not for browser'};
+ const id='cs_test_pilot';
+ const session={id,mode:'payment',status:'open',payment_status:'unpaid',livemode:false,currency:'usd',amount_total:9500,
+   client_reference_id:intentId,metadata:{landerware_offer_order_id:intentId,landerware_order_id:intentId},
+   url:'https://checkout.stripe.com/c/pay/cs_test_pilot'};
+ let confirmed=false;
+ const adapters={siteOrigin,lookupPublishedOffer:async()=>{trace.push('quote');return flags.noQuote?null:q;},
+   admitRequest:async()=>{trace.push('admit');return !flags.throttled;},
+   claimIntake:async body=>{trace.push('calendar claim');if(flags.claimError)throw Error(flags.claimError);
+     assert.equal(body.seenUnitCents,9500);hold={id:intentId,state:'held',currency:'usd',final_cents:q.amountCents};return intentId;},
+   beginCreation:async ()=>{trace.push('creation intent');return hold;},
+   bindCheckout:async (_,s)=>{trace.push('bound');hold.checkout_id=s;return true;},
+   stripe:{mode:'test',create:async(p,key)=>{trace.push('stripe create');
+       assert.equal(p.get('line_items[0][price_data][unit_amount]'),'9500');assert.equal(key,'calendar-offer:'+intentId);
+       assert.ok(![...p.values()].includes(customer.payerEmail));
+       return {...session, ...(flags.stripeLive?{id:'cs_live_wrong',livemode:true}:{})};},
+     retrieve:async()=>{trace.push('stripe retrieve');return {...session,status:'complete',payment_status:'paid',payment_intent:'pi_exactPilot'};}},
+   verifyWebhook:async input=>{trace.push('verify webhook');if(input.headers.get('stripe-signature')!=='fixture-signature')throw Error('signature');
+     return {livemode:false,checkoutId:id};},
+   loadHeldOrder:async()=>hold,
+   applyPaid:async x=>{assert.equal(x.checkoutId,id);assert.equal(x.amountCents,9500);
+     if(!confirmed){trace.push('paid canonical roster');confirmed=true;}return {status:'paid',classSessionId:'fixture-canonical'};}
+ };
+ return {...createOfferCheckoutTransport(adapters),trace,adapters};
+}
+test('opening a published offer is read-only and returns no internal fields',async()=>{
+ const {handle,trace}=setup();const r=await handle(new Request(base+'?offer='+offerId));
+ assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ const q=await r.json();assert.equal(q.amountCents,9500);assert.ok(!('internalResource' in q));assert.deepEqual(trace,['quote']);
+});
+test('calendar holds before Stripe, and verified test webhook seats once despite replay',async()=>{
+ const {handle,callback,trace}=setup();const r=await handle(request());
+ assert.equal(r.status,200);assert.equal((await r.json()).checkoutUrl,'https://checkout.stripe.com/c/pay/cs_test_pilot');
+ assert.deepEqual(trace,['admit','calendar claim','creation intent','stripe create','bound']);
+ const event=()=>new Request(siteOrigin+'/api/offer-paid/',{method:'POST',headers:{'stripe-signature':'fixture-signature'},body:'fixture'});
+ assert.equal((await callback(event())).status,200);assert.equal((await callback(event())).status,200);
+ assert.equal(trace.filter(x=>x==='paid canonical roster').length,1);
+ const bad=await callback(new Request(siteOrigin+'/api/offer-paid/',{method:'POST',body:'fake'}));
+ assert.equal(bad.status,400);
+});
+test('unknown offer, cross-origin submission, and extra browser fee cannot begin payment',async()=>{
+ const blank=setup({noQuote:true});
+ assert.equal((await blank.handle(new Request(base+'?offer='+offerId))).status,409);
+ assert.deepEqual(blank.trace,['quote']);
+ const closed=setup();
+ assert.equal((await closed.handle(request(customer,{origin:'https://different.example.com'}))).status,400);
+ assert.equal((await closed.handle(request({...customer,amountCents:1}))).status,400);
+ assert.equal((await closed.handle(request({...customer,payerEmail:'x'.repeat(12001)}))).status,413);
+ assert.equal((await closed.handle(request({...customer,offerId:{toString:42}}))).status,400);
+ assert.deepEqual(closed.trace,[]);
+});
+test('calendar conflict or throttling makes zero provider calls',async()=>{
+ const stopped=setup({claimError:'calendar_offer_conflict'});
+ assert.equal((await stopped.handle(request())).status,409);
+ assert.deepEqual(stopped.trace,['admit','calendar claim']);
+ const busy=setup({throttled:true});assert.equal((await busy.handle(request())).status,429);assert.deepEqual(busy.trace,['admit']);
+});
+test('staging cannot attach or redirect to a live Stripe session',async()=>{
+ const guarded=setup({stripeLive:true});assert.equal((await guarded.handle(request())).status,503);
+ assert.ok(!guarded.trace.includes('bound'));
+ assert.throws(()=>createOfferCheckoutTransport({...guarded.adapters,stripe:{mode:'live'}}),/staging_stripe_only/);
+});
