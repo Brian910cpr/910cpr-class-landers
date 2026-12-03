@@ -178,3 +178,21 @@ acknowledged payment review must already have a durable record. The worker
 still owns safe expiry and alerts for unresolved reviews. The dispatch logic
 is shared across courses; this staging rehearsal opens only the verified
 Heartsaver-shaped fixture and does not activate any course in production.
+
+### Hosted webhook v16 insertion, staging only
+
+The three-part check is the installed raw signature verification, an exact
+sandbox Stripe account read, and a bound $95-per-seat Heartsaver hold.
+The adapter reserves offer-marked events for its own branch even when
+disabled or when storage is unavailable; existing non-offer branches are
+unchanged. A candidate overlay guards the insertion against source drift.
+No incoming event authorizes seat creation without independent Stripe
+readback and transactional LanderWare settlement.
+
+Run `node --test hosted-offer-callback.test.mjs offer-webhook-dispatch.test.mjs`.
+To exercise the actual v16 handler's source, also run
+`LW_EXACT_V16_SOURCE=/path/to/verified-installed-index.ts node --test hosted-offer-overlay.test.mjs`.
+The latter uses a signed synthetic event and replaces DB/provider calls;
+it does not deploy the function or test live account permissions. Do not
+install until a scoped service-only connection supplies exact account-bound
+Stripe retrieval, private hold lookup and atomic payment finalization.
