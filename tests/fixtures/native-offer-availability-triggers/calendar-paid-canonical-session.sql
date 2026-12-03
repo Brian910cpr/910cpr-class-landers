@@ -47,7 +47,13 @@ begin
 
   -- Match current native materialization's table lock so a simultaneous
   -- admin/native class insert cannot slip between conflict check and insert.
-  lock table public.class_sessions,public.landerware_sessions in share row exclusive mode;
+  -- Canonical mutations take their table lock before fencing their revision.
+  -- We already own the fence: never wait for their table lock in reverse order.
+  begin
+    lock table public.class_sessions,public.landerware_sessions in share row exclusive mode nowait;
+  exception when lock_not_available then
+    raise exception using errcode='P7501',message='canonical_promotion_concurrent_schedule_write';
+  end;
   select * into c from public.courses where id=g.course_id for share;
   select * into venue from public.locations where id=g.location_id
     and scheduling_status='active' and public for share;

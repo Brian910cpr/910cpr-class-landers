@@ -113,3 +113,16 @@ verified webhook input and then retrieves exact test-mode provider evidence
 again. Mock transport tests cover stale/missing availability, same-origin
 submissions, an ingress admission guard, price handoff and replay. The
 isolated adapter has no production routing, credentials or environment.
+
+### Canonical class source fence (isolated)
+
+The canonical class write trigger bumps the same publication revision in the
+transaction that inserts, moves or cancels operational classes. New overlapping
+classes revoke affected promotion grants even when private. A paid offer's
+own exactly matched class insert does not revoke its own grant. No historical
+or unrelated record changes affect grants. The paid writer takes its canonical
+table lock without waiting while it holds the publication fence; busy writes
+are recorded for paid review and must be retried only after fresh readback.
+This does not cover external calendar blocker imports, instructor calendar
+changes, or resource/qualification mutations. Production writer roles, the
+worker, multi-connection race tests and operational recovery still need proof.

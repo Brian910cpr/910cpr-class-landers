@@ -35,7 +35,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -120,7 +120,7 @@ test('a newer overlapping class is detected without opening or replacing it',asy
    select course_id,starts_at,ends_at,instructor_id,resource_id,location_id,'private','scheduled','closed','landerware',2,occupied_from,occupied_until,'operational'
    from lw_offer_events.bookable_offer where offer_id=$1`,[offer(10)]);
  assert.equal((await settle(10,e)).status,'payment_review');
- assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(10)])).rows[0].reason,'canonical_promotion_occupancy_changed');
+ assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(10)])).rows[0].reason,'canonical_promotion_grant_not_current');
 });
 test('calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster',async()=>{
  const n=11, classStart=new Date(Date.now()+4*86400000).toISOString();
@@ -178,3 +178,21 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
 });
 test.after(()=>db.close());
+test('operational blocker fences an in-flight publication without touching unrelated grants; rollback restores the fence',async()=>{
+ const n=70;
+ await publish(n);
+ const revision=async()=>(await db.query('select source_revision from lw_offer_events.publication')).rows[0].source_revision;
+ const before=await revision();
+ await db.exec('begin');
+ await db.query(`insert into public.class_sessions(id,course_id,start_at,end_at,lead_instructor_id,resource_id,location_id,
+   visibility,status,registration_status,consumption_start_at,consumption_end_at,record_scope)
+   select $2,course_id,starts_at,ends_at,instructor_id,resource_id,location_id,'private','scheduled','closed',
+    occupied_from,occupied_until,'operational' from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n),uuid(n)]);
+ assert.notEqual(await revision(),before);
+ assert.equal((await db.query(`select lw_offer_events.commit_publication($1,now(),now()+interval '5 min','{}','test','test') as committed`,[before])).rows[0].committed,false);
+ await db.exec('rollback');
+ assert.equal(await revision(),before);
+ assert.equal((await db.query('select count(*)::integer n from public.class_sessions where id=$1',[uuid(n)])).rows[0].n,0);
+ await db.query(`insert into public.class_sessions(id,record_scope,status) values($1,'historical','scheduled')`,[uuid(n)]);
+ assert.equal(await revision(),before);
+});
