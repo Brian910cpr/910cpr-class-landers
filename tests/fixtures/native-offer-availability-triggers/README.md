@@ -84,3 +84,12 @@ approved instructor, reviewed Shipyard scope, approved price and duration, and
 verified physical capacity. The optional rehearsal also proves the missing
 and disabled scope cases stay in review before a successful synthetic run.
 This is not the corporate Maxim path, CPR/AED-only, blended, or Pediatric.
+
+The installed-finalizer rehearsal now also runs the paid canonical session
+writer. The publisher must supply and invalidate its exact promotion grant;
+the fixture grant and classroom resource are synthetic. The writer checks
+for a newly overlapping class, preserves existing anchors, and materializes
+a canonical class plus workspace only during verified paid processing. A
+separate unverified or revoked grant is never sufficient to open a class.
+No live resource configuration, publisher, Stripe endpoint or URLs are
+created by this fixture.
