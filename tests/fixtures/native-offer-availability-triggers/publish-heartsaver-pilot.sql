@@ -60,7 +60,8 @@ begin
    if exists(select 1 from public.class_sessions s where s.record_scope='operational'
        and s.status in ('active','scheduled','confirmed') and
        (s.lead_instructor_id=p_instructor or s.resource_id=p_resource or (s.resource_id is null and s.location_id=p_location))
-       and tstzrange(s.consumption_start_at,s.consumption_end_at,'[)') && tstzrange(p_start,v_cleanup_end,'[)')) then return null; end if;
+       and tstzrange(coalesce(s.consumption_start_at,s.start_at),
+        coalesce(s.consumption_end_at,s.end_at),'[)') && tstzrange(p_start,v_cleanup_end,'[)')) then return null; end if;
    if exists(select 1 from lw_offer_events.offer_hold h where h.state='held' and h.offer_id<>v_id
        and (h.instructor_id=p_instructor or h.resource_id=p_resource)
        and h.occupied && tstzrange(p_start,v_cleanup_end,'[)')) then return null; end if;
@@ -119,3 +120,4 @@ end;
 $$;
 revoke all on function lw_offer_events.withdraw_heartsaver_pilot(text) from public,anon,authenticated;
 grant execute on function lw_offer_events.withdraw_heartsaver_pilot(text) to service_role;
+

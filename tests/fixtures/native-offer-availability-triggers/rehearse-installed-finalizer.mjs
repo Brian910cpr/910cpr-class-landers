@@ -150,11 +150,19 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  await db.query('insert into public.people values($1,$2,true)',[uuid(21+n),'Fixture Instructor']);
  await db.query('insert into public.resources values($1,$2,4,true)',[uuid(31+n),uuid(14)]);
  await db.query('update public.instructor_qualifications set instructor_id=$1 where id=$2',[uuid(21+n),uuid(200)]);
+ // Some operational entries have no separate consumption fields. They
+ // still block their real appointment, never an unbounded time range.
+ const privateStart=new Date(Date.now()+5*86400000).toISOString();
+ await db.query(`insert into public.class_sessions(course_id,start_at,end_at,lead_instructor_id,
+   resource_id,location_id,visibility,status,registration_status,record_scope)
+   values ('23dfcfa7-4224-46ed-8d45-64d43d5425db',$1,$1::timestamptz+interval '2 hours',$2,$3,$4,
+     'private','scheduled','closed','operational')`,[privateStart,uuid(21+n),uuid(31+n),uuid(14)]);
  const rev=(await db.query('select source_revision from lw_offer_events.publication')).rows[0].source_revision;
  const args=[rev,classStart,uuid(14),uuid(21+n),uuid(31+n)];
  const sql=`select lw_offer_events.publish_heartsaver_pilot($1,clock_timestamp(),clock_timestamp()+interval '10 min',$2,$3,$4,$5) as offer`;
  // Stale renderer cannot publish a plausible looking but unclaimable URL.
  assert.equal((await db.query(sql,[Number(rev)-1,...args.slice(1)])).rows[0].offer,null);
+ assert.equal((await db.query(sql,[rev,privateStart,...args.slice(2)])).rows[0].offer,null);
  const offered=(await db.query(sql,args)).rows[0].offer;
  assert.match(offered,/^lw-offer-v2-[0-9a-f]{64}$/);
  const bundle=(await db.query('select web,csv,calendar from lw_offer_events.fresh_publication')).rows[0];
@@ -254,3 +262,4 @@ test('real PostgreSQL: committed blocker invalidates a worker revision from anot
  assert.equal((await settle(n,e)).status,'payment_review');
  assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(n)])).rows[0].n,0);
 });
+

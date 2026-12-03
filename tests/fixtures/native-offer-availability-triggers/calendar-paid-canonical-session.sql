@@ -77,7 +77,8 @@ begin
       and other.id is distinct from v_id
       and (other.lead_instructor_id=g.instructor_id or other.resource_id=g.resource_id
         or (other.resource_id is null and other.location_id=g.location_id))
-      and tstzrange(other.consumption_start_at,other.consumption_end_at,'[)') && g.occupied)
+      and tstzrange(coalesce(other.consumption_start_at,other.start_at),
+        coalesce(other.consumption_end_at,other.end_at),'[)') && g.occupied)
     then raise exception using errcode='P7501',message='canonical_promotion_occupancy_changed'; end if;
   if v_id is null then
     insert into public.class_sessions(source,status,record_scope,course_id,start_at,end_at,timezone,
@@ -120,3 +121,4 @@ end;
 $$;
 revoke all on function lw_offer_events.prepare_offer_native_order(lw_offer_events.offer_hold) from public,anon,authenticated;
 grant execute on function lw_offer_events.prepare_offer_native_order(lw_offer_events.offer_hold) to service_role;
+
