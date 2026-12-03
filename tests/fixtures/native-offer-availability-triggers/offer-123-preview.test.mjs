@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {previewQuote,startPreviewPayment,renderOfferPreview} from './offer-123-preview.mjs';
+const fixture={offerId:'lw-offer-v2-'+'a'.repeat(64),course:'Heartsaver Test',location:'Shipyard fixture',
+ startsAt:'2026-12-05T15:00:00Z',endsAt:'2026-12-05T17:00:00Z',amountCents:9500,currency:'usd',seatCount:2};
+const entries=[{firstName:'Test',lastName:'One',email:'one@example.test',phone:'9105550100'},
+ {firstName:'Test',lastName:'Two',email:'two@example.test',phone:'9105550101'}];
+const intent='10000000-0000-4000-8000-000000000000';
+const fixtureUrl='https://checkout.stripe.com/c/pay/cs_test_Example';
+const getQuote=()=>previewQuote('?offer='+fixture.offerId,async (u,opts)=>{
+ assert.equal(u,'/api/offer-checkout/?offer='+fixture.offerId);
+ assert.equal(opts.cache,'no-store');return {ok:true,json:async()=>fixture};
+});
+test('existing register layout is reused without live backend, analytics or billing code values',{
+ skip:!process.env.LW_REGISTER_SOURCE
+},()=>{
+ const source=readFileSync(process.env.LW_REGISTER_SOURCE,'utf8');
+ const html=renderOfferPreview(source);
+ for(const word of ['1. Your selected class','2. Students, add-ons','3. Review','Add other students'])assert.ok(html.includes(word));
+ assert.doesNotMatch(html,/wktwgcnwdvbebcobgyey|MaximBH|GTM-PQS8DCBH/);
+ assert.match(html,/data-billing-code maxlength="80" disabled/);
+ assert.match(html,/students.children.length>=session.seatCount/);
+ assert.throws(()=>renderOfferPreview(source.replace('const API=','let API=')),/registration_template_changed/);
+});
+test('valid offer previews and submits two students with only the displayed base price reference',async()=>{
+ const q=await getQuote();
+ assert.equal(q.price,95);assert.equal(q.seatCount,2);
+ const checkout=await startPreviewPayment(q,intent,entries,async (u,o)=>{
+  assert.equal(u,'/api/offer-checkout/');
+  assert.equal(o.method,'POST');
+  const actual=JSON.parse(o.body);
+  assert.deepEqual(actual,{offerId:fixture.offerId,intentId:intent,seenUnitCents:9500,
+   payerEmail:entries[0].email,payerPhone:entries[0].phone,students:entries});
+  return {ok:true,json:async()=>({checkoutUrl:fixtureUrl})};
+ });
+ assert.equal(checkout,fixtureUrl);
+});
+test('unsupported options and too many students cannot reach checkout',async()=>{
+ const q=await getQuote();
+ for (const bad of [entries.concat(entries[0]),entries.map(e=>({...e,billingCode:'code'})),
+   entries.map(e=>({...e,addons:[{key:'manual'}]}))]){
+  let sent=0;
+  await assert.rejects(startPreviewPayment(q,intent,bad,()=>{sent++;throw Error('unexpected');}),/insufficient_seats|preview_options_not_enabled/);
+  assert.equal(sent,0);
+ }
+});
+test('cannot load arbitrary links or redirect to live checkout',async()=>{
+ for (const link of ['?session=12','?offer='+fixture.offerId+'&offer='+fixture.offerId]){
+  await assert.rejects(previewQuote(link,()=>assert.fail()),/Choose a test offer/);
+ }
+ const q=await getQuote();
+ for (const checkoutUrl of ['https://checkout.stripe.com/c/pay/cs_live_Example','https://example.test/c/pay/cs_test_Example']){
+  await assert.rejects(startPreviewPayment(q,intent,entries,async()=>({ok:true,json:async()=>({checkoutUrl})})),/registration_failed/);
+ }
+});

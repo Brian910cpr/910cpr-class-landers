@@ -224,3 +224,18 @@ one seat and one confirmation record. The Stripe API responses are mocked.
 Use the optional embedded PostgreSQL mode for real database and concurrency
 checks. This is not a hosted browser test. Do not commit runtime snapshots or
 connect to a production database for this rehearsal.
+
+### Existing 1-2-3 page offer preview (base fee only)
+
+`offer-123-preview.mjs` renders a staging copy from the actual existing
+register page. It strips the live API, analytics and static company-code data,
+loads a validated same-origin offer, accepts up to its available seats and
+sends only the base-fee intake contract. Redirects must be to Stripe test
+Checkout. Company/promo and add-ons are explicitly unavailable here, not
+silently accepted. Compute and hold price remain authoritative server-side.
+This UI fixture does not include a hosted registration status view or a live
+capability change; do not deploy it as the customer route.
+
+Run `LW_REGISTER_SOURCE=/path/to/checkout/index.html node --test offer-123-preview.test.mjs`
+using a reviewed local copy of `docs/register/index.html` to exercise the layout
+overlay, student count, selector-to-offer contract and test-only redirect.
