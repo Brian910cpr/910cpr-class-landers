@@ -8,6 +8,7 @@ import {reportOfferPayment} from './offer-payment-bridge.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
 import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
+import {createHostedOfferStagingSite} from './hosted-offer-staging-site.mjs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
@@ -251,13 +252,44 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  });
  // Use the same quote builder and submit adapter as the actual 1-2-3 page.
  // Only map its own relative checkout route into this isolated transport.
+ const hostedOrigin='https://pilot.example.test';
+ let returnCookie;
+ const stagedSite=createHostedOfferStagingSite({origin:hostedOrigin,
+   checkout:req=>{
+     const u=new URL(req.url);
+     assert.equal(u.pathname,new URL(url).pathname);
+     const headers=new Headers(req.headers);
+     if(req.method==='POST')headers.set('origin',siteOrigin);
+     return transport.handle(new Request(new URL(u.pathname+u.search,siteOrigin),{
+       method:req.method,headers,...(req.method==='POST'?{body:req.body,duplex:'half'}:{})}));
+   },
+   persistProof:p=>scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
+     [p.intentId,p.checkoutId,p.digest,p.expiresAt]),
+   lookupProof:digest=>scalar('select lw_offer_events.read_sandbox_receipt_proof($1)',[digest])
+ });
+ const captureCookie=async req=>{
+   const out=await stagedSite(req);
+   if(req.method==='POST'&&out.ok){
+     const cookie=out.headers.get('set-cookie');
+     assert.match(cookie??'',/^__Host-lw_preview_receipt=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+     returnCookie=cookie.split(';')[0];
+   }
+   return out;
+ };
+ const onHosted=async req=>{
+   const target=new URL(req.url),headers=new Headers(req.headers);
+   assert.equal(target.pathname,new URL(url).pathname);
+   if(req.method==='POST')headers.set('origin',hostedOrigin);
+   return captureCookie(new Request(new URL(target.pathname+target.search,hostedOrigin),{
+     method:req.method,headers,...(req.method==='POST'?{body:req.body,duplex:'half'}:{})}));
+ };
  const fromPreview=(path,init={})=>{
-   const target=new URL(path,siteOrigin);
-   assert.equal(target.origin,siteOrigin);
+   const target=new URL(path,hostedOrigin);
+   assert.equal(target.origin,hostedOrigin);
    assert.equal(target.pathname,new URL(url).pathname);
    const headers=new Headers(init.headers);
-   if(init.method==='POST')headers.set('origin',siteOrigin);
-   return transport.handle(new Request(target,{...init,headers}));
+   if(init.method==='POST')headers.set('origin',hostedOrigin);
+   return captureCookie(new Request(target,{...init,headers}));
  };
  const search=new URL(bundle.web.offers[0].registrationUrl,siteOrigin).search;
  const registerSource=process.env.LW_REGISTER_SOURCE;
@@ -291,7 +323,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      await once(listener,'listening');
      privateOrigin='http://127.0.0.1:'+listener.address().port;
      privateSite=createOfferPreviewSite({origin:privateOrigin,registerSource:register,previewModule:module,readAsset:async()=>null,
-       checkout:bindLocalPreviewCheckout({offerId:offered,virtualOrigin:siteOrigin,transport:transport.handle})});
+       checkout:bindLocalPreviewCheckout({offerId:offered,virtualOrigin:siteOrigin,transport:onHosted})});
      const fetchLoopback=(path,init={})=>{
        const headers=new Headers(init.headers);
        if(init.method==='POST')headers.set('origin',privateOrigin);
@@ -331,6 +363,11 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    authorization:'Bearer '+readReceiptToken,'x-offer-checkout-id':checkoutId
  }});
  assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'verifying'});
+ const returnPath=hostedOrigin+'/register/checkout/?payment=return&checkout='+checkoutId;
+ assert.ok(returnCookie);
+ const paymentReturn=new Request(returnPath,{headers:{cookie:returnCookie}});
+ assert.equal((await stagedSite(new Request(returnPath))).status,404);
+ assert.match(await (await stagedSite(paymentReturn)).text(),/Checking your registration/);
  const secret=forward?process.env.LW_STRIPE_FORWARD_SECRET:'whsec_'+randomBytes(32).toString('hex');
  let delivered;
  const arrived=new Promise(resolve=>{delivered=resolve;});
@@ -444,6 +481,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'verifying'});
  await db.query("update public.registrations set status='registered' where id=$1",[firstSeat]);
  assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'confirmed'});
+ assert.match(await (await stagedSite(paymentReturn)).text(),/Registration confirmed/);
  if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after authenticated loopback HTTP delivery and duplicate replay.');
 
 });
