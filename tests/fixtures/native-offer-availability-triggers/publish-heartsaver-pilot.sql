@@ -114,7 +114,7 @@ begin
    where offer_id=p_offer_id and revoked_at is null
      and course_id='23dfcfa7-4224-46ed-8d45-64d43d5425db'::uuid;
   if not found then return false; end if;
-  update lw_offer_events.publication set source_revision=source_revision+1 where singleton;
+  update lw_offer_events.publication set canonical_revision=source_revision+1, source_revision=source_revision+1 where singleton;
   return true;
 end;
 $$;

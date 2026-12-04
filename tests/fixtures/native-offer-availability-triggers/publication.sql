@@ -5,6 +5,7 @@ create table lw_offer_events.publication (
   singleton boolean primary key default true check (singleton),
   source_revision bigint not null default 0,
   published_revision bigint,
+  canonical_revision bigint not null default 0,
   observed_at timestamptz,
   valid_until timestamptz,
   web jsonb,
@@ -18,7 +19,7 @@ grant select, update on lw_offer_events.publication to service_role;
 create function lw_offer_events.bump_publication_revision()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 begin
-  update lw_offer_events.publication set source_revision = source_revision + 1 where singleton;
+  update lw_offer_events.publication set canonical_revision = source_revision + 1, source_revision = source_revision + 1 where singleton;
   return new;
 end;
 $$;

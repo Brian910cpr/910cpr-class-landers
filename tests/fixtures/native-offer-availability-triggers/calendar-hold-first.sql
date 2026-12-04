@@ -48,11 +48,17 @@ grant select, insert, update, delete on lw_offer_events.bookable_offer to servic
 grant select, insert, update on lw_offer_events.offer_hold to service_role;
 
 -- Lock the same calendar revision before any lifecycle write. The trigger
--- makes the old public bundle unavailable even for an offer with no class ID.
+-- keeps all bundle formats fenced. Exact quote/claim paths additionally check live
+-- holds, so a hold alone need not block every other course or date.
 create function lw_offer_events.invalidate_offer_hold()
 returns trigger language plpgsql security invoker set search_path='' as $$
 begin
-  update lw_offer_events.publication set source_revision=source_revision+1 where singleton;
+  if tg_op='UPDATE' and new.state='paid' then
+    update lw_offer_events.publication
+       set canonical_revision=source_revision+1, source_revision=source_revision+1 where singleton;
+  else
+    update lw_offer_events.publication set source_revision=source_revision+1 where singleton;
+  end if;
   return new;
 end;
 $$;
@@ -63,6 +69,19 @@ for each row execute function lw_offer_events.invalidate_offer_hold();
 create trigger offer_hold_state_changed after update of state on lw_offer_events.offer_hold
 for each row when(old.state is distinct from new.state)
 execute function lw_offer_events.invalidate_offer_hold();
+
+-- A held offer also hides its own retry CTA until fresh capacity is published.
+-- Expired but unreconciled holds still block; paid transitions require a fresh
+-- canonical snapshot. Calendar and checkout never assume expiry means unpaid.
+create function lw_offer_events.has_published_hold_conflict(o lw_offer_events.bookable_offer)
+returns boolean language sql stable security invoker set search_path='' as $$
+ select exists(select 1 from lw_offer_events.offer_hold h where h.state='held'
+   and (h.offer_id=o.offer_id or h.choice_scope=o.choice_scope or
+     ((h.instructor_id=o.instructor_id or h.resource_id=o.resource_id)
+      and h.occupied && pg_catalog.tstzrange(o.occupied_from,o.occupied_until,'[)'))));
+$$;
+revoke all on function lw_offer_events.has_published_hold_conflict(lw_offer_events.bookable_offer) from public, anon, authenticated;
+grant execute on function lw_offer_events.has_published_hold_conflict(lw_offer_events.bookable_offer) to service_role;
 
 -- Service-side only. Caller prices options via the existing catalog before
 -- invoking this bridge; this pilot claims base-fee checkout only.
@@ -90,13 +109,16 @@ begin
     return v_hold;
   end if;
   v_now:=pg_catalog.clock_timestamp();
-  if v_pub.published_revision is distinct from v_pub.source_revision or
+  if v_pub.published_revision is null or v_pub.published_revision < v_pub.canonical_revision or
      v_pub.valid_until is null or v_pub.valid_until <= v_now then raise exception 'calendar_refresh_required'; end if;
   select * into v_offer from lw_offer_events.bookable_offer
-    where offer_id=p_offer_id and source_revision=v_pub.source_revision
+    where offer_id=p_offer_id and source_revision=v_pub.published_revision
       and starts_at>v_now and valid_until>v_now;
   if not found then raise exception 'calendar_offer_unavailable'; end if;
   if v_offer.unit_cents <> p_seen_unit_cents then raise exception 'calendar_offer_price_changed'; end if;
+  if v_pub.published_revision <> v_pub.source_revision and
+     exists(select 1 from lw_offer_events.offer_hold h where h.state='held' and h.offer_id=p_offer_id)
+     then raise exception 'calendar_refresh_required'; end if;
   if exists(select 1 from lw_offer_events.offer_hold h where h.state='held' and h.offer_id<>p_offer_id
     and (h.choice_scope=v_offer.choice_scope or
       ((h.instructor_id=v_offer.instructor_id or h.resource_id=v_offer.resource_id)

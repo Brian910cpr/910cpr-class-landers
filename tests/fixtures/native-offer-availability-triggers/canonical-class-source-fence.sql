@@ -49,7 +49,7 @@ begin
               and p.result in ('seating','payment_review')
               and p.checkout_id=h.checkout_id and p.payment_intent_id=h.payment_intent_id));
   end if;
-  update lw_offer_events.publication set source_revision=source_revision+1 where singleton;
+  update lw_offer_events.publication set canonical_revision=source_revision+1, source_revision=source_revision+1 where singleton;
   return null;
 end;
 $$;
