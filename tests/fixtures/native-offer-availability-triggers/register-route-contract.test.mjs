@@ -26,3 +26,41 @@ const cases = [
   ['malformed offer cannot fall back to legacy', [['session','lw-offer-v2-short']], 'invalid']
 ];
 for(const [name, entries, expected] of cases) test(name,()=>assert.equal(chooseRoute(entries),expected));
+
+async function resolveRegistration(entries, {legacyLoad, offerLookup}) {
+  const route = chooseRoute(entries);
+  if (route === 'invalid') return {status:'unavailable'};
+  if (route === 'legacy') return legacyLoad(entries);
+  const id = entries.find(([name]) => name === 'session')[1];
+  try {
+    const result = await offerLookup(id);
+    if (result?.offerId !== id || !Number.isSafeInteger(result.amountCents) ||
+        result.amountCents <= 0 || !Number.isSafeInteger(result.seatCount) ||
+        result.seatCount < 1 || result.currency !== 'usd') return {status:'unavailable'};
+    return {status:'offer', offerId:id, amountCents:result.amountCents, seatCount:result.seatCount};
+  } catch {
+    return {status:'unavailable'};
+  }
+}
+
+test('routes only verified dynamic quotes and never falls back to legacy', async()=>{
+  const calls=[];
+  const deps={
+      legacyLoad:async()=>{calls.push('legacy');return {status:'seated'};},
+      offerLookup:async(id)=>{calls.push(id);return {offerId:id,amountCents:9500,seatCount:2,currency:'usd',privateField:'not for the browser'};}
+  };
+  assert.deepEqual(await resolveRegistration([['session',offer]],deps),{status:'offer',offerId:offer,amountCents:9500,seatCount:2});
+  assert.deepEqual(await resolveRegistration([['session',offer],['session','seated']],deps),{status:'unavailable'});
+  assert.deepEqual(await resolveRegistration([['session','seated']],deps),{status:'seated'});
+  assert.deepEqual(calls,[offer,'legacy']);
+});
+
+test('failed or stale offer lookup cannot switch to an existing-session checkout', async()=>{
+  const legacyLoad=()=>assert.fail('unexpected legacy checkout');
+  for(const offerLookup of [
+    async()=>null,
+    async()=>({offerId:offer+'x',amountCents:9500,seatCount:2,currency:'usd'}),
+    async()=>({offerId:offer,amountCents:9500,seatCount:0,currency:'usd'}),
+    async()=>{throw Error('offline');}
+  ]) assert.deepEqual(await resolveRegistration([['session',offer]],{legacyLoad,offerLookup}),{status:'unavailable'});
+});
