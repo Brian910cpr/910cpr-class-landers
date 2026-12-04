@@ -31,19 +31,22 @@ function clean(snapshot,origin,now){
    !Number.isFinite(Date.parse(snapshot.validUntil))||Date.parse(snapshot.validUntil)<=now||
    !Array.isArray(snapshot.offers)||snapshot.offers.length>2000)throw Error('feed_unavailable');
  const seen=new Set();
- const offers=snapshot.offers.map(x=>{
+ const offers=snapshot.offers.flatMap(x=>{
    if(!idPattern.test(x?.offerId??'')||seen.has(x.offerId)||
       typeof x.course!=='string'||!x.course.trim()||x.course.length>200||
       typeof x.location!=='string'||!x.location.trim()||x.location.length>200||
       !Number.isSafeInteger(x.amountCents)||x.amountCents<1||
       !Number.isSafeInteger(x.seatCount)||x.seatCount<1||x.seatCount>100||
-      !Number.isFinite(Date.parse(x.startsAt))||Date.parse(x.startsAt)<=now||
+      !Number.isFinite(Date.parse(x.startsAt))||
       !Number.isFinite(Date.parse(x.endsAt))||Date.parse(x.endsAt)<=Date.parse(x.startsAt))throw Error('invalid_offer');
    seen.add(x.offerId);
+   // A still-fresh snapshot may cross one start time before the next refresh.
+   // Withdraw that offer without taking the other verified options offline.
+   if(Date.parse(x.startsAt)<=now)return [];
    const date=Object.fromEntries(dateFmt.formatToParts(new Date(x.startsAt)).map(p=>[p.type,p.value]));
-   return {offerId:x.offerId,course:x.course,location:x.location,startsAt:x.startsAt,endsAt:x.endsAt,
+   return [{offerId:x.offerId,course:x.course,location:x.location,startsAt:x.startsAt,endsAt:x.endsAt,
      date:[date.year,date.month,date.day].join('-'),time:timeFmt.format(new Date(x.startsAt)),
-     seatCount:x.seatCount,amountCents:x.amountCents,registrationUrl:new URL('/register/?session='+x.offerId,origin).href};
+     seatCount:x.seatCount,amountCents:x.amountCents,registrationUrl:new URL('/register/?session='+x.offerId,origin).href}];
  });
  return {revision:snapshot.revision,observedAt:snapshot.observedAt,validUntil:snapshot.validUntil,offers};
 }
