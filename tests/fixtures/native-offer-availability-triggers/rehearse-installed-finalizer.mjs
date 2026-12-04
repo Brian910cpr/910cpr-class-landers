@@ -70,7 +70,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql','sandbox-abandoned-recovery.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -503,11 +503,14 @@ test('abandoned checkout reopens capacity only after exact provider expiry, with
  const tokenHash='a'.repeat(64),expireMs=Date.now()+600000;
  const row=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
  assert.equal(await row('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',[intent,expired.id,tokenHash,expireMs]),true);
- assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,expired]),false);
+ assert.equal(await row('select lw_offer_events.release_sandbox_expiry_with_recovery($1,$2)',[intent,expired]),false);
  await db.query("update lw_offer_events.offer_hold set expires_at=now()-interval '1 second' where id=$1",[intent]);
- assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,{...expired,id:'cs_test_Wrong'}]),false);
- assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,{...expired,status:'open'}]),false);
- assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,expired]),true);
+ assert.equal(await row('select lw_offer_events.release_sandbox_expiry_with_recovery($1,$2)',[intent,{...expired,id:'cs_test_Wrong'}]),false);
+ assert.equal(await row('select lw_offer_events.release_sandbox_expiry_with_recovery($1,$2)',[intent,{...expired,status:'open'}]),false);
+ assert.equal(await row('select lw_offer_events.release_sandbox_expiry_with_recovery($1,$2)',[intent,{...expired,livemode:true}]),false);
+ assert.equal(await row('select lw_offer_events.release_sandbox_expiry_with_recovery($1,$2)',[intent,expired]),true);
+ assert.equal(await row('select lw_offer_events.release_sandbox_expiry_with_recovery($1,$2)',[intent,expired]),false);
+ assert.equal(await row('select count(*)::integer from lw_offer_events.sandbox_abandoned_recovery_candidate where order_id=$1',[intent]),1);
  assert.equal(await row('select state from lw_offer_events.offer_hold where id=$1',[intent]),'unpaid_released');
  const receipt=await row('select lw_offer_events.read_sandbox_receipt_proof($1)',[tokenHash]);
  assert.equal(receipt.status,'expired');
@@ -519,6 +522,11 @@ test('abandoned checkout reopens capacity only after exact provider expiry, with
  await db.exec("update lw_offer_events.publication set published_revision=source_revision,valid_until=now()+interval '5 minutes'");
  const newHold=(await db.query('select (lw_offer_events.claim_calendar_offer($1,$2,$3,$4)).id',[next,offer(n),4,7500])).rows[0].id;
  assert.equal(newHold,next);
+ for(const [t,v] of Object.entries(snap))assert.equal(await count(t),v,t);
+ // Late paid evidence suppresses the earlier recovery event; no real sender
+ // or worker is involved in this isolated test.
+ assert.equal((await settle(n,paidShape)).status,'payment_review');
+ assert.equal(await row('select count(*)::integer from lw_offer_events.sandbox_abandoned_recovery_candidate where order_id=$1',[intent]),0);
  for(const [t,v] of Object.entries(snap))assert.equal(await count(t),v,t);
 });
 test.after(()=>db.close?.());
