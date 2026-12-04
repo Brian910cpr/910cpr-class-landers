@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {createOfferPreviewSite} from './offer-123-preview-site.mjs';
+import {createOfferPreviewSite,bindLocalPreviewCheckout} from './offer-123-preview-site.mjs';
 
 const page=readFileSync(process.env.LW_REGISTER_SOURCE || new URL('../../../docs/register/index.html',import.meta.url),'utf8');
 const module=readFileSync(new URL('./offer-123-preview.mjs',import.meta.url),'utf8');
@@ -35,4 +35,26 @@ test('real template is served only on isolated preview with locked same-origin r
  assert.equal(resp.headers.get('access-control-allow-origin'),null);
  const bad=createOfferPreviewSite({...config,checkout:async()=>Response.redirect('https://example.test/')});
  assert.equal((await bad(new Request(origin+'/api/offer-checkout/'))).status,502);
+});
+
+test('only the selected offer and two synthetic students reach the isolated checkout transport', async()=>{
+ const requests=[];
+ const offerId='lw-offer-v2-'+'a'.repeat(64);
+ const handle=bindLocalPreviewCheckout({offerId,transport:async req=>{
+   requests.push({url:req.url,origin:req.headers.get('origin'),body:req.method==='POST'?await req.json():null});
+   return new Response('{}');
+ }});
+ const endpoint=origin+'/api/offer-checkout/';
+ const req=(form,source=origin)=>handle(new Request(endpoint,{method:'POST',headers:{origin:source,'content-type':'application/json'},body:JSON.stringify(form)}));
+ const valid={offerId,payerEmail:'student1@example.test',students:[{email:'student1@example.test'},{email:'student2@example.test'}]};
+ assert.equal((await handle(new Request(endpoint+'?offer='+offerId))).status,200);
+ assert.equal((await handle(new Request(endpoint+'?offer='+offerId+'&offer='+offerId))).status,404);
+ assert.equal((await req({...valid,offerId:'lw-offer-v2-'+'b'.repeat(64)})).status,400);
+ assert.equal((await req({...valid,students:[{email:'real@example.org'},valid.students[1]]})).status,400);
+ assert.equal((await req({...valid,students:valid.students.slice(1)})).status,400);
+ assert.equal((await req(valid,'https://other.example.test')).status,400);
+ assert.equal((await req({...valid,notes:'x'.repeat(13000)})).status,400);
+ assert.equal((await req(valid)).status,200);
+ assert.equal(requests.length,2);
+ assert.deepEqual(requests[1],{url:'https://pilot.example.com/api/offer-checkout/',origin:'https://pilot.example.com',body:valid});
 });
