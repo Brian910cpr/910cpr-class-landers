@@ -54,3 +54,22 @@ end;
 $$;
 revoke all on function lw_offer_events.claim_sandbox_retail_promo_hold(uuid,text,integer,integer,text,text,integer[]) from public,anon,authenticated;
 grant execute on function lw_offer_events.claim_sandbox_retail_promo_hold(uuid,text,integer,integer,text,text,integer[]) to service_role;
+
+-- Only use this Sandbox wrapper after the customer reviews the discounted total.
+-- A mismatch aborts the statement, including grant use reservation and any new hold.
+create function lw_offer_events.claim_sandbox_retail_promo_hold_reviewed(
+ p_order uuid,p_offer text,p_quantity integer,p_seen_unit integer,p_grant text,p_revision text,p_indexes integer[],p_reviewed_cents integer
+) returns lw_offer_events.offer_hold
+language plpgsql security invoker set search_path='' as $$
+declare h lw_offer_events.offer_hold;
+begin
+ if p_reviewed_cents is null or p_reviewed_cents not between 1 and 10000000 then
+  raise exception 'calendar_offer_price_changed';
+ end if;
+ h:=lw_offer_events.claim_sandbox_retail_promo_hold(p_order,p_offer,p_quantity,p_seen_unit,p_grant,p_revision,p_indexes);
+ if h.final_cents is distinct from p_reviewed_cents then raise exception 'calendar_offer_price_changed'; end if;
+ return h;
+end;
+$$;
+revoke all on function lw_offer_events.claim_sandbox_retail_promo_hold_reviewed(uuid,text,integer,integer,text,text,integer[],integer) from public,anon,authenticated;
+grant execute on function lw_offer_events.claim_sandbox_retail_promo_hold_reviewed(uuid,text,integer,integer,text,text,integer[],integer) to service_role;
