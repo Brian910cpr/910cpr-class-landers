@@ -10,7 +10,7 @@ export function buildProfileIntake({offer,profile,normalized,body},{checkoutSele
     !Number.isSafeInteger(offer.seatsAvailable)||offer.seatsAvailable<1||
     typeof offer.internalCourseKey!=='string'||offer.internalCourseKey!==profile?.course_id||
     normalized?.courseKey!==offer.internalCourseKey||normalized.currency!==offer.currency||
-    normalized.baseCents!==offer.amountCents||normalized.profileKey!==profile.profile_key||normalized.profileVersion!==profile.version||
+    !Number.isSafeInteger(normalized.baseCents)||normalized.baseCents<0||normalized.profileKey!==profile.profile_key||normalized.profileVersion!==profile.version||
     !Number.isSafeInteger(normalized.maxStudents)||normalized.maxStudents<1||normalized.maxStudents>10||
     typeof checkoutSelection!=='function'||typeof requiredUploadKeys!=='function')throw Error('offer_profile_changed');
  if(!only(body,['offerId','profileKey','profileVersion','displayTotalCents','students']))invalid();
@@ -18,6 +18,8 @@ export function buildProfileIntake({offer,profile,normalized,body},{checkoutSele
    throw Error('offer_profile_changed');
  if(!Number.isSafeInteger(body.displayTotalCents)||body.displayTotalCents<=0||!Array.isArray(body.students)||
     !body.students.length||body.students.length>Math.min(normalized.maxStudents,offer.seatsAvailable))invalid();
+ // Replace only the course default after matching the server-held offer and course profile.
+ const sessionProfile={...normalized,baseCents:offer.amountCents};
  const fields=new Map(normalized.fields.map(f=>[f.key,f]));
  let amount=0;
  const students=body.students.map(input=>{
@@ -26,9 +28,9 @@ export function buildProfileIntake({offer,profile,normalized,body},{checkoutSele
    // Never charge the retail total for a student who requested company billing.
    if(Object.entries(input.fields).some(([k,v])=>fields.get(k)?.wire==='billingCode'&&typeof v==='string'&&v.trim()))
      throw Error('sponsor_path_required');
-   const chosen=checkoutSelection(normalized,input.fields,input.selectedChoices);
+   const chosen=checkoutSelection(sessionProfile,input.fields,input.selectedChoices);
    if(chosen.driver!=='native_order')throw Error('offer_profile_wrong_driver');
-   if(requiredUploadKeys(normalized,chosen.selectedChoices).length)throw Error('offer_profile_upload_required');
+   if(requiredUploadKeys(sessionProfile,chosen.selectedChoices).length)throw Error('offer_profile_upload_required');
    if(!Number.isSafeInteger(chosen.amountCents)||chosen.amountCents<offer.amountCents)invalid();
    amount+=chosen.amountCents;
    if(!Number.isSafeInteger(amount)||amount>10000000)invalid();

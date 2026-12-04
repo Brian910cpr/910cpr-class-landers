@@ -4,7 +4,7 @@ import {planAbandonedCheckoutRecovery} from './abandoned-checkout-recovery.mjs';
 
 const now=Date.parse('2031-02-03T15:00Z');
 const selection={family:'heartsaver',courseId:'209809',courseName:'AHA Heartsaver First Aid CPR AED',
- startsAt:'2031-02-05T15:00Z',locationId:'fixture-location'};
+ startsAt:'2031-02-05T15:00Z',locationId:'fixture-location',quantity:2};
 const order={id:'d7373d9e-bb81-411f-add7-ceadf21c2608',state:'unpaid_released',
  providerStatus:'expired',providerPaymentStatus:'unpaid',paymentObserved:false,seatReserved:false,
  replacementBooking:false,recoveryAlreadyClaimed:false,releasedAt:now-3600000,recheckedAt:now-2000,selection};
@@ -12,7 +12,7 @@ const contact={verifiedForOrder:true,doNotContact:false,emailAllowed:true,email:
  smsOptIn:false,phone:'+19105550101'};
 const registrationUrl='https://www.910cpr.com/register/?session=lw-offer-v2-'+'a'.repeat(64);
 const avail={state:'available',checkoutVerified:true,checkedAt:now-50,expiresAt:now+30000,
- courseId:selection.courseId,startsAt:selection.startsAt,locationId:selection.locationId,registrationUrl};
+ courseId:selection.courseId,startsAt:selection.startsAt,locationId:selection.locationId,seatsRemaining:2,registrationUrl};
 function plan(change={}){
  return planAbandonedCheckoutRecovery({order,contact,availability:avail,now,...change});
 }
@@ -51,4 +51,22 @@ test('skip paid, pending, replaced, duplicate, stale or unauthenticated contact'
    assert.equal(plan({order:{...order,...change}}),null);
  }
  assert.equal(plan({contact:{...contact,verifiedForOrder:false}}),null);
+});
+
+test('recovery needs enough freshly verified seats for the entire original party',()=>{
+ for (const contactData of [contact,{...contact,smsOptIn:true}]){
+   const fullParty=plan({contact:contactData});
+   assert.ok(fullParty.body.includes(registrationUrl));
+   const insufficient=plan({contact:contactData,availability:{...avail,seatsRemaining:1}});
+   assert.match(insufficient.body,/no longer has enough seats for everyone/);
+   assert.ok(!insufficient.body.includes(registrationUrl));
+   assert.match(insufficient.body,/heartsaver\.html/);
+   for (const seatsRemaining of [null,undefined,'2',-1,2.5]) {
+     const uncertain=plan({contact:contactData,availability:{...avail,seatsRemaining}});
+     assert.match(uncertain.body,/couldn’t verify/);
+     assert.ok(!uncertain.body.includes(registrationUrl));
+   }
+ }
+ assert.ok(!plan({order:{...order,selection:{...selection,quantity:undefined}}}).body.includes(registrationUrl));
+ assert.match(plan({availability:{...avail,seatsRemaining:1,expiresAt:now}}).body,/couldn’t verify/);
 });

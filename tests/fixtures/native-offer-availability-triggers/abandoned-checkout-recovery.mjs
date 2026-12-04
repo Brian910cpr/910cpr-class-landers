@@ -14,10 +14,12 @@ const FAMILIES=Object.freeze({
 const maxFollowupAge=24*60*60*1000;
 const maxAvailabilityAge=60*1000;
 const recent=(t,now,max)=>Number.isSafeInteger(t)&&t<=now&&now-t<=max;
+const count=(n,min)=>Number.isSafeInteger(n)&&n>=min&&n<=100;
+const sameSelection=(a,s)=>a?.courseId===s.courseId&&a.startsAt===s.startsAt&&a.locationId===s.locationId;
 function exactLink(selection,available,now){
  if(available?.state!=='available'||available.checkoutVerified!==true||!recent(available.checkedAt,now,maxAvailabilityAge)||
     !Number.isSafeInteger(available.expiresAt)||available.expiresAt<=now||
-    available.courseId!==selection.courseId||available.startsAt!==selection.startsAt||available.locationId!==selection.locationId)
+    !sameSelection(available,selection)||!count(selection.quantity,1)||!count(available.seatsRemaining,selection.quantity))
    return null;
  try{
    const url=new URL(available.registrationUrl);
@@ -42,8 +44,10 @@ export function planAbandonedCheckoutRecovery({order,contact,availability,now}={
  const calendar=SITE+path;
  const link=exactLink(order.selection,availability,now);
  const gone=availability?.state==='unavailable'&&recent(availability.checkedAt,now,maxAvailabilityAge)&&
-    availability.courseId===order.selection.courseId&&availability.startsAt===order.selection.startsAt&&
-    availability.locationId===order.selection.locationId;
+    sameSelection(availability,order.selection);
+ const insufficient=availability?.state==='available'&&recent(availability.checkedAt,now,maxAvailabilityAge)&&
+    Number.isSafeInteger(availability.expiresAt)&&availability.expiresAt>now&&sameSelection(availability,order.selection)&&
+    count(order.selection.quantity,1)&&count(availability.seatsRemaining,0)&&availability.seatsRemaining<order.selection.quantity;
  const channel=contact.smsOptIn===true&&PHONE.test(contact.phone??'')?'sms':
    contact.emailAllowed===true&&EMAIL.test(contact.email??'')&&contact.email.length<=254?'email':null;
  if(!channel)return null;
@@ -54,12 +58,14 @@ export function planAbandonedCheckoutRecovery({order,contact,availability,now}={
    const intro='910CPR: Sorry you didn’t get to finish booking. No seat was reserved.';
    const next=link?'The time is open right now: '+link+'\nIf it fills, choose another time: ':
      gone?'That time is no longer available. Choose another time: ':
+     insufficient?'That time no longer has enough seats for everyone. Choose another time: ':
      'We couldn’t verify that time is still open. See current times: ';
    return {key,channel,target,body:intro+' '+next+calendar};
  }
  const intro='Sorry you didn’t get to finish booking '+course+'. Your checkout ended before a seat was reserved.';
  const next=link?'That time is open right now, but it isn’t being held. If it still works for you, pick up here:\n'+link+'\n\nIf it fills before you get there, you can choose another time here:':
    gone?'That time is no longer available. Here’s the calendar for the same course so you can choose another time:':
+   insufficient?'That time no longer has enough seats for everyone. Here’s the calendar for the same course so you can choose another time:':
    'We couldn’t verify that time is still open. You can see the current times for the same course here:';
  return {key,channel,target,subject:'Need another try at booking your 910CPR class?',
    body:intro+'\n\n'+next+'\n'+calendar+'\n\n910CPR'};
