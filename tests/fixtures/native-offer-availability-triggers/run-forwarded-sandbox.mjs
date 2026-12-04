@@ -1,0 +1,67 @@
+// Staging fixture only: run the Stripe CLI listener and disposable roster
+// runner as children of this one process so they share a loopback namespace.
+import {spawn,execFile} from 'node:child_process';
+import {once} from 'node:events';
+import {promisify} from 'node:util';
+import {isAbsolute} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const exec=promisify(execFile);
+const validAccount=/^acct_[A-Za-z0-9]+$/;
+const fixture='rehearse-installed-finalizer.mjs';
+
+export async function runForwardedSandbox(env=process.env) {
+ const binary=env.LW_STRIPE_CLI_BINARY,home=env.LW_STRIPE_CLI_HOME,account=env.LW_STRIPE_SANDBOX_ACCOUNT;
+ const port=Number(env.LW_STRIPE_FORWARD_PORT||42723);
+ const paths=[binary,home,env.LW_EXACT_V16_SOURCE,env.LW_VERIFIED_FINALIZER_SQL,env.LW_STRIPE_TEST_URL_FILE];
+ if(paths.some(s=>typeof s!=='string'||!isAbsolute(s))||!validAccount.test(account??'')||
+    !Number.isSafeInteger(port)||port<1024||port>65535||env.LW_STRIPE_FORWARD!=='1')
+   throw Error('explicit_sandbox_fixture_configuration_required');
+ const cliEnv={PATH:env.PATH,HOME:home,XDG_CONFIG_HOME:home+'/.config'};
+ const read=async args=>{
+   try{return JSON.parse((await exec(binary,args,{env:cliEnv,timeout:18000,maxBuffer:300000})).stdout);}
+   catch{throw Error('sandbox_account_read_failed');}
+ };
+ const stripeAccount=await read(['get','/v1/account']);
+ const balance=await read(['get','/v1/balance']);
+ if(stripeAccount?.object!=='account'||stripeAccount.id!==account||
+   balance?.object!=='balance'||balance.livemode!==false)throw Error('sandbox_account_and_mode_not_verified');
+
+ // No --live flag; dedicated approved test profile only. Never print the
+ // listener output or supply a signing secret as a command-line argument.
+ const listener=spawn(binary,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
+   '--forward-to','http://127.0.0.1:'+port+'/webhooks/stripe/test-offer'],{env:cliEnv,stdio:['ignore','pipe','pipe']});
+ let timer,child;
+ try {
+   const secret=await new Promise((ok,fail)=>{
+     let observed='';
+     const readChunk=chunk=>{
+       observed=(observed+chunk.toString()).slice(-8000);
+       const parsed=/webhook signing secret is\s+(whsec_[A-Za-z0-9_-]{12,120})(?=\s|$)/i.exec(observed);
+       if(parsed)ok(parsed[1]);
+     };
+     listener.stdout.on('data',readChunk);listener.stderr.on('data',readChunk);
+     listener.once('error',()=>fail(Error('sandbox_listener_failed')));
+     listener.once('exit',()=>fail(Error('sandbox_listener_exited')));
+     timer=setTimeout(()=>fail(Error('sandbox_listener_not_ready')),35000);
+   });
+   clearTimeout(timer);
+   const fixtureEnv={...cliEnv,LW_STRIPE_FORWARD:'1',LW_STRIPE_CLI_BINARY:binary,LW_STRIPE_CLI_HOME:home,
+     LW_STRIPE_SANDBOX_ACCOUNT:account,LW_EXACT_V16_SOURCE:env.LW_EXACT_V16_SOURCE,
+     LW_VERIFIED_FINALIZER_SQL:env.LW_VERIFIED_FINALIZER_SQL,LW_STRIPE_TEST_URL_FILE:env.LW_STRIPE_TEST_URL_FILE,
+     LW_STRIPE_FORWARD_PORT:String(port),LW_STRIPE_FORWARD_SECRET:secret};
+   if(env.LW_REGISTER_SOURCE)fixtureEnv.LW_REGISTER_SOURCE=env.LW_REGISTER_SOURCE;
+   child=spawn(process.execPath,['--test','--test-name-pattern','calendar publishes the same selectable Heartsaver offer',fixture],
+     {env:fixtureEnv,stdio:['ignore','inherit','inherit']});
+   const [code]=await once(child,'exit');
+   if(code!==0)throw Error('forwarded_sandbox_fixture_did_not_pass');
+ } finally {
+   clearTimeout(timer);
+   if(child&&child.exitCode===null)child.kill();
+   listener.kill();
+ }
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{await runForwardedSandbox();}catch(e){console.error(e.message);process.exitCode=1;}
+}
