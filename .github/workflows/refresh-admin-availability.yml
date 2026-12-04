@@ -373,6 +373,24 @@ jobs:
                   counts = [page.get(key) for key in ("evaluated_windows", "reconciliation_issue_count", "rendered_choice_count")]
                   safe = [value if type(value) is int and value >= 0 else "unavailable" for value in counts]
                   print(f"{mode} {family}: evaluated={safe[0]}, reconciliation issues={safe[1]}, rendered choices={safe[2]}")
+                  if mode != "ordinary":
+                      audit = page.get("operational", {})
+                      coverage = audit.get("effective_window_coverage", {})
+                      calculation = page.get("calculation", {})
+                      # Fixed keys and scalar values only; never print raw schedules or identities.
+                      keys = ("expected_pairs", "verified_pairs", "missing_effective_block_pairs",
+                              "unsafe_free_or_offer_pairs", "closed_pairs",
+                              "unresolved_applicability_pairs", "unrelated_pairs")
+                      def safe_count(value):
+                          return value if type(value) is int and value >= 0 else "unavailable"
+                      pairs = {key: safe_count(coverage.get(key)) for key in keys}
+                      totals = {key: safe_count(audit.get(key)) for key in (
+                          "positive_source_rows", "positive_hard_rows",
+                          "positive_seen_in_evaluated_windows", "occupied_without_evaluated_window",
+                          "pending_only_source_rows", "pending_only_seen_in_evaluated_windows")}
+                      print(f"{mode} {family}: physical_pairs={pairs}; occupancy={totals}; "
+                            f"audit_complete={audit.get('all_occupied_seen_by_engine') is True}; "
+                            f"pre_route_accepted={safe_count(calculation.get('pre_route_accepted'))}")
           PY
       - name: Upload public-safe proof only
         if: always()
