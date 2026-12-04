@@ -42,7 +42,7 @@ for family,config in g.load_block_schedule_page_configs().items():
   assert f'href="/group-training.html#group-{quote_key}" aria-label="Get Quote for ' in a, family
  if family == 'heartsaver':
   assert 'Compare dates across Heartsaver courses' in a
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261203-session-request1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261204-request-copy1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
@@ -79,7 +79,7 @@ test('only fresh, explicitly scoped BLS preview rows offer an email request; pay
  assert.equal(api.datesForPublication(dates,end,Date.parse(end)+1,caps,o)[0].startTimes.length,1);
  assert.equal(api.registrationAction(keep,ctx,caps).mode,'native');
  const action=api.registrationAction(preview,ctx,caps);
- assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request This Session');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
+ assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request This Session');assert.equal(action.notice,'Opens an email draft. No seat is held.');assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
  request(api.registrationAction(preview,{...ctx,pagePath:'/pals.html'},caps));
 });
 
@@ -124,7 +124,7 @@ test('ACLS availability provides a seat request only for guarded published evide
  for (const c of [row,dynamic]) {
    const act=api.registrationAction(c,{...opts,instant},caps);
    assert.equal(act.mode,'schedule-email-request'); assert.match(act.href,/^mailto:brian@910cpr.com/); assert.equal(act.label,'Request This Session');
-   assert.match(act.notice,/not reserved until 910CPR confirms/i);
+   assert.equal(act.notice,'Opens an email draft. No seat is held.');
  }
 });
 
@@ -138,7 +138,7 @@ test('fresh public Heartsaver slots expose an email request, not a fake checkout
  const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
  const result=api.registrationAction(dynamic,opts,caps);
  assert.equal(result.mode,'schedule-email-request');assert.equal(result.label,'Request This Session');
- assert.match(result.notice,/not reserved until 910CPR confirms/);
+ assert.equal(result.notice,'Opens an email draft. No seat is held.');
  const url=new URL(result.href);
  assert.equal(url.protocol,'mailto:');assert.equal(url.pathname,'brian@910cpr.com');
  assert.match(url.searchParams.get('subject'),/Heartsaver class request: 2031-01-01 14:00/);
