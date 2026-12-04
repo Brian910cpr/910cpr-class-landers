@@ -79,7 +79,7 @@ test('only fresh, explicitly scoped BLS preview rows offer an email request; pay
  assert.equal(api.datesForPublication(dates,end,Date.parse(end)+1,caps,o)[0].startTimes.length,1);
  assert.equal(api.registrationAction(keep,ctx,caps).mode,'native');
  const action=api.registrationAction(preview,ctx,caps);
- assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request by email');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
+ assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request This Session');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
  request(api.registrationAction(preview,{...ctx,pagePath:'/pals.html'},caps));
 });
 
@@ -123,7 +123,7 @@ test('ACLS availability provides a seat request only for guarded published evide
  assert.equal(api.scheduleViewProof({...payload,liveAvailabilityGuard:{...payload.liveAvailabilityGuard,enabled:false}},pagePath),null);
  for (const c of [row,dynamic]) {
    const act=api.registrationAction(c,{...opts,instant},caps);
-   assert.equal(act.mode,'schedule-email-request'); assert.match(act.href,/^mailto:brian@910cpr.com/); assert.equal(act.label,'Request by email');
+   assert.equal(act.mode,'schedule-email-request'); assert.match(act.href,/^mailto:brian@910cpr.com/); assert.equal(act.label,'Request This Session');
    assert.match(act.notice,/not reserved until 910CPR confirms/i);
  }
 });
@@ -137,7 +137,7 @@ test('fresh public Heartsaver slots expose an email request, not a fake checkout
    liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['fixture-window','seated:321']}};
  const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
  const result=api.registrationAction(dynamic,opts,caps);
- assert.equal(result.mode,'schedule-email-request');assert.equal(result.label,'Request by email');
+ assert.equal(result.mode,'schedule-email-request');assert.equal(result.label,'Request This Session');
  assert.match(result.notice,/not reserved until 910CPR confirms/);
  const url=new URL(result.href);
  assert.equal(url.protocol,'mailto:');assert.equal(url.pathname,'brian@910cpr.com');
