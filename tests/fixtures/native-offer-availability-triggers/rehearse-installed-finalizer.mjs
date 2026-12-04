@@ -7,6 +7,7 @@ import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs'
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
+import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
@@ -259,12 +260,51 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    return transport.handle(new Request(target,{...init,headers}));
  };
  const search=new URL(bundle.web.offers[0].registrationUrl,siteOrigin).search;
- const quote=await previewQuote(search,fromPreview);
- assert.equal(quote.offerId,offered);
- assert.equal(quote.amountCents,9500);
- assert.ok(quote.seatCount>=seatQuantity);
- assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
- const checkoutUrl=await startPreviewPayment(quote,intentId,students(seatQuantity),fromPreview);
+ const registerSource=process.env.LW_REGISTER_SOURCE;
+ if(registerSource&&capture)throw Error('use_two_student_preview_without_captured_replay');
+ const checkoutStudents=students(seatQuantity).map(s=>registerSource?{...s,email:s.email.replace('@example.com','@example.test')}:s);
+ async function quoteAndStart(request){
+   const quote=await previewQuote(search,request);
+   assert.equal(quote.offerId,offered);
+   assert.equal(quote.amountCents,9500);
+   assert.ok(quote.seatCount>=seatQuantity);
+   assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
+   return startPreviewPayment(quote,intentId,checkoutStudents,request);
+ }
+ let checkoutUrl;
+ if(registerSource){
+   const register=await readFile(registerSource,'utf8');
+   const module=await readFile(new URL('./offer-123-preview.mjs',import.meta.url),'utf8');
+   let privateSite,privateOrigin;
+   const listener=createServer(async (req,res)=>{
+     try{
+       if(!privateSite||req.headers.host!==new URL(privateOrigin).host||!req.url.startsWith('/')||req.url.startsWith('//')){
+         res.writeHead(404).end();return;
+       }
+       const input=new Request(new URL(req.url,privateOrigin),{method:req.method,headers:req.headers,
+         ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})});
+       const out=await privateSite(input);
+       res.writeHead(out.status,Object.fromEntries(out.headers));res.end(Buffer.from(await out.arrayBuffer()));
+     }catch{res.writeHead(500).end();}
+   }).listen(0,'127.0.0.1');
+   try{
+     await once(listener,'listening');
+     privateOrigin='http://127.0.0.1:'+listener.address().port;
+     privateSite=createOfferPreviewSite({origin:privateOrigin,registerSource:register,previewModule:module,readAsset:async()=>null,
+       checkout:bindLocalPreviewCheckout({offerId:offered,virtualOrigin:siteOrigin,transport:transport.handle})});
+     const fetchLoopback=(path,init={})=>{
+       const headers=new Headers(init.headers);
+       if(init.method==='POST')headers.set('origin',privateOrigin);
+       return fetch(new URL(path,privateOrigin),{...init,headers,redirect:'error'});
+     };
+     const rendered=await fetchLoopback('/register/'+search);
+     assert.equal(rendered.status,200);
+     assert.match(rendered.headers.get('content-security-policy'),/connect-src 'self'/);
+     assert.match(await rendered.text(),/Test preview/);
+     assert.equal((await fetchLoopback('/register/offer-123-preview.mjs')).status,200);
+     checkoutUrl=await quoteAndStart(fetchLoopback);
+   }finally{listener.closeAllConnections();await new Promise((ok,fail)=>listener.close(e=>e?fail(e):ok()));}
+ }else checkoutUrl=await quoteAndStart(fromPreview);
  const held=(await db.query('select quantity,final_cents from lw_offer_events.offer_hold where id=$1',[intentId])).rows[0];
  assert.deepEqual(held,{quantity:seatQuantity,final_cents:expectedTotal});
  if(!forward)assert.equal(checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
@@ -391,7 +431,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'confirmed'});
  const notices=(await db.query('select recipient from public.landerware_messages where idempotency_key like $1 and delivery_status=$2 order by recipient',
    ['public-order-paid:'+intentId+':%','pending'])).rows;
- assert.deepEqual(notices,students(seatQuantity).map(({email})=>({recipient:email.toLowerCase()})));
+ assert.deepEqual(notices,checkoutStudents.map(({email})=>({recipient:email.toLowerCase()})));
  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offered])).rows[0].n,1);
  assert.equal(await scalar(`select count(*)::integer from public.registrations r
   join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),seatQuantity);
