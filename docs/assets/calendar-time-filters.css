@@ -197,3 +197,8 @@ a.session-request-cta[href^="mailto:"]:focus-visible {
   outline: 3px solid #2976b8;
   outline-offset: 3px;
 }
+
+/* The site theme recolors ordinary links in dark mode; keep button contrast. */
+html[data-theme="dark"] body a.session-request-cta[href^="mailto:"] {
+  color: #fff !important;
+}
