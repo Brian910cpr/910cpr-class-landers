@@ -1,6 +1,6 @@
 import test from 'node:test';
 import {stripTypeScriptTypes} from 'node:module';
-import {overlaySource} from './hosted-offer-overlay.mjs';
+import {overlaySource,createHostedOfferCallback} from './hosted-offer-overlay.mjs';
 import {createStagingOfferHandler} from './hosted-offer-staging-bindings.mjs';
 import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
@@ -219,7 +219,12 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const file=process.env.LW_STRIPE_TEST_URL_FILE;
  if(forward&&(!Number.isSafeInteger(port)||port<1024||port>65535||!file||!process.env.LW_STRIPE_FORWARD_SECRET))
    throw Error('missing_forwarding_test_configuration');
- const actual=forward?stripeTestCliProvider(process.env.LW_STRIPE_CLI_BINARY,process.env.LW_STRIPE_CLI_HOME):null;
+ const sourcePath=process.env.LW_EXACT_V16_SOURCE;
+ if(forward&&!sourcePath)throw Error('forwarding_requires_exact_installed_webhook_source');
+ const installedSource=sourcePath&&!capture?
+   stripTypeScriptTypes(overlaySource(await readFile(sourcePath,'utf8')).split('\n').filter(l=>!l.startsWith('import ')).join('\n')):null;
+ const cliAccount=forward?process.env.LW_STRIPE_SANDBOX_ACCOUNT:null;
+ const actual=forward?stripeTestCliProvider(process.env.LW_STRIPE_CLI_BINARY,process.env.LW_STRIPE_CLI_HOME,undefined,cliAccount):null;
  let checkoutId=capture?.data.object.id??'cs_test_exactheart';
  const e=capture?.data.object??{id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
    livemode:false,client_reference_id:intentId,amount_total:expectedTotal,currency:'usd',
@@ -298,14 +303,20 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
    })
  });
- // Optional exact v16 path: the true webhook supplies signature verification,
- // then forwards to account readback and the same private PostgreSQL writer.
- // The fetch double is used only for deterministic synthetic sandbox tests.
- const sourcePath=process.env.LW_EXACT_V16_SOURCE;
+ // The exact installed source handles raw signatures before this private
+ // adapter. Real forwarding requires it; only the synthetic case uses a fetch double.
  let installedHandler;
- if(sourcePath&&!forward&&!capture){
+ if(installedSource){
    const account='acct_StagingFixture';
-   const bindings=createStagingOfferHandler({enabled:true,stripeAccount:account,
+   const bindings=forward?createHostedOfferCallback({
+     enabled:true,expectedLive:false,stripeAccount:cliAccount,
+     retrieve:async id=>{
+       if(id!==checkoutId)throw Error('forwarded_checkout_not_in_this_run');
+       return {account:cliAccount,session:await actual.retrieve(id)};
+     },
+     loadHold:async id=>id===intentId?scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[id]):null,
+     applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
+   }):createStagingOfferHandler({enabled:true,stripeAccount:account,
      sandboxKey:['rk','test','fixture'].join('_'),query:(sql,args)=>db.query(sql,args),
      fetcher:async (url,opts)=>{
        assert.equal(opts.method,'GET');
@@ -313,13 +324,19 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
        assert.ok(['/v1/account','/v1/checkout/sessions/'+checkoutId].includes(path));
        return {ok:true,json:async()=>path==='/v1/account'?{id:account,object:'account'}:e};
      }});
-   const source=await readFile(sourcePath,'utf8');
-   const code=stripTypeScriptTypes(overlaySource(source).split('\n').filter(l=>!l.startsWith('import ')).join('\n'));
+   const scopedBindings=forward?async event=>{
+     const session=event?.data?.object;
+     if(session?.id!==checkoutId || session?.client_reference_id!==intentId ||
+       session?.metadata?.landerware_offer_order_id!==intentId)
+       return {status:200,body:{ok:true,status:'ignored'}};
+     return bindings(event);
+   }:bindings;
    const dbForSignature={from(table){
      assert.equal(table,'landerware_integration_secrets');
      return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{secret_value:secret}})})})};
    }};
-   Function('Deno','createClient','offerCallback',code)({serve:h=>{installedHandler=h},env:{get:()=>undefined}},()=>dbForSignature,bindings);
+   Function('Deno','createClient','offerCallback',installedSource)(
+     {serve:h=>{installedHandler=h},env:{get:()=>undefined}},()=>dbForSignature,scopedBindings);
    assert.equal(typeof installedHandler,'function');
  }
  let replaying=false, ownsOutputFile=false;
@@ -353,7 +370,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
        const replay=await fetch(endpoint,{method:'POST',headers:{'stripe-signature':signature},body});
        assert.equal(replay.status,200);
        assert.equal((await replay.json()).status,'confirmed');
-       console.log('Actual signed Stripe notice was accepted and replayed against the isolated order.');
+       console.log('Forwarded signed test notice was accepted and replayed by the isolated installed webhook copy.');
      }finally{clearTimeout(timer);}
    }else{
    const body=JSON.stringify(capture??{livemode:false,type:'checkout.session.completed',data:{object:e}});
