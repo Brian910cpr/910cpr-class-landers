@@ -6,6 +6,7 @@ import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
 import {reconcileMissedSandboxNotice} from './reconcile-missed-sandbox-notice.mjs';
+import {runSandboxRecoveryTick} from './run-sandbox-recovery-tick.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
 import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
@@ -516,20 +517,50 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      }finally{clearTimeout(timer);openGate();}
      console.log('Signed test callback and missing-notice recovery both reached the atomic roster writer.');
    } else if(recovery){
-     // Do not POST a signed event or visit the browser return to settle.
-     // The private recovery step loads exactly the already-bound order.
-     let reads=0;
-     const reconcile=()=>reconcileMissedSandboxNotice({
+     // Keep the queue in this disposable database. No public endpoint,
+     // webhook replay, scheduled production work, or browser-return write.
+     await db.exec(`create temporary table pilot_recovery_queue(
+       order_id uuid primary key, due_ms bigint not null,
+       attempt integer not null default 0, state text not null default 'due',
+       lease uuid, leased_until bigint, reason text
+     )`);
+     let now=Date.now(),reads=0,writes=0;
+     await db.query(`insert into pilot_recovery_queue(order_id,due_ms)
+       select id,$2 from lw_offer_events.offer_hold
+       where id=$1 and state='held' and checkout_id=$3`,[intentId,now,checkoutId]);
+     const payment={
        account:expectedAccount,
        loadBoundOrder:id=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[id]),
-       retrieve:async id=>{assert.equal(id,checkoutId);reads++;return recovery;},
-       applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
-     },intentId);
-     assert.deepEqual(await reconcile(),{status:'confirmed'});
-     assert.deepEqual(await reconcile(),{status:'already_settled'});
-     assert.equal(reads,1);
+       retrieve:async id=>{
+         assert.equal(id,checkoutId);
+         if(++reads===1)throw Error('fixture_provider_temporary_unavailability');
+         return recovery;
+       },
+       applyPaid:x=>{writes++;return scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence]);}
+     };
+     const tick=()=>runSandboxRecoveryTick({enabled:true,account:expectedAccount,payment,clock:()=>now,
+       claimDue:async ({now,leaseUntil,token,limit,maxAttempts})=>
+         (await db.query(`with due as (select order_id from pilot_recovery_queue
+           where state='due' and due_ms<=$1 and (leased_until is null or leased_until<=$1)
+           and attempt<$5 order by due_ms,order_id limit $4 for update skip locked)
+           update pilot_recovery_queue q set lease=$3,leased_until=$2,attempt=q.attempt+1
+           from due where q.order_id=due.order_id returning q.order_id as "orderId", q.lease as token, q.attempt`,
+           [now,leaseUntil,token,limit,maxAttempts])).rows,
+       recordAttempt:async ({orderId,token,disposition,reason,at,nextAt})=>
+         (await db.query(`update pilot_recovery_queue set state=case when $3='retry' then 'due' else $3 end,
+           due_ms=coalesce($6,due_ms),reason=$4,lease=null,leased_until=null
+           where order_id=$1 and lease=$2 and leased_until>$5 returning order_id`,
+           [orderId,token,disposition,reason,at,nextAt])).rows.length===1
+     });
+     assert.deepEqual(await tick(),{status:'checked',attempts:['retry']});
+     assert.equal(writes,0);
+     assert.deepEqual(await tick(),{status:'checked',attempts:[]});
+     now+=15000;
+     assert.deepEqual(await tick(),{status:'checked',attempts:['done']});
+     assert.deepEqual(await tick(),{status:'checked',attempts:[]});
+     assert.equal(reads,2);assert.equal(writes,1);
      assert.equal(receiptDiagnostics.signedArrivals,0);
-     console.log('Sandbox payment recovery confirmed the isolated roster without webhook delivery or browser return.');
+     console.log('Bound Sandbox recovery retried the provider read and confirmed both seats without a payment notice.');
    } else if(forward){
      await writeFile(file,JSON.stringify({checkoutUrl,checkoutId})+'\n',{mode:0o600,flag:'wx'});
      ownsOutputFile=true;
