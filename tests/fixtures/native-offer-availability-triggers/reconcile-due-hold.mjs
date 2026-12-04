@@ -4,13 +4,16 @@
 // Payment webhook uses the same order lock; releaseUnpaid must recheck local paid evidence.
 export async function reconcileDueHold(order, { now, getCheckout, expireCheckout, finalizePaid, releaseUnpaid }) {
   if (!order?.claimToken || !order.checkoutId || !Number.isSafeInteger(order.amount) ||
-      order.amount <= 0 || typeof order.currency !== 'string' ||
+      order.amount <= 0 || typeof order.currency !== 'string' || typeof order.livemode !== 'boolean' ||
+      typeof order.id !== 'string' || !order.id ||
+      !(order.livemode ? /^cs_live_[A-Za-z0-9]+$/ : /^cs_test_[A-Za-z0-9]+$/).test(order.checkoutId) ||
       !['held','checkout_open'].includes(order.status) ||
       !Number.isFinite(Date.parse(order.holdExpiresAt)) ||
       !Number.isFinite(now) || Date.parse(order.holdExpiresAt) > now) return 'not_eligible';
   const sameCheckout = result => result?.id === order.checkoutId &&
     result.amount_total === order.amount && result.currency === order.currency &&
-    result.client_reference_id === order.id && result.mode === 'payment';
+    result.client_reference_id === order.id && result.mode === 'payment' && result.livemode === order.livemode &&
+    result.metadata?.landerware_order_id === order.id && result.metadata?.landerware_offer_order_id === order.id;
   let checkout;
   try { checkout = await getCheckout(order.checkoutId); } catch { return 'retry'; }
   if (!sameCheckout(checkout)) return 'reconcile';
