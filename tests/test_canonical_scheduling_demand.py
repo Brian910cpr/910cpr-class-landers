@@ -332,6 +332,39 @@ class CanonicalOperationalProbeTests(unittest.TestCase):
         copied["resource_availability"][0]["blockers"][0]["source_id"] = "copy"
         self.assertEqual(audit([report("first"), copied])["verified_pairs"], 2)
 
+    def test_effective_window_audit_requires_contiguous_exact_provenance_union(self):
+        from scripts.canonical_operational_probe import instant, effective_window_audit
+        def ts(clock):
+            return f"2026-12-08T{clock}:00Z"
+        key = "fixture-commitment"
+        left, right = ts("10:00"), ts("11:00")
+        ws, we = ts("09:00"), ts("13:00")
+        windows = [{"source_availability_window": "w", "start": ws, "end": we,
+                    "instructor_name": "Fixture Lead"}]
+        canon = {key: {"instructor": "Fixture Lead"}}
+        relations = {key: (instant(left), instant(right))}
+        def block(a, b, identity=key):
+            return {"source_id": identity, "start": ts(a), "end": ts(b)}
+        def audit(blockers, identity=key, free=None, accepted=None):
+            reports = [{"availability_window": "w",
+                        "normalized_occupancy": [{"id": identity, "canonical_source_id": key,
+                                                  "start": left, "end": right}],
+                        "resource_availability": [{"instructor": "Fixture Lead", "location": "Fixture Room",
+                            "start": ws, "end": we, "blockers": blockers,
+                            "free": [(ws, left), (right, we)] if free is None else free}],
+                        "accepted": [] if accepted is None else accepted}]
+            return effective_window_audit(relations, canon, windows, reports, [], "Fixture Room")
+        contiguous = [block("10:30", "11:00"), block("10:00", "10:30")]
+        self.assertEqual(audit(contiguous)["verified_pairs"], 1)
+        self.assertEqual(audit([block("09:45", "10:40"), block("10:20", "11:15")])["verified_pairs"], 1)
+        for blockers in ([block("10:00", "10:29"), block("10:30", "11:00")],
+                         [block("10:00", "10:30"), block("10:30", "11:00", "unrelated")]):
+            self.assertEqual(audit(blockers)["missing_effective_block_pairs"], 1)
+            self.assertEqual(audit(blockers)["verified_pairs"], 0)
+        self.assertEqual(audit([block("10:00", "11:00", None)], identity=None)["missing_effective_block_pairs"], 1)
+        self.assertEqual(audit(contiguous, free=[(ws, we)])["unsafe_free_or_offer_pairs"], 1)
+        self.assertEqual(audit(contiguous, accepted=[{"start": left, "end": right}])["verified_pairs"], 0)
+
     def test_window_coverage_conserves_relationships_and_preserves_bookends(self):
         from scripts.canonical_operational_probe import instant, window_coverage
         def ts(hour):

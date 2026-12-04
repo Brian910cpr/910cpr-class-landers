@@ -216,14 +216,29 @@ def effective_window_audit(relationships, canon, selected, reports, closed, prim
                 for row in report.get("normalized_occupancy", []):
                     if ((row.get("id") == key or row.get("canonical_source_id") == key)
                             and interval(row) == (start, end)):
-                        identities.add(row.get("id"))
+                        identity = row.get("id")
+                        if isinstance(identity, str) and identity.strip():
+                            identities.add(identity)
             if len(geometry) != 1:
                 result["missing_effective_block_pairs"] += 1
                 continue
             physical = geometry[0]
-            effective = any(b.get("source_id") in identities and interval(b)
-                            and interval(b)[0] <= left and interval(b)[1] >= right
-                            for b in physical.get("blockers", []))
+            # A union of contiguous, exact-provenance blocker segments can
+            # cover the physical interval. Never bridge a gap or borrow
+            # coverage from unrelated commitments.
+            segments = []
+            for blocker in physical.get("blockers", []):
+                pair = interval(blocker)
+                if blocker.get("source_id") in identities and pair:
+                    a, b = max(left, pair[0]), min(right, pair[1])
+                    if a < b:
+                        segments.append((a, b))
+            cursor = left
+            for a, b in sorted(segments):
+                if a > cursor:
+                    break
+                cursor = max(cursor, b)
+            effective = cursor >= right
             unsafe = False
             for free in physical.get("free", []):
                 a, b = map(instant, free) if isinstance(free, (tuple, list)) and len(free) == 2 else (None, None)
