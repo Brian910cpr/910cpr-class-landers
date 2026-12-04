@@ -584,3 +584,22 @@ test('real PostgreSQL: committed blocker invalidates a worker revision from anot
  assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(n)])).rows[0].n,0);
 });
 
+
+test('calendar transaction freezes each session price and creates no hold for a stale quote',async()=>{
+ const n1=180,n2=181;
+ for(const n of [n1,n2])await publish(n);
+ await db.query(`update lw_offer_events.bookable_offer set unit_cents=11000,
+   starts_at=starts_at+interval '3 hours',ends_at=ends_at+interval '3 hours',
+   occupied_from=occupied_from+interval '3 hours',occupied_until=occupied_until+interval '3 hours' where offer_id=$1`,[offer(n2)]);
+ await assert.rejects(claim(n2,students(1),'payer@example.test',7500),/calendar_offer_price_changed/);
+ assert.equal((await db.query('select count(*)::integer n from lw_offer_events.offer_hold where id=$1',[uuid(n2)])).rows[0].n,0);
+ await claim(n1,students(1),'payer@example.test',7500);
+ // Refresh the independent later offer after the first hold invalidates the fixture bundle.
+ await db.query('update lw_offer_events.bookable_offer set source_revision=(select source_revision from lw_offer_events.publication) where offer_id=$1',[offer(n2)]);
+ await db.exec("update lw_offer_events.publication set published_revision=source_revision,valid_until=now()+interval '5 minutes'");
+ await claim(n2,students(2),'payer@example.test',11000);
+ const charges=(await db.query(`select final_cents, (snapshot->>'unit_cents')::integer as unit,
+   snapshot->>'course_id' as course from lw_offer_events.offer_hold where id in ($1,$2) order by id`,[uuid(n1),uuid(n2)])).rows;
+ assert.equal(charges[0].course,charges[1].course);
+ assert.deepEqual(charges.map(row=>[row.unit,row.final_cents]),[[7500,7500],[11000,22000]]);
+});
