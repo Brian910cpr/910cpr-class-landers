@@ -25,7 +25,7 @@ test('actual Stripe sandbox: exact checkout opens, recovers and expires without 
       assert.equal(new URL(first.checkoutUrl).origin,'https://checkout.stripe.com');
       assert.match(hold.checkout_id,/^cs_test_/);
       assert.deepEqual(await beginOfferPayment(hold.id,payment),first);
-      const order={id:hold.id,checkoutId:hold.checkout_id,amount:hold.final_cents,
+      const order={id:hold.id,checkoutId:hold.checkout_id,amount:hold.final_cents,livemode:false,
         currency:'usd',status:'held',claimToken:'isolated-test-only',
         holdExpiresAt:new Date(Date.now()-1000).toISOString()};
       let releaseCount=0;
