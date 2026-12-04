@@ -42,7 +42,7 @@ for family,config in g.load_block_schedule_page_configs().items():
   assert f'href="/group-training.html#group-{quote_key}" aria-label="Get Quote for ' in a, family
  if family == 'heartsaver':
   assert 'Compare dates across Heartsaver courses' in a
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261202-email-requests-all1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261203-session-request1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
