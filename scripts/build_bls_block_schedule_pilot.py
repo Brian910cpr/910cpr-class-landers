@@ -1452,7 +1452,7 @@ def render_html(payload: dict[str, Any]) -> str:
     request_body = quote("I would like to request a class. I understand this is not a reservation.\n\nCourse or credential needed:\nPreferred date or time (optional):\nMy name: ", safe="")
     general_email_request = f'<p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject={request_subject}&amp;body={request_body}">Request a class by email</a>. This is not a reservation.</p>'
     registration_note = html.escape(str(
-        "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
+        "Choose a time to register online or request it by email."
         if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
         else page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
     documentation_note = page_config.get("documentation_note", {})
@@ -1682,7 +1682,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261204-request-copy1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
