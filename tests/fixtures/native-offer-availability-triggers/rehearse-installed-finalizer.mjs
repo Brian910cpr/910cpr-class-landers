@@ -343,6 +343,13 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  else{assert.equal(new URL(checkoutUrl).origin,'https://checkout.stripe.com');assert.equal(new URL(checkoutUrl).pathname.split('/').at(-1),checkoutId);}
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
+ // Once the hold changes the Calendar revision, a previously shared link
+ // can't still display a purchasable quote from the stale public snapshot.
+ assert.equal(await scalar('select lw_offer_events.lookup_published_offer_checkout($1)',[offered]),null);
+ const staleQuote=await fromPreview('/api/offer-checkout/?offer='+offered);
+ assert.equal(staleQuote.status,409);
+ assert.match((await staleQuote.json()).message,/no longer available/);
+ assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),1);
  // Exercise the same read-only redirect projection before and after the
  // signed callback; do not infer a seat from Stripe's browser return.
  const readReceiptToken=randomBytes(32).toString('hex');
