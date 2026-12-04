@@ -235,6 +235,48 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         })
         self.assertEqual(wrong["positive_attribution_split"]["unaligned_audit"], 1)
 
+    def test_actual_http_projection_passes_existing_fetcher_without_promoting_private_seats(self):
+        import json
+        import subprocess
+        from scripts.fetch_canonical_scheduling_demand import validate_payload
+
+        root = Path(__file__).resolve().parents[1]
+        common = dict(status="scheduled", registration_backend="landerware",
+                      visibility="private", registration_status="closed",
+                      start_at="2030-09-14T15:15:00Z", end_at="2030-09-14T17:15:00Z",
+                      consumption_end_at="2030-09-14T17:45:00Z")
+        fixtures = [
+            dict(common, id="manual-numeric", source="manual", external_class_id="999999",
+                 registrations=[dict(status="registered", registration_source="manual")]),
+            dict(common, id="native-numeric", source="landerware_public_offer", external_class_id="999998",
+                 registrations=[dict(status="registered", registration_source="landerware_native_checkout")]),
+            dict(common, id="local-manual", source="manual",
+                 registrations=[dict(status="confirmed", registration_source="manual")]),
+            dict(common, id="pending", source="manual",
+                 registrations=[dict(status="payment_pending", registration_source="manual")]),
+            dict(common, id="cancelled", source="manual",
+                 registrations=[dict(status="registered", canceled_at="2030-09-01T10:00:00Z")]),
+        ]
+        packet = json.loads(subprocess.check_output(
+            ["node", "tests/helpers/canonical_demand_endpoint.cjs"],
+            cwd=root, input=json.dumps(fixtures), text=True))
+        validated = validate_payload(packet)
+        coverage = validated["scan_coverage"]
+        self.assertEqual(coverage["pagination"], "exact_count_verified")
+        self.assertEqual(coverage["session_count"], len(fixtures))
+        rows = {row["canonical_session_id"]: row for row in validated["sessions"]}
+        self.assertEqual(set(rows), {row["id"] for row in fixtures})
+        self.assertEqual(rows["manual-numeric"]["operational_commitment_state"], "unverified_external_hard_only")
+        self.assertEqual(rows["native-numeric"]["operational_commitment_state"], "attested_active")
+        self.assertIsNone(rows["native-numeric"]["active_registration_count"])
+        self.assertEqual(rows["local-manual"]["operational_commitment_state"], "attested_active")
+        self.assertEqual(rows["pending"]["pending_payment_registration_count"], 1)
+        self.assertEqual(rows["pending"]["operational_commitment_state"], "empty")
+        self.assertEqual(rows["cancelled"]["canonical_recorded_registration_count"], 0)
+        self.assertTrue(all(row["visibility"] == "private" and row["registration_status"] == "closed"
+                            for row in rows.values()))
+        self.assertTrue(all("registrations" not in row for row in rows.values()))
+
     def test_protected_projection_source_has_required_contract_and_no_customer_fields(self):
         source = (Path(__file__).resolve().parents[1] / "supabase/functions/canonical-scheduling-demand/index.ts").read_text(encoding="utf-8")
         for field in (
