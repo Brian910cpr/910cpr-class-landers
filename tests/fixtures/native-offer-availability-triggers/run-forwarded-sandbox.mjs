@@ -10,7 +10,7 @@ const exec=promisify(execFile);
 const validAccount=/^acct_[A-Za-z0-9]+$/;
 const fixture='rehearse-installed-finalizer.mjs';
 
-export async function runForwardedSandbox(env=process.env) {
+export async function runForwardedSandbox(env=process.env,{execute=exec,launch=spawn}={}) {
  const binary=env.LW_STRIPE_CLI_BINARY,home=env.LW_STRIPE_CLI_HOME,account=env.LW_STRIPE_SANDBOX_ACCOUNT;
  const port=Number(env.LW_STRIPE_FORWARD_PORT||42723);
  const paths=[binary,home,env.LW_EXACT_V16_SOURCE,env.LW_VERIFIED_FINALIZER_SQL,env.LW_STRIPE_TEST_URL_FILE];
@@ -19,7 +19,7 @@ export async function runForwardedSandbox(env=process.env) {
    throw Error('explicit_sandbox_fixture_configuration_required');
  const cliEnv={PATH:env.PATH,HOME:home,XDG_CONFIG_HOME:home+'/.config'};
  const read=async args=>{
-   try{return JSON.parse((await exec(binary,args,{env:cliEnv,timeout:18000,maxBuffer:300000})).stdout);}
+   try{return JSON.parse((await execute(binary,args,{env:cliEnv,timeout:18000,maxBuffer:300000})).stdout);}
    catch{throw Error('sandbox_account_read_failed');}
  };
  const stripeAccount=await read(['get','/v1/account']);
@@ -29,7 +29,7 @@ export async function runForwardedSandbox(env=process.env) {
 
  // No --live flag; dedicated approved test profile only. Never print the
  // listener output or supply a signing secret as a command-line argument.
- const listener=spawn(binary,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
+ const listener=launch(binary,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
    '--forward-to','http://127.0.0.1:'+port+'/webhooks/stripe/test-offer'],{env:cliEnv,stdio:['ignore','pipe','pipe']});
  let timer,child;
  try {
@@ -51,7 +51,7 @@ export async function runForwardedSandbox(env=process.env) {
      LW_VERIFIED_FINALIZER_SQL:env.LW_VERIFIED_FINALIZER_SQL,LW_STRIPE_TEST_URL_FILE:env.LW_STRIPE_TEST_URL_FILE,
      LW_STRIPE_FORWARD_PORT:String(port),LW_STRIPE_FORWARD_SECRET:secret};
    if(env.LW_REGISTER_SOURCE)fixtureEnv.LW_REGISTER_SOURCE=env.LW_REGISTER_SOURCE;
-   child=spawn(process.execPath,['--test','--test-name-pattern','calendar publishes the same selectable Heartsaver offer',fixture],
+   child=launch(process.execPath,['--test','--test-name-pattern','calendar publishes the same selectable Heartsaver offer',fixture],
      {env:fixtureEnv,stdio:['ignore','inherit','inherit']});
    const [code]=await once(child,'exit');
    if(code!==0)throw Error('forwarded_sandbox_fixture_did_not_pass');
