@@ -2,7 +2,7 @@
 // sandbox surface. The public registration page and production APIs are unchanged.
 const OFFER=/^lw-offer-v2-[0-9a-f]{64}$/;
 const INTENT=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const CHECKOUT=/^\/c\/pay\/cs_test_[a-zA-Z0-9]+\/?$/;
+const CHECKOUT=/^\/[cg]\/pay\/cs_test_[a-zA-Z0-9]+\/?$/;
 const ENDPOINT='/api/offer-checkout/';
 
 // Calendar links use the same session query parameter as the existing
