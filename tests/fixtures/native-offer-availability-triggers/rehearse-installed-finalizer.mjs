@@ -256,6 +256,28 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  else{assert.equal(new URL(checkoutUrl).origin,'https://checkout.stripe.com');assert.equal(new URL(checkoutUrl).pathname.split('/').at(-1),checkoutId);}
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
+ // Exercise the same read-only redirect projection before and after the
+ // signed callback; do not infer a seat from Stripe's browser return.
+ const readReceiptToken=randomBytes(32).toString('hex');
+ const {createHash}=await import('node:crypto');
+ const {createHostedOfferReceiptReader}=await import('./hosted-offer-receipt-reader.mjs');
+ const receiptOrigin='https://receipt-preview.example.test';
+ const receiptExpiry=Date.now()+600000;
+ const receiptReader=createHostedOfferReceiptReader({siteOrigin:receiptOrigin,lookup:async digest=>{
+   const expected=createHash('sha256').update(readReceiptToken).digest('hex');
+   if(digest!==expected)return null;
+   const orderStatus=await scalar('select status from public.landerware_public_orders where id=$1',[intentId]);
+   const committedCount=await scalar(`select count(*)::integer from public.registrations r
+     join public.class_sessions s on s.id=r.class_session_id
+     where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]);
+   return {mode:'test',checkout:checkoutId,expiresAt:receiptExpiry,
+     status:orderStatus==='paid'?'confirmed':'verifying',rosterCommitted:committedCount===seatQuantity};
+ }});
+ const receiptExpiry=Date.now()+600000;
+ const receiptRequest=new Request(receiptOrigin+'/api/offer-receipt/',{headers:{
+   authorization:'Bearer '+readReceiptToken,'x-offer-checkout-id':checkoutId
+ }});
+ assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'verifying'});
  const secret=forward?process.env.LW_STRIPE_FORWARD_SECRET:'whsec_'+randomBytes(32).toString('hex');
  let delivered;
  const arrived=new Promise(resolve=>{delivered=resolve;});
@@ -340,6 +362,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    if(forward){if(ownsOutputFile)await rm(file,{force:true});const s=await actual.retrieve(checkoutId);
      if(s.status==='open'&&s.payment_status==='unpaid')await actual.expire(checkoutId);}
  }
+ assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'confirmed'});
  const notices=(await db.query('select recipient from public.landerware_messages where idempotency_key like $1 and delivery_status=$2 order by recipient',
    ['public-order-paid:'+intentId+':%','pending'])).rows;
  assert.deepEqual(notices,students(seatQuantity).map(({email})=>({recipient:email.toLowerCase()})));
