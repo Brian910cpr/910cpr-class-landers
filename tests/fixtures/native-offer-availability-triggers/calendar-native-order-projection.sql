@@ -17,6 +17,13 @@ declare
   v_scope_unit integer;
   v_scope_instructor uuid;
   v_option jsonb;
+  v_promo_indexes integer[];
+  v_promo_cut integer;
+  v_promo_unit integer;
+  v_promo_total integer;
+  v_promo_uses integer;
+  v_promo_inserted boolean:=false;
+  v_discount integer:=0;
 begin
   -- Same lock order as apply_offer_paid. Match the installed native finalizer's
   -- class-before-native-order ordering after acquiring the calendar fence.
@@ -79,7 +86,25 @@ begin
   if pg_catalog.to_regclass('lw_offer_events.sandbox_manual_option_snapshot') is not null then
     select projection into v_option from lw_offer_events.sandbox_manual_option_snapshot where order_id=h.id;
   end if;
-  if v_option is null then
+  if pg_catalog.to_regclass('lw_offer_events.sandbox_promo_priced_seats') is not null then
+    select p.discounted_indexes,p.discount_per_seat,p.unit_cents,r.total,r.uses
+      into v_promo_indexes,v_promo_cut,v_promo_unit,v_promo_total,v_promo_uses
+      from lw_offer_events.sandbox_promo_priced_seats p
+      join lw_offer_events.sandbox_promo_redemption r on r.order_id=p.order_id
+      where p.order_id=h.id;
+    v_promo_inserted:=found;
+  end if;
+  if v_promo_inserted then
+    if v_option is not null or h.checkout_id !~ '^cs_test_[A-Za-z0-9]+$'
+      or v_promo_unit is distinct from v_unit or v_promo_total is distinct from h.final_cents
+      or v_promo_uses is distinct from cardinality(v_promo_indexes)
+      or coalesce(v_promo_cut,0) not between 1 and v_unit
+      or exists(select 1 from unnest(v_promo_indexes) as i(idx) where i.idx is null or i.idx<0 or i.idx>=h.quantity)
+      or v_promo_uses<>(select count(distinct i.idx) from unnest(v_promo_indexes) as i(idx))
+      or v_unit::bigint*h.quantity-v_promo_cut::bigint*v_promo_uses<>h.final_cents
+    then raise exception using errcode='P7501',message='native_projection_promo_mismatch'; end if;
+    v_discount:=v_promo_cut*v_promo_uses;
+  elsif v_option is null then
     if v_unit::bigint*h.quantity<>h.final_cents
        then raise exception using errcode='P7501',message='native_projection_intake_mismatch'; end if;
   elsif h.checkout_id !~ '^cs_test_[A-Za-z0-9]+$'
@@ -111,13 +136,14 @@ begin
       id,idempotency_key,external_class_id,class_session_id,course_id,payer_email,payer_phone,status,currency,
       subtotal,discount,total,stripe_checkout_session_id,hold_expires_at,registration_profile_snapshot,checkout_runtime_version)
     values(h.id,'lw-offer-'||h.id,s.external_class_id,s.id,v_public_course,a.payer_email,a.payer_phone,'checkout_open',h.currency,
-      h.final_cents,0,h.final_cents,h.checkout_id,h.expires_at,
+      h.final_cents+v_discount,v_discount,h.final_cents,h.checkout_id,h.expires_at,
       coalesce(v_option->'profileSnapshot',jsonb_build_object('profileKey',v_profile,'offerId',h.offer_id)),
       'native-v1');
     insert into public.landerware_public_order_students(
       order_id,first_name,last_name,email,phone,unit_amount,selected_addons,discount,selected_options)
     select h.id,v.st->>'firstName',v.st->>'lastName',v.st->>'email',v.st->>'phone',coalesce((v_option->'students'->((v.ix-1)::integer)->>'unit_amount')::integer,v_unit),
-      coalesce(v_option->'students'->((v.ix-1)::integer)->'selected_addons','[]'::jsonb),0,
+      coalesce(v_option->'students'->((v.ix-1)::integer)->'selected_addons','[]'::jsonb),
+      case when (v.ix-1)::integer=any(v_promo_indexes) then v_promo_cut else 0 end,
       jsonb_build_object('clientIndex',v.ix-1)
     from jsonb_array_elements(a.students) with ordinality v(st,ix);
   exception when unique_violation then
@@ -127,3 +153,4 @@ end;
 $$;
 revoke all on function lw_offer_events.project_paid_native_order(uuid,uuid) from public,anon,authenticated;
 grant execute on function lw_offer_events.project_paid_native_order(uuid,uuid) to service_role;
+

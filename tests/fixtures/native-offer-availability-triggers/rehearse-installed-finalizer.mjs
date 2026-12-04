@@ -73,7 +73,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql','sandbox-abandoned-recovery.sql','sandbox-unbound-checkout-binder.sql','sandbox-manual-option-snapshot.sql','sandbox-manual-option-hold.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql','sandbox-abandoned-recovery.sql','sandbox-unbound-checkout-binder.sql','sandbox-manual-option-snapshot.sql','sandbox-manual-option-hold.sql','sandbox-promo-redemption.sql','sandbox-promo-hold.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -784,4 +784,29 @@ test('exact installed finalizer preserves a manual book for only its paid studen
  assert.doesNotMatch(messages[0].body_text,/Test 1 Example/);
  assert.deepEqual((await db.query("select email,unit_amount,selected_addons from public.landerware_public_order_students where order_id=$1 order by email",[id])).rows,
   [{email:roster[0].email,unit_amount:9300,selected_addons:[add]},{email:roster[1].email,unit_amount:7500,selected_addons:[]}]);
+});
+
+
+test('installed finalizer seats two and retains the retail promo on its chosen student only',async()=>{
+ const n=94,id=uuid(n),checkout='cs_test_promo94',total=14063;
+ const roster=students(2).map(s=>({...s,firstName:s.firstName.trim(),email:s.email.toLowerCase()}));
+ await publish(n);
+ await db.query(`insert into public.people(id,display_name,active) select instructor_id,'Promo Test Instructor',true from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n)]);
+ await db.query(`insert into public.resources(id,location_id,capacity,active) select resource_id,location_id,4,true from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n)]);
+ await db.query(`insert into lw_offer_events.promotion_grant select offer_id,course_id,location_id,instructor_id,resource_id,starts_at,ends_at,
+  tstzrange(occupied_from,occupied_until,'[)'),4,null from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n)]);
+ await db.query(`insert into lw_offer_events.sandbox_promo_grant select 'fixture-promo-94','r1',course_id,true,now()-interval '1 day',now()+interval '1 day',1 from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n)]);
+ await db.exec("insert into lw_offer_events.sandbox_promo_price_rule values('fixture-promo-94','r1','basis-points',1250)");
+ await db.query("select lw_offer_events.claim_sandbox_retail_promo_hold($1,$2,2,7500,'fixture-promo-94','r1',array[1])",[id,offer(n)]);
+ await db.query('insert into lw_offer_events.offer_checkout_intake(order_id,payer_email,students) values($1,$2,$3)',[id,'payer@example.com',JSON.stringify(roster)]);
+ await db.query('select lw_offer_events.begin_offer_checkout($1)',[id]);
+ await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[id,checkout]);
+ const e={id:checkout,payment_intent:'pi_fixturepromo94',mode:'payment',status:'complete',payment_status:'paid',client_reference_id:id,
+  amount_total:total,currency:'usd',metadata:{landerware_order_id:id,landerware_offer_order_id:id}};
+ const paid=await settle(n,e);assert.equal(paid.status,'paid');
+ assert.equal((await settle(n,e)).idempotentReplay,true);
+ assert.equal((await db.query('select count(*)::integer n from public.registrations where class_session_id=$1',[paid.classSessionId])).rows[0].n,2);
+ assert.deepEqual((await db.query("select subtotal,discount,total from public.landerware_public_orders where id=$1",[id])).rows,[{subtotal:15000,discount:937,total}]);
+ assert.deepEqual((await db.query("select email,unit_amount,discount from public.landerware_public_order_students where order_id=$1 order by email",[id])).rows,
+  [{email:roster[0].email,unit_amount:7500,discount:0},{email:roster[1].email,unit_amount:7500,discount:937}]);
 });
