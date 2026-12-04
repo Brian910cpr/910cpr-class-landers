@@ -6,6 +6,7 @@ import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
 import {reconcileMissedSandboxNotice} from './reconcile-missed-sandbox-notice.mjs';
+import {resumeUnboundSandboxCheckout} from './resume-unbound-sandbox-checkout.mjs';
 import {runSandboxRecoveryTick} from './run-sandbox-recovery-tick.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
@@ -72,7 +73,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql','sandbox-abandoned-recovery.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql','sandbox-abandoned-recovery.sql','sandbox-unbound-checkout-binder.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -85,7 +86,7 @@ async function publish(n){
  await db.query(`update lw_offer_events.bookable_offer set source_revision=(select source_revision from lw_offer_events.publication) where offer_id=$1`,[offer(n)]);
  await db.exec(`update lw_offer_events.publication set published_revision=source_revision,valid_until=now()+interval '5 min'`);
 }
-async function setup(n,nSeats=2,heartsaver=false){
+async function setup(n,nSeats=2,heartsaver=false,bind=true){
  await publish(n);
  if(heartsaver) await db.query("update lw_offer_events.bookable_offer set course_id='23dfcfa7-4224-46ed-8d45-64d43d5425db',unit_cents=9500,occupied_until=ends_at+interval '30 minutes' where offer_id=$1",[offer(n)]);
  await db.query(`insert into public.people(id,display_name,active)
@@ -98,7 +99,7 @@ async function setup(n,nSeats=2,heartsaver=false){
    from lw_offer_events.bookable_offer where offer_id=$1`,[offer(n)]);
  await claim(n,students(nSeats),'PAYER@Example.com',heartsaver?9500:7500);
  await db.query('select lw_offer_events.begin_offer_checkout($1)',[uuid(n)]);
- await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[uuid(n),'cs_test_held'+n]);
+ if(bind) await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[uuid(n),'cs_test_held'+n]);
  return {id:'cs_test_held'+n,payment_intent:'pi_paid'+n,mode:'payment',status:'complete',payment_status:'paid',client_reference_id:uuid(n),amount_total:(heartsaver?9500:7500)*nSeats,currency:'usd',metadata:{landerware_order_id:uuid(n),landerware_offer_order_id:uuid(n)}};
 }
 const settle=async(n,e)=>(await db.query('select lw_offer_events.apply_offer_paid($1,$2) as result',[uuid(n),e])).rows[0].result;
@@ -718,4 +719,29 @@ test('calendar transaction freezes each session price and creates no hold for a 
    snapshot->>'course_id' as course from lw_offer_events.offer_hold where id in ($1,$2) order by id`,[uuid(n1),uuid(n2)])).rows;
  assert.equal(charges[0].course,charges[1].course);
  assert.deepEqual(charges.map(row=>[row.unit,row.final_cents]),[[7500,7500],[11000,22000]]);
+});
+
+test('recovered Stripe binding seats two through the isolated installed finalizer',async()=>{
+ const n=92, id=uuid(n), token=randomUUID(), account='acct_Fixture';
+ const paid=await setup(n,2,true,false);
+ const begun=new Date(Date.now()-120000), expires=new Date(Date.now()-60000);
+ await db.query("update lw_offer_events.offer_hold set checkout_create_started_at=$2,expires_at=$3 where id=$1",[id,begun.toISOString(),expires.toISOString()]);
+ await db.query("insert into lw_offer_events.sandbox_unbound_checkout_lease values ($1,$2,now()+interval '5 minutes')",[id,token]);
+ const session={...paid,object:'checkout.session',livemode:false,created:Math.floor(+begun/1000)};
+ const loadBoundOrder=async key=>(await db.query("select to_jsonb(h) v from lw_offer_events.offer_hold h where id=$1",[key])).rows[0]?.v;
+ let writes=0;
+ const payment={account,loadBoundOrder,retrieve:async key=>{assert.equal(key,paid.id);return {account,session};},
+   applyPaid:async proof=>{writes++;return settle(n,proof.providerEvidence);}};
+ const claim={id,claimToken:token,account,livemode:false,currency:'usd',amount:19000,status:'held',
+   createStartedAt:begun.toISOString(),holdExpiresAt:expires.toISOString()};
+ const deps={account,now:Date.now(),payment,list:async()=>({object:'list',has_more:false,data:[session]}),
+   attachAndRead:async ({orderId,token,checkoutId})=>
+     (await db.query('select lw_offer_events.attach_recovered_sandbox_checkout($1,$2,$3) v',[orderId,token,checkoutId])).rows[0].v};
+ assert.equal((await loadBoundOrder(id)).checkout_id,null);
+ assert.deepEqual(await resumeUnboundSandboxCheckout(claim,deps),{status:'confirmed'});
+ assert.deepEqual(await reconcileMissedSandboxNotice(payment,id),{status:'already_settled'});
+ assert.equal(writes,1);
+ assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offer(n)])).rows[0].n,1);
+ assert.equal((await db.query('select count(*)::integer n from public.registrations r join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1',[offer(n)])).rows[0].n,2);
+ assert.equal((await db.query("select count(*)::integer n from public.landerware_messages where idempotency_key like $1 and delivery_status='pending'",['public-order-paid:'+id+':%'])).rows[0].n,2);
 });
