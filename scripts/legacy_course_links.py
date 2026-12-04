@@ -1,5 +1,6 @@
 """Update links on retained session landers without retiring or reindexing pages."""
 from html import escape, unescape
+import json
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -94,4 +95,64 @@ def repaired_links(html, configs, native_ids):
             return match[0]
         target = "" if key == "register_url" else calendar
         return f"{key}: {quote}{target}{quote}"
-    return JS_LINK.sub(update_js, html)
+    html = JS_LINK.sub(update_js, html)
+    # Search engines also read the old purchase URL in Event JSON-LD. If its
+    # destination is no longer verified, do not present a general calendar as
+    # a buyable offer. Keep the class description, canonical and robots intact.
+    def update_structured(match):
+        if "enrollware.com" not in match[2]:
+            return match[0]
+        try:
+            data = json.loads(match[2])
+        except ValueError:
+            return match[0]
+
+        def clean(row):
+            if isinstance(row, list):
+                return [clean(el) for el in row]
+            if not isinstance(row, dict):
+                return row
+            updated = {k: clean(v) for k, v in row.items()}
+            same = updated.get("sameAs")
+            if isinstance(same, str) and replacement(same) is not None:
+                updated.pop("sameAs", None)
+            elif isinstance(same, list):
+                remaining = [v for v in same if not isinstance(v, str) or replacement(v) is None]
+                if remaining:
+                    updated["sameAs"] = remaining
+                else:
+                    updated.pop("sameAs", None)
+            offers = updated.get("offers")
+            def clean_offer(offer):
+                if not isinstance(offer, dict) or not isinstance(offer.get("url"), str):
+                    return offer
+                raw = offer["url"]
+                if replacement(raw) is None:
+                    return offer
+                target = parse_qs(urlsplit(raw).query).get("id", [""])[0]
+                if target in native_ids:
+                    return dict(offer, url="https://www.910cpr.com/register/?session=" + target)
+                return None
+            if isinstance(offers, list):
+                offered = [v for item in offers if (v := clean_offer(item)) is not None]
+                if offered:
+                    updated["offers"] = offered
+                else:
+                    updated.pop("offers", None)
+            elif offers:
+                candidate = clean_offer(offers)
+                if candidate is None:
+                    updated.pop("offers", None)
+                else:
+                    updated["offers"] = candidate
+            return updated
+
+        safe = json.dumps(clean(data), ensure_ascii=False, indent=2).replace("<", "\\u003c")
+        return match[1] + "\n" + safe + "\n" + match[3]
+
+    return re.sub(
+        r"""(<script\b[^>]*\btype=["']application/ld\+json["'][^>]*>)([\s\S]*?)(</script\s*>)""",
+        update_structured,
+        html,
+        flags=re.I,
+    )
