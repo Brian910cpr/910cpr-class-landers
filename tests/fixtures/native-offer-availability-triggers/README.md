@@ -259,8 +259,11 @@ click-through of the rendered form and never writes to the public roster.
    checkout.session.async_payment_succeeded. Forward only to
    http://127.0.0.1:42723/webhooks/stripe/test-offer. Supply its webhook
    signing secret through the local session's protected environment.
-3. Use a disposable workspace with a reviewed installed finalizer definition
-   and npm dependencies. Set LW_VERIFIED_FINALIZER_SQL, LW_STRIPE_CLI_BINARY,
+3. Use a disposable workspace with read-only copies of the exact currently
+   installed Stripe registration webhook entrypoint and native SQL finalizer,
+   plus the fixture's npm dependencies. Keep those source copies private and
+   out of the repository. Set LW_EXACT_V16_SOURCE, LW_VERIFIED_FINALIZER_SQL,
+   LW_STRIPE_CLI_BINARY,
    LW_STRIPE_CLI_HOME (the isolated CLI profile), LW_STRIPE_SANDBOX_ACCOUNT
    (the account ID verified in the approved Sandbox), LW_STRIPE_FORWARD_SECRET
    and LW_STRIPE_TEST_URL_FILE (a new path in a private local directory).
@@ -269,14 +272,21 @@ click-through of the rendered form and never writes to the public roster.
    `node --test --test-name-pattern='calendar publishes the same selectable Heartsaver offer' rehearse-installed-finalizer.mjs`
 
    No operator-supplied database connection string is accepted; the runner
-   creates the database. Captured-event replay cannot be enabled simultaneously.
+   creates the database. The harness rejects missing or incompatible webhook
+   source before starting the payment, and accepts forwarded notices only for
+   this run's checkout and order. Captured-event replay cannot be enabled
+   simultaneously.
 4. Use the URL file only in the private test session. On Stripe Checkout,
    confirm explicit Test/Sandbox indication and the $190 total first; use
    only a Stripe test card and synthetic identities. Do not open a live
    Checkout URL or use a real card. A test success page is not proof.
 5. Save only sanitized checks: one automatic signed Test event that was
-   independently re-read, one paid $190 order, one class, exactly two seats
-   and two pending confirmation records. The already-covered signed
-   synthetic duplicate test is separate from the real hosted replay proof.
+   independently re-read in the verified Sandbox, one paid $190 order, one
+   class, exactly two seats and two pending confirmation records. Verify that
+   the read-only receipt says verifying before the callback and confirmed
+   only after seating. The harness replays the same signed delivery through
+   the isolated copy of the installed webhook and checks that no duplicate
+   seats or confirmations were written. A mock CLI rehearsal is not hosted
+   payment proof; this operator run also does not prove rendered form clicks.
    Record any skips and no production changes. Expire an open unpaid test
    checkout if the run ends before payment; do not modify a live session.
