@@ -2272,6 +2272,7 @@ def build():
         f"{SITE_BASE}/heartsaver.html",
         f"{SITE_BASE}/arc.html",
         f"{SITE_BASE}/hsi.html",
+        f"{SITE_BASE}/family-cpr.html",
         f"{SITE_BASE}/courses/uscg-first-aid-cpr-aed.html",
         f"{SITE_BASE}/group-training.html",
         f"{SITE_BASE}/classes/index.html",
