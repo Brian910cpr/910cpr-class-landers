@@ -1,0 +1,18 @@
+name: Audit legacy course tracking
+on:
+  pull_request:
+    paths:
+      - scripts/audit_legacy_course_tracking.py
+      - .github/workflows/audit-legacy-course-tracking.yml
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit every published numeric course source file
+        run: python -B -m scripts.audit_legacy_course_tracking
