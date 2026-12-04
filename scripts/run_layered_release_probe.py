@@ -359,6 +359,7 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
     # Raw identities stay local; export bounded categorical counts only.
     witnesses = {}
     origin_witnesses = {}
+    joint_witnesses = {}
     def window_identity(window_id, person_id, start, end):
         def instant(value):
             try:
@@ -384,6 +385,8 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
             if len(category) != 3 or any(value not in permitted for value, permitted in zip(category, allowed)):
                 category = ('unresolved_origin', 'unresolved_geometry', 'unresolved_copy')
             origin_witnesses.setdefault(identity, set()).add(tuple(category))
+            # Correlate on the actual exception, not a Cartesian join of per-window sets.
+            joint_witnesses.setdefault(identity, set()).add((phase, kind, side, owner, *category))
     try:
         rules_path = ROOT / "data/config/travel_time_rules.json"
         travel_rules = json.loads(rules_path.read_text()) if operational and rules_path.is_file() else None
@@ -474,8 +477,22 @@ def run(*, operational=False, reference_time=None, proof_name='proof.json', requ
                 'category_window_counts': origin_counts,
                 'multi_category_windows': sum(len(v) > 1 for v in origin_witnesses.values()),
             }
+            joint_counts = {}
+            for categories in joint_witnesses.values():
+                for category in categories:
+                    key = '/'.join(category)
+                    joint_counts[key] = joint_counts.get(key, 0) + 1
+            result['transition_joint_census'] = {
+                'distinct_windows': len(joint_witnesses),
+                'category_window_counts': joint_counts,
+                'multi_category_windows': sum(len(v) > 1 for v in joint_witnesses.values()),
+            }
             if closure_sets and set(closure_sets) == set(configs):
                 closed = set.union(*closure_sets.values())
+                result['transition_joint_census'].update(
+                    matched_closed_windows=len(closed & set(joint_witnesses)),
+                    closed_without_witness=len(closed - set(joint_witnesses)),
+                    witness_without_closure=len(set(joint_witnesses) - closed))
                 result['transition_origin_census'].update(
                     matched_closed_windows=len(closed & set(origin_witnesses)),
                     closed_without_witness=len(closed - set(origin_witnesses)),

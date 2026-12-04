@@ -368,6 +368,24 @@ jobs:
           print("Diagnostic rehearsal only: not published and not a checkout test.")
           for mode in ("ordinary", "operational", "scoped_travel", "original_shipyard_alias"):
               payload = json.loads((root / f"{mode}.json").read_text(encoding="utf-8"))
+              if mode != "ordinary":
+                  census = payload.get("transition_joint_census", {})
+                  allowed = (
+                      {"resource_free", "bookend", "final_candidate", "other"},
+                      {"paid", "seated", "planted", "hold", "commitment", "uncertain", "bookend", "other"},
+                      {"before", "after", "other"},
+                      {"window_owner", "other_owner", "unknown"},
+                      {"canonical_anchor", "canonical_hard_only", "noncanonical", "unresolved_origin"},
+                      {"explicit_instructor_time_only", "mapped_venue", "physical_label_unresolved", "physical_location_missing", "unresolved_geometry"},
+                      {"original", "unassigned_copy", "unresolved_copy"},
+                  )
+                  safe_categories = {}
+                  for key, value in census.get("category_window_counts", {}).items():
+                      parts = key.split("/")
+                      if len(parts) == len(allowed) and all(part in group for part, group in zip(parts, allowed)) and type(value) is int and value >= 0:
+                          safe_categories[key] = value
+                  totals = {key: census[key] for key in ("distinct_windows", "multi_category_windows", "matched_closed_windows", "closed_without_witness", "witness_without_closure") if type(census.get(key)) is int and census[key] >= 0}
+                  print(f"{mode}: joint closure witness totals={totals}; categories={safe_categories}")
               for family in families:
                   page = payload["pages"][family]
                   counts = [page.get(key) for key in ("evaluated_windows", "reconciliation_issue_count", "rendered_choice_count")]

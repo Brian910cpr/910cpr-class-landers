@@ -122,6 +122,12 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(result['transition_origin_census']['category_window_counts'],
                     {'canonical_hard_only/physical_label_unresolved/unassigned_copy': 1,
                      'unresolved_origin/unresolved_geometry/unresolved_copy': 1})
+                self.assertEqual(result['transition_joint_census'], {
+                    'distinct_windows': 1, 'multi_category_windows': 1,
+                    'category_window_counts': {
+                        'resource_free/commitment/after/window_owner/canonical_hard_only/physical_label_unresolved/unassigned_copy': 1,
+                        'other/other/other/other_owner/unresolved_origin/unresolved_geometry/unresolved_copy': 1,
+                    }})
                 self.assertFalse(result['release_passed'])
                 self.assertFalse(result['all_configured_families_evaluated'])
                 self.assertTrue(result['pages']['bls']['operational']['global_hard_projection_verified'])
