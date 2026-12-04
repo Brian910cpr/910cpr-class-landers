@@ -164,7 +164,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
   insert into public.courses values ('23dfcfa7-4224-46ed-8d45-64d43d5425db','aha-heartsaver-fa-cpr-aed','native_heartsaver_209809_draft','AHA Heartsaver First Aid CPR AED') on conflict (id) do nothing;
   create table if not exists public.instructor_qualifications(id uuid primary key,instructor_id uuid);
   create table if not exists public.native_heartsaver_full_course_policy(public_course_id text,course_id uuid,profile_key text,scope_id text,max_students integer,unit_amount integer,source_qualification_id uuid,enabled boolean,verified boolean,publication_enabled boolean,instruction_minutes integer,cleanup_minutes integer);
-  create or replace function public.native_heartsaver_full_course_ready(text,timestamptz) returns boolean language sql as $select $1='209809' and $2>now()$;
+  create or replace function public.native_heartsaver_full_course_ready(text,timestamptz) returns boolean language sql as $$select $1='209809' and $2>now()$$;
  `);
  await db.query('insert into public.instructor_qualifications values($1,$2) on conflict (id) do update set instructor_id=excluded.instructor_id',[uuid(200),uuid(21+n)]);
  await db.query(`insert into public.native_heartsaver_full_course_policy
