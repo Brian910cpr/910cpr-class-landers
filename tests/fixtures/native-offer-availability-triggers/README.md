@@ -220,7 +220,9 @@ This connects the exact signature verification code, account-bound Stripe
 response adapter, private hold and settlement bindings, and installed native
 finalizer in one synthetic run. The test drives the offer HTTP handlers,
 rejects a changed signed body, replays a paid event, and verifies one class,
-one seat and one confirmation record. The Stripe API responses are mocked.
+two seats and two confirmation records in the current Heartsaver fixture.
+Historical single-seat captured replay remains separate. The Stripe API
+responses in this synthetic mode are mocked.
 Use the optional embedded PostgreSQL mode for real database and concurrency
 checks. This is not a hosted browser test. Do not commit runtime snapshots or
 connect to a production database for this rehearsal.
@@ -239,3 +241,41 @@ capability change; do not deploy it as the customer route.
 Run `LW_REGISTER_SOURCE=/path/to/checkout/index.html node --test offer-123-preview.test.mjs`
 using a reviewed local copy of `docs/register/index.html` to exercise the layout
 overlay, student count, selector-to-offer contract and test-only redirect.
+
+
+### Operator gate: one hosted Stripe Test payment, two seats
+
+This mode starts from the same module functions as the 1-2-3 browser form
+and runs a real hosted payment against a disposable roster. It is not a
+click-through of the rendered form and never writes to the public roster.
+
+1. Provision an isolated Stripe CLI profile through the account owner's
+   secure sign-in / device approval. Confirm the intended sandbox **before**
+   opening a Checkout Session. Do not use a live credential, print a secret
+   or pass secrets in chat, command arguments, test logs or the repository.
+   A dashboard sign-in is not, by itself, an authorized CLI profile.
+2. Start the official CLI listener with that same isolated profile, in test
+   mode, for checkout.session.completed and
+   checkout.session.async_payment_succeeded. Forward only to
+   http://127.0.0.1:42723/webhooks/stripe/test-offer. Supply its webhook
+   signing secret through the local session's protected environment.
+3. Use a disposable workspace with a reviewed installed finalizer definition
+   and npm dependencies. Set LW_VERIFIED_FINALIZER_SQL, LW_STRIPE_CLI_BINARY,
+   LW_STRIPE_CLI_HOME (the isolated CLI profile), LW_STRIPE_FORWARD_SECRET
+   and LW_STRIPE_TEST_URL_FILE (a new path in a private local directory).
+   Set LW_STRIPE_FORWARD=1 and run:
+ 
+   `node --test --test-name-pattern='calendar publishes the same selectable Heartsaver offer' rehearse-installed-finalizer.mjs`
+
+   No operator-supplied database connection string is accepted; the runner
+   creates the database. Captured-event replay cannot be enabled simultaneously.
+4. Use the URL file only in the private test session. On Stripe Checkout,
+   confirm explicit Test/Sandbox indication and the $190 total first; use
+   only a Stripe test card and synthetic identities. Do not open a live
+   Checkout URL or use a real card. A test success page is not proof.
+5. Save only sanitized checks: one automatic signed Test event that was
+   independently re-read, one paid $190 order, one class, exactly two seats
+   and two pending confirmation records. The already-covered signed
+   synthetic duplicate test is separate from the real hosted replay proof.
+   Record any skips and no production changes. Expire an open unpaid test
+   checkout if the run ends before payment; do not modify a live session.
