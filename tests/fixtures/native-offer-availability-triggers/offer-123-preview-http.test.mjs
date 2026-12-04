@@ -14,7 +14,7 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
  const quote = {offerId,course:'Heartsaver Test',location:'Shipyard fixture',startsAt:'2026-12-05T15:00:00Z',endsAt:'2026-12-05T17:00:00Z',amountCents:9500,currency:'usd',seatCount:2};
  const intentId = '10000000-0000-4000-8000-000000000000';
  const students = ['One','Two'].map((lastName,i)=>({firstName:'Test',lastName,email:lastName.toLowerCase()+'@example.test',phone:'910555010'+i}));
- let received, posts=0, available=true;
+ let received, posts=0, available=true, responseMode='closed';
  const server = createServer(async (req,res)=>{
    const url = new URL(req.url,'http://localhost');
    const send = (status,type,body)=>{res.writeHead(status,{'content-type':type,'cache-control':'no-store'});res.end(body)};
@@ -26,7 +26,9 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
    posts++; let body='';
    for await(const chunk of req){body+=chunk;if(body.length>8192)return send(413,'application/json','{}')}
    received=JSON.parse(body);
-   return send(409,'application/json','{"error":"insufficient_seats"}');
+   if(responseMode==='closed')return send(409,'application/json','{"error":"insufficient_seats"}');
+   const stripeMode=responseMode==='test'?'test':'live';
+   return send(200,'application/json',JSON.stringify({checkoutUrl:'https://checkout.stripe.com/c/pay/cs_'+stripeMode+'_DummyTwoSeat#opaque-fragment'}));
  });
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
@@ -46,7 +48,13 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
  await assert.rejects(startPreviewPayment(selected,intentId,students,request),/insufficient_seats/);
  assert.equal(posts,1);
  assert.deepEqual(received,{offerId,intentId,seenUnitCents:9500,payerEmail:students[0].email,payerPhone:students[0].phone,students});
+ responseMode='test';
+ assert.equal(await startPreviewPayment(selected,intentId,students,request),'https://checkout.stripe.com/c/pay/cs_test_DummyTwoSeat#opaque-fragment');
+ assert.equal(posts,2);
+ responseMode='live';
+ await assert.rejects(startPreviewPayment(selected,intentId,students,request),/registration_failed/);
+ assert.equal(posts,3);
  available=false;
  await assert.rejects(previewQuote('?session='+offerId,request),/no longer available/);
- assert.equal(posts,1);
+ assert.equal(posts,3);
 });
