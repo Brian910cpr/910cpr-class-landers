@@ -73,6 +73,8 @@ SHIPYARD_INTAKE_LABELS = frozenset({
     "910cpr,4018 shipyard blvd,room b,wilmington,nc28403",
     "910cpr, 4018 shipyard blvd, room b, wilmington",
     "4018 shipyard blvd, wilmington, nc",
+    "4018 shipyard blvd, wilmington",
+    "910cpr office - shipyard blvd, 4018 shipyard blvd room b, wilmington, nc",
 })
 
 

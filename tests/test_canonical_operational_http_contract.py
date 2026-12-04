@@ -144,6 +144,37 @@ class CanonicalOperationalHttpContractTests(unittest.TestCase):
             self.assertEqual(bind_commitment({"location": amended["location_name"]},
                              amended, [], {})["location"], amended["location_name"])
 
+    def test_exact_joined_shipyard_intake_variants_keep_occupancy_private(self):
+        import json
+        from scripts.canonical_operational_probe import bind_commitment
+        from scripts.generate_dynamic_offers import normalize_location_resource
+
+        root = Path(__file__).resolve().parents[1]
+        location_map = json.loads((root / "data/config/location_resource_map.json").read_text())
+        joined = "910CPR Office - Shipyard Blvd"
+        for label in (
+            "4018 Shipyard Blvd, Wilmington",
+            "910CPR Office - Shipyard Blvd, 4018 Shipyard Blvd Room B, Wilmington, NC",
+        ):
+            with self.subTest(label=label):
+                raw = dict(location_id="known-fk", canonical_location_name=joined,
+                           location_name=label)
+                self.assertFalse(normalize_location_resource(label, label, location_map)[2])
+                result = bind_commitment({"location": label}, raw, [], {})
+                self.assertEqual(result["location"], joined)
+                self.assertTrue(normalize_location_resource(joined, joined, location_map)[2])
+                self.assertNotIn("resource", result)
+                self.assertFalse(result["public_direct_booking"])
+                self.assertEqual(result["kind"], "hold")
+                # Preserve the old-alias comparison and reject absent or conflicting joins.
+                self.assertEqual(bind_commitment({"location": label}, raw, [], {},
+                    {"probe_original_shipyard_alias_only": True})["location"], label)
+                for change in ({"location_id": None}, {"canonical_location_name": "Other venue"},
+                               {"location_name": label + " offsite"}):
+                    amended = dict(raw, **change)
+                    self.assertEqual(bind_commitment({"location": amended["location_name"]},
+                        amended, [], {})["location"], amended["location_name"])
+
     def test_contradictory_consumption_bounds_keep_full_instruction_and_no_gravity(self):
         from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
         base = dict(canonical_session_id="occupied", session_status="scheduled",
