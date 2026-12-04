@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {loadEndpoint, demandPage} = require('./helpers/canonical_demand_endpoint.cjs');
+const {loadEndpoint} = require('./helpers/canonical_demand_endpoint.cjs');
+
+function demandPage(rows, offset=0, total=rows.length) {
+  return Response.json(rows, {headers:{'content-range': rows.length ? `${offset}-${offset+rows.length-1}/${total}` : `*/${total}`}});
+}
 
 const api = loadEndpoint(() => { throw Error('Unexpected network call'); });
 test('projection reports missing or stale workspace and carries explicit occupied window',()=>{
@@ -174,6 +178,7 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
     if (String(url).includes('/admin/hot-sync')) return new Response('{}');
     if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
     const query = new URL(url).searchParams;
+    if (query.get('registration_status') === 'eq.closed') return Response.json([]);
     calls.push(query);
     const count = query.get('offset') === '0' ? 500 : 1;
     return demandPage(Array.from({length:count},(_,i)=>({id:`session-${query.get('offset')}-${i}`,registration_backend:'landerware',registrations:[],external_course_id:'359474'})), Number(query.get('offset')), 501);
@@ -224,7 +229,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.match(response.headers.get('cache-control'),/no-store/);
   const body = await response.json();
   assert.deepEqual(Object.keys(body).sort(), [
-    'active_registration_statuses','generated_at','non_session_sources','schema_version','sessions','scan_coverage',
+    'active_registration_statuses','generated_at','non_session_sources','retired_session_sources','schema_version','sessions','scan_coverage',
   ].sort());
   const row = body.sessions[0];
   assert.equal(row.external_course_id,null);
@@ -232,15 +237,20 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.equal(row.course_key,'fixture-bls');
   assert.deepEqual(Object.keys(row).sort(), [
     'canonical_session_id','external_class_id','external_course_id','catalog_course_id','course_key','start_at','end_at',
-    'consumption_start_at','consumption_end_at','location_id','location_name','canonical_location_name','lead_instructor_id',
-    'lead_instructor_name','lead_instructor_identity','course_name','visibility','registration_backend','registration_status',
-    'workspace_projection_status','workspace_session_id','operational_has_active_seat','operational_has_stale_commitment','operational_commitment_state',
-    'canonical_recorded_registration_count','pending_payment_registration_count','source','session_status','active_registration_count',
+    'consumption_start_at','consumption_end_at','location_id','location_name','canonical_location_name','lead_instructor_id','lead_instructor_identity',
+    'lead_instructor_name','course_name','visibility','registration_backend','registration_status',
+    'workspace_projection_status','workspace_session_id','operational_has_active_seat','operational_has_stale_commitment',
+    'operational_commitment_state','pending_payment_registration_count',
+    'canonical_recorded_registration_count','source','session_status','active_registration_count',
     'count_available','demand_status','source_observed_at','reconciled_at','source_sha256',
     'freshness_minutes','demand_basis',
   ].sort());
   assert.equal(row.operational_has_active_seat,true);
   assert.equal(row.operational_has_stale_commitment,false);
+  assert.equal(row.operational_commitment_state,'attested_active');
+  assert.equal(row.pending_payment_registration_count,0);
+  assert.equal(row.canonical_location_name,null);
+  assert.deepEqual(row.lead_instructor_identity,{status:'unassigned',catalog_external_id:null});
   assert.equal(row.visibility,'private');
   assert.equal(row.registration_status,'closed');
   assert.equal(row.active_registration_count,null);
@@ -283,6 +293,7 @@ test('HTTP demand includes cleanup carry-in and setup across the exclusive stop,
     if(String(url).includes('/admin/hot-sync')) return Response.json({});
     if(String(url).includes('/rpc/')) return Response.json({sessions:[]});
     const query=new URL(url).searchParams;
+    if(query.get('registration_status')==='eq.closed') return Response.json([]);
     calls.push(query);
     const envelope=query.get('and');
     assert.equal(envelope,`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
@@ -344,6 +355,66 @@ test('expired exact external roster retains operational commitment without certi
   }
 });
 
+
+test('additive endpoint keeps exact retirement response and retains occupancy on retirement failure', async () => {
+  for (const fail of [false,true]) {
+    const endpoint=loadEndpoint(async url=>{
+      if(String(url).includes('/admin/hot-sync')) return Response.json({});
+      if(String(url).includes('/rpc/')) return Response.json({sessions:[]});
+      if(new URL(url).searchParams.get('registration_status')==='eq.closed') {
+        if(fail) return Response.json({error:'unavailable'},{status:503});
+        return Response.json([{external_class_id:'80001',start_at:'2026-11-01T15:00:00Z',registrations:[{status:'canceled'}]}]);
+      }
+      return demandPage([]);
+    });
+    const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
+    assert.equal(response.status,200);
+    assert.deepEqual((await response.json()).retired_session_sources,fail?[]:[{external_class_id:'80001',start_at:'2026-11-01T15:00:00Z'}]);
+  }
+});
+
+test('protected commitment contract preserves numeric manual occupancy without public roster proof', () => {
+  const row={id:'manual',status:'scheduled',registration_backend:'landerware',
+    source:'landerware_public_offer',external_class_id:'80003',visibility:'private',
+    registration_status:'closed',registrations:[{status:'registered',registration_source:'manual'}]};
+  const p=api.projectDemand(row);
+  assert.equal(p.operational_commitment_state,'unverified_external_hard_only');
+  assert.equal(p.canonical_recorded_registration_count,1);
+  assert.equal(p.active_registration_count,null);
+  assert.equal(p.operational_has_active_seat,false);
+  assert.equal(p.visibility,'private');
+  assert.equal(api.projectDemand({...row,external_class_id:null}).operational_commitment_state,'attested_active');
+  assert.equal(api.projectDemand({...row,status:'canceled'}).operational_commitment_state,'non_live');
+  assert.equal(api.projectDemand({...row,registrations:null}).operational_commitment_state,'unknown_relationship');
+  const pending=api.projectDemand({...row,registrations:[
+    {status:'active',canceled_at:'2026-01-01T12:00:00Z'},
+    {status:'payment_pending'}, {status:'payment_pending',canceled_at:'2026-01-01T12:00:00Z'}
+  ]});
+  assert.equal(pending.operational_commitment_state,'empty');
+  assert.equal(pending.canonical_recorded_registration_count,0);
+  assert.equal(pending.pending_payment_registration_count,1);
+  assert.equal(pending.operational_has_active_seat,false);
+});
+
+test('joined identity is explicit, conservative, and never inferred from a label', () => {
+  const row={status:'scheduled',lead_instructor_id:'person-a',
+    people:{id:'person-a',active:true,display_name:'Example Instructor',enrollware_instructor_id:123},
+    source_instructor_label:' example  instructor ',locations:{name:'Office'},
+    source_location_label:'Intake Office',registrations:[]};
+  const project=change=>api.projectDemand({...row,...change});
+  assert.equal(project({}).lead_instructor_identity.status,'verified');
+  assert.equal(project({}).lead_instructor_identity.catalog_external_id,'123');
+  assert.equal(project({}).canonical_location_name,'Office');
+  assert.equal(project({}).location_name,'Intake Office');
+  for (const change of [{source_instructor_label:'Different Person'},{lead_instructor_id:'person-b'},
+    {people:{...row.people,active:false}},{people:{...row.people,enrollware_instructor_id:null}},
+    {lead_instructor_id:null}]) {
+    assert.equal(project(change).lead_instructor_identity.status,'unresolved');
+    assert.equal(project(change).lead_instructor_identity.catalog_external_id,null);
+  }
+  assert.equal(project({lead_instructor_id:null,source_instructor_label:null}).lead_instructor_identity.status,'unassigned');
+});
+
 test('exact pagination continues after a server-capped short page and rejects incomplete or unstable scans', async () => {
   const row = id => ({id, registration_backend:'landerware', registrations:[]});
   for (const [pages, expected] of [
@@ -353,12 +424,14 @@ test('exact pagination continues after a server-capped short page and rejects in
     [[demandPage([row('a')],0,2), demandPage([row('b')],1,3)], 500],
     [[demandPage([row('a')],0,2), demandPage([row('a')],1,2)], 500],
     [[demandPage([row('a')],0,2), demandPage([row('b')],0,2)], 500],
+    [[demandPage([row('')])], 500],
     [[demandPage([])], 200],
   ]) {
     const offsets = [];
     const endpoint = loadEndpoint(async (url, opts) => {
       if (String(url).includes('/admin/hot-sync')) return Response.json({});
       if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
+      if(new URL(url).searchParams.get('registration_status')==='eq.closed') return Response.json([]);
       assert.equal(opts.headers.prefer,'count=exact');
       offsets.push(Number(new URL(url).searchParams.get('offset')));
       if (!pages.length) throw Error('Unexpected page');
@@ -376,6 +449,7 @@ test('exact pagination continues after a server-capped short page and rejects in
     }
   }
 });
+
 
 
 test('pending payment lifecycle is distinguishable from empty and missing relationships without claiming a hold or a seat', () => {

@@ -48,7 +48,11 @@ function joinedLeadIdentity(row: any) {
     status: row.source_instructor_label ? "unresolved" : "unassigned", catalog_external_id: null,
   };
   const external = catalogCourseId(row.people?.enrollware_instructor_id);
-  return row.people?.id === row.lead_instructor_id && row.people?.active === true && external
+  const normalized = (value: unknown) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
+  const label = normalized(row.source_instructor_label);
+  const joined = normalized(row.people?.display_name);
+  const labelCompatible = !label || (!!joined && label === joined);
+  return row.people?.id === row.lead_instructor_id && row.people?.active === true && external && labelCompatible
     ? { status: "verified", catalog_external_id: external }
     : { status: "unresolved", catalog_external_id: null };
 }
@@ -105,13 +109,12 @@ export function projectDemand(row: any) {
           && proof.active_registration_count > 0) || nativeCommittedSeat || confirmedEmailIntakeSeat);
   const operationalHasStaleCommitment = ["scheduled", "active"].includes(row.status)
     && !operationalHasActiveSeat && staleExactCommitment;
-  // The relationship and active lifecycle are the denominator, regardless of
-  // which accepted intake path wrote the registration. This is not a roster
-  // completeness claim and never changes the legacy proof or checkout gate.
+  // Keep every positive local relationship visible to the protected geometry probe,
+  // but do not elevate an unverified external roster to current demand.
   const operationalCommitmentState = !["scheduled", "active"].includes(row.status) ? "non_live"
     : registrations == null ? "unknown_relationship"
     : registrations.length === 0 ? "empty"
-    : row.registration_backend === "landerware" || operationalHasActiveSeat ? "attested_active"
+    : operationalHasActiveSeat ? "attested_active"
     : operationalHasStaleCommitment ? "stale_external_hard_only"
     : "unverified_external_hard_only";
   const workspaces = row.landerware_sessions || [];
@@ -146,8 +149,6 @@ export function projectDemand(row: any) {
     operational_commitment_state: operationalCommitmentState,
     // A prior exact roster can reserve time, but must never create current paid-seat gravity.
     operational_has_stale_commitment: operationalHasStaleCommitment,
-    // Pending lifecycle is distinct from both an occupied seat and a verified empty shell.
-    // This is not a hold-expiry claim; order and calendar evidence must be checked separately.
     pending_payment_registration_count: Array.isArray(row.registrations)
       ? row.registrations.filter((item: any) => item.status === "payment_pending" && item.canceled_at == null).length
       : null,
@@ -211,6 +212,33 @@ export async function loadDemand(start: string, stop: string) {
   }
 }
 
+// Export only the identity required to retire an obsolete legacy occurrence.
+export async function loadRetiredSessionSources(start: string, stop: string) {
+  const {url, key} = serviceConfig();
+  const params = new URLSearchParams({
+    select: "external_class_id,start_at,registrations!registrations_class_session_id_fkey(status)",
+    record_scope: "eq.operational", status: "in.(cancelled,canceled)", registration_status: "eq.closed",
+    external_class_id: "not.is.null", order: "start_at.asc,id.asc", limit: "500",
+  });
+  params.append("start_at", `gte.${start}`);
+  params.append("start_at", `lt.${stop}`);
+  const retired = [];
+  for (let offset = 0; ; offset += 500) {
+    params.set("offset", String(offset));
+    const result = await fetch(`${url}/rest/v1/class_sessions?${params}`, {
+      headers: { apikey: key, authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000),
+    });
+    const body = await result.json();
+    if (!result.ok || !Array.isArray(body)) throw new Error(`Retired sessions request failed (${result.status})`);
+    for (const row of body) {
+      if (!/^\d{1,12}$/.test(String(row.external_class_id)) || !Array.isArray(row.registrations)
+          || row.registrations.some((item: any) => !["cancelled", "canceled", "rescheduled"].includes(item.status))) continue;
+      retired.push({external_class_id: String(row.external_class_id), start_at: row.start_at});
+    }
+    if (body.length < 500) return retired;
+  }
+}
+
 export async function loadNonSessionSources(start: string, stop: string) {
   const { url, key } = serviceConfig();
   const result = await fetch(`${url}/rest/v1/rpc/enrollware_reconciliation_health`, {
@@ -247,6 +275,11 @@ export async function handleRequest(req: Request) {
       active_registration_statuses: [...ACTIVE],
       sessions,
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
+      retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
+        // On an optional-source failure, retain legacy occupancy instead of guessing.
+        console.warn(JSON.stringify({ event: "canonical_retired_sources_unavailable" }));
+        return [];
+      }),
     });
   } catch (error) {
     if (error instanceof RangeError) return response(origin, { error: error.message }, 400);
