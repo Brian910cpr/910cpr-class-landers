@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planAbandonedCheckoutRecovery} from './abandoned-checkout-recovery.mjs';
+
+const now=Date.parse('2031-02-03T15:00Z');
+const selection={family:'heartsaver',courseId:'209809',courseName:'AHA Heartsaver First Aid CPR AED',
+ startsAt:'2031-02-05T15:00Z',locationId:'fixture-location'};
+const order={id:'d7373d9e-bb81-411f-add7-ceadf21c2608',state:'unpaid_released',
+ providerStatus:'expired',providerPaymentStatus:'unpaid',paymentObserved:false,seatReserved:false,
+ replacementBooking:false,recoveryAlreadyClaimed:false,releasedAt:now-3600000,recheckedAt:now-2000,selection};
+const contact={verifiedForOrder:true,doNotContact:false,emailAllowed:true,email:'checkout@example.test',
+ smsOptIn:false,phone:'+19105550101'};
+const registrationUrl='https://www.910cpr.com/register/?session=lw-offer-v2-'+'a'.repeat(64);
+const avail={state:'available',checkoutVerified:true,checkedAt:now-50,expiresAt:now+30000,
+ courseId:selection.courseId,startsAt:selection.startsAt,locationId:selection.locationId,registrationUrl};
+function plan(change={}){
+ return planAbandonedCheckoutRecovery({order,contact,availability:avail,now,...change});
+}
+test('still-open time gets exact registration link plus the same course calendar',()=>{
+ const result=plan();assert.equal(result.channel,'email');assert.equal(result.target,contact.email);
+ assert.match(result.body,/Sorry you didn’t get to finish booking/);
+ assert.match(result.body,/before a seat was reserved/);
+ assert.ok(result.body.includes(registrationUrl));
+ assert.match(result.body,/isn’t being held/);
+ assert.match(result.body,/https:\/\/www\.910cpr\.com\/heartsaver\.html/);
+});
+test('a sold time is named unavailable; stale or unknown availability gets neutral guidance',()=>{
+ const gone=plan({availability:{...avail,state:'unavailable'}});
+ assert.match(gone.body,/time is no longer available/);assert.ok(!gone.body.includes(registrationUrl));
+ for(const a of [{...avail,checkedAt:now-61000},{...avail,state:'unknown'},{...avail,checkoutVerified:false},
+   {...avail,registrationUrl:'https://coastalcprtraining.enrollware.com/enroll?id=88'},
+   {...avail,startsAt:'2031-02-07T15:00Z'}]){
+   const unsure=plan({availability:a});assert.match(unsure.body,/couldn’t verify/);
+   assert.ok(!unsure.body.includes(registrationUrl));
+   assert.match(unsure.body,/\/heartsaver\.html/);
+ }
+});
+test('SMS requires explicit opt-in and uses same dedupe key as the email fallback',()=>{
+ assert.equal(plan().channel,'email');
+ const text=plan({contact:{...contact,smsOptIn:true}});
+ assert.equal(text.channel,'sms');assert.equal(text.key,plan().key);
+ assert.match(text.body,/No seat was reserved/);
+ assert.equal(plan({contact:{...contact,smsOptIn:true,phone:'bad-number'}}).channel,'email');
+ assert.equal(plan({contact:{...contact,emailAllowed:false}}),null);
+ assert.equal(plan({contact:{...contact,doNotContact:true}}),null);
+});
+test('skip paid, pending, replaced, duplicate, stale or unauthenticated contact',()=>{
+ for(const change of [{paymentObserved:true},{providerStatus:'open'},{providerPaymentStatus:'paid'},
+   {state:'held'},{seatReserved:true},{replacementBooking:true},{recoveryAlreadyClaimed:true},
+   {recheckedAt:now-61000},{releasedAt:now-86400001},{selection:{...selection,startsAt:'2031-02-02T15:00Z'}}]){
+   assert.equal(plan({order:{...order,...change}}),null);
+ }
+ assert.equal(plan({contact:{...contact,verifiedForOrder:false}}),null);
+});
