@@ -38,6 +38,34 @@ class LayeredAdapterTests(unittest.TestCase):
         return {c['start'].astimezone(self.at('00:00').tzinfo).strftime('%H:%M')
                 for c in report['accepted'] if c['course']==cid}
 
+    def test_layered_edges_follow_business_day_not_intersection_utc_date(self):
+        from scripts.layered_scheduling_engine import run
+        def fixture(start, end, anchor_start, anchor_end):
+            return dict(name='synthetic-local-day', now='2026-12-01T00:00:00Z',
+                policy=dict(business_timezone='America/New_York', shared_room_edges=True,
+                            slot_minutes=30, cleanup_minutes=0,
+                            directional_travel_on_relevant_side=True),
+                courses={'skills': dict(family='BLS', kind='skills', duration_minutes=60)},
+                capabilities={'Instructor': ['skills']},
+                room_availability=[dict(id='room', location='site', capacity=1,
+                                        start=start, end=end)],
+                instructor_availability=[dict(id='instructor', instructor='Instructor',
+                                              locations=['site'], start=start, end=end)],
+                sources=[dict(id='occupied', instructor='Instructor', location='site',
+                              kind='seated', course='skills', headcount=1, capacity=1,
+                              start=anchor_start, end=anchor_end)])
+        # 19:00 Eastern is midnight UTC, but is on the same business day.
+        same = run(fixture('2026-12-10T09:00:00-05:00', '2026-12-10T19:00:00-05:00',
+                           '2026-12-10T19:00:00-05:00', '2026-12-10T20:00:00-05:00'))
+        self.assertEqual([(row['mode'], row['start'].isoformat()) for row in same['accepted']],
+                         [('barnacle', '2026-12-10T23:00:00+00:00')])
+        # The next local day shares a UTC date with this window, but has no gravity here.
+        following = run(fixture('2026-12-10T18:00:00-05:00', '2026-12-10T23:00:00-05:00',
+                                '2026-12-11T00:00:00-05:00', '2026-12-11T01:00:00-05:00'))
+        self.assertEqual(len(following['accepted']), 9)
+        self.assertTrue(all(row['mode'] == 'free' for row in following['accepted']))
+        self.assertEqual(following['accepted'][-1]['start'].isoformat(), '2026-12-11T03:00:00+00:00')
+
     def test_strict_transition_origin_tracks_actual_unassigned_copy(self):
         from scripts.layered_scheduling_engine import MissingDirectionalTravel
         self.add('12:00','13:00', strict_canonical_commitment=True,
