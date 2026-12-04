@@ -10,25 +10,28 @@ const customer={intentId,offerId,seenUnitCents:9500,payerEmail:'customer@example
  students:[{firstName:'Test',lastName:'Student',email:'test@example.com',phone:'9105550102'}]};
 const request=(body=customer,h={})=>new Request(base,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json',...h},body:JSON.stringify(body)});
 function setup(flags={}){
+ const selected=flags.offerId||offerId, amount=flags.amountCents||9500, typedIntent=flags.intentId||intentId;
  const trace=[];
  let hold, intake;
- const q={offerId,course:'AHA Heartsaver First Aid CPR AED',location:'Shipyard Room B',startsAt:'2030-01-01T15:00:00Z',
-  endsAt:'2030-01-01T17:00:00Z',amountCents:9500,seatCount:4,internalResource:'not for browser'};
+ const q={offerId:selected,course:'AHA Heartsaver First Aid CPR AED',location:'Shipyard Room B',startsAt:'2030-01-01T15:00:00Z',
+  endsAt:'2030-01-01T17:00:00Z',amountCents:amount,seatCount:4,internalResource:'not for browser'};
  const id='cs_test_pilot';
  const session={id,mode:'payment',status:'open',payment_status:'unpaid',livemode:false,currency:'usd',amount_total:9500,
-   client_reference_id:intentId,metadata:{landerware_offer_order_id:intentId,landerware_order_id:intentId},
+   client_reference_id:typedIntent,metadata:{landerware_offer_order_id:typedIntent,landerware_order_id:typedIntent},
    url:'https://checkout.stripe.com/c/pay/cs_test_pilot'};
  let confirmed=false;
  const adapters={siteOrigin,lookupPublishedOffer:async()=>{trace.push('quote');return flags.noQuote?null:q;},
    admitRequest:async()=>{trace.push('admit');return !flags.throttled;},
    claimIntake:async body=>{trace.push('calendar claim');if(flags.claimError)throw Error(flags.claimError);
-     assert.equal(body.seenUnitCents,9500);intake=structuredClone(body);
-     hold={id:intentId,state:'held',currency:'usd',final_cents:q.amountCents*body.students.length};
-     session.amount_total=hold.final_cents;return intentId;},
+     if(body.offerId!==selected)throw Error('calendar_offer_unavailable');
+     if(body.seenUnitCents!==amount)throw Error('calendar_offer_price_changed');
+     intake=structuredClone(body);
+     hold={id:typedIntent,state:'held',currency:'usd',final_cents:q.amountCents*body.students.length};
+     session.amount_total=hold.final_cents;return typedIntent;},
    beginCreation:async ()=>{trace.push('creation intent');return hold;},
    bindCheckout:async (_,s)=>{trace.push('bound');hold.checkout_id=s;return true;},
    stripe:{mode:'test',create:async(p,key)=>{trace.push('stripe create');
-       assert.equal(p.get('line_items[0][price_data][unit_amount]'),String(hold.final_cents));assert.equal(key,'calendar-offer:'+intentId);
+       assert.equal(p.get('line_items[0][price_data][unit_amount]'),String(hold.final_cents));assert.equal(key,'calendar-offer:'+typedIntent);
        assert.ok(![...p.values()].includes(customer.payerEmail));
        assert.ok(![...p.keys()].some(k=>k.startsWith('payment_method_types')));
        return {...session, ...(flags.stripeLive?{id:'cs_live_wrong',livemode:true}:{})};},
@@ -116,4 +119,28 @@ test('shared 1-2-3 rejects unsolved options and a stale offer never creates paym
  assert.deepEqual(trace,['quote']);
  await assert.rejects(startPreviewPayment(quote,intentId,[student],fetchPreview),/insufficient_seats/);
  assert.deepEqual(trace,['quote','admit','calendar claim']);
+});
+
+test('two sessions of the same course carry independent prices through the shared checkout', async()=>{
+ const anotherId='lw-offer-v2-'+'6'.repeat(64);
+ const otherIntent='a1ebc1fa-ad89-4158-9494-111889600002';
+ const first=setup();
+ const second=setup({offerId:anotherId,amountCents:11000,intentId:otherIntent});
+ const oneCheckout=(path,options={})=>{
+   const url=new URL(path,siteOrigin), body=options.body&&JSON.parse(options.body);
+   const target=(url.searchParams.get('offer')||body?.offerId)===anotherId?second:first;
+   return target.handle(new Request(url,{...options,headers:{...options.headers,...(body?{origin:siteOrigin}:{})}}));
+ };
+ const a=await previewQuote('?session='+offerId,oneCheckout);
+ const b=await previewQuote('?session='+anotherId,oneCheckout);
+ assert.equal(a.course,b.course);
+ assert.deepEqual([a.amountCents,b.amountCents],[9500,11000]);
+ await assert.rejects(startPreviewPayment({...b,amountCents:a.amountCents},otherIntent,customer.students,oneCheckout),/offer_price_changed/);
+ assert.equal(second.trace.filter(x=>x==='stripe create').length,0);
+ await startPreviewPayment(a,intentId,customer.students,oneCheckout);
+ await startPreviewPayment(b,otherIntent,customer.students,oneCheckout);
+ assert.equal(first.getIntake().seenUnitCents,9500);
+ assert.equal(second.getIntake().seenUnitCents,11000);
+ assert.equal(first.trace.filter(x=>x==='stripe create').length,1);
+ assert.equal(second.trace.filter(x=>x==='stripe create').length,1);
 });
