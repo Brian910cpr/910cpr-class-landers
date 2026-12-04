@@ -5,6 +5,7 @@ import {createStagingOfferHandler} from './hosted-offer-staging-bindings.mjs';
 import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
+import {reconcileMissedSandboxNotice} from './reconcile-missed-sandbox-notice.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
 import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
@@ -211,12 +212,28 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(c.amount_total,9500);assert.equal(c.currency,'usd');
    assert.equal(c.status,'complete');assert.equal(c.payment_status,'paid');
  }
- // Historical captured evidence is $95; new synthetic and forwarded runs use two seats.
+ // A sanitized server-side read of this exact test charge can rehearse
+ // recovery with the webhook entirely disconnected. No provider key or
+ // customer data belongs in this file or the repository.
+ const recoveryPath=process.env.LW_SANDBOX_RECOVERY_PROOF;
+ const recovery=recoveryPath?JSON.parse(await readFile(recoveryPath,'utf8')):null;
+ const expectedAccount=process.env.LW_STRIPE_SANDBOX_ACCOUNT;
+ if(recoveryPath){
+   const s=recovery?.session;
+   assert.match(expectedAccount??'',/^acct_[A-Za-z0-9]+$/);
+   assert.equal(recovery?.account,expectedAccount);
+   assert.equal(s?.object,'checkout.session');
+   assert.equal(s?.livemode,false);
+   assert.equal(s.status,'complete');assert.equal(s.payment_status,'paid');
+   assert.equal(s.amount_total,19000);
+   assert.match(s.client_reference_id??'',/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+ }
  const seatQuantity=capture?1:2;
  const expectedTotal=9500*seatQuantity;
  const forward=process.env.LW_STRIPE_FORWARD==='1';
- const intentId=forward?randomUUID():uuid(n);
- if(forward&&capture)throw Error('choose_either_real_delivery_or_captured_replay');
+ const intentId=forward?randomUUID():(recovery?.session.client_reference_id??uuid(n));
+ if(Number(forward)+Number(Boolean(capture))+Number(Boolean(recovery))>1)
+   throw Error('choose_only_one_sandbox_evidence_path');
  const port=forward?Number(process.env.LW_STRIPE_FORWARD_PORT||42723):0;
  const file=process.env.LW_STRIPE_TEST_URL_FILE;
  if(forward&&(!Number.isSafeInteger(port)||port<1024||port>65535||!file||!process.env.LW_STRIPE_FORWARD_SECRET))
@@ -227,7 +244,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    stripTypeScriptTypes(overlaySource(await readFile(sourcePath,'utf8')).split('\n').filter(l=>!l.startsWith('import ')).join('\n')):null;
  const cliAccount=forward?process.env.LW_STRIPE_SANDBOX_ACCOUNT:null;
  const actual=forward?stripeTestCliProvider(process.env.LW_STRIPE_CLI_BINARY,process.env.LW_STRIPE_CLI_HOME,undefined,cliAccount):null;
- let checkoutId=capture?.data.object.id??'cs_test_exactheart';
+ let checkoutId=recovery?.session.id??capture?.data.object.id??'cs_test_exactheart';
  const e=capture?.data.object??{id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
    livemode:false,client_reference_id:intentId,amount_total:expectedTotal,currency:'usd',
    metadata:{landerware_order_id:intentId,landerware_offer_order_id:intentId}};
@@ -430,10 +447,10 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
        ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})});
      const captureForReplay=forward&&!replaying&&request.method==='POST'&&request.headers.has('stripe-signature')
        ?request.clone():null;
+     if(request.method==='POST'&&request.headers.has('stripe-signature')) receiptDiagnostics.signedArrivals++;
      const raw=captureForReplay?.arrayBuffer();
      const result=await (installedHandler??receiver)(request);
      if(raw){
-       receiptDiagnostics.signedArrivals++;
        const body=await raw;
        const verdict=await result.clone().json().catch(()=>null);
        if(result.ok&&verdict?.status==='confirmed'){
@@ -450,7 +467,22 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  try{
    await once(server,'listening');
    const endpoint='http://127.0.0.1:'+server.address().port+'/webhooks/stripe/test-offer';
-   if(forward){
+   if(recovery){
+     // Do not POST a signed event or visit the browser return to settle.
+     // The private recovery step loads exactly the already-bound order.
+     let reads=0;
+     const reconcile=()=>reconcileMissedSandboxNotice({
+       account:expectedAccount,
+       loadBoundOrder:id=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[id]),
+       retrieve:async id=>{assert.equal(id,checkoutId);reads++;return recovery;},
+       applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
+     },intentId);
+     assert.deepEqual(await reconcile(),{status:'confirmed'});
+     assert.deepEqual(await reconcile(),{status:'already_settled'});
+     assert.equal(reads,1);
+     assert.equal(receiptDiagnostics.signedArrivals,0);
+     console.log('Sandbox payment recovery confirmed the isolated roster without webhook delivery or browser return.');
+   } else if(forward){
      await writeFile(file,JSON.stringify({checkoutUrl,checkoutId})+'\n',{mode:0o600,flag:'wx'});
      ownsOutputFile=true;
      let timer;try{
