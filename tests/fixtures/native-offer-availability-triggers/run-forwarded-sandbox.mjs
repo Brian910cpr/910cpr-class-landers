@@ -17,7 +17,11 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
  if(paths.some(s=>typeof s!=='string'||!isAbsolute(s))||!validAccount.test(account??'')||
     !Number.isSafeInteger(port)||port<1024||port>65535||env.LW_STRIPE_FORWARD!=='1')
    throw Error('explicit_sandbox_fixture_configuration_required');
- const cliEnv={PATH:env.PATH,HOME:home,XDG_CONFIG_HOME:home+'/.config'};
+ const cliEnv={PATH:env.PATH,HOME:home,XDG_CONFIG_HOME:home+'/.config',STRIPE_NO_AUTO_UPDATE:'1'};
+ for(const key of ['HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy','SSL_CERT_FILE','NODE_EXTRA_CA_CERTS'])
+   if(typeof env[key]==='string'&&env[key])cliEnv[key]=env[key];
+ cliEnv.NO_PROXY=[cliEnv.NO_PROXY,'127.0.0.1','localhost'].filter(Boolean).join(',');
+ cliEnv.no_proxy=[cliEnv.no_proxy,'127.0.0.1','localhost'].filter(Boolean).join(',');
  const read=async args=>{
    try{return JSON.parse((await execute(binary,args,{env:cliEnv,timeout:18000,maxBuffer:300000})).stdout);}
    catch{throw Error('sandbox_account_read_failed');}
@@ -31,7 +35,14 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
  // listener output or supply a signing secret as a command-line argument.
  const listener=launch(binary,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
    '--forward-to','http://127.0.0.1:'+port+'/webhooks/stripe/test-offer'],{env:cliEnv,stdio:['ignore','pipe','pipe']});
- let timer,child;
+ let timer,child,completedEvents=0,deliveryAttempts=0;
+ const tally=chunks=>{
+   for(const line of chunks.toString().split('\n')){
+     if(/-->\s+checkout\.session\.(?:completed|async_payment_succeeded)/.test(line))completedEvents++;
+     if(/<--\s+\[\d{3}\]\s+POST.*127\.0\.0\.1/.test(line))deliveryAttempts++;
+   }
+ };
+ listener.stdout.on('data',tally);listener.stderr.on('data',tally);
  try {
    const secret=await new Promise((ok,fail)=>{
      let observed='';
@@ -54,7 +65,7 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
    child=launch(process.execPath,['--test','--test-name-pattern','calendar publishes the same selectable Heartsaver offer',fixture],
      {env:fixtureEnv,stdio:['ignore','inherit','inherit']});
    const [code]=await once(child,'exit');
-   if(code!==0)throw Error('forwarded_sandbox_fixture_did_not_pass');
+   if(code!==0)throw Error('forwarded_sandbox_fixture_did_not_pass (completion notices '+completedEvents+', loopback attempts '+deliveryAttempts+')');
  } finally {
    clearTimeout(timer);
    if(child&&child.exitCode===null)child.kill();

@@ -423,6 +423,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(typeof installedHandler,'function');
  }
  let replaying=false, ownsOutputFile=false;
+ const receiptDiagnostics={signedArrivals:0,accepted:0,ignored:0,rejected:0,receiverErrors:0};
  const server=createServer(async (req,res)=>{
    try{
      const request=new Request(new URL(req.url,'http://127.0.0.1'),{method:req.method,headers:req.headers,
@@ -432,15 +433,19 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      const raw=captureForReplay?.arrayBuffer();
      const result=await (installedHandler??receiver)(request);
      if(raw){
+       receiptDiagnostics.signedArrivals++;
        const body=await raw;
-       if(result.ok&&(await result.clone().json()).status==='confirmed'){
+       const verdict=await result.clone().json().catch(()=>null);
+       if(result.ok&&verdict?.status==='confirmed'){
+         receiptDiagnostics.accepted++;
          replaying=true;
          delivered({body,signature:captureForReplay.headers.get('stripe-signature')});
-       }
+       } else if(result.ok&&verdict?.status==='ignored') receiptDiagnostics.ignored++;
+       else receiptDiagnostics.rejected++;
      }
      res.writeHead(result.status,Object.fromEntries(result.headers));
      res.end(await result.text());
-   }catch { res.writeHead(500).end(); }
+   }catch { receiptDiagnostics.receiverErrors++; res.writeHead(500).end(); }
  }).listen(port,'127.0.0.1');
  try{
    await once(server,'listening');
@@ -449,7 +454,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      await writeFile(file,JSON.stringify({checkoutUrl,checkoutId})+'\n',{mode:0o600,flag:'wx'});
      ownsOutputFile=true;
      let timer;try{
-       const {body,signature}=await Promise.race([arrived,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('sandbox_forwarding_timed_out')),210000);})]);
+       const {body,signature}=await Promise.race([arrived,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('sandbox_forwarding_timed_out '+JSON.stringify(receiptDiagnostics))),210000);})]);
        const replay=await fetch(endpoint,{method:'POST',headers:{'stripe-signature':signature},body});
        assert.equal(replay.status,200);
        assert.equal((await replay.json()).status,'confirmed');

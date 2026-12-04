@@ -15,6 +15,7 @@ const fixture=({live=false,account='acct_Synthetic',exit=0}={})=>{
    steps.push(args);
    assert.equal(o.env.HOME,env.LW_STRIPE_CLI_HOME);
    assert.ok(!Object.hasOwn(o.env,'STRIPE_API_KEY'));
+   assert.match(o.env.NO_PROXY,/127\.0\.0\.1/);
    return returned(args[1]==='/v1/account'?{object:'account',id:account}:{object:'balance',livemode:live});
  };
  const launch=(bin,args,o)=>{
@@ -54,6 +55,6 @@ test('wrong account or live balance cannot start a Stripe listener',async()=>{
  }
 });
 test('runner failure still stops the private listener',async()=>{
- const f=fixture({exit:1});await assert.rejects(runForwardedSandbox(env,f),{message:'forwarded_sandbox_fixture_did_not_pass'});
+ const f=fixture({exit:1});await assert.rejects(runForwardedSandbox(env,f),/forwarded_sandbox_fixture_did_not_pass/);
  assert.equal(f.steps.at(-1),'closed');
 });
