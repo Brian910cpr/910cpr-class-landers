@@ -69,7 +69,7 @@ create view public.test_receipt as select distinct split_part(idempotency_key,':
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','calendar-paid-canonical-session.sql','publish-heartsaver-pilot.sql','lookup-published-offer-checkout.sql','canonical-class-source-fence.sql','sandbox-receipt-proof.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 // Supply an operator-reviewed function definition from the exact target environment.
 const finalizerPath=process.env.LW_VERIFIED_FINALIZER_SQL;
@@ -318,16 +318,15 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const {createHostedOfferReceiptReader}=await import('./hosted-offer-receipt-reader.mjs');
  const receiptOrigin='https://receipt-preview.example.test';
  const receiptExpiry=Date.now()+600000;
- const receiptReader=createHostedOfferReceiptReader({siteOrigin:receiptOrigin,lookup:async digest=>{
-   const expected=createHash('sha256').update(readReceiptToken).digest('hex');
-   if(digest!==expected)return null;
-   const orderStatus=await scalar('select (select status from public.landerware_public_orders where id=$1)',[intentId]);
-   const committedCount=await scalar(`select count(*)::integer from public.registrations r
-     join public.class_sessions s on s.id=r.class_session_id
-     where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]);
-   return {mode:'test',checkout:checkoutId,expiresAt:receiptExpiry,
-     status:orderStatus==='paid'?'confirmed':'verifying',rosterCommitted:committedCount===seatQuantity};
- }});
+ const receiptHash=createHash('sha256').update(readReceiptToken).digest('hex');
+ assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
+   [intentId,'cs_live_NotTest',receiptHash,receiptExpiry]),false);
+ assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
+   [intentId,checkoutId,receiptHash,receiptExpiry]),true);
+ assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
+   [intentId,checkoutId,receiptHash,receiptExpiry]),false);
+ const receiptReader=createHostedOfferReceiptReader({siteOrigin:receiptOrigin,lookup:digest=>
+   scalar('select lw_offer_events.read_sandbox_receipt_proof($1)',[digest])});
  const receiptRequest=new Request(receiptOrigin+'/api/offer-receipt/',{headers:{
    authorization:'Bearer '+readReceiptToken,'x-offer-checkout-id':checkoutId
  }});
@@ -437,6 +436,14 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
   join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]),seatQuantity);
  const paid=(await db.query('select total,status from public.landerware_public_orders where id=$1',[intentId])).rows[0];
  assert.deepEqual(paid,{total:expectedTotal,status:'paid'});
+ // An order marked paid is not sufficient if even one intended registration
+ // isn't active under that exact class. Restore the disposable row afterwards.
+ const firstSeat=await scalar('select registration_id from public.landerware_public_order_students where order_id=$1 order by id limit 1',[intentId]);
+ assert.ok(firstSeat);
+ await db.query("update public.registrations set status='cancelled' where id=$1",[firstSeat]);
+ assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'verifying'});
+ await db.query("update public.registrations set status='registered' where id=$1",[firstSeat]);
+ assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'confirmed'});
  if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after authenticated loopback HTTP delivery and duplicate replay.');
 
 });
