@@ -50,6 +50,15 @@ class TestLegacyCourseLinks(unittest.TestCase):
         self.assertIn('href="/courses/uscg-first-aid-cpr-aed.html">See current dates', result)
         self.assertIn('>Request This Session</a>', result)
 
+    def test_structured_offer_preserves_only_verified_checkout(self):
+        ld = '<script type="application/ld+json">{"@type":"Event","name":"Legacy ACLS","offers":{"url":"https://coastalcprtraining.enrollware.com/enroll?id=888"},"sameAs":"https://coastalcprtraining.enrollware.com/enroll?id=888"}</script>'
+        missing = repaired_links(SCENE + ld, CFG, set())
+        self.assertNotIn('"offers"', missing)
+        self.assertNotIn('"sameAs"', missing)
+        self.assertIn('"name": "Legacy ACLS"', missing)
+        valid = repaired_links(SCENE + ld, CFG, {"888"})
+        self.assertIn('"url": "https://www.910cpr.com/register/?session=888"', valid)
+
     def test_retired_and_nonclass_pages_unchanged(self):
         for page in [SCENE + "This class is not publicly listed", "<h1>Index</h1>" ]:
             self.assertEqual(repaired_links(page, CFG, set()), page)
