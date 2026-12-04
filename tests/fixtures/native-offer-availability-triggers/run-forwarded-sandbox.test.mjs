@@ -9,8 +9,8 @@ const env={LW_STRIPE_CLI_BINARY:'/fixture/stripe',LW_STRIPE_CLI_HOME:'/fixture/n
  LW_STRIPE_FORWARD:'1',LW_STRIPE_FORWARD_PORT:'42731',STRIPE_API_KEY:'sk_live_MustNotRead',
  LW_REGISTER_SOURCE:'/fixture/register.html'};
 const returned=data=>({stdout:JSON.stringify(data)});
-const fixture=({live=false,account='acct_Synthetic',exit=0}={})=>{
- const steps=[];
+const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false}={})=>{
+ const steps=[];let listener;
  const execute=async (bin,args,o)=>{
    steps.push(args);
    assert.equal(o.env.HOME,env.LW_STRIPE_CLI_HOME);
@@ -26,6 +26,7 @@ const fixture=({live=false,account='acct_Synthetic',exit=0}={})=>{
    child.stdout=new EventEmitter();
    child.stderr=new EventEmitter();
    if(bin===env.LW_STRIPE_CLI_BINARY){
+     listener=child;
      assert.deepEqual(args,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
         '--forward-to','http://127.0.0.1:42731/webhooks/stripe/test-offer']);
      assert.equal(o.env.LW_STRIPE_FORWARD_SECRET,undefined);
@@ -36,7 +37,12 @@ const fixture=({live=false,account='acct_Synthetic',exit=0}={})=>{
      assert.equal(o.env.LW_STRIPE_FORWARD_SECRET,'whsec_FixtureSigned_123456');
      assert.equal(o.env.LW_STRIPE_FORWARD_PORT,'42731');
      assert.equal(o.env.LW_REGISTER_SOURCE,env.LW_REGISTER_SOURCE);
-     queueMicrotask(()=>{child.exitCode=exit;child.emit('exit',exit);});
+     queueMicrotask(()=>{
+       if(dropListener){
+         listener.exitCode=1;
+         listener.emit('exit',1);
+       }else{child.exitCode=exit;child.emit('exit',exit);}
+     });
    }
    return child;
  };
@@ -57,4 +63,10 @@ test('wrong account or live balance cannot start a Stripe listener',async()=>{
 test('runner failure still stops the private listener',async()=>{
  const f=fixture({exit:1});await assert.rejects(runForwardedSandbox(env,f),/forwarded_sandbox_fixture_did_not_pass/);
  assert.equal(f.steps.at(-1),'closed');
+});
+
+test('a disconnected listener stops the running rehearsal without waiting for payment',async()=>{
+ const f=fixture({dropListener:true});
+ await assert.rejects(runForwardedSandbox(env,f),{message:'sandbox_listener_exited'});
+ assert.deepEqual(f.steps.slice(-2),['closed','closed']);
 });
