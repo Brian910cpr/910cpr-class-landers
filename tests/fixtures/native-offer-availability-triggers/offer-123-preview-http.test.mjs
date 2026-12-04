@@ -28,7 +28,7 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
    received=JSON.parse(body);
    if(responseMode==='closed')return send(409,'application/json','{"error":"insufficient_seats"}');
    const stripeMode=responseMode==='test'?'test':'live';
-   return send(200,'application/json',JSON.stringify({checkoutUrl:'https://checkout.stripe.com/c/pay/cs_'+stripeMode+'_DummyTwoSeat#opaque-fragment'}));
+   return send(200,'application/json',JSON.stringify({checkoutUrl:'https://checkout.stripe.com/g/pay/cs_'+stripeMode+'_DummyTwoSeat#opaque-fragment'}));
  });
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
@@ -49,7 +49,7 @@ test('generated 1-2-3 fixture and two-student offer across an isolated HTTP boun
  assert.equal(posts,1);
  assert.deepEqual(received,{offerId,intentId,seenUnitCents:9500,payerEmail:students[0].email,payerPhone:students[0].phone,students});
  responseMode='test';
- assert.equal(await startPreviewPayment(selected,intentId,students,request),'https://checkout.stripe.com/c/pay/cs_test_DummyTwoSeat#opaque-fragment');
+ assert.equal(await startPreviewPayment(selected,intentId,students,request),'https://checkout.stripe.com/g/pay/cs_test_DummyTwoSeat#opaque-fragment');
  assert.equal(posts,2);
  responseMode='live';
  await assert.rejects(startPreviewPayment(selected,intentId,students,request),/registration_failed/);
