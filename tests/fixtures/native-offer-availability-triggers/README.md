@@ -261,7 +261,8 @@ click-through of the rendered form and never writes to the public roster.
    signing secret through the local session's protected environment.
 3. Use a disposable workspace with a reviewed installed finalizer definition
    and npm dependencies. Set LW_VERIFIED_FINALIZER_SQL, LW_STRIPE_CLI_BINARY,
-   LW_STRIPE_CLI_HOME (the isolated CLI profile), LW_STRIPE_FORWARD_SECRET
+   LW_STRIPE_CLI_HOME (the isolated CLI profile), LW_STRIPE_SANDBOX_ACCOUNT
+   (the account ID verified in the approved Sandbox), LW_STRIPE_FORWARD_SECRET
    and LW_STRIPE_TEST_URL_FILE (a new path in a private local directory).
    Set LW_STRIPE_FORWARD=1 and run:
  
