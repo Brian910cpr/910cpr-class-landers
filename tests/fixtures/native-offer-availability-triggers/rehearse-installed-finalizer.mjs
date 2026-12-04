@@ -6,6 +6,7 @@ import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {createStripeSignedTestReceiver} from './stripe-signed-test-receiver.mjs';
 import {reportOfferPayment} from './offer-payment-bridge.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
+import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
@@ -232,14 +233,23 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/'+checkoutId};
    },retrieve:actual?actual.retrieve:async()=>e}
  });
- const open=await transport.handle(new Request(url+'?offer='+offered));
- assert.equal(open.status,200);
- assert.equal((await open.json()).amountCents,9500);
+ // Use the same quote builder and submit adapter as the actual 1-2-3 page.
+ // Only map its own relative checkout route into this isolated transport.
+ const fromPreview=(path,init={})=>{
+   const target=new URL(path,siteOrigin);
+   assert.equal(target.origin,siteOrigin);
+   assert.equal(target.pathname,new URL(url).pathname);
+   const headers=new Headers(init.headers);
+   if(init.method==='POST')headers.set('origin',siteOrigin);
+   return transport.handle(new Request(target,{...init,headers}));
+ };
+ const search=new URL(bundle.web.offers[0].registrationUrl,siteOrigin).search;
+ const quote=await previewQuote(search,fromPreview);
+ assert.equal(quote.offerId,offered);
+ assert.equal(quote.amountCents,9500);
+ assert.ok(quote.seatCount>=seatQuantity);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
- const post=await transport.handle(new Request(url,{method:'POST',headers:{origin:siteOrigin,'content-type':'application/json'},
-   body:JSON.stringify({intentId:intentId,offerId:offered,seenUnitCents:9500,payerEmail:'payer@example.com',students:students(seatQuantity)})}));
- assert.equal(post.status,200);
- const {checkoutUrl}=await post.json();
+ const checkoutUrl=await startPreviewPayment(quote,intentId,students(seatQuantity),fromPreview);
  const held=(await db.query('select quantity,final_cents from lw_offer_events.offer_hold where id=$1',[intentId])).rows[0];
  assert.deepEqual(held,{quantity:seatQuantity,final_cents:expectedTotal});
  if(!forward)assert.equal(checkoutUrl,'https://checkout.stripe.com/c/pay/'+checkoutId);
