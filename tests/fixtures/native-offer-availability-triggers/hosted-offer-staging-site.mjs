@@ -2,6 +2,7 @@
 // Private storage must bind one proof to an already committed, exact open order.
 import {createHash,randomBytes} from 'node:crypto';
 import {createHostedOfferReceiptReader} from './hosted-offer-receipt-reader.mjs';
+import {createScopedOfferFeed} from './scoped-offer-feed.mjs';
 import {createSandboxPreviewReturn} from './sandbox-preview-return.mjs';
 
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -26,16 +27,19 @@ const boundedJSON=async (req,limit)=>{
  } finally {reader.releaseLock();}
 };
 
-export function createHostedOfferStagingSite({origin,checkout,persistProof,lookupProof,clock=Date.now}){
+export function createHostedOfferStagingSite({origin,checkout,persistProof,lookupProof,readOfferFeed=null,clock=Date.now}){
  const o=new URL(origin);
  if(o.protocol!=='https:'||o.href!==o.origin+'/'||!['test','invalid'].some(t=>o.hostname.endsWith('.'+t))||
     [checkout,persistProof,lookupProof,clock].some(f=>typeof f!=='function'))
    throw Error('isolated_checkout_site_required');
+ const feeds=readOfferFeed==null?null:createScopedOfferFeed({origin:o.origin,readSnapshot:readOfferFeed,clock});
+ const feedPaths=new Set(['/offers.json','/landerware-sessions.ics','/go/live-offers']);
  const receiptReader=createHostedOfferReceiptReader({siteOrigin:o.origin,lookup:lookupProof,clock});
  const readReturn=createSandboxPreviewReturn({siteOrigin:o.origin,receiptReader});
  return async req=>{
    const u=new URL(req.url);
    if(u.origin!==o.origin)return response({message:'Not found.'},404);
+   if(feeds&&feedPaths.has(u.pathname))return feeds(req);
    if(u.pathname==='/register/checkout/')return readReturn(req);
    if(u.pathname!=='/api/offer-checkout/')return response({message:'Not found.'},404);
    if(req.method==='GET')return checkout(req);
