@@ -1,0 +1,58 @@
+import unittest
+from scripts.legacy_course_links import repaired_links
+
+CFG = {
+    "acls": {"output_path": "docs/acls.html", "course_options": [{"course_id": "241108"}]},
+    "heartsaver": {"output_path": "docs/heartsaver.html", "course_options": [{"course_id": "209809"}]},
+    "uscg-first-aid-cpr-aed": {"output_path": "docs/courses/uscg-first-aid-cpr-aed.html", "course_options": [{"course_id": "209809"}]},
+}
+SCENE = '''<title>Old useful ACLS title</title><meta name="robots" content="index,follow">
+<p>Tuesday, December 8 at 2:00 PM</p>
+<a href="/register/?session=888">Continue to Registration</a>
+<a href="/register/?session=999">Register</a>
+<a href="/classes/777.html">Book This Class</a>
+<a href="/classes/666.html">Read the class description</a>
+<a href="https://coastalcprtraining.enrollware.com/schedule#ct241108">See upcoming ACLS classes</a>
+<div data-empty-link="https://coastalcprtraining.enrollware.com/schedule#ct241108"></div>
+<script>const pageContext = {
+ course_id: "241108",
+ course_name: "AHA ACLS",
+ register_url: "/register/?session=888",
+ schedule_url: "https://coastalcprtraining.enrollware.com/schedule#ct241108"
+};</script>'''
+
+class TestLegacyCourseLinks(unittest.TestCase):
+    def test_only_obsolete_routes_change(self):
+        result = repaired_links(SCENE, CFG, {"999"})
+        self.assertIn('<title>Old useful ACLS title</title>', result)
+        self.assertIn('content="index,follow"', result)
+        self.assertIn('Tuesday, December 8 at 2:00 PM', result)
+        self.assertIn('href="/acls.html">See current dates', result)
+        self.assertIn('href="/register/?session=999">Register', result)
+        self.assertIn('href="/classes/666.html">Read the class description', result)
+        self.assertIn('data-empty-link="/acls.html"', result)
+        self.assertIn('register_url: ""', result)
+        self.assertNotIn("enrollware.com", result)
+        self.assertNotIn("session=888", result)
+        self.assertNotIn("/classes/777.html", result)
+        self.assertEqual(repaired_links(result, CFG, {"999"}), result)
+
+    def test_known_exact_session_is_preserved(self):
+        result = repaired_links(SCENE, CFG, {"888", "999", "777"})
+        self.assertIn('href="/register/?session=888">Continue to Registration', result)
+        self.assertIn('href="/classes/777.html">Book This Class', result)
+        self.assertIn('register_url: "/register/?session=888"', result)
+
+    def test_explicit_maritime_route_and_billing_neutral_request(self):
+        sample = SCENE.replace("241108", "209809").replace("AHA ACLS", "USCG First Aid")
+        sample += '<a href="mailto:brian@910cpr.com?subject=Heartsaver%20class%20request%3A%202030-01-01%2014%3A00">Request This Session</a>'
+        result = repaired_links(sample, CFG, set())
+        self.assertIn('href="/courses/uscg-first-aid-cpr-aed.html">See current dates', result)
+        self.assertIn('>Request This Session</a>', result)
+
+    def test_retired_and_nonclass_pages_unchanged(self):
+        for page in [SCENE + "This class is not publicly listed", "<h1>Index</h1>" ]:
+            self.assertEqual(repaired_links(page, CFG, set()), page)
+
+if __name__ == "__main__":
+    unittest.main()
