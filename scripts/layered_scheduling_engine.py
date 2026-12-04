@@ -265,7 +265,8 @@ def run(fixture):
         first_day = ws.astimezone(local_zone).date()
         last_day = (we - timedelta(microseconds=1)).astimezone(local_zone).date()
         relevant = [b for b in blocks if (b["instructor"] == instructor or (policy.get("shared_room_edges")
-                        and b["start_location"] == location and b["end_location"] == location))
+                        and b["start_location"] == location and b["end_location"] == location
+                        and b["start"] <= we and b["end"] >= ws))
                     and b["start"].astimezone(local_zone).date() <= last_day
                     and (b["end"] - timedelta(microseconds=1)).astimezone(local_zone).date() >= first_day
                     and (not layered_windows or policy.get('shared_room_edges')
