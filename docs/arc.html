@@ -7,7 +7,7 @@
   <meta name="description" content="Choose American Red Cross BLS, CPR/AED, or First Aid/CPR/AED, then select an available Wilmington date and time.">
   <link rel="canonical" href="https://www.910cpr.com/arc.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261203-session-request1">
   <style>
     :root {
       color-scheme: light;
@@ -970,7 +970,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1-uscg1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
@@ -1814,6 +1814,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           cue.className = 'schedule-cue';
           cue.textContent = 'Possible start time';
           summary.prepend(cue);
+        }
+        if (action.mode === 'schedule-email-request' || action.mode === 'schedule-preview') {
+          link.className = 'session-request-cta';
         }
         if (requestNotice) {
           requestNotice.className = 'registration-request-notice';
