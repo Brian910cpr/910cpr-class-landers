@@ -723,6 +723,17 @@ test('calendar transaction freezes each session price and creates no hold for a 
 
 test('recovered Stripe binding seats two through the isolated installed finalizer',async()=>{
  const n=92, id=uuid(n), token=randomUUID(), account='acct_Fixture';
+ // Install synthetic pilot authority explicitly so this test can run on its own.
+ await db.exec(`
+  insert into public.courses values ('23dfcfa7-4224-46ed-8d45-64d43d5425db','aha-heartsaver-fa-cpr-aed','native_heartsaver_209809_draft','AHA Heartsaver First Aid CPR AED') on conflict (id) do nothing;
+  create table if not exists public.instructor_qualifications(id uuid primary key,instructor_id uuid);
+  create table if not exists public.native_heartsaver_full_course_policy(public_course_id text,course_id uuid,profile_key text,scope_id text,max_students integer,unit_amount integer,source_qualification_id uuid,enabled boolean,verified boolean,publication_enabled boolean,instruction_minutes integer,cleanup_minutes integer);
+  create or replace function public.native_heartsaver_full_course_ready(text,timestamptz) returns boolean language sql as $$select $1='209809' and $2>now()$$;
+ `);
+ await db.query('insert into public.instructor_qualifications values($1,$2)',[uuid(292),uuid(20+n)]);
+ await db.exec("delete from public.native_heartsaver_full_course_policy where public_course_id='209809'");
+ await db.query(`insert into public.native_heartsaver_full_course_policy values
+  ('209809','23dfcfa7-4224-46ed-8d45-64d43d5425db','native_heartsaver_209809_draft','brian-shipyard-b.v1',4,9500,$1,true,true,true,120,30)`,[uuid(292)]);
  const paid=await setup(n,2,true,false);
  const begun=new Date(Date.now()-120000), expires=new Date(Date.now()-60000);
  await db.query("update lw_offer_events.offer_hold set checkout_create_started_at=$2,expires_at=$3 where id=$1",[id,begun.toISOString(),expires.toISOString()]);
