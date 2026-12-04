@@ -92,7 +92,7 @@
         'Location: ' + clean(course.location), '', 'My name: '
       ].join('\r\n');
       return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
-        label:'Request This Session',notice:'Opens an email draft. Your seat is not reserved until 910CPR confirms.'};
+        label:'Request This Session',notice:'Opens an email draft. This is not a reservation. 910CPR will confirm availability.'};
     }
     // Temporary customer intake: accept only a publisher-owned public time.
     // Keep genuine native and skills actions above this fallback.
