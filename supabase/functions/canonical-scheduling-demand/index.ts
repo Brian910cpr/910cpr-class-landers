@@ -175,19 +175,40 @@ export async function loadDemand(start: string, stop: string) {
   const params = new URLSearchParams({
     select, record_scope: "eq.operational", status: "in.(scheduled,active,completed)", order: "start_at.asc,id.asc", limit: "500",
   });
-  // Preserve in-range rows with incomplete geometry; also include carry-in and
-  // carry-out commitments whose setup/cleanup overlaps the requested range.
-  params.set("and", `(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},and(consumption_end_at.is.null,end_at.gt.${start})))`);
+  // Scan the conservative envelope of instructional and consumption bounds.
+  // Include setup crossing the upper boundary even if instruction starts later.
+  // Keep in-range instructional starts with absent/malformed ends for validation.
+  params.set("and", `(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
   const sessions = [];
-  for (let offset = 0; ; offset += 500) {
+  const seen = new Set<string>();
+  let total: number | null = null;
+  for (let offset = 0; ;) {
     params.set("offset", String(offset));
     const result = await fetch(`${url}/rest/v1/class_sessions?${params}`, {
-      headers: { apikey: key, authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000),
+      headers: { apikey: key, authorization: `Bearer ${key}`, prefer: "count=exact" }, signal: AbortSignal.timeout(20000),
     });
     const body = await result.json();
     if (!result.ok || !Array.isArray(body)) throw new Error(`Database request failed (${result.status})`);
-    sessions.push(...body.map(projectDemand));
-    if (body.length < 500) return sessions;
+    // A short server page is not proof of exhaustion (server-side row caps).
+    // Require exact, consistent range metadata; never certify a partial scan.
+    const range = /^(?:(\d+)-(\d+)|\*)\/(\d+)$/.exec(result.headers.get("content-range") || "");
+    const pageTotal = range ? Number(range[3]) : NaN;
+    if (!range || !Number.isSafeInteger(pageTotal) || (total !== null && total !== pageTotal)
+        || body.length > 500 || offset + body.length > pageTotal
+        || (body.length ? Number(range[1]) !== offset || Number(range[2]) !== offset + body.length - 1
+                        : range[1] !== undefined || offset !== pageTotal)) {
+      throw new Error("Canonical demand pagination coverage is unverified");
+    }
+    total = pageTotal;
+    for (const row of body) {
+      if (typeof row?.id !== "string" || !row.id.trim() || seen.has(row.id)) {
+        throw new Error("Canonical demand pagination identity is invalid");
+      }
+      seen.add(row.id);
+      sessions.push(projectDemand(row));
+    }
+    offset += body.length;
+    if (offset === total) return sessions;
   }
 }
 
@@ -246,11 +267,13 @@ export async function handleRequest(req: Request) {
   try {
     if (!(await authorized(req))) return response(origin, { error: "Unauthorized" }, 401);
     const range = demandRange(new URL(req.url).searchParams);
+    const sessions = await loadDemand(range.start, range.stop);
     return response(origin, {
       schema_version: "910cpr-canonical-scheduling-demand.v1",
+      scan_coverage: { start_at: range.start, stop_at_exclusive: range.stop, session_count: sessions.length, pagination: "exact_count_verified" },
       generated_at: new Date().toISOString(),
       active_registration_statuses: [...ACTIVE],
-      sessions: await loadDemand(range.start, range.stop),
+      sessions,
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
       retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
         // On an optional-source failure, retain legacy occupancy instead of guessing.

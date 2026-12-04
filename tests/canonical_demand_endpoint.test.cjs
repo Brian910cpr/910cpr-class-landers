@@ -2,6 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {loadEndpoint} = require('./helpers/canonical_demand_endpoint.cjs');
 
+function demandPage(rows, offset=0, total=rows.length) {
+  return Response.json(rows, {headers:{'content-range': rows.length ? `${offset}-${offset+rows.length-1}/${total}` : `*/${total}`}});
+}
+
 const api = loadEndpoint(() => { throw Error('Unexpected network call'); });
 test('projection reports missing or stale workspace and carries explicit occupied window',()=>{
   const row={id:'canonical',start_at:'2030-10-03T16:30:00Z',end_at:'2030-10-03T17:00:00Z',
@@ -177,14 +181,15 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
     if (query.get('registration_status') === 'eq.closed') return Response.json([]);
     calls.push(query);
     const count = query.get('offset') === '0' ? 500 : 1;
-    return Response.json(Array.from({length:count},(_,i)=>({id:`session-${query.get('offset')}-${i}`,registration_backend:'landerware',registrations:[],external_course_id:'359474'})));
+    return demandPage(Array.from({length:count},(_,i)=>({id:`session-${query.get('offset')}-${i}`,registration_backend:'landerware',registrations:[],external_course_id:'359474'})), Number(query.get('offset')), 501);
   });
   const response = await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
   assert.equal(response.status,200);
   const body = await response.json();
   assert.equal(body.sessions.length,501);
+  assert.deepEqual(body.scan_coverage, {start_at:'2026-11-01T04:00:00.000Z',stop_at_exclusive:'2026-11-02T05:00:00.000Z',session_count:501,pagination:'exact_count_verified'});
   assert.deepEqual(calls[0].getAll('start_at'),[]);
-  assert.equal(calls[0].get('and'),'(or(start_at.lt.2026-11-02T05:00:00.000Z,consumption_start_at.lt.2026-11-02T05:00:00.000Z),or(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,and(consumption_end_at.is.null,end_at.gt.2026-11-01T04:00:00.000Z)))');
+  assert.equal(calls[0].get('and'),'(or(start_at.lt.2026-11-02T05:00:00.000Z,consumption_start_at.lt.2026-11-02T05:00:00.000Z),or(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,end_at.gt.2026-11-01T04:00:00.000Z))');
   assert.equal(calls[1].get('offset'),'500');
   assert.doesNotMatch(calls[0].get('select'),/customers|email|phone/);
   assert.match(calls[0].get('select'), /courses!class_sessions_course_id_fkey\(course_key,name,enrollware_course_id\)/);
@@ -194,7 +199,7 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
 
 test('classification source failure or canonical conflict blocks the whole publication snapshot', async () => {
   for (const health of [{error:'unavailable'}, {sessions:[{status:'non_session_conflicting_canonical_session'}]}]) {
-    const endpoint = loadEndpoint(async url => Response.json(String(url).includes('/admin/hot-sync') ? {} : String(url).includes('/rpc/') ? health : []));
+    const endpoint = loadEndpoint(async url => String(url).includes('/admin/hot-sync') ? Response.json({}) : String(url).includes('/rpc/') ? Response.json(health) : demandPage([]));
     const response = await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-09-27',{headers:{'x-hot-sync-admin-key':'fixture'}}));
     assert.equal(response.status,500);
     assert.equal((await response.json()).sessions,undefined);
@@ -207,7 +212,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   const endpoint = loadEndpoint(async url => {
     if (String(url).includes('/admin/hot-sync')) return Response.json({});
     if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
-    return Response.json([{
+    return demandPage([{
       id:'synthetic-intake', status:'scheduled', source:'confirmed_booking_intake',
       registration_backend:'landerware', visibility:'private', registration_status:'closed',
       external_class_id:'80003', courses:{course_key:'fixture-bls',enrollware_course_id:209806}, start_at:'2026-11-01T15:00:00Z', end_at:'2026-11-01T16:00:00Z',
@@ -224,7 +229,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.match(response.headers.get('cache-control'),/no-store/);
   const body = await response.json();
   assert.deepEqual(Object.keys(body).sort(), [
-    'active_registration_statuses','generated_at','non_session_sources','retired_session_sources','schema_version','sessions',
+    'active_registration_statuses','generated_at','non_session_sources','retired_session_sources','schema_version','sessions','scan_coverage',
   ].sort());
   const row = body.sessions[0];
   assert.equal(row.external_course_id,null);
@@ -266,39 +271,44 @@ test('catalog course ID is additive, strict, and never hides a disagreement with
 });
 
 
-test('HTTP demand includes ongoing carry-in until exclusive consumption end, without duplicate rows', async () => {
+test('HTTP demand includes cleanup carry-in and setup across the exclusive stop, without duplicate rows', async () => {
   const start='2026-11-01T04:00:00.000Z', stop='2026-11-02T05:00:00.000Z';
   const prior='2026-11-01T02:00:00.000Z', later='2026-11-01T05:00:00.000Z';
   const rows=[
     {id:'cleanup-carry-in',start_at:prior,end_at:start,consumption_end_at:later},
     {id:'instruction-carry-in',start_at:prior,end_at:later,consumption_end_at:null},
+    {id:'shortened-consumption-carry-in',start_at:prior,end_at:later,consumption_end_at:start},
     {id:'cleanup-exact-end',start_at:prior,end_at:prior,consumption_end_at:start},
     {id:'instruction-exact-end',start_at:prior,end_at:start,consumption_end_at:null},
     {id:'in-range',start_at:start,end_at:later,consumption_end_at:later},
     {id:'in-range-missing-end',start_at:later,end_at:null,consumption_end_at:null},
     {id:'stop-boundary',start_at:stop,end_at:stop,consumption_end_at:stop},
-    {id:'setup-carry-out',start_at:'2026-11-02T06:00:00.000Z',consumption_start_at:'2026-11-02T04:30:00.000Z',end_at:'2026-11-02T07:00:00.000Z'},
-    {id:'setup-exact-stop',start_at:'2026-11-02T06:00:00.000Z',consumption_start_at:stop,end_at:'2026-11-02T07:00:00.000Z'}
+    {id:'setup-crosses-stop',start_at:'2026-11-02T06:00:00.000Z',end_at:'2026-11-02T07:00:00.000Z',consumption_start_at:'2026-11-02T04:30:00.000Z'},
+    {id:'setup-exact-stop',start_at:'2026-11-02T06:00:00.000Z',end_at:'2026-11-02T07:00:00.000Z',consumption_start_at:stop},
+    {id:'setup-long-crossing',start_at:'2026-11-04T06:00:00.000Z',end_at:'2026-11-04T07:00:00.000Z',consumption_start_at:later},
+    {id:'future-no-setup',start_at:'2026-11-02T06:00:00.000Z',end_at:'2026-11-02T07:00:00.000Z',consumption_start_at:null}
   ];
   const calls=[];
   const endpoint=loadEndpoint(async url=>{
     if(String(url).includes('/admin/hot-sync')) return Response.json({});
     if(String(url).includes('/rpc/')) return Response.json({sessions:[]});
     const query=new URL(url).searchParams;
-    if (query.get('registration_status') === 'eq.closed') return Response.json([]);
+    if(query.get('registration_status')==='eq.closed') return Response.json([]);
     calls.push(query);
-    assert.equal(query.get('and'),`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},and(consumption_end_at.is.null,end_at.gt.${start})))`);
-    // Simulate the two explicit OR groups; hosted database semantics require separate proof.
-    const included=rows.filter(row=>(row.start_at<stop||row.consumption_start_at<stop) &&
-      (row.start_at>=start||(row.consumption_end_at??row.end_at)>start));
-    return Response.json(included.map(row=>({...row,status:'scheduled',registration_backend:'landerware',registrations:[]})));
+    const envelope=query.get('and');
+    assert.equal(envelope,`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
+    // Model the actual nested PostgREST expression and SQL null comparison semantics.
+    const included=rows.filter(row=>(row.start_at<stop || (row.consumption_start_at!=null && row.consumption_start_at<stop)) &&
+      (row.start_at>=start||row.consumption_end_at>start||row.end_at>start));
+    return demandPage(included.map(row=>({...row,status:'scheduled',registration_backend:'landerware',registrations:[]})));
   });
   const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
   assert.equal(response.status,200);
   const body=await response.json();
-  assert.deepEqual(body.sessions.map(row=>row.canonical_session_id).sort(),['cleanup-carry-in','in-range','in-range-missing-end','instruction-carry-in','setup-carry-out']);
+  assert.deepEqual(body.sessions.map(row=>row.canonical_session_id).sort(),['cleanup-carry-in','in-range','in-range-missing-end','instruction-carry-in','setup-crosses-stop','setup-long-crossing','shortened-consumption-carry-in']);
   assert.equal(calls.length,1);
   assert.deepEqual(calls[0].getAll('start_at'),[]);
+  assert.equal(calls[0].get('and'),`(or(start_at.lt.${stop},consumption_start_at.lt.${stop}),or(start_at.gte.${start},consumption_end_at.gt.${start},end_at.gt.${start}))`);
   assert.equal(body.sessions.find(row=>row.canonical_session_id==='cleanup-carry-in').consumption_end_at,later);
 });
 
@@ -355,7 +365,7 @@ test('additive endpoint keeps exact retirement response and retains occupancy on
         if(fail) return Response.json({error:'unavailable'},{status:503});
         return Response.json([{external_class_id:'80001',start_at:'2026-11-01T15:00:00Z',registrations:[{status:'canceled'}]}]);
       }
-      return Response.json([]);
+      return demandPage([]);
     });
     const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
     assert.equal(response.status,200);
@@ -404,3 +414,40 @@ test('joined identity is explicit, conservative, and never inferred from a label
   }
   assert.equal(project({lead_instructor_id:null,source_instructor_label:null}).lead_instructor_identity.status,'unassigned');
 });
+
+test('exact pagination continues after a server-capped short page and rejects incomplete or unstable scans', async () => {
+  const row = id => ({id, registration_backend:'landerware', registrations:[]});
+  for (const [pages, expected] of [
+    [[demandPage([row('a')],0,2), demandPage([row('b')],1,2)], 200],
+    [[Response.json([row('a')])], 500],
+    [[demandPage([row('a')],0,2), demandPage([],1,2)], 500],
+    [[demandPage([row('a')],0,2), demandPage([row('b')],1,3)], 500],
+    [[demandPage([row('a')],0,2), demandPage([row('a')],1,2)], 500],
+    [[demandPage([row('a')],0,2), demandPage([row('b')],0,2)], 500],
+    [[demandPage([row('')])], 500],
+    [[demandPage([])], 200],
+  ]) {
+    const offsets = [];
+    const endpoint = loadEndpoint(async (url, opts) => {
+      if (String(url).includes('/admin/hot-sync')) return Response.json({});
+      if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
+      if(new URL(url).searchParams.get('registration_status')==='eq.closed') return Response.json([]);
+      assert.equal(opts.headers.prefer,'count=exact');
+      offsets.push(Number(new URL(url).searchParams.get('offset')));
+      if (!pages.length) throw Error('Unexpected page');
+      return pages.shift();
+    });
+    const response = await endpoint.handleRequest(new Request('https://endpoint.test/?from=2026-11-01&to=2026-11-02',{headers:{'x-hot-sync-admin-key':'fixture'}}));
+    assert.equal(response.status,expected);
+    const body = await response.json();
+    if (expected === 500) {
+      assert.equal(body.scan_coverage,undefined);
+      assert.equal(body.sessions,undefined);
+    } else {
+      assert.equal(body.scan_coverage.session_count,body.sessions.length);
+      if (body.sessions.length) assert.deepEqual(offsets,[0,1]);
+    }
+  }
+});
+
+
