@@ -292,7 +292,7 @@ test("all published course calendars share the large session request control", (
   for (const page of pages) {
     const html = read("docs/" + page + ".html");
     assert.match(html, /calendar-time-filters.css\?v=20261203-session-request1/);
-    assert.match(html, /resolved-selector-availability.js\?v=20261203-session-request1/);
+    assert.match(html, /resolved-selector-availability.js\?v=20261204-request-copy1/);
     assert.match(html, /if \(action\.mode === 'schedule-email-request' \|\| action\.mode === 'schedule-preview'\) \{\s*link.className = 'session-request-cta';/);
   }
   const style = read("docs/assets/calendar-time-filters.css");
