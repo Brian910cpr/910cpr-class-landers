@@ -36,6 +36,20 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
  const listener=launch(binary,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
    '--forward-to','http://127.0.0.1:'+port+'/webhooks/stripe/test-offer'],{env:cliEnv,stdio:['ignore','pipe','pipe']});
  let timer,child,completedEvents=0,deliveryAttempts=0;
+ // A subprocess can disconnect after printing Ready. Stop immediately rather
+ // than leave a stale hosted link waiting for a webhook that cannot arrive.
+ const listenerEnded=new Promise(resolve=>{
+   listener.once('error',()=>resolve('sandbox_listener_failed'));
+   listener.once('exit',()=>resolve('sandbox_listener_exited'));
+ });
+ const whileListening=async operation=>{
+   const result=await Promise.race([
+     operation.then(value=>({value})),
+     listenerEnded.then(message=>({message}))
+   ]);
+   if(result.message)throw Error(result.message);
+   return result.value;
+ };
  const tally=chunks=>{
    for(const line of chunks.toString().split('\n')){
      if(/-->\s+checkout\.session\.(?:completed|async_payment_succeeded)/.test(line))completedEvents++;
@@ -44,7 +58,7 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
  };
  listener.stdout.on('data',tally);listener.stderr.on('data',tally);
  try {
-   const secret=await new Promise((ok,fail)=>{
+   const secret=await whileListening(new Promise((ok,fail)=>{
      let observed='';
      const readChunk=chunk=>{
        observed=(observed+chunk.toString()).slice(-8000);
@@ -52,10 +66,8 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
        if(parsed)ok(parsed[1]);
      };
      listener.stdout.on('data',readChunk);listener.stderr.on('data',readChunk);
-     listener.once('error',()=>fail(Error('sandbox_listener_failed')));
-     listener.once('exit',()=>fail(Error('sandbox_listener_exited')));
      timer=setTimeout(()=>fail(Error('sandbox_listener_not_ready')),35000);
-   });
+   }));
    clearTimeout(timer);
    const fixtureEnv={...cliEnv,LW_STRIPE_FORWARD:'1',LW_STRIPE_CLI_BINARY:binary,LW_STRIPE_CLI_HOME:home,
      LW_STRIPE_SANDBOX_ACCOUNT:account,LW_EXACT_V16_SOURCE:env.LW_EXACT_V16_SOURCE,
@@ -64,7 +76,7 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
    if(env.LW_REGISTER_SOURCE)fixtureEnv.LW_REGISTER_SOURCE=env.LW_REGISTER_SOURCE;
    child=launch(process.execPath,['--test','--test-name-pattern','calendar publishes the same selectable Heartsaver offer',fixture],
      {env:fixtureEnv,stdio:['ignore','inherit','inherit']});
-   const [code]=await once(child,'exit');
+   const [code]=await whileListening(once(child,'exit'));
    if(code!==0)throw Error('forwarded_sandbox_fixture_did_not_pass (completion notices '+completedEvents+', loopback attempts '+deliveryAttempts+')');
  } finally {
    clearTimeout(timer);
