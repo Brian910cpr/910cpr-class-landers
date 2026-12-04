@@ -60,6 +60,35 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_exact_retirement_filters_both_occupancy_projections_without_mutating_inputs(self):
+        from scripts.block_start_time_selector import build_occupancy
+        retired = dict(session_id="123456", start_at="2026-10-11T15:00:00-04:00",
+                       end_at="2026-10-11T16:00:00-04:00",
+                       lead_instructor_name="Test Instructor", location_name="Test Room")
+        other_start = dict(retired, start_at="2026-10-12T15:00:00-04:00",
+                           end_at="2026-10-12T16:00:00-04:00")
+        other_id = dict(retired, session_id="654321")
+        loaded = {
+            "sessions_current": {"sessions": [retired, other_start]},
+            "schedule_future": {"sessions": [retired, other_id]},
+            "canonical_demand": {"retired_session_sources": [
+                {"external_class_id": "123456", "start_at": "2026-10-11T19:00:00Z"}]},
+            "live_availability_snapshot": {"availability_blocks": [{
+                "availability_status": "blocked",
+                "start_datetime": retired["start_at"], "end_datetime": retired["end_at"],
+                "instructor_name": "Test Instructor", "location_name": "Test Room",
+                "source_event_id": "independent-block"}]},
+        }
+        original = copy.deepcopy(loaded)
+        rows = build_occupancy(loaded, {}, allow_unresolved=True)
+        self.assertCountEqual([r["source_event_id"] for r in rows],
+                              ["123456", "654321", "independent-block"])
+        remaining = next(r for r in rows if r["source_event_id"] == "123456")
+        self.assertEqual(remaining["start"].date().isoformat(), "2026-10-12")
+        self.assertEqual(loaded, original)
+        self.assertEqual(len(build_occupancy(dict(loaded, canonical_demand={}), {},
+                                             allow_unresolved=True)), 5)
+
     def test_scoped_travel_trial_keeps_near_unknown_route_and_global_projection(self):
         source = dict(source_event_id='fixture-offsite', start=self.at(24,'09:00').isoformat(),
                       end=self.at(24,'10:00').isoformat(), instructor='Brian Ennis',
