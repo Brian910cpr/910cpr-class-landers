@@ -239,6 +239,9 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  if(forward&&(!Number.isSafeInteger(port)||port<1024||port>65535||!file||!process.env.LW_STRIPE_FORWARD_SECRET))
    throw Error('missing_forwarding_test_configuration');
  const sourcePath=process.env.LW_EXACT_V16_SOURCE;
+ const race=process.env.LW_RACE_STRIPE_RECOVERY==='1';
+ if(race&&(!sourcePath||forward||capture||recovery))
+   throw Error('race_requires_isolated_synthetic_order_and_installed_webhook');
  if(forward&&!sourcePath)throw Error('forwarding_requires_exact_installed_webhook_source');
  const installedSource=sourcePath&&!capture?
    stripTypeScriptTypes(overlaySource(await readFile(sourcePath,'utf8')).split('\n').filter(l=>!l.startsWith('import ')).join('\n')):null;
@@ -395,6 +398,18 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const secret=forward?process.env.LW_STRIPE_FORWARD_SECRET:'whsec_'+randomBytes(32).toString('hex');
  let delivered;
  const arrived=new Promise(resolve=>{delivered=resolve;});
+ // Both handlers must reach the finalizer before either is allowed to write.
+ // Use two independent connections when the optional socket-backed PG is on.
+ let arrivals=0,openGate;
+ const gate=new Promise(resolve=>{openGate=resolve;});
+ const apply=async(x,connection=db)=>{
+   if(race){
+     arrivals++;
+     if(arrivals===2)openGate();
+     await gate;
+   }
+   return Object.values((await connection.query('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])).rows[0])[0];
+ };
  const receiver=createStripeSignedTestReceiver({signingSecret:secret,
    scope:async scope=>scope.checkoutId===checkoutId&&scope.holdId===intentId&&scope.account===null,
    report:async id=>reportOfferPayment(id,{
@@ -424,13 +439,19 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
        assert.ok(['/v1/account','/v1/checkout/sessions/'+checkoutId].includes(path));
        return {ok:true,json:async()=>path==='/v1/account'?{id:account,object:'account'}:e};
      }});
+   const callbackBinding=race?createHostedOfferCallback({
+     enabled:true,expectedLive:false,stripeAccount:account,
+     retrieve:async id=>{assert.equal(id,checkoutId);return {account,session:e};},
+     loadHold:async id=>id===intentId?scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[id]):null,
+     applyPaid:apply
+   }):bindings;
    const scopedBindings=forward?async event=>{
      const session=event?.data?.object;
      if(session?.id!==checkoutId || session?.client_reference_id!==intentId ||
        session?.metadata?.landerware_offer_order_id!==intentId)
        return {status:200,body:{ok:true,status:'ignored'}};
      return bindings(event);
-   }:bindings;
+   }:callbackBinding;
    const dbForSignature={from(table){
      assert.equal(table,'landerware_integration_secrets');
      return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{secret_value:secret}})})})};
@@ -467,7 +488,34 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  try{
    await once(server,'listening');
    const endpoint='http://127.0.0.1:'+server.address().port+'/webhooks/stripe/test-offer';
-   if(recovery){
+   if(race){
+     const account='acct_StagingFixture';
+     const body=JSON.stringify({livemode:false,type:'checkout.session.completed',data:{object:e}});
+     const t=Math.floor(Date.now()/1000);
+     const sig=createHmac('sha256',secret).update(t+'.').update(body).digest('hex');
+     const callback=fetch(endpoint,{method:'POST',headers:{'stripe-signature':'t='+t+',v1='+sig},body,signal:AbortSignal.timeout(8000)});
+     const reconcile=reconcileMissedSandboxNotice({
+       account,loadBoundOrder:id=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[id]),
+       retrieve:async id=>{assert.equal(id,checkoutId);return {account,session:e};},
+       applyPaid:x=>apply(x,probe??db)
+     },intentId);
+     let timer;
+     try{
+       const [response,proof]=await Promise.race([
+         Promise.all([callback,reconcile]),
+         new Promise((_,fail)=>{
+           timer=setTimeout(()=>fail(Error('stripe_and_recovery_did_not_reach_writer')),7000);
+           timer.unref();
+         })
+       ]);
+       assert.equal(response.status,200);
+       assert.equal((await response.json()).status,'confirmed');
+       assert.deepEqual(proof,{status:'confirmed'});
+       assert.equal(arrivals,2);
+       assert.equal(receiptDiagnostics.signedArrivals,1);
+     }finally{clearTimeout(timer);openGate();}
+     console.log('Signed test callback and missing-notice recovery both reached the atomic roster writer.');
+   } else if(recovery){
      // Do not POST a signed event or visit the browser return to settle.
      // The private recovery step loads exactly the already-bound order.
      let reads=0;
