@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-import {overlaySource,createHostedOfferCallback} from './hosted-offer-overlay.mjs';
+import {overlaySource,createHostedOfferCallback,ROUTE_ANCHOR,ROUTE_INSERT} from './hosted-offer-overlay.mjs';
 
 const snapshot=process.env.LW_EXACT_V16_SOURCE;
 const id='12345678-a123-4567-b123-0123456789ab';
@@ -37,3 +37,25 @@ test('exact deployed handler authenticates first, isolates offers and preserves 
   const retail=structuredClone(event);delete retail.data.object.metadata.landerware_offer_order_id;
   const ok=await handler(request(retail));assert.equal(ok.status,200);assert.equal(existingLookups,1);assert.equal(retailCalls,1);
 });
+
+const verifySeam='  if(!await verify(raw,sig))return reply({},400);\n';
+const parseSeam='  try{event=JSON.parse(raw)}catch{return reply({ok:false,error:"Invalid JSON"},400)}\n';
+const legacySeam="\n  return db.from('landerware_public_orders');\n";
+const knownShape=verifySeam+parseSeam+ROUTE_ANCHOR+legacySeam;
+
+test('staged callback is inserted after signature check and before legacy routing',()=>{
+  assert.equal(overlaySource(knownShape),verifySeam+parseSeam+ROUTE_INSERT+ROUTE_ANCHOR+legacySeam);
+});
+for(const [name,source] of [
+  ['absent raw verification',parseSeam+ROUTE_ANCHOR+legacySeam],
+  ['late raw verification',parseSeam+ROUTE_ANCHOR+'\n'+verifySeam+legacySeam],
+  ['ambiguous raw verification',verifySeam+knownShape],
+  ['absent legacy boundary',verifySeam+parseSeam+ROUTE_ANCHOR],
+  ['early legacy boundary',verifySeam+legacySeam+parseSeam+ROUTE_ANCHOR],
+  ['ambiguous route anchor',knownShape+ROUTE_ANCHOR],
+  ['previously applied overlay',overlaySource(knownShape)]
+]){
+  test('refuses '+name,()=>{
+    assert.throws(()=>overlaySource(source),{message:'deployed_webhook_shape_changed'});
+  });
+}
