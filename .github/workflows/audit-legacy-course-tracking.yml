@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - scripts/audit_legacy_course_tracking.py
+      - scripts/legacy_course_links.py
+      - tests/test_legacy_course_links.py
       - .github/workflows/audit-legacy-course-tracking.yml
 permissions:
   contents: read
@@ -16,3 +18,6 @@ jobs:
           persist-credentials: false
       - name: Audit every published numeric course source file
         run: python -B -m scripts.audit_legacy_course_tracking
+
+      - name: Verify link-only migration and booking guards
+        run: python -B -m unittest tests.test_legacy_course_links
