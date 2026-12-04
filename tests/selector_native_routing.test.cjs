@@ -169,7 +169,7 @@ test('request fallback covers all family pages without promoting generic offers 
    const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
    const action=api.registrationAction(c,opts,caps);
    assert.equal(action.mode,'schedule-email-request',pagePath);
-   assert.match(action.notice,/^Scheduled class/);
+   assert.equal(action.notice,'Opens an email draft. No seat is held.');
    assert.match(new URL(action.href).searchParams.get('body'),/seat in this scheduled class/);
    assert.notEqual(api.registrationAction({...c,isPrivate:true},opts,caps).mode,'schedule-email-request');
    assert.notEqual(api.registrationAction(c,{...opts,pagePath:'/courses/uscg-first-aid-cpr-aed.html'},caps).mode,'schedule-email-request');
