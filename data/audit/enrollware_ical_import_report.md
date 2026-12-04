@@ -1,9 +1,9 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-04T18:40:11.759723-05:00`
+- Generated at: `2026-12-04T18:46:17.675577-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `166`
-- Public sessions created: `166`
+- iCal events read: `162`
+- Public sessions created: `162`
 - Skipped events: `0`
 - Registration unavailable sessions marked not direct-bookable: `138`
 - Unmapped sessions: `3`
