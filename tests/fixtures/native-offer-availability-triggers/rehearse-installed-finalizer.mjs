@@ -266,7 +266,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const receiptReader=createHostedOfferReceiptReader({siteOrigin:receiptOrigin,lookup:async digest=>{
    const expected=createHash('sha256').update(readReceiptToken).digest('hex');
    if(digest!==expected)return null;
-   const orderStatus=await scalar('select status from public.landerware_public_orders where id=$1',[intentId]);
+   const orderStatus=await scalar('select (select status from public.landerware_public_orders where id=$1)',[intentId]);
    const committedCount=await scalar(`select count(*)::integer from public.registrations r
      join public.class_sessions s on s.id=r.class_session_id
      where s.source_offer_id=$1 and r.status in ('registered','confirmed','active')`,[offered]);
