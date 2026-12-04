@@ -485,6 +485,35 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after authenticated loopback HTTP delivery and duplicate replay.');
 
 });
+
+test('abandoned checkout reopens capacity only after exact provider expiry, without creating a class',async()=>{
+ const n=90,intent=uuid(n),next=uuid(n+1);
+ const snap={};
+ for(const table of ['class_sessions','registrations','landerware_public_orders','landerware_messages'])
+   snap[table]=await count(table);
+ const paidShape=await setup(n);
+ const expired={...paidShape,livemode:false,status:'expired',payment_status:'unpaid',payment_intent:null};
+ const tokenHash='a'.repeat(64),expireMs=Date.now()+600000;
+ const row=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
+ assert.equal(await row('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',[intent,expired.id,tokenHash,expireMs]),true);
+ assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,expired]),false);
+ await db.query("update lw_offer_events.offer_hold set expires_at=now()-interval '1 second' where id=$1",[intent]);
+ assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,{...expired,id:'cs_test_Wrong'}]),false);
+ assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,{...expired,status:'open'}]),false);
+ assert.equal(await row('select lw_offer_events.release_expired_offer_hold($1,$2)',[intent,expired]),true);
+ assert.equal(await row('select state from lw_offer_events.offer_hold where id=$1',[intent]),'unpaid_released');
+ const receipt=await row('select lw_offer_events.read_sandbox_receipt_proof($1)',[tokenHash]);
+ assert.equal(receipt.status,'expired');
+ assert.equal(receipt.paymentVerified,false);
+ assert.equal(receipt.rosterCommitted,false);
+ for(const [t,v] of Object.entries(snap))assert.equal(await count(t),v,t);
+ const before=await row('select source_revision from lw_offer_events.publication where singleton');
+ await db.query('update lw_offer_events.bookable_offer set source_revision=$2 where offer_id=$1',[offer(n),before]);
+ await db.exec("update lw_offer_events.publication set published_revision=source_revision,valid_until=now()+interval '5 minutes'");
+ const newHold=(await db.query('select (lw_offer_events.claim_calendar_offer($1,$2,$3,$4)).id',[next,offer(n),4,7500])).rows[0].id;
+ assert.equal(newHold,next);
+ for(const [t,v] of Object.entries(snap))assert.equal(await count(t),v,t);
+});
 test.after(()=>db.close?.());
 test('operational blocker fences an in-flight publication without touching unrelated grants; rollback restores the fence',async()=>{
  const n=70;
