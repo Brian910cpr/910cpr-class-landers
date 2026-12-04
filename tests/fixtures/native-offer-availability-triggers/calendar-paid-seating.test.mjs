@@ -23,7 +23,7 @@ create table public.test_receipt(id uuid primary key);
 create table public.test_control(mode text);
 insert into public.test_control values ('good');
 `);
-for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql'])
+for(const name of ['supabase/migrations/20261202162628_native_offer_availability_triggers.sql','publication.sql','calendar-hold-first.sql','calendar-provider-lifecycle.sql','calendar-checkout-intake.sql','calendar-paid-seating.sql','calendar-native-order-projection.sql','sandbox-manual-option-snapshot.sql','sandbox-manual-option-hold.sql'])
  await db.exec(await readFile(new URL(name,import.meta.url),'utf8'));
 await db.exec(`
 -- Deliberately use isolated stand-ins for the canonical writer and native finalizer.
@@ -132,4 +132,32 @@ test('changed physical capacity cannot be masked by adding back our own hold',as
  assert.equal((await db.query('select count(*)::integer n from public.landerware_public_orders where id=$1',[uuid(7)])).rows[0].n,0);
  await db.exec('drop trigger test_reduce_capacity on public.class_sessions');
 });
+
+
+test('a paid draft order preserves its frozen manual book and each student price',async()=>{
+ const n=77,id=uuid(n),token='cs_test_manual77';
+ await publish(n);
+ const roster=students(2).map(s=>({...s,firstName:s.firstName.trim(),email:s.email.toLowerCase()}));
+ const option={total:16800,profileSnapshot:{offerId:offer(n),profileKey:'native_bls_209806_v1',profileVersion:1,
+  inputs:roster.map(s=>({fields:{email:s.email}}))},students:[
+  {unit_amount:9300,selected_options:{clientIndex:0},selected_addons:[{key:'test-book',inventory_required:false}]},
+  {unit_amount:7500,selected_options:{clientIndex:1},selected_addons:[]}]};
+ await db.query('select lw_offer_events.claim_sandbox_manual_option_hold($1,$2,2,7500,$3)',[id,offer(n),option]);
+ await db.query('insert into lw_offer_events.offer_checkout_intake values($1,$2,null,$3,now())',[id,'payer@example.com',JSON.stringify([...roster].reverse())]);
+ await db.query('select lw_offer_events.begin_offer_checkout($1)',[id]);
+ await db.query('select lw_offer_events.bind_offer_checkout($1,$2)',[id,token]);
+ const e={id:token,payment_intent:'pi_manual77',mode:'payment',status:'complete',payment_status:'paid',client_reference_id:id,
+  amount_total:16800,currency:'usd',metadata:{landerware_order_id:id,landerware_offer_order_id:id}};
+ assert.equal((await settle(n,e)).status,'payment_review');
+ assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[id])).rows[0].reason,'native_projection_option_mismatch');
+ await db.query('update lw_offer_events.offer_checkout_intake set students=$2 where order_id=$1',[id,JSON.stringify(roster)]);
+ assert.equal((await settle(n,e)).status,'paid');
+ assert.equal((await settle(n,e)).idempotentReplay,true);
+ const order=(await db.query('select total,registration_profile_snapshot from public.landerware_public_orders where id=$1',[id])).rows[0];
+ assert.deepEqual(order,{total:16800,registration_profile_snapshot:option.profileSnapshot});
+ assert.deepEqual((await db.query('select email,unit_amount,selected_addons,selected_options from public.landerware_public_order_students where order_id=$1 order by email',[id])).rows,
+  option.students.map((s,i)=>({...s,email:roster[i].email})));
+ assert.equal((await db.query('select count(*)::int n from public.registrations where class_session_id=$1',[id])).rows[0].n,2);
+});
+
 test.after(()=>db.close());

@@ -16,6 +16,7 @@ declare
   v_scope_cap integer;
   v_scope_unit integer;
   v_scope_instructor uuid;
+  v_option jsonb;
 begin
   -- Same lock order as apply_offer_paid. Match the installed native finalizer's
   -- class-before-native-order ordering after acquiring the calendar fence.
@@ -72,8 +73,22 @@ begin
   select * into a from lw_offer_events.offer_checkout_intake where order_id=h.id;
   if not found or jsonb_array_length(a.students)<>h.quantity
     or (select count(distinct st->>'email') from jsonb_array_elements(a.students) st)<>h.quantity
-    or v_unit is null or v_unit::bigint*h.quantity<>h.final_cents
+    or v_unit is null
     then raise exception using errcode='P7501',message='native_projection_intake_mismatch'; end if;
+
+  if pg_catalog.to_regclass('lw_offer_events.sandbox_manual_option_snapshot') is not null then
+    select projection into v_option from lw_offer_events.sandbox_manual_option_snapshot where order_id=h.id;
+  end if;
+  if v_option is null then
+    if v_unit::bigint*h.quantity<>h.final_cents
+       then raise exception using errcode='P7501',message='native_projection_intake_mismatch'; end if;
+  elsif h.checkout_id !~ '^cs_test_[A-Za-z0-9]+$'
+    or v_option->'total' is distinct from to_jsonb(h.final_cents)
+    or v_option->'profileSnapshot'->>'profileKey' is distinct from v_profile
+    or exists(select 1 from jsonb_array_elements(a.students) with ordinality v(st,ix)
+      where lower(v_option->'profileSnapshot'->'inputs'->((v.ix-1)::integer)->'fields'->>'email')
+            is distinct from v.st->>'email')
+  then raise exception using errcode='P7501',message='native_projection_option_mismatch'; end if;
 
   -- Check occupancy before adding this order to the native hold count. The
   -- installed finalizer adds back its own hold after clamping remaining to 0.
@@ -97,11 +112,12 @@ begin
       subtotal,discount,total,stripe_checkout_session_id,hold_expires_at,registration_profile_snapshot,checkout_runtime_version)
     values(h.id,'lw-offer-'||h.id,s.external_class_id,s.id,v_public_course,a.payer_email,a.payer_phone,'checkout_open',h.currency,
       h.final_cents,0,h.final_cents,h.checkout_id,h.expires_at,
-      jsonb_build_object('profileKey',v_profile,'offerId',h.offer_id),
+      coalesce(v_option->'profileSnapshot',jsonb_build_object('profileKey',v_profile,'offerId',h.offer_id)),
       'native-v1');
     insert into public.landerware_public_order_students(
       order_id,first_name,last_name,email,phone,unit_amount,selected_addons,discount,selected_options)
-    select h.id,v.st->>'firstName',v.st->>'lastName',v.st->>'email',v.st->>'phone',v_unit,'[]',0,
+    select h.id,v.st->>'firstName',v.st->>'lastName',v.st->>'email',v.st->>'phone',coalesce((v_option->'students'->((v.ix-1)::integer)->>'unit_amount')::integer,v_unit),
+      coalesce(v_option->'students'->((v.ix-1)::integer)->'selected_addons','[]'::jsonb),0,
       jsonb_build_object('clientIndex',v.ix-1)
     from jsonb_array_elements(a.students) with ordinality v(st,ix);
   exception when unique_violation then
