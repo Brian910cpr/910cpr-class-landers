@@ -50,3 +50,44 @@ export function createOfferPreviewSite({origin,registerSource,previewModule,read
    catch{return missing();}
  };
 }
+
+const syntheticEmail=/^[a-z0-9][a-z0-9._+-]{0,63}@example\.test$/i;
+const maxIntakeBytes=12000;
+
+// Rewrite only an already-authorized local browser checkout to the reserved
+// simulated HTTPS origin used by the in-process transport. Never fetch it.
+export function bindLocalPreviewCheckout({offerId,transport,virtualOrigin='https://pilot.example.com'}){
+ previewOfferId('?session='+encodeURIComponent(offerId));
+ const target=new URL(virtualOrigin);
+ if(target.origin!=='https://pilot.example.com'||target.href!==target.origin+'/'||typeof transport!=='function')
+   throw Error('private_transport_binding_required');
+ const invalid=()=>send(JSON.stringify({message:'Use synthetic student information in the preview.'}),400,'application/json; charset=utf-8');
+ return async req=>{
+   const url=new URL(req.url);
+   if(url.pathname!==CHECKOUT_PATH)return missing();
+   const next=new URL(CHECKOUT_PATH+url.search,target);
+   if(req.method==='GET'){
+     if(url.searchParams.size!==1||url.searchParams.get('offer')!==offerId)return missing();
+     return transport(new Request(next));
+   }
+   if(req.method!=='POST'||url.search||req.headers.get('origin')!==url.origin||
+      req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'||!req.body) return invalid();
+   const reader=req.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+   let raw='',received=0;
+   try{
+     for(;;){
+       const {done,value}=await reader.read();
+       if(done){raw+=decoder.decode();break;}
+       received+=value.byteLength;
+       if(received>maxIntakeBytes){void reader.cancel().catch(()=>{});return invalid();}
+       raw+=decoder.decode(value,{stream:true});
+     }
+     const payload=JSON.parse(raw);
+     const people=payload?.students;
+     if(payload?.offerId!==offerId||!syntheticEmail.test(payload.payerEmail??'')||
+        !Array.isArray(people)||people.length!==2||!people.every(p=>syntheticEmail.test(p?.email??''))) return invalid();
+   }catch{return invalid();}
+   finally{reader.releaseLock();}
+   return transport(new Request(next,{method:'POST',headers:{origin:target.origin,'content-type':'application/json'},body:raw}));
+ };
+}
