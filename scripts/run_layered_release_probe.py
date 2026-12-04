@@ -293,6 +293,12 @@ def operational_summary(payload):
         for field in ("occupied_window_coverage", "pending_window_coverage")
         if isinstance(audit.get(field), dict)
     }
+    effective_keys = ("expected_pairs", "verified_pairs", "missing_effective_block_pairs",
+                      "unsafe_free_or_offer_pairs", "closed_pairs",
+                      "unresolved_applicability_pairs", "unrelated_pairs")
+    if isinstance(audit.get("effective_window_coverage"), dict):
+        coverage["effective_window_coverage"] = {key: count(audit["effective_window_coverage"].get(key))
+                                                  for key in effective_keys}
     return coverage | {
         # Never serialize dict keys or source values supplied by the engine.
         field: count(audit.get(field)) for field in (

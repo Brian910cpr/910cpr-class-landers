@@ -167,6 +167,9 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))
         origin = fixture["sources"][-1]
+        if verified_demand_only and busy.get("strict_canonical_commitment"):
+            # In-memory provenance for the copied unassigned blocker; never a public offer.
+            origin["canonical_source_id"] = origin["id"]
         if verified_demand_only:
             provenance = ("canonical_anchor" if busy.get("gravity_disposition") == "candidate"
                           else "canonical_hard_only") if busy.get("strict_canonical_commitment") else "noncanonical"

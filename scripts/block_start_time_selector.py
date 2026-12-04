@@ -1369,7 +1369,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                         loaded["location_resource_map"]), layered_public_reasons)
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
                 calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
-                selected=windows, closed=calculation["closed_windows"])
+                selected=windows, closed=calculation["closed_windows"],
+                primary_resource=effective_layered_policy["primary_resource"])
             if result.get("offers"):
                 raise BlockSelectorInputError("Operational rehearsal must not produce offers")
         else:

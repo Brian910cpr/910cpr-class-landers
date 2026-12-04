@@ -160,7 +160,93 @@ def window_coverage(relationships, observed, selected, reports, closed):
     return result
 
 
-def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None):
+def effective_window_audit(relationships, canon, selected, reports, closed, primary_resource):
+    """Check physical overlap per selected window, not global source presence.
+
+    Scope is the strict nonpublishing rehearsal only. This proves the recorded
+    interval, not the correctness of extra travel or qualification policy.
+    """
+    result = dict(expected_pairs=0, verified_pairs=0, missing_effective_block_pairs=0,
+                  unsafe_free_or_offer_pairs=0, closed_pairs=0,
+                  unresolved_applicability_pairs=0, unrelated_pairs=0)
+    by_window = {r["availability_window"]: r for r in reports}
+    closed_ids = {r["window_id"] for r in closed}
+    def name(value):
+        return str(value or "").strip().casefold()
+    def overlap(a, b, c, d):
+        return a < d and c < b
+    def interval(row):
+        a, b = instant(row.get("start")), instant(row.get("end"))
+        return (a, b) if a and b and a < b else None
+
+    for window in selected:
+        wid = window["source_availability_window"]
+        ws, we = instant(window["start"]), instant(window["end"])
+        instructor = name(window.get("instructor_name"))
+        report = by_window.get(wid)
+        for key, (start, end) in relationships.items():
+            if not overlap(ws, we, start, end):
+                continue
+            source = canon[key]
+            person = name(source.get("instructor"))
+            same_person = bool(person and person == instructor)
+            owner_alias = {person, instructor} <= {"brian", "brian ennis"}
+            unknown_person = source.get("instructor_unassigned") is True or not person or person in {"unknown", "unassigned"}
+            instructor_only = source.get("availability_location_mode") == "instructor_time_only"
+            mapped_room = source.get("location_resolution") == "location_resource_map"
+            same_room = not instructor_only and mapped_room and source.get("resource") in {None, "", primary_resource, "Shipyard Office"}
+            if not (same_person or owner_alias or unknown_person or same_room):
+                if not instructor_only and not mapped_room:
+                    # Unresolved physical location must not be certified disjoint.
+                    result["unresolved_applicability_pairs"] += 1
+                else:
+                    result["unrelated_pairs"] += 1
+                continue
+            result["expected_pairs"] += 1
+            if wid in closed_ids:
+                result["closed_pairs"] += 1
+                continue
+            left, right = max(ws, start), min(we, end)
+            geometry = [] if report is None else [
+                row for row in report.get("resource_availability", [])
+                if name(row.get("instructor")) == instructor and row.get("location") == primary_resource
+                and interval(row) == (ws, we)]
+            identities = set()
+            if report:
+                for row in report.get("normalized_occupancy", []):
+                    if ((row.get("id") == key or row.get("canonical_source_id") == key)
+                            and interval(row) == (start, end)):
+                        identities.add(row.get("id"))
+            if len(geometry) != 1:
+                result["missing_effective_block_pairs"] += 1
+                continue
+            physical = geometry[0]
+            effective = any(b.get("source_id") in identities and interval(b)
+                            and interval(b)[0] <= left and interval(b)[1] >= right
+                            for b in physical.get("blockers", []))
+            unsafe = False
+            for free in physical.get("free", []):
+                a, b = map(instant, free) if isinstance(free, (tuple, list)) and len(free) == 2 else (None, None)
+                if not a or not b or a >= b or overlap(a, b, left, right):
+                    unsafe = True
+            if not isinstance(physical.get("free"), list):
+                unsafe = True
+            for candidate in report.get("accepted", []):
+                pair = interval(candidate)
+                if pair is None or overlap(*pair, left, right):
+                    unsafe = True
+            if not isinstance(report.get("accepted"), list):
+                unsafe = True
+            if not effective:
+                result["missing_effective_block_pairs"] += 1
+            if unsafe:
+                result["unsafe_free_or_offer_pairs"] += 1
+            if effective and not unsafe:
+                result["verified_pairs"] += 1
+    return result
+
+
+def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None, primary_resource=None):
     # Compare an independent relationship count to the endpoint's classified
     # state. A legacy count/flag cannot silently shrink the denominator.
     live = [r for r in rows if r.get("session_status") in LIVE]
@@ -237,6 +323,12 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=
             "occupied_window_coverage": window_coverage(raw, engine_seen, selected, reports, closed or []),
             "pending_window_coverage": window_coverage(pending_only, pending_seen, selected, reports, closed or []),
         }
+    effective = {}
+    if selected is not None and primary_resource is not None:
+        effective = effective_window_audit(raw | pending_only, canon, selected, reports, closed or [], primary_resource)
+        coverage["effective_window_coverage"] = effective
+    geometry_complete = not effective or (effective["expected_pairs"] == effective["verified_pairs"]
+                         and effective["unresolved_applicability_pairs"] == 0)
     return {
         **coverage,
         "pending_only_source_rows": len(pending_only),
@@ -249,6 +341,6 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=
         "occupied_without_evaluated_window": len(set(raw) - engine_seen),
         "occupied_course_bindings": dict(Counter(canon[key]["course_binding"] for key in raw)),
         "audit_complete": bool(reports) and engine_seen == set(raw) and candidates == engine_gravity
-                          and pending_seen == set(pending_only),
+                          and pending_seen == set(pending_only) and geometry_complete,
         "gravity_dispositions": {key: n for key, n in dispositions.items() if n},
     }

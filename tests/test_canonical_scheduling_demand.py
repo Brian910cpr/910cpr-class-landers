@@ -296,6 +296,42 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
 
 
 class CanonicalOperationalProbeTests(unittest.TestCase):
+    def test_effective_window_audit_detects_missing_block_in_second_window(self):
+        from scripts.canonical_operational_probe import instant, effective_window_audit
+        def ts(hour):
+            return f"2026-12-08T{hour:02}:00:00Z"
+        windows = [{"source_availability_window": wid, "start": ts(9), "end": ts(13),
+                    "instructor_name": "Fixture Lead"} for wid in ("first", "second")]
+        source = {"id": "private-fixture", "start": ts(10), "end": ts(11)}
+        canon = {"private-fixture": {"instructor": "Fixture Lead"}}
+        relationships = {"private-fixture": (instant(ts(10)), instant(ts(11)))}
+        def report(wid, effective=True, unsafe=False):
+            return {"availability_window": wid, "normalized_occupancy": [source],
+                    "resource_availability": [{"instructor": "Fixture Lead", "location": "Fixture Room",
+                        "start": ts(9), "end": ts(13), "blockers": [
+                            {"source_id": source["id"], "start": ts(10), "end": ts(11)}] if effective else [],
+                        "free": [(ts(9), ts(10)), (ts(11), ts(13))] if effective else [(ts(9), ts(13))]}],
+                    "accepted": [{"start": ts(10), "end": ts(11)}] if unsafe else []}
+        def audit(reports, closed=(), rows=windows):
+            return effective_window_audit(relationships, canon, rows, reports, closed, "Fixture Room")
+        result = audit([report("first"), report("second", False)])
+        self.assertEqual(result["expected_pairs"], 2)
+        self.assertEqual(result["verified_pairs"], 1)
+        self.assertEqual(result["missing_effective_block_pairs"], 1)
+        self.assertEqual(result["unsafe_free_or_offer_pairs"], 1)
+        self.assertEqual(audit([report("first"), report("second", unsafe=True)])["verified_pairs"], 1)
+        self.assertEqual(audit([report("first"), report("second")])["verified_pairs"], 2)
+        self.assertEqual(audit([report("first")], [{"window_id": "second"}])["closed_pairs"], 1)
+        canon["private-fixture"] = {"instructor": "Other", "availability_location_mode": "instructor_time_only"}
+        self.assertEqual(audit([report("first"), report("second")])["unrelated_pairs"], 2)
+        canon["private-fixture"] = {"instructor": "Other"}
+        self.assertEqual(audit([report("first"), report("second")])["unresolved_applicability_pairs"], 2)
+        canon["private-fixture"] = {"instructor": "Unknown", "instructor_unassigned": True}
+        copied = report("second")
+        copied["normalized_occupancy"] = [dict(source, id="copy", canonical_source_id=source["id"])]
+        copied["resource_availability"][0]["blockers"][0]["source_id"] = "copy"
+        self.assertEqual(audit([report("first"), copied])["verified_pairs"], 2)
+
     def test_window_coverage_conserves_relationships_and_preserves_bookends(self):
         from scripts.canonical_operational_probe import instant, window_coverage
         def ts(hour):
