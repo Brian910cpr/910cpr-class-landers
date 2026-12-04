@@ -273,7 +273,6 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    return {mode:'test',checkout:checkoutId,expiresAt:receiptExpiry,
      status:orderStatus==='paid'?'confirmed':'verifying',rosterCommitted:committedCount===seatQuantity};
  }});
- const receiptExpiry=Date.now()+600000;
  const receiptRequest=new Request(receiptOrigin+'/api/offer-receipt/',{headers:{
    authorization:'Bearer '+readReceiptToken,'x-offer-checkout-id':checkoutId
  }});
