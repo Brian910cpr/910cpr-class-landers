@@ -28,11 +28,20 @@ function setup(flags={}){
      intake=structuredClone(body);
      hold={id:typedIntent,state:'held',currency:'usd',final_cents:q.amountCents*body.students.length};
      session.amount_total=hold.final_cents;return typedIntent;},
+   ...(flags.promo&&{claimPromoIntake:async body=>{
+     trace.push('promo hold');
+     if(body.promo.code!=='SamplePromo')throw Error('promo_not_available');
+     if(body.promo.reviewedTotalCents!==18063)throw Error('calendar_offer_price_changed');
+     hold={id:typedIntent,state:'held',currency:'usd',final_cents:flags.wrongHold?19000:18063};
+     session.amount_total=hold.final_cents;
+     return {orderId:typedIntent,finalCents:18063};
+   }}),
    beginCreation:async ()=>{trace.push('creation intent');return hold;},
    bindCheckout:async (_,s)=>{trace.push('bound');hold.checkout_id=s;return true;},
    stripe:{mode:'test',create:async(p,key)=>{trace.push('stripe create');
        assert.equal(p.get('line_items[0][price_data][unit_amount]'),String(hold.final_cents));assert.equal(key,'calendar-offer:'+typedIntent);
        assert.ok(![...p.values()].includes(customer.payerEmail));
+       assert.ok(![...p.values()].includes('SamplePromo'));
        assert.ok(![...p.keys()].some(k=>k.startsWith('payment_method_types')));
        return {...session, ...(flags.stripeLive?{id:'cs_live_wrong',livemode:true}:{})};},
      retrieve:async()=>{trace.push('stripe retrieve');return {...session,status:'complete',payment_status:'paid',payment_intent:'pi_exactPilot'};}},
@@ -143,4 +152,29 @@ test('two sessions of the same course carry independent prices through the share
  assert.equal(second.getIntake().seenUnitCents,11000);
  assert.equal(first.trace.filter(x=>x==='stripe create').length,1);
  assert.equal(second.trace.filter(x=>x==='stripe create').length,1);
+});
+
+const promoOrder={...customer,students:[customer.students[0],{firstName:'Second',lastName:'Student',email:'second@example.test'}],
+ promo:{code:'SamplePromo',studentIndexes:[0],reviewedTotalCents:18063}};
+test('scoped promo checkout uses only the committed and reviewed server total',async()=>{
+ const {handle,trace}=setup({promo:true});
+ assert.equal((await handle(request(promoOrder))).status,200);
+ assert.deepEqual(trace,['admit','promo hold','creation intent','stripe create','bound']);
+});
+test('stale, invalid or changed promo cannot silently charge the regular amount',async()=>{
+ for(const [flags,promo,status,trace] of [
+   [{},{},400,[]],[{promo:true},{studentIndexes:[0,0]},400,[]],
+   [{promo:true},{reviewedTotalCents:19000},409,['admit','promo hold']],
+   [{promo:true},{code:'Unavailable'},409,['admit','promo hold']],
+   [{promo:true,wrongHold:true},{},409,['admit','promo hold','creation intent']]
+ ]){
+   const stage=setup(flags);
+   assert.equal((await stage.handle(request({...promoOrder,promo:{...promoOrder.promo,...promo}}))).status,status);
+   assert.deepEqual(stage.trace,trace);
+ }
+ const mixed=setup({promo:true});
+ const existing=promoOrder.students;
+ const body={...promoOrder,students:[{...existing[0],billingCode:'corporate'},existing[1]]};
+ assert.equal((await mixed.handle(request(body))).status,400);
+ assert.deepEqual(mixed.trace,[]);
 });

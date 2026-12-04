@@ -27,7 +27,7 @@ async function smallBody(req,limit=12000){
 }
 
 export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,claimIntake,admitRequest,
-  beginCreation,bindCheckout,stripe,loadHeldOrder,applyPaid,verifyWebhook}) {
+  beginCreation,bindCheckout,stripe,loadHeldOrder,applyPaid,verifyWebhook,claimPromoIntake}) {
   const origin=new URL(siteOrigin);
   if(origin.protocol!=='https:'||origin.href!==origin.origin+'/')throw Error('invalid_site_origin');
   for (const fn of [lookupPublishedOffer,claimIntake,admitRequest,beginCreation,bindCheckout,loadHeldOrder,applyPaid,verifyWebhook])
@@ -43,6 +43,7 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
   const provider={create:(params,key)=>testSession(stripe.create(params,key)),
     retrieve:id=>TEST_SESSION.test(id)?testSession(stripe.retrieve(id)):Promise.reject(Error('staging_stripe_only'))};
   const payment={beginCreation,bindCheckout,stripe:provider,siteOrigin};
+  if(claimPromoIntake!=null&&typeof claimPromoIntake!=='function')throw Error('invalid_promo_adapter');
   const paymentReport={stripe:provider,loadHeldOrder,applyPaid};
 
   const handle=async function (req) {
@@ -74,8 +75,19 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
       if(e?.message==='body_large') return send({message:'Request too large.'},413);
       return send({message:'Invalid checkout request.'},400);
     }
+    const promo=body?.promo;
+    if(Object.hasOwn(body??{},'promo')&&(!claimPromoIntake||!promo||typeof promo!=='object'||Array.isArray(promo)||
+       Object.keys(promo).some(k=>!['code','studentIndexes','reviewedTotalCents'].includes(k))||
+       typeof promo.code!=='string'||!/^[A-Za-z0-9_-]{3,80}$/.test(promo.code)||
+       !Array.isArray(promo.studentIndexes)||!promo.studentIndexes.length||promo.studentIndexes.length>10||
+       new Set(promo.studentIndexes).size!==promo.studentIndexes.length||
+       !promo.studentIndexes.every(i=>Number.isSafeInteger(i)&&i>=0&&i<(body.students?.length??0))||
+       !Array.isArray(body.students)||!body.students.every(student=>student&&typeof student==='object'&&
+          !Array.isArray(student)&&Object.keys(student).every(k=>['firstName','lastName','email','phone'].includes(k)))||
+       !Number.isSafeInteger(promo.reviewedTotalCents)||promo.reviewedTotalCents<1))
+      return send({message:'Check the promotion and review the total before paying.'},400);
     if(!body||typeof body!=='object'||Array.isArray(body)||
-       Object.keys(body).some(k=>!['offerId','intentId','seenUnitCents','payerEmail','payerPhone','students'].includes(k))||
+       Object.keys(body).some(k=>!['offerId','intentId','seenUnitCents','payerEmail','payerPhone','students','promo'].includes(k))||
        typeof body.offerId!=='string'||!OFFER.test(body.offerId)||
        typeof body.intentId!=='string'||!ID.test(body.intentId)||
        !Number.isSafeInteger(body.seenUnitCents)||body.seenUnitCents<=0||
@@ -86,11 +98,21 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
       if(!await admitRequest(req,body.offerId))return send({message:'Please try again shortly.'},429);
       // Calendar atomically claims the offer, compares the displayed price,
       // validates/saves intake and commits the hold before initiating payment.
-      const order=await claimIntake(body);
+      // Promo adapter must atomically resolve the grant, compare the reviewed total
+      // and commit the hold. Neither the raw code nor the reviewed amount goes to Stripe.
+      const receipt=promo?await claimPromoIntake(body):null;
+      const order=promo?receipt?.orderId:await claimIntake(body);
       if(order!==body.intentId)return failed();
-      const {checkoutUrl}=await beginOfferPayment(order,payment);
+      if(promo&&receipt.finalCents!==promo.reviewedTotalCents)throw Error('calendar_offer_price_changed');
+      const chosen=promo?{...payment,beginCreation:async id=>{
+        const hold=await beginCreation(id);
+        if(hold?.final_cents!==receipt.finalCents)throw Error('calendar_offer_price_changed');
+        return hold;
+      }}:payment;
+      const {checkoutUrl}=await beginOfferPayment(order,chosen);
       return send({checkoutUrl});
     }catch(e){
+      if(e?.message==='promo_not_available')return send({code:'promo_not_available',message:'This promotion is not available. Review the price before paying.'},409);
       if(e?.message==='calendar_offer_price_changed') return send({code:'offer_price_changed',message:'The price changed. Refresh to review the new total before paying.'},409);
       if(['calendar_refresh_required','calendar_offer_unavailable','calendar_offer_conflict',
         'calendar_offer_full','offer_intent_conflict','hold_unavailable'].includes(e?.message))return noOffer();
