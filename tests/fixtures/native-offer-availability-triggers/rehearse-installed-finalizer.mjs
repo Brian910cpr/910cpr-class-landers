@@ -257,14 +257,15 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
  const secret=forward?process.env.LW_STRIPE_FORWARD_SECRET:'whsec_'+randomBytes(32).toString('hex');
- let delivered; const arrived=new Promise(resolve=>{delivered=resolve;});
+ let delivered;
+ const arrived=new Promise(resolve=>{delivered=resolve;});
  const receiver=createStripeSignedTestReceiver({signingSecret:secret,
    scope:async scope=>scope.checkoutId===checkoutId&&scope.holdId===intentId&&scope.account===null,
    report:async id=>reportOfferPayment(id,{
      stripe:{retrieve:actual?actual.retrieve:async()=>e},
      loadHeldOrder:v=>scalar('select to_jsonb(h) from lw_offer_events.offer_hold h where id=$1',[v]),
      applyPaid:x=>scalar('select lw_offer_events.apply_offer_paid($1,$2)',[intentId,x.providerEvidence])
-   }).then(result=>{if(result.status==='confirmed')delivered(result);return result;})
+   })
  });
  // Optional exact v16 path: the true webhook supplies signature verification,
  // then forwards to account readback and the same private PostgreSQL writer.
@@ -290,10 +291,22 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    Function('Deno','createClient','offerCallback',code)({serve:h=>{installedHandler=h},env:{get:()=>undefined}},()=>dbForSignature,bindings);
    assert.equal(typeof installedHandler,'function');
  }
+ let replaying=false, ownsOutputFile=false;
  const server=createServer(async (req,res)=>{
    try{
-     const result=await (installedHandler??receiver)(new Request(new URL(req.url,'http://127.0.0.1'),{method:req.method,headers:req.headers,
-       ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})}));
+     const request=new Request(new URL(req.url,'http://127.0.0.1'),{method:req.method,headers:req.headers,
+       ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})});
+     const captureForReplay=forward&&!replaying&&request.method==='POST'&&request.headers.has('stripe-signature')
+       ?request.clone():null;
+     const raw=captureForReplay?.arrayBuffer();
+     const result=await (installedHandler??receiver)(request);
+     if(raw){
+       const body=await raw;
+       if(result.ok&&(await result.clone().json()).status==='confirmed'){
+         replaying=true;
+         delivered({body,signature:captureForReplay.headers.get('stripe-signature')});
+       }
+     }
      res.writeHead(result.status,Object.fromEntries(result.headers));
      res.end(await result.text());
    }catch { res.writeHead(500).end(); }
@@ -303,9 +316,13 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    const endpoint='http://127.0.0.1:'+server.address().port+'/webhooks/stripe/test-offer';
    if(forward){
      await writeFile(file,JSON.stringify({checkoutUrl,checkoutId})+'\n',{mode:0o600,flag:'wx'});
+     ownsOutputFile=true;
      let timer;try{
-       const result=await Promise.race([arrived,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('sandbox_forwarding_timed_out')),210000);})]);
-       assert.equal(result.status,'confirmed');console.log('Actual signed Stripe notice arrived automatically and confirmed the isolated test order.');
+       const {body,signature}=await Promise.race([arrived,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('sandbox_forwarding_timed_out')),210000);})]);
+       const replay=await fetch(endpoint,{method:'POST',headers:{'stripe-signature':signature},body});
+       assert.equal(replay.status,200);
+       assert.equal((await replay.json()).status,'confirmed');
+       console.log('Actual signed Stripe notice was accepted and replayed against the isolated order.');
      }finally{clearTimeout(timer);}
    }else{
    const body=JSON.stringify(capture??{livemode:false,type:'checkout.session.completed',data:{object:e}});
@@ -320,7 +337,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    }
  }finally{
    await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
-   if(forward){await rm(file,{force:true});const s=await actual.retrieve(checkoutId);
+   if(forward){if(ownsOutputFile)await rm(file,{force:true});const s=await actual.retrieve(checkoutId);
      if(s.status==='open'&&s.payment_status==='unpaid')await actual.expire(checkoutId);}
  }
  const notices=(await db.query('select recipient from public.landerware_messages where idempotency_key like $1 and delivery_status=$2 order by recipient',
