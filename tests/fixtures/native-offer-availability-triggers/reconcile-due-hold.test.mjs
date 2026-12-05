@@ -16,9 +16,9 @@ const fixture=(snapshots,{fail=false,cas=true}={})=>{
 };
 for(const [label,snapshots,opts,expected,trace] of [
  ['abandoned hold closes first',[open,expired],{},'released',['get','expire','get','release']],
+ ['complete but unpaid must neither seat nor release',[{...open,status:'complete',payment_intent:'pi_pending'}],{},'wait',['get']],
  ['payment wins expiration race',[open,paid],{fail:true},'finalized',['get','expire','get','finalize']],
  ['provider timeout leaves hold intact',[open,new Error('timeout')],{},'retry',['get','expire','get']],
- ['delayed payment never reopens',[{...open,status:'complete'}],{},'wait',['get']],
  ['wrong customer order or amount never changes availability',[{...expired,amount_total:6500}],{},'reconcile',['get']],
  ['mode mismatch cannot release',[{...expired,livemode:true}],{},'reconcile',['get']],
  ['missing mode cannot release',[{...expired,livemode:undefined}],{},'reconcile',['get']],

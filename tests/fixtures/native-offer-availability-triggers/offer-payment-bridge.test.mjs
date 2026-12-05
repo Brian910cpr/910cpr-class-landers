@@ -9,7 +9,7 @@ test('shared checkout accepts the amount from the committed calendar hold',async
  let bound=null;const keys=[];
  const result=await beginOfferPayment(id,{siteOrigin:'https://www.910cpr.com',
   beginCreation:async()=>order,bindCheckout:async (o,c)=>{bound=[o,c];return true},
-  stripe:{create:async (p,k)=>{keys.push(k);assert.equal(p.get('line_items[0][price_data][unit_amount]'),'7500');assert.equal(p.get('metadata[landerware_order_id]'),id);return checkout}}});
+  stripe:{create:async (p,k)=>{keys.push(k);assert.equal(p.get('payment_method_types[0]'),'card');assert.equal(p.has('payment_method_types[1]'),false);assert.equal(p.get('line_items[0][price_data][unit_amount]'),'7500');assert.equal(p.get('metadata[landerware_order_id]'),id);return checkout}}});
  assert.deepEqual(bound,[id,checkoutId]);assert.deepEqual(keys,['calendar-offer:'+id]);
  assert.equal(result.checkoutUrl,checkout.url);
 });

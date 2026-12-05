@@ -25,6 +25,8 @@ export async function beginOfferPayment(orderId,{beginCreation,bindCheckout,stri
       hold.currency !== 'usd') throw Error('hold_unavailable');
   const p = new URLSearchParams({
     mode:'payment',client_reference_id:hold.id,
+    // The short calendar hold does not support delayed-settlement methods.
+    'payment_method_types[0]':'card',
     'line_items[0][price_data][currency]':hold.currency,
     'line_items[0][price_data][unit_amount]':String(hold.final_cents),
     'line_items[0][price_data][product_data][name]':'910CPR class registration',
