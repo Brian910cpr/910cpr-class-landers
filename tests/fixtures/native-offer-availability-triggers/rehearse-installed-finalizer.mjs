@@ -206,6 +206,9 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const bundle=(await db.query('select web,csv,calendar from lw_offer_events.fresh_publication')).rows[0];
  assert.equal(bundle.web.offers[0].offerId,offered);
  assert.equal(bundle.web.offers[0].amountCents,9500);
+ const publishedLink=new URL(bundle.web.offers[0].registrationUrl);
+ assert.equal(publishedLink.pathname,'/register/');
+ assert.deepEqual([...publishedLink.searchParams],[['session',offered]],'one public session query, never internal offer alias');
  assert.ok(bundle.csv.includes(bundle.web.offers[0].registrationUrl));
  assert.ok(bundle.calendar.replace(/\r\n /g,'').includes(bundle.web.offers[0].registrationUrl));
  const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
