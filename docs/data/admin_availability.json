@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-05T20:36:34.032909+00:00",
+  "generated_at": "2026-12-05T20:41:49.964508+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,7 +8,7 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-05T20:36:33.110037+00:00",
+      "generated_at": "2026-12-05T20:41:49.042739+00:00",
       "event_count": 0
     },
     {
@@ -16,15 +16,15 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-05T20:36:34.032909+00:00",
-      "event_count": 94
+      "generated_at": "2026-12-05T20:41:49.964508+00:00",
+      "event_count": 95
     },
     {
       "source_key": "nick_availability",
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-05T20:36:33.483573+00:00",
+      "generated_at": "2026-12-05T20:41:49.286042+00:00",
       "event_count": 0
     }
   ],
@@ -71,6 +71,17 @@
       "start": "2026-12-07T06:30:00-05:00",
       "end": "2026-12-07T07:30:00-05:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Biz Babies Sx",
+      "start": "2026-12-07T11:00:00+00:00",
+      "end": "2026-12-07T18:15:00+00:00",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
