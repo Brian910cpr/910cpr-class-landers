@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T20:01:33.358633+00:00",
+  "generated_at": "2026-12-05T20:06:41.450218+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -22,25 +22,25 @@
         "display_name": "Brian Ennis"
       }
     ],
-    "blocks_generated": 244,
-    "blocks_blocked": 15,
+    "blocks_generated": 245,
+    "blocks_blocked": 16,
     "dns_markers_found": 0,
     "blocked_reason_counts": {
-      "inverse_gap_shorter_than_minimum_consumption": 15
+      "inverse_gap_shorter_than_minimum_consumption": 16
     },
     "blocked_all_reason_counts": {
-      "inverse_gap_shorter_than_minimum_consumption": 15
+      "inverse_gap_shorter_than_minimum_consumption": 16
     },
     "source_type_counts": {
       "google_calendar": 2,
       "inverse_google_calendar": 1
     },
     "availability_status_counts": {
-      "blocked": 93,
+      "blocked": 94,
       "available": 151
     },
     "inverse_generated_availability_blocks": 151,
-    "inverse_blocking_event_blocks": 93,
+    "inverse_blocking_event_blocks": 94,
     "confirmed_training_class_blocks": 0
   },
   "availability_blocks": [
@@ -637,6 +637,30 @@
       "source_calendar_id": "brian_do_not_schedule",
       "source_event_id": "6gq3ad9j71j36b9m71gj0b9kc5j3eb9occo3cb9h71gj6c1lc9gjecpg6g@google.com",
       "summary": "Shift: ADR",
+      "source_type": "inverse_google_calendar",
+      "reasons": [
+        "read_only_preview",
+        "local_calendar_snapshot",
+        "inverse_calendar_blocking_event"
+      ]
+    },
+    {
+      "instructor_name": "Brian Ennis",
+      "person_id": "instructor_24057895173",
+      "start_datetime": "2026-12-19T14:45:00",
+      "end_datetime": "2026-12-19T23:45:00",
+      "date": "2026-12-19",
+      "end_date": "2026-12-19",
+      "start_time": "14:45",
+      "end_time": "23:45",
+      "availability_status": "blocked",
+      "availability_location_mode": "instructor_time_only",
+      "source_location": "UNKNOWN",
+      "location_name": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
+      "allowed_course_families": [],
+      "source_calendar_id": "brian_do_not_schedule",
+      "source_event_id": "5tivapgmigvo0b758m97ualcmr@google.com",
+      "summary": "Drone Show",
       "source_type": "inverse_google_calendar",
       "reasons": [
         "read_only_preview",
@@ -2993,11 +3017,11 @@
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
       "start_datetime": "2026-12-19T06:00:00",
-      "end_datetime": "2026-12-20T00:00:00",
+      "end_datetime": "2026-12-19T14:45:00",
       "date": "2026-12-19",
-      "end_date": "2026-12-20",
+      "end_date": "2026-12-19",
       "start_time": "06:00",
-      "end_time": "00:00",
+      "end_time": "14:45",
       "availability_status": "available",
       "availability_location_mode": "instructor_time_only",
       "source_location": "UNKNOWN",
@@ -6963,10 +6987,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-05T20:01:31.951740+00:00",
-      "end": "2027-03-05T20:01:31.951740+00:00",
-      "observed_at": "2026-12-05T20:01:33.289235+00:00",
-      "valid_until": "2026-12-05T20:16:33.289235+00:00",
+      "start": "2026-12-05T20:06:39.672046+00:00",
+      "end": "2027-03-05T20:06:39.672046+00:00",
+      "observed_at": "2026-12-05T20:06:41.386360+00:00",
+      "valid_until": "2026-12-05T20:21:41.386360+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
@@ -7022,6 +7046,14 @@
       "message": "Inverse-generated open gap is shorter than the configured minimum course consumption window.",
       "start_datetime": "2026-12-15T06:00:00",
       "end_datetime": "2026-12-15T06:30:00"
+    },
+    {
+      "calendar_source_key": "brian_do_not_schedule",
+      "source_type": "inverse_google_calendar",
+      "reason_code": "inverse_gap_shorter_than_minimum_consumption",
+      "message": "Inverse-generated open gap is shorter than the configured minimum course consumption window.",
+      "start_datetime": "2026-12-19T23:45:00",
+      "end_datetime": "2026-12-20T00:00:00"
     },
     {
       "calendar_source_key": "brian_do_not_schedule",
