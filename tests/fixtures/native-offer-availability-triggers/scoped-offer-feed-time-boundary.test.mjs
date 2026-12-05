@@ -77,3 +77,18 @@ test('a reader already holding an old snapshot cannot leak it after a newer revi
    assert.deepEqual(await response.json(),{error:'availability_temporarily_unverified'});
  }
 });
+
+test('an offer crossing its start during the final revision read leaves other starts visible',async()=>{
+ for(const path of paths){
+   let now=t-1;
+   const run=createScopedOfferFeed({origin,clock:()=>now,readSnapshot:async()=>({
+     revision:4,observedAt:iso(t-60000),validUntil:iso(t+60000),
+     offers:[offer(1,t),offer(2,t+1800000)]
+   }),readCurrentRevision:async()=>{now=t;return 4;}});
+   const response=await run(new Request(origin+path));
+   assert.equal(response.status,200,path);
+   const body=await readBody(response,path);
+   assert.equal(body.includes(id(1)),false,path);
+   assert.equal(body.includes(origin+'/register/?session='+id(2)),true,path);
+ }
+});
