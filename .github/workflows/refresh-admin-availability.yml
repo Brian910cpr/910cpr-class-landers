@@ -409,6 +409,17 @@ jobs:
                           "positive_source_rows", "positive_hard_rows",
                           "positive_seen_in_evaluated_windows", "occupied_without_evaluated_window",
                           "pending_only_source_rows", "pending_only_seen_in_evaluated_windows")}
+                      partition_keys = ("engine_observed", "evaluated_overlap_not_observed",
+                                        "closed_overlap_only", "temporally_disjoint")
+                      partitions = {}
+                      for field in ("occupied_window_coverage", "pending_window_coverage"):
+                          values = audit.get(field)
+                          if not isinstance(values, dict):
+                              values = {}
+                          partitions[field] = {key: safe_count(values.get(key)) for key in partition_keys}
+                      print(f"{mode} {family}: window_partitions={partitions}; "
+                            f"global_projection_verified={audit.get('global_hard_projection_verified') is True}; "
+                            "release_passed=False (nonpublishing diagnostic)")
                       print(f"{mode} {family}: physical_pairs={pairs}; occupancy={totals}; "
                             f"audit_complete={audit.get('all_occupied_seen_by_engine') is True}; "
                             f"pre_route_accepted={safe_count(calculation.get('pre_route_accepted'))}")
