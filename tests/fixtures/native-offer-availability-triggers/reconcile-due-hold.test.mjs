@@ -29,3 +29,21 @@ for(const [label,snapshots,opts,expected,trace] of [
 test('not due does not call payment provider',async()=>{const f=fixture([]);f.now--;assert.equal(await reconcileDueHold(hold,f),'not_eligible');assert.deepEqual(f.trace,[]);});
 
 test('order missing verified mode does not call provider',async()=>{const f=fixture([]);assert.equal(await reconcileDueHold({...hold,livemode:undefined},f),'not_eligible');assert.deepEqual(f.trace,[]);});
+
+test('paid without a PaymentIntent neither seats nor releases',async()=>{
+  const f=fixture([{...paid,payment_intent:null}]);
+  assert.equal(await reconcileDueHold(hold,f),'wait');
+  assert.deepEqual(f.trace,['get']);
+});
+test('post-expiry response for a different session or currency cannot release a hold',async()=>{
+  for(const mutation of [{id:'cs_test_DifferentSession'},{currency:'cad'}]){
+    const f=fixture([open,{...expired,...mutation}]);
+    assert.equal(await reconcileDueHold(hold,f),'reconcile');
+    assert.deepEqual(f.trace,['get','expire','get']);
+  }
+});
+test('stale worker cannot announce paid seating when its write is refused',async()=>{
+  const f=fixture([open,paid],{cas:false});
+  assert.equal(await reconcileDueHold(hold,f),'retry');
+  assert.deepEqual(f.trace,['get','expire','get','finalize']);
+});
