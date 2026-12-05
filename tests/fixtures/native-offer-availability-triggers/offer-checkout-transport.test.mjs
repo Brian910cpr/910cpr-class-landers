@@ -42,7 +42,7 @@ function setup(flags={}){
        assert.equal(p.get('line_items[0][price_data][unit_amount]'),String(hold.final_cents));assert.equal(key,'calendar-offer:'+typedIntent);
        assert.ok(![...p.values()].includes(customer.payerEmail));
        assert.ok(![...p.values()].includes('SamplePromo'));
-       assert.ok(![...p.keys()].some(k=>k.startsWith('payment_method_types')));
+       assert.deepEqual([...p.entries()].filter(([k])=>k.startsWith('payment_method_types')), [['payment_method_types[0]','card']]);
        return {...session, ...(flags.stripeLive?{id:'cs_live_wrong',livemode:true}:{})};},
      retrieve:async()=>{trace.push('stripe retrieve');return {...session,status:'complete',payment_status:'paid',payment_intent:'pi_exactPilot'};}},
    verifyWebhook:async input=>{trace.push('verify webhook');if(input.headers.get('stripe-signature')!=='fixture-signature')throw Error('signature');
