@@ -39,3 +39,15 @@ returns jsonb language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function lw_offer_events.read_scoped_offer_feed() from public,anon,authenticated;
 grant execute on function lw_offer_events.read_scoped_offer_feed() to service_role;
+
+-- Lightweight second read for the scoped feed response. An absent value is
+-- distinct from revision zero. Never coerce NULL to zero in the adapter.
+create function lw_offer_events.read_scoped_offer_revision()
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select to_jsonb(p.source_revision)
+ from lw_offer_events.publication p
+ where p.singleton and p.published_revision>=p.canonical_revision and p.valid_until>statement_timestamp()
+   and p.observed_at is not null and jsonb_typeof(p.web->'offers')='array';
+$$;
+revoke all on function lw_offer_events.read_scoped_offer_revision() from public,anon,authenticated;
+grant execute on function lw_offer_events.read_scoped_offer_revision() to service_role;
