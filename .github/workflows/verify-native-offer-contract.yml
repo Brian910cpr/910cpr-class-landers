@@ -1,0 +1,22 @@
+name: Verify test-only native offer contract
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/verify-native-offer-contract.yml'
+      - 'supabase/functions/_shared/native-offer-*.mjs'
+      - 'tests/native-offer-*.test.mjs'
+      - 'tests/helpers/offer-lifecycle-fixture.mjs'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/native-offer-admission.test.mjs tests/native-offer-handoff.test.mjs tests/native-offer-lifecycle.test.mjs
