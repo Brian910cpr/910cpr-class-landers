@@ -1,6 +1,18 @@
 -- Staging only: one public Heartsaver retail pilot from a trusted LanderWare
 -- producer, never from a browser or the legacy preview feed. The source worker
 -- passes the revision it actually evaluated against current blockers.
+-- Separate reviewed physical-room binding, intentionally empty on install.
+-- The publication service may read the binding but cannot assign or change it.
+create table lw_offer_events.heartsaver_pilot_room_binding (
+  scope_id text primary key check (scope_id='brian-shipyard-b.v1'),
+  location_id uuid not null references public.locations(id),
+  resource_id uuid not null references public.resources(id),
+  review_reference text not null check (nullif(btrim(review_reference),'') is not null),
+  reviewed_at timestamptz not null
+);
+revoke all on lw_offer_events.heartsaver_pilot_room_binding from public,anon,authenticated,service_role;
+grant select on lw_offer_events.heartsaver_pilot_room_binding to service_role;
+
 create function lw_offer_events.publish_heartsaver_pilot(
    p_revision bigint,p_observed_at timestamptz,p_valid_until timestamptz,
    p_start timestamptz,p_location uuid,p_instructor uuid,p_resource uuid
@@ -44,7 +56,10 @@ begin
      join public.instructor_qualifications q on q.id=p.source_qualification_id
      join public.locations loc on loc.id=p_location and loc.public and loc.scheduling_status='active'
        and loc.location_key='910cpr-office-shipyard'
-     join public.resources room on room.id=p_resource and room.location_id=p_location and room.active
+     join lw_offer_events.heartsaver_pilot_room_binding binding on binding.scope_id=p.scope_id
+       and binding.location_id=p_location and binding.resource_id=p_resource
+       and binding.reviewed_at<=v_now
+     join public.resources room on room.id=binding.resource_id and room.location_id=loc.id and room.active
      where p.course_id=cid and p.public_course_id='209809' and p.scope_id='brian-shipyard-b.v1'
        and p.enabled and p.verified and p.publication_enabled
        and public.native_heartsaver_full_course_ready('209809',p_start+make_interval(mins=>p.instruction_minutes));
@@ -120,4 +135,3 @@ end;
 $$;
 revoke all on function lw_offer_events.withdraw_heartsaver_pilot(text) from public,anon,authenticated;
 grant execute on function lw_offer_events.withdraw_heartsaver_pilot(text) to service_role;
-
