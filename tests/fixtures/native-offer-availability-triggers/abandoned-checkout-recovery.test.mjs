@@ -12,7 +12,7 @@ const contact={verifiedForOrder:true,doNotContact:false,emailAllowed:true,email:
  smsOptIn:false,phone:'+19105550101'};
 const registrationUrl='https://www.910cpr.com/register/?session=lw-offer-v2-'+'a'.repeat(64);
 const avail={state:'available',checkoutVerified:true,checkedAt:now-50,expiresAt:now+30000,
- courseId:selection.courseId,startsAt:selection.startsAt,locationId:selection.locationId,seatsRemaining:2,registrationUrl};
+ courseId:selection.courseId,startsAt:selection.startsAt,locationId:selection.locationId,seatsRemaining:2,registrationUrl,publicSessionId:new URL(registrationUrl).searchParams.get('session')};
 function plan(change={}){
  return planAbandonedCheckoutRecovery({order,contact,availability:avail,now,...change});
 }
@@ -69,4 +69,18 @@ test('recovery needs enough freshly verified seats for the entire original party
  }
  assert.ok(!plan({order:{...order,selection:{...selection,quantity:undefined}}}).body.includes(registrationUrl));
  assert.match(plan({availability:{...avail,seatsRemaining:1,expiresAt:now}}).body,/couldn’t verify/);
+});
+
+test('a token from another session cannot appear in a recovery message',()=>{
+ const otherId='lw-offer-v2-'+'b'.repeat(64);
+ for (const availability of [{...avail,publicSessionId:otherId},{...avail,publicSessionId:undefined},
+  {...avail,registrationUrl:'https://www.910cpr.com/register/?session=12345'}]){
+   const message=plan({availability});
+   assert.match(message.body,/couldn’t verify/);
+   assert.doesNotMatch(message.body,/\/register\//);
+   assert.match(message.body,/heartsaver\.html/);
+ }
+ const nativeUrl='https://www.910cpr.com/register/?session=14801194';
+ const native=plan({availability:{...avail,registrationUrl:nativeUrl,publicSessionId:'14801194'}});
+ assert.ok(native.body.includes(nativeUrl));
 });
