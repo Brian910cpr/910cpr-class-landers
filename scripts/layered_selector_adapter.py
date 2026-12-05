@@ -51,6 +51,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         "full_course_repeat_gap_minutes": 1440 if verified_demand_only else 0,
         "directional_travel_on_relevant_side": verified_demand_only,
         "travel_minutes": {}, "instructor_family_eligibility": {},
+        "automatic_travel_buffers": policy.get("automatic_travel_buffers") is not False,
+        "adr_lead_minutes": int(policy.get("adr_lead_minutes", 0)),
         "shared_room_edges": shared_room_edges,
         "reject_unknown_full_family_count": commitment_coverage is not None})
     for course in courses:
@@ -218,7 +220,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                         (name in brian_names and instructor in {"brian", "brian ennis"})):
                     repeat_demand.append(dict(instructor=name, course=cid, start=start.isoformat()))
         fixture["repeat_demand"] = repeat_demand
-    locations = {s["location"] for s in fixture["sources"]} | {primary}
+    locations = ({s["location"] for s in fixture["sources"]} | {primary}
+                 if fixture["policy"]["automatic_travel_buffers"] else set())
     for left in locations:
         for right in locations:
             if left == right:

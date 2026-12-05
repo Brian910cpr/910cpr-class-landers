@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LayeredAdapterTests(unittest.TestCase):
     def setUp(self):
         self.policy = json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
+        self.policy['automatic_travel_buffers'] = True  # Explicit legacy-route fixtures.
         self.resources = json.loads((ROOT/'data/config/location_resource_map.json').read_text())
         self.window = dict(instructor_name='Brian Ennis', person_id=self.policy['brian_person_id'],
                            location_name=':: Wilmington; Shipyard Blvd',
@@ -261,6 +262,59 @@ class LayeredAdapterTests(unittest.TestCase):
         self.busy[-1]['instructor']='another instructor'
         self.assertEqual(self.starts(self.report()),{'11:00'})
         self.assertTrue(all(c['location']==self.policy['primary_resource'] for c in self.report()['accepted']))
+
+    def test_manual_travel_reserves_calendar_blocks_without_requiring_routes(self):
+        production = json.loads((ROOT/'data/config/layered_scheduling_policy.json').read_text())
+        self.assertIs(production['automatic_travel_buffers'], False)
+        self.policy['automatic_travel_buffers'] = False
+        self.busy = [dict(start=self.at('09:00'), end=self.at('11:00'), instructor='Brian',
+                          location='unknown physical venue', kind='commitment', source_file='canonical_class_sessions'),
+                     dict(start=self.at('11:00'), end=self.at('12:00'), instructor='Brian',
+                          location='manually blocked travel', source_file='live_availability_snapshot.blocked[1]',
+                          availability_location_mode='instructor_time_only')]
+        report = self.report('08:00','16:00',10)
+        self.assertTrue(self.starts(report,'209806'))
+        self.assertTrue(all(start >= '12:00' for start in self.starts(report, '209806')))
+        self.assertEqual(len(report['normalized_occupancy']), 2)
+
+    def test_adr_retains_only_the_explicit_90_minute_lead(self):
+        self.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        self.busy = [dict(start=self.at('18:00'), end=self.at('20:00'), instructor='Brian',
+                          location='ADR physical venue', kind='commitment', course_title='Shift: ADR',
+                          source_file='live_availability_snapshot.blocked[1]')]
+        report = self.report('08:00','23:00',10)
+        self.assertTrue(all(c['end'] <= self.at('16:30') or c['start'] >= self.at('20:00')
+                            for c in report['accepted']))
+        self.assertIn('20:00',self.starts(report,'209806'))
+
+    def test_strict_manual_mode_keeps_private_anchor_and_explicit_overnight_adr(self):
+        self.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        room = self.policy['primary_resource']
+        self.busy = [dict(start=self.at('12:00'), end=self.at('13:00'),
+            instructor='Brian', resource=room, location_resolution='location_resource_map',
+            course_id='210549', kind='paid', visibility='private', count_available=True,
+            active_registration_count=1, strict_canonical_commitment=True,
+            gravity_disposition='candidate', source_event_id='fixture-private-anchor'),
+            dict(start=self.at('13:00'), end=self.at('14:00'), instructor='Brian',
+            location='explicit travel', kind='commitment', availability_location_mode='instructor_time_only',
+            source_event_id='fixture-manual-travel'),
+            dict(start=self.at('23:30'), end=self.at('02:00',11), instructor='Brian',
+            location='fixture ADR venue', kind='commitment', course_title='Shift: ADR',
+            source_event_id='fixture-adr')]
+        report = build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+            self.at('00:00',1), lambda w:(self.at('08:00'),self.at('12:00',11)),
+            lambda w,c:False, verified_demand_only=True, shared_room_edges=True)
+        self.assertFalse(report['seated_offers'])
+        occupied = {row['id']: row for row in report['normalized_occupancy']}
+        self.assertEqual(occupied['fixture-private-anchor']['start'], self.at('12:00'))
+        self.assertEqual(occupied['fixture-private-anchor']['end'], self.at('13:00'))
+        self.assertEqual(occupied['fixture-adr']['start'], self.at('22:00'))
+        self.assertEqual(occupied['fixture-adr']['end'], self.at('09:00',11))
+        self.assertTrue(report['accepted'])
+        for candidate in report['accepted']:
+            for left,right in [(self.at('12:00'),self.at('14:00')),
+                               (self.at('22:00'),self.at('09:00',11))]:
+                self.assertTrue(candidate['end'] <= left or candidate['start'] >= right)
 
     def test_missing_travel_fails_closed_not_no_travel_assumption(self):
         self.busy=[dict(start=self.at('09:00'),end=self.at('11:00'),instructor='Brian',

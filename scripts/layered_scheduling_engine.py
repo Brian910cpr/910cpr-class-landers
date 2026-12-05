@@ -89,11 +89,15 @@ def run(fixture):
             raise ValueError("invalid course duration: " + key)
     policy = fixture.get("policy", {})
     cleanup = policy.get("cleanup_minutes", 0)
-    travel = policy.get("travel_minutes", {})
+    use_travel = policy.get("automatic_travel_buffers") is not False
+    travel = policy.get("travel_minutes", {}) if use_travel else {}
+    adr_lead = 0 if use_travel else int(policy.get("adr_lead_minutes", 0))
+    if adr_lead < 0:
+        raise ValueError("ADR lead must not be negative")
     if cleanup < 0 or any(value < 0 for value in travel.values()):
         raise ValueError("cleanup and travel must be nonnegative")
     def transition(a, b, phase, source, side):
-        if a == b:
+        if a == b or not use_travel:
             return cleanup
         key = a + "->" + b
         if key not in travel:
@@ -150,9 +154,10 @@ def run(fixture):
             end = start + minutes(duration)
             duration_source = "source_metadata" if source.get("duration_minutes") else "course_metadata"
         if source.get('adr_shift'):
+            start -= minutes(adr_lead)
             zone = ZoneInfo(source.get('timezone', 'America/New_York'))
             local_end = end.astimezone(zone)
-            if start.astimezone(zone).date() != local_end.date():
+            if stamp(source["start"]).astimezone(zone).date() != local_end.date():
                 end = max(end, datetime.combine(local_end.date(), time(9), zone))
                 duration_source = 'ADR_approved_holdover_until_09:00'
         occupied.append({**source, "start": start, "end": end, "raw_end": raw_end,

@@ -92,6 +92,24 @@ class DayCacheTests(unittest.TestCase):
         self.assertEqual({r['date'] for r in result['incremental_cache']['rebuilt']},{'2026-10-11','2026-10-14'})
         self.assertEqual(self.decisions(result),self.decisions(f.calculation()))
 
+    def test_manual_adr_lead_after_midnight_is_in_previous_day_cache_scope(self):
+        f=self.f
+        f.windows=f.windows[:1];f.coverage=f.coverage[:1]
+        f.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        row=f.add(12,'00:30','02:00',count=None,kind='commitment',course_title='Shift: ADR')
+        row.update(location='fixture ADR venue',resource='fixture ADR venue',location_resolution='offsite')
+        result=self.run_cache()
+        direct=f.calculation()
+        self.assertEqual(self.decisions(result),self.decisions(direct))
+        self.assertTrue(result['reports'][0]['accepted'])
+        self.assertTrue(all(c['end'] <= f.at(11,'23:00') for c in result['reports'][0]['accepted']))
+        self.assertEqual(self.run_cache()['incremental_cache']['hits'],1)
+        f.policy['adr_lead_minutes']=0
+        changed=self.run_cache()
+        self.assertEqual(changed['incremental_cache']['hits'],0)
+        self.assertEqual(self.decisions(changed),self.decisions(f.calculation()))
+        self.assertTrue(any(c['end'] > f.at(11,'23:00') for c in changed['reports'][0]['accepted']))
+
     def test_horizon_excludes_windows_after_ninety_days(self):
         f=self.f;window=copy.deepcopy(f.windows[0]);start=f.now+timedelta(days=95)
         window.update(start=start.isoformat(),end=(start+timedelta(hours=2)).isoformat(),source_availability_window='outside-horizon')
