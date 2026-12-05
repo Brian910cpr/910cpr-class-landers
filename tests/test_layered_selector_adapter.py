@@ -98,6 +98,9 @@ class LayeredAdapterTests(unittest.TestCase):
             ('following-anchor', local(10,'22:00'), local(11,'05:00'),
              local(11,'02:00'), local(11,'03:00'),
              clear_prior + [('11 01:00','barnacle'),('11 03:00','barnacle')]),
+            ('clear-day-touching-edge', local(10,'22:00'), local(11,'05:00'),
+             local(11,'00:30'), local(11,'01:30'),
+             clear_prior + [('11 01:30','barnacle')]),
             ('straddling-anchor', local(10,'21:00'), local(11,'03:00'),
              local(10,'23:30'), local(11,'00:30'),
              [('10 22:30','barnacle'),('11 00:30','barnacle')]),
@@ -115,6 +118,20 @@ class LayeredAdapterTests(unittest.TestCase):
                         self.assertTrue(row['end'] <= datetime.fromisoformat(anchor_start)
                                         or row['start'] >= datetime.fromisoformat(anchor_end))
                         self.assertEqual(row['source_ids'], ['occupied'] if row['mode']=='barnacle' else [])
+
+        # Fall-back repeats the 01:00 hour; compare UTC instants, not ambiguous
+        # wall-clock labels. The clear day remains physically continuous.
+        for shared in (False, True):
+            with self.subTest(shared_room_edges=shared, scenario='fall-back'):
+                data = fixture('2026-10-31T22:00:00-04:00', '2026-11-01T04:00:00-05:00',
+                               '2026-10-31T22:30:00-04:00', '2026-10-31T23:30:00-04:00', shared)
+                data['now'] = '2026-10-01T00:00:00Z'
+                report = run(data)
+                actual = [(row['start'].isoformat(), row['mode']) for row in report['accepted']]
+                expected = [('2026-11-01T03:30:00+00:00','barnacle')] + [
+                    (f'2026-11-01T{h:02d}:{m:02d}:00+00:00','free')
+                    for h, m in [(4,0),(4,30),(5,0),(5,30),(6,0),(6,30),(7,0),(7,30),(8,0)]]
+                self.assertEqual(actual, expected)
 
     def test_strict_transition_origin_tracks_actual_unassigned_copy(self):
         from scripts.layered_scheduling_engine import MissingDirectionalTravel

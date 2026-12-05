@@ -272,6 +272,15 @@ def run(fixture):
                     and (b["end"] - timedelta(microseconds=1)).astimezone(local_zone).date() >= first_day
                     and (not layered_windows or policy.get('shared_room_edges')
                          or (b['start'] < we and b['end'] > ws))]
+        # A single physical intersection can span several business dates.
+        # Scope gravity to the candidate's local start date, without clipping
+        # the physical occupancy or requiring a course to finish before midnight.
+        scoped_days = bool(layered_windows and first_day != last_day and relevant)
+        window_days = [first_day + timedelta(days=n)
+                       for n in range((last_day - first_day).days + 1)] if scoped_days else []
+        gravity_days = {day for day in window_days for block in relevant
+                        if block["start"].astimezone(local_zone).date() <= day
+                        <= (block["end"] - timedelta(microseconds=1)).astimezone(local_zone).date()}
         if relevant:
             # Record the generation decision separately from rejected starts.
             # A physically free interval on an anchored instructor's day does
@@ -301,25 +310,44 @@ def run(fixture):
                         start = edge["time"] - minutes(gap + meta["duration_minutes"]) if side == "left" else edge["time"] + minutes(gap)
                         if directional and not (ws <= start and start + minutes(meta["duration_minutes"]) <= we):
                             continue
+                        if scoped_days and start.astimezone(local_zone).date() not in gravity_days:
+                            continue
                         candidate(course, start, instructor, location,
                                   {"mode": "barnacle", "edge_id": edge["id"], "source_ids": edge["source_ids"]})
-        else:
+        if not relevant or scoped_days:
             intervals = resource_availability[index]['free']
             for a, b in intervals:
                 # Explicit V2 grid governs clear qualified windows; retain legacy lab cadence.
                 step = grid if layered_windows and grid is not None else (
                     60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30)
-                free_intervals.append({"start": a, "end": b, "step_minutes": step, "instructor": instructor, "location": location})
-                for course, meta in courses.items():
-                    course_step = meta.get('display_step_minutes', step) if layered_windows else step
-                    if course_step <= 0: raise ValueError('invalid course display step')
-                    start = a
-                    if grid:
-                        remainder = start.timestamp() % (grid * 60)
-                        if remainder: start += timedelta(seconds=grid * 60 - remainder)
-                    while start + minutes(meta["duration_minutes"]) <= b:
-                        candidate(course, start, instructor, location, {"mode": "free", "source_ids": []})
-                        start += minutes(course_step)
+                if scoped_days:
+                    start_spans = []
+                    for day in window_days:
+                        if day in gravity_days:
+                            continue
+                        day_start = datetime.combine(day, time.min, local_zone).astimezone(timezone.utc)
+                        next_day = datetime.combine(day + timedelta(days=1), time.min, local_zone).astimezone(timezone.utc)
+                        left, right = max(a, day_start), min(b, next_day)
+                        if left < right:
+                            start_spans.append((left, right))
+                else:
+                    start_spans = [(a, b)]
+                for left, right in start_spans:
+                    interval = {"start": left, "end": b, "step_minutes": step,
+                                "instructor": instructor, "location": location}
+                    if scoped_days:
+                        interval["start_before"] = right
+                    free_intervals.append(interval)
+                    for course, meta in courses.items():
+                        course_step = meta.get('display_step_minutes', step) if layered_windows else step
+                        if course_step <= 0: raise ValueError('invalid course display step')
+                        start = left
+                        if grid:
+                            remainder = start.timestamp() % (grid * 60)
+                            if remainder: start += timedelta(seconds=grid * 60 - remainder)
+                        while start < right and start + minutes(meta["duration_minutes"]) <= b:
+                            candidate(course, start, instructor, location, {"mode": "free", "source_ids": []})
+                            start += minutes(course_step)
     unique = {}
     for c in candidates:
         key = (c["course"], c["start"], c["instructor"], c["location"])
