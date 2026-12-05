@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runHostedSandboxSettlement} from './run-hosted-sandbox-settlement.mjs';
+import {runHostedSandboxSettlement,createStripeSandboxSessionReader} from './run-hosted-sandbox-settlement.mjs';
 const projectId='appgprj_fixture',checkoutId='cs_test_Receipt',orderId='10000000-0000-4000-8000-000000000000',account='acct_SandboxFixture';
 const expected={account,checkoutId,orderId,amountCents:19000,livemode:false};
 const columns=['event_id','session_id','order_id','amount_cents'];
@@ -31,4 +31,23 @@ test('wrong provider account, live response, or mismatched paid amount never rea
    await assert.rejects(runHostedSandboxSettlement({...base,retrieveStripe:async()=>answer}),/sandbox_provider_scope_mismatch/);
  }
  await assert.rejects(runHostedSandboxSettlement({...base,expected:{...expected,livemode:true}}),/sandbox_scope_required/);
+});
+
+test('private provider lookup pins Stripe account and strips unrelated checkout fields',async()=>{
+ const scope={account,checkoutId,livemode:false};
+ let reads=0;
+ const reader=createStripeSandboxSessionReader({account,readStripe:async query=>{
+  reads++;
+  assert.deepEqual(query,{stripe_context:account,livemode:false,stripe_api_operation_id:'GetCheckoutSessionsSession',parameters:{id:checkoutId}});
+  return {isError:false,structuredContent:{...session,object:'checkout.session',customer_details:{email:'omit@example.invalid'},
+    metadata:{...session.metadata,unneeded:'omit'}}};
+ }});
+ assert.deepEqual(await reader(scope),{account,session});
+ await assert.rejects(reader({...scope,account:'acct_Wrong'}),/sandbox_provider_scope_mismatch/);
+ await assert.rejects(reader({...scope,checkoutId:'cs_live_Wrong'}),/sandbox_provider_scope_mismatch/);
+ assert.equal(reads,1);
+ const wrong=createStripeSandboxSessionReader({account,readStripe:async()=>({
+   isError:false,structuredContent:{object:'checkout.session',...session,livemode:true}
+ })});
+ await assert.rejects(wrong(scope),/sandbox_provider_scope_mismatch/);
 });
