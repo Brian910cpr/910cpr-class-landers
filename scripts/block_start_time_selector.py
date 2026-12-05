@@ -718,16 +718,21 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
         raw_current,
         course_rules,
     )
+    raw_future = loaded.get("schedule_future")
+    if isinstance(raw_future, dict):
+        future_rows, _ = exclude_retired_session_sources(
+            raw_future.get("sessions", []), loaded.get("canonical_demand", {}))
+        raw_future = dict(raw_future, sessions=future_rows)
     schedule_future = apply_occupancy_duration_rules(
-        generate_dynamic_offers.normalize_occupancy(loaded.get("schedule_future"), "docs/data/schedule_future.json"),
-        loaded.get("schedule_future"),
+        generate_dynamic_offers.normalize_occupancy(raw_future, "docs/data/schedule_future.json"),
+        raw_future,
         course_rules,
     )
     if allow_unresolved:
         # The V1 normalizer predates durable source identities. Carry them only
         # for the opt-in V2 path without changing the stable generic normalizer.
         for normalized, source in [(sessions_current, raw_current),
-                                   (schedule_future, loaded.get("schedule_future"))]:
+                                   (schedule_future, raw_future)]:
             raw = source.get("sessions", []) if isinstance(source, dict) else []
             for block, session in zip(normalized, [r for r in raw if isinstance(r, dict)]):
                 block.update(source_event_id=session.get("session_id") or session.get("id"),
