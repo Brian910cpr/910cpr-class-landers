@@ -72,9 +72,11 @@ export function createScopedOfferFeed({origin,readSnapshot,readCurrentRevision=n
      // snapshot from surviving an intervening hold, payment or blocker.
      if (readCurrentRevision) {
        const current=await readCurrentRevision();
-       if(!Number.isSafeInteger(current?.sourceRevision)||
-          current.sourceRevision!==current.publishedRevision||
-          current.sourceRevision!==candidate?.revision)throw Error('stale_feed_revision');
+       // A scoped database adapter may return one already validated visible
+       // revision, even if unrelated start times remain visible during a hold.
+       const revision=Number.isSafeInteger(current)?current
+         :current?.sourceRevision===current?.publishedRevision?current?.sourceRevision:null;
+       if(!Number.isSafeInteger(revision)||revision!==candidate?.revision)throw Error('stale_feed_revision');
      }
      const snap=clean(candidate,o,clock());
      const body=u.pathname==='/offers.json'?JSON.stringify(snap)
