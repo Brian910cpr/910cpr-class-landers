@@ -27,12 +27,13 @@ const boundedJSON=async (req,limit)=>{
  } finally {reader.releaseLock();}
 };
 
-export function createHostedOfferStagingSite({origin,checkout,persistProof,lookupProof,readOfferFeed=null,clock=Date.now}){
+export function createHostedOfferStagingSite({origin,checkout,persistProof,lookupProof,readOfferFeed=null,readOfferRevision=null,clock=Date.now}){
  const o=new URL(origin);
  if(o.protocol!=='https:'||o.href!==o.origin+'/'||!['test','invalid'].some(t=>o.hostname.endsWith('.'+t))||
-    [checkout,persistProof,lookupProof,clock].some(f=>typeof f!=='function'))
+    [checkout,persistProof,lookupProof,clock].some(f=>typeof f!=='function')||
+    (readOfferRevision!==null&&(typeof readOfferRevision!=='function'||typeof readOfferFeed!=='function')))
    throw Error('isolated_checkout_site_required');
- const feeds=readOfferFeed==null?null:createScopedOfferFeed({origin:o.origin,readSnapshot:readOfferFeed,clock});
+ const feeds=readOfferFeed==null?null:createScopedOfferFeed({origin:o.origin,readSnapshot:readOfferFeed,readCurrentRevision:readOfferRevision,clock});
  const feedPaths=new Set(['/offers.json','/landerware-sessions.ics','/go/live-offers']);
  const receiptReader=createHostedOfferReceiptReader({siteOrigin:o.origin,lookup:lookupProof,clock});
  const readReturn=createSandboxPreviewReturn({siteOrigin:o.origin,receiptReader});
