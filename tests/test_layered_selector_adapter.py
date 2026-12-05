@@ -66,6 +66,56 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertTrue(all(row['mode'] == 'free' for row in following['accepted']))
         self.assertEqual(following['accepted'][-1]['start'].isoformat(), '2026-12-11T03:00:00+00:00')
 
+    def test_single_layered_window_gravity_is_local_start_day(self):
+        from scripts.layered_scheduling_engine import run
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo('America/New_York')
+        def local(day, clock):
+            return f'2026-12-{day:02d}T{clock}:00-05:00'
+        def fixture(start, end, anchor_start, anchor_end, shared):
+            return dict(name='synthetic-overnight-local-start-day',
+                now='2026-12-01T00:00:00Z',
+                policy=dict(business_timezone='America/New_York',
+                            shared_room_edges=shared, slot_minutes=30,
+                            cleanup_minutes=0, directional_travel_on_relevant_side=True,
+                            location_capacity_one=True),
+                courses={'skills': dict(family='BLS', kind='skills', duration_minutes=60)},
+                capabilities={'Instructor': ['skills']},
+                room_availability=[dict(id='room', location='site', capacity=1,
+                                        start=start, end=end)],
+                instructor_availability=[dict(id='instructor', instructor='Instructor',
+                                              locations=['site'], start=start, end=end)],
+                sources=[dict(id='occupied', instructor='Instructor', location='site',
+                              kind='seated', course='skills', headcount=1, capacity=1,
+                              start=anchor_start, end=anchor_end)])
+        clear_next = [(f'11 {h:02d}:{m:02d}', 'free')
+                      for h, m in [(0,0),(0,30),(1,0),(1,30),(2,0),(2,30),(3,0),(3,30),(4,0)]]
+        clear_prior = [(f'10 {clock}', 'free') for clock in ('22:00','22:30','23:00','23:30')]
+        scenarios = [
+            ('prior-anchor', local(10,'18:00'), local(11,'05:00'),
+             local(10,'19:00'), local(10,'20:00'),
+             [('10 18:00','barnacle'),('10 20:00','barnacle')] + clear_next),
+            ('following-anchor', local(10,'22:00'), local(11,'05:00'),
+             local(11,'02:00'), local(11,'03:00'),
+             clear_prior + [('11 01:00','barnacle'),('11 03:00','barnacle')]),
+            ('straddling-anchor', local(10,'21:00'), local(11,'03:00'),
+             local(10,'23:30'), local(11,'00:30'),
+             [('10 22:30','barnacle'),('11 00:30','barnacle')]),
+        ]
+        for shared in (False, True):
+            for name, start, end, anchor_start, anchor_end, expected in scenarios:
+                with self.subTest(shared_room_edges=shared, scenario=name):
+                    report = run(fixture(start, end, anchor_start, anchor_end, shared))
+                    actual = [(row['start'].astimezone(zone).strftime('%d %H:%M'),
+                               row['mode']) for row in report['accepted']]
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(len(report['layered_windows']), 1)
+                    for row in report['accepted']:
+                        self.assertEqual((row['end']-row['start']).total_seconds(), 3600)
+                        self.assertTrue(row['end'] <= datetime.fromisoformat(anchor_start)
+                                        or row['start'] >= datetime.fromisoformat(anchor_end))
+                        self.assertEqual(row['source_ids'], ['occupied'] if row['mode']=='barnacle' else [])
+
     def test_strict_transition_origin_tracks_actual_unassigned_copy(self):
         from scripts.layered_scheduling_engine import MissingDirectionalTravel
         self.add('12:00','13:00', strict_canonical_commitment=True,
