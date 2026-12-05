@@ -63,3 +63,17 @@ test('all three feeds withdraw a fresh-looking snapshot when authority changes',
  }
  assert.deepEqual(trace,Array.from({length:9},()=>['snapshot','revision']).flat());
 });
+
+test('a reader already holding an old snapshot cannot leak it after a newer revision is published',async()=>{
+ const current={sourceRevision:5,publishedRevision:5};
+ const run=createScopedOfferFeed({origin,clock:()=>t,readSnapshot:async()=>({
+   revision:4,observedAt:iso(t-100),validUntil:iso(t+60000),offers:[offer(2,t+1800000)]
+ }),readCurrentRevision:async()=>current});
+ for(const path of paths){
+   const response=await run(new Request(origin+path));
+   assert.equal(response.status,503,path);
+   assert.equal(response.headers.get('cache-control'),'no-store');
+   assert.equal(response.headers.has('x-landerware-revision'),false);
+   assert.deepEqual(await response.json(),{error:'availability_temporarily_unverified'});
+ }
+});
