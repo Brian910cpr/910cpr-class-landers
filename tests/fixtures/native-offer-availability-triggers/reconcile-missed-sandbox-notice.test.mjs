@@ -14,6 +14,7 @@ function fixture(change={}){
   retrieve:async id=>{
    flags.reads++;
    assert.equal(id,session);
+   if(change.releaseDuringRead)state={...state,state:'unpaid_released'};
    if(change.rebind)state={...state,checkout_id:'cs_test_Rebound'};
    return {account:change.account??account,session:{id:session,mode:'payment',livemode:false,status:'complete',
       payment_status:'paid',payment_intent:'pi_fixture',client_reference_id:order,amount_total:19000,currency:'usd',
@@ -50,4 +51,10 @@ test('unpaid does not release a hold; late paid goes to review; wrong course is 
  assert.deepEqual(await reconcile(d2,order),{status:'payment_review'});assert.equal(f2.seats,0);
  const [d3,f3]=fixture({hold:{snapshot:{course_id:'other'}}});
  assert.deepEqual(await reconcile(d3,order),{status:'not_eligible'});assert.equal(f3.reads,0);
+});
+
+test('recovery routes paid checkout to review if the hold releases during the provider read',async()=>{
+ const [d,f]=fixture({releaseDuringRead:true});
+ assert.deepEqual(await reconcile(d,order),{status:'payment_review'});
+ assert.deepEqual(f,{reads:1,writes:1,seats:0,review:1});
 });
