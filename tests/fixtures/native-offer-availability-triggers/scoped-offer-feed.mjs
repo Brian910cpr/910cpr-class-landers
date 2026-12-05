@@ -58,16 +58,25 @@ function calendar(snapshot,origin){
    'DESCRIPTION:'+escaped(a.registrationUrl),'URL:'+a.registrationUrl,'END:VEVENT');
  return [...rows,'END:VCALENDAR',''].map(fold).join('\r\n');
 }
-export function createScopedOfferFeed({origin,readSnapshot,clock=Date.now}){
+export function createScopedOfferFeed({origin,readSnapshot,readCurrentRevision=null,clock=Date.now}){
  const o=new URL(origin);
- if(o.protocol!=='https:'||o.href!==o.origin+'/'||!['test','invalid'].some(t=>o.hostname.endsWith('.'+t))||typeof readSnapshot!=='function')
+ if(o.protocol!=='https:'||o.href!==o.origin+'/'||!['test','invalid'].some(t=>o.hostname.endsWith('.'+t))||typeof readSnapshot!=='function'||(readCurrentRevision!==null&&typeof readCurrentRevision!=='function'))
    throw Error('isolated_feed_site_required');
  return async req=>{
    const u=new URL(req.url);
    if(u.origin!==o.origin||u.search||!Object.hasOwn(routes,u.pathname))return new Response(null,{status:404,headers});
    if(req.method!=='GET')return new Response(null,{status:405,headers});
    try {
-     const snap=clean(await readSnapshot(),o,clock());
+     const candidate=await readSnapshot();
+     // Optional private revision read after the body read prevents a fresh-looking
+     // snapshot from surviving an intervening hold, payment or blocker.
+     if (readCurrentRevision) {
+       const current=await readCurrentRevision();
+       if(!Number.isSafeInteger(current?.sourceRevision)||
+          current.sourceRevision!==current.publishedRevision||
+          current.sourceRevision!==candidate?.revision)throw Error('stale_feed_revision');
+     }
+     const snap=clean(candidate,o,clock());
      const body=u.pathname==='/offers.json'?JSON.stringify(snap)
         :u.pathname==='/landerware-sessions.ics'?calendar(snap,o)
         :['course,location,date,time,seats_left,registration_url',
