@@ -290,3 +290,28 @@ click-through of the rendered form and never writes to the public roster.
    payment proof; this operator run also does not prove rendered form clicks.
    Record any skips and no production changes. Expire an open unpaid test
    checkout if the run ends before payment; do not modify a live session.
+
+## Release gates for shared offers and checkout
+
+Use one LanderWare admission/revision boundary for the customer selector, exact
+session route, Sessions calendar and Live Offers CSV. A test adapter with no
+revision read is a standalone fixture only, not a releasable integration. Read
+the current source/published revision after reading the candidate snapshot. If
+the source is ahead or the read is older than the now-published revision, do not
+serve the old rows from cache. In isolated acceptance, verify all three formats
+stop serving an invalidated offer, then reopen only the alternatives the new
+authoritative revision actually offers.
+
+Keep the evidence separate:
+- Stripe's hosted Sandbox page accepted a $190 two-student Heartsaver payment;
+  manual replay seated two students in one isolated class without duplicates.
+- The private signed-event rehearsal reached the exact installed seating logic.
+  Neither rehearsal is evidence of automatic hosted Stripe delivery.
+- Before changing a public register button, require an actual signed Stripe
+  Sandbox delivery, matching Stripe payment, one committed LanderWare class/roster,
+  no duplicates on replay, and independently verified withdrawal/release across
+  all offer surfaces. Then exercise the customer entry with no live test charge.
+- Until a path is verified, preserve customer-visible dates and the existing
+  request-only fallback; never label that fallback as payment or confirmation.
+  Update the Marblism Live Class Offers reference only after verifying its live
+  CSV and exact customer registration links.
