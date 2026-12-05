@@ -39,7 +39,7 @@ instance and mock provider responses. It does not call production or Stripe.
 
 Apply `calendar-hold-first.sql` after the existing migration and publication schema in isolated Postgres. It reserves by trusted published offer without a class ID and invalidates the shared publication immediately. `offer-payment-bridge.mjs` gives Stripe the committed amount and checks the exact provider binding before calling back to the calendar. No browser-provided fee is authoritative. Tested with local PostgreSQL and mock Stripe.
 
-Not connected to a live route. Before any deployment, the canonical publisher must stage and publish one complete current offer revision atomically, source writes must invalidate that same revision, and the payment adapter must implement durable create-intent/checkout binding, exact-provider closure and transactional paid class plus roster insertion. All writers must lock the publication revision before locking a hold. Do not confirm a seat from a provider event alone, auto-release an ambiguous attempt, or use these adapters as a new checkout for every family. First prove one base-fee BLS offer in a non-production end-to-end run; afterward reuse the same payment path with each family's authoritative quote and profile.
+Not connected to a live route. Before any deployment, the canonical publisher must stage and publish one complete current offer revision atomically, source writes must invalidate that same revision, and the payment adapter must implement durable create-intent/checkout binding, exact-provider closure and transactional paid class plus roster insertion. All writers must lock the publication revision before locking a hold. Do not confirm a seat from a provider event alone, auto-release an ambiguous attempt, or use these adapters as a new checkout for every family. First prove the approved base-fee Heartsaver offer in a non-production end-to-end run; afterward reuse the same payment path with each family's authoritative quote and profile.
 
 The private `calendar-provider-lifecycle.sql` adapter adds durable creation intent, a write-once checkout binding, and exact expired/unpaid release. An unknown outcome keeps the hold protected. Wire these to authenticated Stripe reads and to the canonical paid-seat transaction before activating. This is not a deploy.
 
@@ -254,22 +254,22 @@ click-through of the rendered form and never writes to the public roster.
    opening a Checkout Session. Do not use a live credential, print a secret
    or pass secrets in chat, command arguments, test logs or the repository.
    A dashboard sign-in is not, by itself, an authorized CLI profile.
-2. Start the official CLI listener with that same isolated profile, in test
-   mode, for checkout.session.completed and
-   checkout.session.async_payment_succeeded. Forward only to
-   http://127.0.0.1:42723/webhooks/stripe/test-offer. Supply its webhook
-   signing secret through the local session's protected environment.
-3. Use a disposable workspace with read-only copies of the exact currently
-   installed Stripe registration webhook entrypoint and native SQL finalizer,
-   plus the fixture's npm dependencies. Keep those source copies private and
-   out of the repository. Set LW_EXACT_V16_SOURCE, LW_VERIFIED_FINALIZER_SQL,
-   LW_STRIPE_CLI_BINARY,
-   LW_STRIPE_CLI_HOME (the isolated CLI profile), LW_STRIPE_SANDBOX_ACCOUNT
-   (the account ID verified in the approved Sandbox), LW_STRIPE_FORWARD_SECRET
+2. In a disposable workspace, install the fixture's npm dependencies and
+   obtain private read-only copies of the installed Stripe registration
+   webhook and native SQL finalizer. Set LW_EXACT_V16_SOURCE,
+   LW_VERIFIED_FINALIZER_SQL, LW_STRIPE_CLI_BINARY, LW_STRIPE_CLI_HOME,
+   LW_STRIPE_SANDBOX_ACCOUNT (the independently verified Sandbox account),
    and LW_STRIPE_TEST_URL_FILE (a new path in a private local directory).
-   Set LW_STRIPE_FORWARD=1 and run:
- 
-   `node --test --test-name-pattern='calendar publishes the same selectable Heartsaver offer' rehearse-installed-finalizer.mjs`
+3. Set LW_STRIPE_FORWARD=1 and run:
+
+   `node run-forwarded-sandbox.mjs`
+
+   The wrapper verifies the account and test mode, starts the official
+   Stripe CLI listener on loopback with that profile, and passes the
+   ephemeral signing secret directly to the disposable rehearsal. No
+   public endpoint, credential change, or manually copied secret is needed.
+   It refuses to report success unless the exact named delivery-and-roster
+   test passes; an exit code of zero with no matching test is not evidence.
 
    No operator-supplied database connection string is accepted; the runner
    creates the database. The harness rejects missing or incompatible webhook
