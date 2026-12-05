@@ -67,3 +67,30 @@ test('calendar session links resolve only one stable offer identity',async()=>{
   assert.equal(calls,0);
  }
 });
+
+test('staging browser submits only the selected reviewed promo, never falling back to full price',async()=>{
+ const q=await getQuote();
+ const promo={code:'  Sample-Promo  ',studentIndexes:[1],reviewedTotalCents:17813};
+ let calls=0;
+ const payment=await startPreviewPayment(q,intent,entries,async (url,options)=>{
+   calls++;
+   const body=JSON.parse(options.body);
+   assert.deepEqual(body.promo,{...promo,code:'Sample-Promo'});
+   assert.equal(body.seenUnitCents,9500);
+   assert.deepEqual(body.students,entries);
+   return {ok:true,json:async()=>({checkoutUrl:fixtureUrl})};
+ },promo);
+ assert.equal(payment,fixtureUrl);
+ assert.equal(calls,1);
+ for(const invalid of [{studentIndexes:[1,1]},{studentIndexes:[2]},{reviewedTotalCents:19000}]){
+   await assert.rejects(startPreviewPayment(q,intent,entries,()=>assert.fail(),{...promo,...invalid}),/promo_review_invalid/);
+ }
+ for(const code of ['promo_not_available','offer_price_changed']){
+   let attempts=0;
+   await assert.rejects(startPreviewPayment(q,intent,entries,async ()=>{
+     attempts++;
+     return {ok:false,status:409,json:async()=>({code})};
+   },promo),new RegExp(code));
+   assert.equal(attempts,1);
+ }
+});
