@@ -30,3 +30,33 @@ test('stale snapshots and malformed rows still fail closed',async()=>{
  for(const request of [setup({validUntil:iso(t)}),setup({offers:[{...offer(1,t),endsAt:'invalid'},offer(2,t+1800000)]})])
   for(const path of paths)assert.equal((await request(path)).status,503,path);
 });
+
+test('all three feeds withdraw a fresh-looking snapshot when authority changes',async()=>{
+ let sourceRevision=4, publishedRevision=4;
+ const trace=[];
+ const authoritative=[offer(2,t+1800000)];
+ const run=createScopedOfferFeed({origin,clock:()=>t,readSnapshot:async()=>{
+   trace.push('snapshot');
+   return {revision:publishedRevision,observedAt:iso(t-100),validUntil:iso(t+60000),offers:authoritative};
+ },readCurrentRevision:async()=>{trace.push('revision');return {sourceRevision,publishedRevision};}});
+ for(const path of paths){
+   const current=await run(new Request(origin+path));
+   assert.equal(current.status,200);
+   assert.ok((await current.text()).includes(id(2)));
+ }
+ sourceRevision=5; // Newly committed capacity change, publication hasn't caught up.
+ for(const path of paths){
+   const blocked=await run(new Request(origin+path));
+   assert.equal(blocked.status,503);
+   assert.ok(!(await blocked.text()).includes(id(2)));
+ }
+ publishedRevision=5;
+ authoritative.splice(0,1,offer(3,t+3600000));
+ for(const path of paths){
+   const current=await run(new Request(origin+path));
+   assert.equal(current.headers.get('x-landerware-revision'),'5');
+   const body=await current.text();
+   assert.ok(body.includes(id(3)));assert.ok(!body.includes(id(2)));
+ }
+ assert.deepEqual(trace,Array.from({length:9},()=>['snapshot','revision']).flat());
+});
