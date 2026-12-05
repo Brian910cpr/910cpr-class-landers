@@ -299,6 +299,30 @@ def operational_summary(payload):
     if isinstance(audit.get("effective_window_coverage"), dict):
         coverage["effective_window_coverage"] = {key: count(audit["effective_window_coverage"].get(key))
                                                   for key in effective_keys}
+    # The producer emits a sparse counter. Missing report is not zero.
+    gravity_keys = ("contradictory_consumption_bounds",
+                    "stale_external_hard_only",
+                    "unverified_external_hard_only",
+                    "unresolved_course",
+                    "unresolved_lead",
+                    "unassigned_no_verified_default",
+                    "hard_only",
+                    "outside_evaluated_course_scope",
+                    "gravity_observed",
+                    "candidate_not_evaluated")
+    gravity = audit.get("gravity_dispositions")
+    positive = count(audit.get("positive_source_rows"))
+    if isinstance(gravity, dict):
+        safe_gravity = {key: count(gravity.get(key, 0)) for key in gravity_keys}
+        coverage["gravity_dispositions"] = safe_gravity
+        coverage["gravity_partition_verified"] = (
+            set(gravity) <= set(gravity_keys)
+            and all(value is not None for value in safe_gravity.values())
+            and positive is not None
+            and sum(safe_gravity.values()) == positive
+        )
+    else:
+        coverage["gravity_partition_verified"] = False
     return coverage | {
         # Never serialize dict keys or source values supplied by the engine.
         field: count(audit.get(field)) for field in (

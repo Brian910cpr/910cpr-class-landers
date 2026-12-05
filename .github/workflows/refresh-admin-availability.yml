@@ -417,6 +417,20 @@ jobs:
                           if not isinstance(values, dict):
                               values = {}
                           partitions[field] = {key: safe_count(values.get(key)) for key in partition_keys}
+                      gravity_keys = ("contradictory_consumption_bounds",
+                                      "stale_external_hard_only",
+                                      "unverified_external_hard_only",
+                                      "unresolved_course",
+                                      "unresolved_lead",
+                                      "unassigned_no_verified_default",
+                                      "hard_only",
+                                      "outside_evaluated_course_scope",
+                                      "gravity_observed",
+                                      "candidate_not_evaluated")
+                      gravity = audit.get("gravity_dispositions")
+                      gravity_counts = {key: safe_count(gravity.get(key)) for key in gravity_keys} if isinstance(gravity, dict) else None
+                      print(f"{mode} {family}: gravity_dispositions={gravity_counts}; "
+                            f"gravity_partition_verified={audit.get('gravity_partition_verified') is True}")
                       print(f"{mode} {family}: window_partitions={partitions}; "
                             f"global_projection_verified={audit.get('global_hard_projection_verified') is True}; "
                             "release_passed=False (nonpublishing diagnostic)")
