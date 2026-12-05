@@ -180,6 +180,45 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                     failed_windows=len(windows)-len(reports), uncertainty_issues=len(issues)))
 
 
+def _advanced_session_conflict(offer, identity, sources):
+    """Check imported ACLS/PALS choices against verified same-instructor seats."""
+    if str(offer.get("courseFamily") or "").strip().upper() not in {"ACLS", "PALS"}:
+        return None
+    instructor = str(offer.get("instructor") or "").strip().casefold()
+    if not instructor or instructor == "unknown":
+        return None
+    try:
+        start = aware(f"{offer['date']}T{offer['startTime']}").astimezone(timezone.utc)
+        length = int(offer.get("schedulerConsumptionMinutes") or offer.get("durationMinutes") or 0)
+        if length <= 0:
+            return None
+        end = start + timedelta(minutes=length)
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return None
+    own_verified_seat, other_verified_seat = False, False
+    for row in sources:
+        count = row.get("active_registration_count")
+        known_positive = row.get("count_available") is True and type(count) is int and count > 0
+        recorded_positive = row.get("native_occupied_lower_bound") is True
+        if (row.get("source_file") != "canonical_class_sessions"
+                or not (known_positive or recorded_positive) or not _identities(row)
+                or str(row.get("instructor") or "").strip().casefold() != instructor):
+            continue
+        try:
+            occupied_start, occupied_end = [aware(row[key]).astimezone(timezone.utc) for key in ("start", "end")]
+        except (KeyError, ValueError, TypeError, OverflowError):
+            continue
+        if not (occupied_start < occupied_end and start < occupied_end and occupied_start < end):
+            continue
+        if identity in _identities(row):
+            own_verified_seat = True
+        else:
+            other_verified_seat = True
+    if other_verified_seat:
+        return "multiple_verified_advanced_seats" if own_verified_seat else "advanced_overlap_with_verified_seat"
+    return None
+
+
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
             seated_offers=()):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
@@ -240,6 +279,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         for identity in [source.get("source_event_id"), source.get("external_class_id")]:
             if identity is not None and str(identity) not in counts:
                 counts[str(identity)] = source
+    advanced_issues = set()
     for original in seated_offers:
         identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
         source = counts.get(identity)
@@ -248,6 +288,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
         else:
+            conflict = _advanced_session_conflict(original, identity, calculation["projected_sources"])
+            if conflict == "advanced_overlap_with_verified_seat":
+                rejected.append(dict(original, reasons=[conflict]))
+                continue
+            if conflict == "multiple_verified_advanced_seats":
+                advanced_issues.add(original["date"])
             accepted.append(deepcopy(original))
     # Every retained existing class is that exact course's day anchor,
     # including when its roster count is unknown. Consolidate across separate
@@ -295,7 +341,9 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         whole_block_presented_as_class=False, availability_source_used="explicit_layered_coverage",
         availability_fallback_used=False, horizonDays=0, minimumLeadHours=0,
         rejectedCourseStartTimes=rejected, rejectionReasonCounts=dict(Counter(reason for row in rejected for reason in row.get("reasons",[]))),
-        reconciliationIssues=calculation["issues"], layeredDiagnostics=encode(calculation),
+        reconciliationIssues=[*calculation["issues"], *(
+            dict(date=day, reason="multiple_verified_advanced_seats") for day in sorted(advanced_issues))],
+        layeredDiagnostics=encode(calculation),
         proof=dict(whole_block_presented_as_class=False, availability_windows_are_not_rendered_as_class_times=True))
     _rebuild_dates(payload,unique)
     payload["counts"].update(calculation["counts"])
@@ -340,4 +388,3 @@ def finalize(payload, now=None):
     result["rejectedCourseStartTimes"] = public_rejection_diagnostics(
         result.get("rejectedCourseStartTimes", []))
     return result
-
