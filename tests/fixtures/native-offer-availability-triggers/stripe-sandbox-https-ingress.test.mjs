@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
+import {settleSandboxIngressReceipt} from './settle-sandbox-ingress-receipt.mjs';
+import {reportOfferPayment} from './offer-payment-bridge.mjs';
 import {receiveSandboxDelivery as run} from './stripe-sandbox-https-ingress.mjs';
 const now=1796420000000,t=String(now/1000),order='ac611111-2222-3333-4444-555555555555',id='cs_test_Fixture',
  secret='whsec_fixture_only_123456',url='https://staging.example.test/webhooks/stripe/sandbox-delivery';
@@ -54,12 +56,42 @@ test('failed receipt writes are retried and never acknowledge before SQLite stor
    return {success:true};
   }}}}}};
   const send=async()=>run(req(),env,now);
+  let providerReads=0,finalizeCalls=0;
+  const settle=()=>settleSandboxIngressReceipt({
+   expected:{livemode:false,checkoutId:id,orderId:order,amountCents:19000},
+   loadReceipts:async ({sessionId,orderId,limit})=>db.prepare(
+    'SELECT event_id,session_id,order_id,amount_cents FROM stripe_sandbox_receipt WHERE session_id=? AND order_id=? LIMIT ?'
+   ).all(sessionId,orderId,limit),
+   verifyAndFinalize:checkoutId=>reportOfferPayment(checkoutId,{
+    stripe:{retrieve:async key=>{
+      assert.equal(key,id);providerReads++;
+      const {customer_details,...session}=evt.data.object;
+      return {...session,payment_intent:'pi_Proof01'};
+    }},
+    loadHeldOrder:async key=>{
+      assert.equal(key,order);return {id:order,checkout_id:id,state:'held',final_cents:19000,currency:'usd'};
+    },
+    applyPaid:async evidence=>{
+      finalizeCalls++;
+      assert.equal(evidence.orderId,order);
+      assert.equal(evidence.checkoutId,id);
+      assert.equal(evidence.paymentIntentId,'pi_Proof01');
+      assert.equal(evidence.amountCents,19000);
+      assert.ok(!('customer_details' in evidence.providerEvidence));
+      return {status:'paid',classSessionId:'fa611111-2222-3333-4444-555555555555'};
+    }
+   })
+  });
   assert.equal((await send()).status,503);
   assert.equal((await send()).status,503);
+  assert.deepEqual(await settle(),{status:'awaiting_delivery'});
+  assert.deepEqual([providerReads,finalizeCalls],[0,0]);
   assert.equal(db.prepare('SELECT count(*) AS n FROM stripe_sandbox_receipt').get().n,0);
   assert.equal((await send()).status,200);
   assert.equal((await send()).status,200);
   const rows=db.prepare('SELECT event_id,session_id,order_id,amount_cents FROM stripe_sandbox_receipt').all();
   assert.deepEqual(rows.map(Object.values),[[evt.id,id,order,19000]]);
+  assert.deepEqual(await settle(),{status:'confirmed'});
+  assert.deepEqual([providerReads,finalizeCalls],[1,1]);
  } finally {db.close();}
 });
