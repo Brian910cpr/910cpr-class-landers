@@ -706,6 +706,14 @@ def normalize_live_calendar_block_occupancy(payload: Any, allow_unresolved: bool
     return out
 
 
+def native_occupied_lower_bound(session: dict[str, Any]) -> bool:
+    """A local recorded seat proves occupancy, not the entire external roster."""
+    count = session.get("canonical_recorded_registration_count")
+    return (session.get("registration_backend") == "landerware"
+            and session.get("source") == "manual"
+            and type(count) is int and count > 0)
+
+
 def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
     raw_current = loaded.get("sessions_current")
@@ -758,6 +766,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "instructor_unassigned": not session.get("lead_instructor_name"),
             "count_available": session.get("count_available") is True,
             "active_registration_count": session.get("active_registration_count"),
+            "native_occupied_lower_bound": native_occupied_lower_bound(session),
         })
     occupancy = sessions_current + schedule_future + calendar_blocks + canonical
     for block in occupancy:
@@ -1545,4 +1554,3 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
         "rejectionReasonCounts": dict(rejected_counts.most_common()),
     }
     return resolve_selector_payload(payload)
-
