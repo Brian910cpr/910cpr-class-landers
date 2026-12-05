@@ -198,8 +198,10 @@ def _advanced_session_conflict(offer, identity, sources):
     own_verified_seat, other_verified_seat = False, False
     for row in sources:
         count = row.get("active_registration_count")
-        if (row.get("source_file") != "canonical_class_sessions" or row.get("count_available") is not True
-                or type(count) is not int or count <= 0 or not _identities(row)
+        known_positive = row.get("count_available") is True and type(count) is int and count > 0
+        recorded_positive = row.get("native_occupied_lower_bound") is True
+        if (row.get("source_file") != "canonical_class_sessions"
+                or not (known_positive or recorded_positive) or not _identities(row)
                 or str(row.get("instructor") or "").strip().casefold() != instructor):
             continue
         try:
