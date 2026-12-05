@@ -9,6 +9,10 @@ const id=n=>'lw-offer-v2-'+String(n).repeat(64);
 const offer=(n,start)=>({offerId:id(n),course:'BLS',location:'Fixture room',
  startsAt:iso(start),endsAt:iso(start+7200000),amountCents:7500,seatCount:1});
 const paths=['/offers.json','/landerware-sessions.ics','/go/live-offers'];
+const readBody=async (response,path)=>{
+ const body=await response.text();
+ return path.endsWith('.ics')?body.replace(/\r\n /g,''):body;
+};
 function setup({validUntil=iso(t+60000),offers=[offer(1,t),offer(2,t+1800000)]}={}){
  const run=createScopedOfferFeed({origin,clock:()=>t,readSnapshot:async()=>({
   revision:4,observedAt:iso(t-60000),validUntil,offers
@@ -20,8 +24,7 @@ test('a just-started offer disappears across all feeds without dropping the next
  for(const path of paths){
   const r=await request(path);assert.equal(r.status,200,path);
   assert.equal(r.headers.get('x-landerware-revision'),'4');
-  const body=await r.text();
-  const clean=path.endsWith('.ics')?body.replace(/\r\n /g,''):body;
+  const clean=await readBody(r,path);
   assert.equal(clean.includes(id(1)),false);
   assert.equal(clean.includes(origin+'/register/?session='+id(2)),true);
  }
@@ -42,7 +45,7 @@ test('all three feeds withdraw a fresh-looking snapshot when authority changes',
  for(const path of paths){
    const current=await run(new Request(origin+path));
    assert.equal(current.status,200);
-   assert.ok((await current.text()).includes(id(2)));
+   assert.ok((await readBody(current,path)).includes(origin+'/register/?session='+id(2)),path);
  }
  sourceRevision=5; // Newly committed capacity change, publication hasn't caught up.
  for(const path of paths){
@@ -55,8 +58,8 @@ test('all three feeds withdraw a fresh-looking snapshot when authority changes',
  for(const path of paths){
    const current=await run(new Request(origin+path));
    assert.equal(current.headers.get('x-landerware-revision'),'5');
-   const body=await current.text();
-   assert.ok(body.includes(id(3)));assert.ok(!body.includes(id(2)));
+   const body=await readBody(current,path);
+   assert.ok(body.includes(origin+'/register/?session='+id(3)),path);assert.ok(!body.includes(id(2)),path);
  }
  assert.deepEqual(trace,Array.from({length:9},()=>['snapshot','revision']).flat());
 });
