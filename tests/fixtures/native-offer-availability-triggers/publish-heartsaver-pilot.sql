@@ -82,7 +82,7 @@ begin
        and h.occupied && tstzrange(p_start,v_cleanup_end,'[)')) then return null; end if;
    select coalesce(sum(quantity),0)::integer into v_held from lw_offer_events.offer_hold where offer_id=v_id and state='held';
    if v_held>=v_capacity then return null; end if;
-   v_url:='https://www.910cpr.com/register/?offer='||v_id;
+   v_url:='https://www.910cpr.com/register/?session='||v_id;
    v_date:=to_char(p_start at time zone 'America/New_York','YYYY-MM-DD');
    v_time:=to_char(p_start at time zone 'America/New_York','HH24:MI');
    -- Keep field contents deterministic and non-sensitive.
