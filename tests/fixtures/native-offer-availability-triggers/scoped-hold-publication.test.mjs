@@ -41,14 +41,14 @@ test('holding one offer only suppresses its conflicting shared links until recon
      }
      return candidate;
    },
-   readOfferRevision:async()=>Number(await query(`select case when published_revision>=canonical_revision
-     and valid_until>statement_timestamp() and observed_at is not null then source_revision else -1 end
-     from lw_offer_events.publication where singleton`)),
+   readOfferRevision:()=>query('select lw_offer_events.read_scoped_offer_revision()'),
    checkout:async req=>{
      const row=await query('select lw_offer_events.lookup_published_offer_checkout($1)',[new URL(req.url).searchParams.get('offer')]);
      return new Response(JSON.stringify(row),{status:row?200:409});
    }
  });
+ assert.equal(await query("select has_function_privilege('anon', 'lw_offer_events.read_scoped_offer_revision()', 'EXECUTE')"),false);
+ assert.equal(await query('select lw_offer_events.read_scoped_offer_revision()'),0);
  const paths=['/offers.json','/landerware-sessions.ics','/go/live-offers'];
  const get=p=>stage(new Request(origin+p));
  const link=n=>origin+'/register/?session='+id(n);
@@ -96,6 +96,7 @@ test('holding one offer only suppresses its conflicting shared links until recon
  changeAfterRead=true;
  const raced=await get('/go/live-offers');
  assert.equal(raced.status,503); // stale response must stop before delivery
+ assert.equal(await query('select lw_offer_events.read_scoped_offer_revision()'),null);
  assert.deepEqual(await raced.json(),{error:'availability_temporarily_unverified'});
  assert.equal(await quote(6),null); // unrelated canonical updates still require rebuild
  } finally {await db.close()}
