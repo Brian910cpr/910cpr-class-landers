@@ -253,6 +253,8 @@ def parse_ical_events(text: str) -> list[dict[str, Any]]:
         if not parsed:
             continue
         name, params, value = parsed
+        if name in {"DTSTART", "DTEND"} and name in current["raw_properties"]:
+            current["_ambiguous_timing"] = True
         current["raw_properties"][name] = {"params": params, "value": value}
         if name in {"SUMMARY", "DESCRIPTION", "LOCATION", "UID", "URL", "STATUS", "DTSTAMP", "LAST-MODIFIED"}:
             current[name.lower().replace("-", "_")] = ical_unescape(value)
@@ -260,6 +262,31 @@ def parse_ical_events(text: str) -> list[dict[str, Any]]:
             current[name.lower()] = parse_ical_datetime(value, params)
             current[f"{name.lower()}_raw"] = value
             current[f"{name.lower()}_params"] = params
+    return events
+
+
+def require_publisher_ical_events(text: str) -> list[dict[str, Any]]:
+    """Reject missing or unverifiable coverage before changing published inventory."""
+    calendar = text.lstrip("\ufeff")
+    lines = [line for line in unfold_ical_lines(calendar) if line.strip()]
+    if (not lines or lines[0] != "BEGIN:VCALENDAR" or lines[-1] != "END:VCALENDAR"
+            or lines.count("BEGIN:VCALENDAR") != 1 or lines.count("END:VCALENDAR") != 1):
+        raise ValueError("Enrollware iCal unavailable: invalid or incomplete VCALENDAR")
+    events = parse_ical_events(calendar)
+    if (lines.count("BEGIN:VEVENT") != len(events)
+            or lines.count("END:VEVENT") != len(events)):
+        raise ValueError("Enrollware iCal unavailable: incomplete VEVENT")
+    if not events:
+        # Empty does not distinguish a genuinely empty feed from revoked account coverage.
+        raise ValueError("Enrollware iCal coverage unverified: no events")
+    if any(not event.get("dtstart") for event in events):
+        # Even with healthy rows present, silently dropping one occupied interval
+        # can expose false availability. Do not echo raw event data in logs.
+        raise ValueError("Enrollware iCal coverage unverified: event has no usable start")
+    if any(event.get("_ambiguous_timing") for event in events):
+        raise ValueError("Enrollware iCal coverage unverified: duplicate event timing")
+    if any("DTEND" in event["raw_properties"] and not event.get("dtend") for event in events):
+        raise ValueError("Enrollware iCal coverage unverified: event has invalid explicit end")
     return events
 
 
@@ -617,7 +644,7 @@ def build_sessions_from_enrollware_ical(
     previous_by_id = previous_sessions_by_id(output_path)
     now_iso = datetime.now(TZ).isoformat()
     text = fetch_ical_text(ical_url)
-    events = parse_ical_events(text)
+    events = require_publisher_ical_events(text)
     sessions: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     unmapped_rows: list[dict[str, Any]] = []

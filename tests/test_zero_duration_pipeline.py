@@ -108,8 +108,12 @@ class ZeroDurationPipelineTests(unittest.TestCase):
             output = root / "sessions.json"
             original = '{"sessions": []}'
             output.write_text(original)
-            event = {**FIXTURES[0], "summary": "Unmapped course", "dtstart": "2099-01-01T10:00:00-05:00", "dtend": "2099-01-01T10:00:00-05:00"}
-            with patch.object(ingest, "fetch_ical_text", return_value=""), patch.object(ingest, "parse_ical_events", return_value=[event]):
+            calendar = "\r\n".join((
+                "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:fixture-unmapped-future",
+                "SUMMARY:Unmapped course", "DTSTART:20990101T150000Z", "DTEND:20990101T150000Z",
+                "END:VEVENT", "END:VCALENDAR", "",
+            ))
+            with patch.object(ingest, "fetch_ical_text", return_value=calendar):
                 with self.assertRaisesRegex(ValueError, "Unresolved occupied duration.*publication blocked"):
                     ingest.build_sessions_from_enrollware_ical(repo_root=root, ical_url="unused", output_path=output, audit_dir=root / "audit", course_map=self.course_map)
             self.assertEqual(original, output.read_text())

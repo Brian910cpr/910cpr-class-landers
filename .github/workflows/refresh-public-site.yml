@@ -68,6 +68,9 @@ jobs:
       - name: Test zero-duration occupancy pipeline
         run: python -m unittest tests.test_zero_duration_pipeline tests.test_enrollware_ical_import
 
+      - name: Test Enrollware calendar outage boundary
+        run: python -m tests.ew_ical_outage_fixture --require-safe
+
       - name: Test publication renewal margin
         shell: pwsh
         run: python -m unittest discover -s tests -p "test_public_refresh_renewal.py"
@@ -86,7 +89,10 @@ jobs:
           import urllib.request
           from pathlib import Path
 
-          from scripts.build_sessions_current import DEFAULT_ENROLLWARE_ICAL_URL, ENROLLWARE_ICAL_USER_AGENT
+          from scripts.build_sessions_current import (
+              DEFAULT_ENROLLWARE_ICAL_URL, ENROLLWARE_ICAL_USER_AGENT,
+              decode_ical_bytes, require_publisher_ical_events,
+          )
 
           hash_path = Path("data/state_public/enrollware_ical_hash.txt")
           previous_hash = hash_path.read_text(encoding="utf-8").strip() if hash_path.exists() else ""
@@ -94,6 +100,7 @@ jobs:
           request = urllib.request.Request(url, headers={"User-Agent": ENROLLWARE_ICAL_USER_AGENT})
           with urllib.request.urlopen(request, timeout=60) as response:
               body = response.read()
+          require_publisher_ical_events(decode_ical_bytes(body))
           text = body.decode("utf-8", errors="replace")
           stable_lines = []
           for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
