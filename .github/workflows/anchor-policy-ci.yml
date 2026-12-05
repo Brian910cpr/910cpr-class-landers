@@ -90,6 +90,7 @@ on:
       - 'tests/test_layered_*.py'
       - 'tests/canonical_demand_endpoint.test.cjs'
       - 'tests/helpers/canonical_demand_endpoint.cjs'
+      - 'tests/test_family_publication_coverage.py'
       - 'supabase/functions/canonical-scheduling-demand/**'
       - '.github/workflows/anchor-policy-ci.yml'
 
