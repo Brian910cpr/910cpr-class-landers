@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
 import {runForwardedSandbox} from './run-forwarded-sandbox.mjs';
 
 const env={LW_STRIPE_CLI_BINARY:'/fixture/stripe',LW_STRIPE_CLI_HOME:'/fixture/no-live-keys',
@@ -9,7 +10,7 @@ const env={LW_STRIPE_CLI_BINARY:'/fixture/stripe',LW_STRIPE_CLI_HOME:'/fixture/n
  LW_STRIPE_FORWARD:'1',LW_STRIPE_FORWARD_PORT:'42731',STRIPE_API_KEY:'sk_live_MustNotRead',
  LW_REGISTER_SOURCE:'/fixture/register.html'};
 const returned=data=>({stdout:JSON.stringify(data)});
-const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false}={})=>{
+const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false,proof='pass'}={})=>{
  const steps=[];let listener;
  const execute=async (bin,args,o)=>{
    steps.push(args);
@@ -23,7 +24,7 @@ const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false}={
    const child=new EventEmitter();
    child.exitCode=null;
    child.kill=()=>{child.exitCode=-18;steps.push('closed');};
-   child.stdout=new EventEmitter();
+   child.stdout=new PassThrough();
    child.stderr=new EventEmitter();
    if(bin===env.LW_STRIPE_CLI_BINARY){
      listener=child;
@@ -41,7 +42,12 @@ const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false}={
        if(dropListener){
          listener.exitCode=1;
          listener.emit('exit',1);
-       }else{child.exitCode=exit;child.emit('exit',exit);}
+       }else{
+         const name='calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster';
+         child.stdout.end(proof==='pass'?'ok 1 - '+name+'\n':proof==='skip'?'ok 1 - '+name+' # SKIP no profile\n':'ok 1 - rehearse-installed-finalizer.mjs\n');
+         child.exitCode=exit;
+         child.emit('close',exit);
+       }
      });
    }
    return child;
@@ -69,4 +75,10 @@ test('a disconnected listener stops the running rehearsal without waiting for pa
  const f=fixture({dropListener:true});
  await assert.rejects(runForwardedSandbox(env,f),{message:'sandbox_listener_exited'});
  assert.deepEqual(f.steps.slice(-2),['closed','closed']);
+});
+
+for(const proof of ['unmatched','skip']) test(`exit zero with ${proof} does not prove a Stripe delivery`,async()=>{
+ const f=fixture({proof});
+ await assert.rejects(runForwardedSandbox(env,f),/named proof 0/);
+ assert.equal(f.steps.at(-1),'closed');
 });

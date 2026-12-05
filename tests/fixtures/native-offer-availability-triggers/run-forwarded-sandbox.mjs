@@ -2,12 +2,14 @@
 // runner as children of this one process so they share a loopback namespace.
 import {spawn,execFile} from 'node:child_process';
 import {once} from 'node:events';
+import {createInterface} from 'node:readline';
 import {promisify} from 'node:util';
 import {isAbsolute} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const exec=promisify(execFile);
 const validAccount=/^acct_[A-Za-z0-9]+$/;
+const proofName='calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster';
 const fixture='rehearse-installed-finalizer.mjs';
 
 export async function runForwardedSandbox(env=process.env,{execute=exec,launch=spawn}={}) {
@@ -74,10 +76,19 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
      LW_VERIFIED_FINALIZER_SQL:env.LW_VERIFIED_FINALIZER_SQL,LW_STRIPE_TEST_URL_FILE:env.LW_STRIPE_TEST_URL_FILE,
      LW_STRIPE_FORWARD_PORT:String(port),LW_STRIPE_FORWARD_SECRET:secret};
    if(env.LW_REGISTER_SOURCE)fixtureEnv.LW_REGISTER_SOURCE=env.LW_REGISTER_SOURCE;
-   child=launch(process.execPath,['--test','--test-name-pattern','calendar publishes the same selectable Heartsaver offer',fixture],
-     {env:fixtureEnv,stdio:['ignore','inherit','inherit']});
-   const [code]=await whileListening(once(child,'exit'));
-   if(code!==0)throw Error('forwarded_sandbox_fixture_did_not_pass (completion notices '+completedEvents+', loopback attempts '+deliveryAttempts+')');
+   child=launch(process.execPath,['--test','--test-reporter=tap','--test-name-pattern','^'+proofName+'$',fixture],
+     {env:fixtureEnv,stdio:['ignore','pipe','inherit']});
+   const proof=createInterface({input:child.stdout,crlfDelay:Infinity});
+   let proofCount=0;
+   proof.on('line',line=>{
+     if(/^ok [0-9]+ - /.test(line)&&line.replace(/^ok [0-9]+ - /,'')===proofName)proofCount++;
+   });
+   try{
+     // Exit 0 is insufficient: Node can succeed when the filter runs no tests.
+     // Wait for close so the final TAP line is read before interpreting status.
+     const [code]=await whileListening(once(child,'close'));
+     if(code!==0||proofCount!==1)throw Error('forwarded_sandbox_fixture_did_not_pass (completion notices '+completedEvents+', loopback attempts '+deliveryAttempts+', named proof '+proofCount+')');
+   }finally{proof.close();}
  } finally {
    clearTimeout(timer);
    if(child&&child.exitCode===null)child.kill();
