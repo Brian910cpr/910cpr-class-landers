@@ -191,6 +191,16 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  // Stale renderer cannot publish a plausible looking but unclaimable URL.
  assert.equal((await db.query(sql,[Number(rev)-1,...args.slice(1)])).rows[0].offer,null);
  assert.equal((await db.query(sql,[rev,privateStart,...args.slice(2)])).rows[0].offer,null);
+ // A same-location room that fits the class must never be sold as Room B.
+ await db.query('insert into public.resources values($1,$2,8,true)',[uuid(211),uuid(14)]);
+ assert.equal((await db.query(sql,args)).rows[0].offer,null,'no room binding');
+ await db.query(`insert into lw_offer_events.heartsaver_pilot_room_binding
+   values ('brian-shipyard-b.v1',$1,$2,'fixture-only reviewed room',clock_timestamp()+interval '1 hour')`,[uuid(14),uuid(31+n)]);
+ assert.equal((await db.query(sql,args)).rows[0].offer,null,'future room review');
+ await db.exec("update lw_offer_events.heartsaver_pilot_room_binding set reviewed_at=clock_timestamp()");
+ assert.equal((await db.query(sql,[...args.slice(0,4),uuid(211)])).rows[0].offer,null,'wrong room even with enough capacity');
+ assert.equal((await db.query("select has_table_privilege('service_role','lw_offer_events.heartsaver_pilot_room_binding','UPDATE') as allowed")).rows[0].allowed,false);
+ assert.equal((await db.query("select has_table_privilege('anon','lw_offer_events.heartsaver_pilot_room_binding','SELECT') as allowed")).rows[0].allowed,false);
  const offered=(await db.query(sql,args)).rows[0].offer;
  assert.match(offered,/^lw-offer-v2-[0-9a-f]{64}$/);
  const bundle=(await db.query('select web,csv,calendar from lw_offer_events.fresh_publication')).rows[0];
