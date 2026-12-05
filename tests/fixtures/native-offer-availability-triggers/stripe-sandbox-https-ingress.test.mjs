@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
 import {receiveSandboxDelivery as run} from './stripe-sandbox-https-ingress.mjs';
 const now=1796420000000,t=String(now/1000),order='ac611111-2222-3333-4444-555555555555',id='cs_test_Fixture',
  secret='whsec_fixture_only_123456',url='https://staging.example.test/webhooks/stripe/sandbox-delivery';
@@ -38,4 +40,26 @@ test('missing, expired, or overly long run approval windows never acknowledge',a
   assert.equal((await run(req(),{...env,STRIPE_SANDBOX_EXPIRES_MS:deadline},now)).status,503);
  }
  assert.equal(rows.size,0);
+});
+
+test('failed receipt writes are retried and never acknowledge before SQLite stores the event',async()=>{
+ const {env}=testbed(), db=new DatabaseSync(':memory:');
+ try {
+  db.exec(readFileSync(new URL('./stripe-sandbox-https-receipts.sql',import.meta.url),'utf8'));
+  let writes=0;
+  env.RECEIPTS={prepare(sql){return {bind(...args){return {run(){
+   if(++writes===1)throw Error('temporary storage failure');
+   if(writes===2)return {success:false};
+   db.prepare(sql).run(...args);
+   return {success:true};
+  }}}}}};
+  const send=async()=>run(req(),env,now);
+  assert.equal((await send()).status,503);
+  assert.equal((await send()).status,503);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stripe_sandbox_receipt').get().n,0);
+  assert.equal((await send()).status,200);
+  assert.equal((await send()).status,200);
+  const rows=db.prepare('SELECT event_id,session_id,order_id,amount_cents FROM stripe_sandbox_receipt').all();
+  assert.deepEqual(rows.map(Object.values),[[evt.id,id,order,19000]]);
+ } finally {db.close();}
 });
