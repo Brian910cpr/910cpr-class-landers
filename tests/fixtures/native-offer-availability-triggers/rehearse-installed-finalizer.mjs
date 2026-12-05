@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
+import {receiveSandboxDelivery} from './stripe-sandbox-https-ingress.mjs';
+import {settleSandboxIngressReceipt} from './settle-sandbox-ingress-receipt.mjs';
 import {stripTypeScriptTypes} from 'node:module';
 import {overlaySource,createHostedOfferCallback} from './hosted-offer-overlay.mjs';
 import {createStagingOfferHandler} from './hosted-offer-staging-bindings.mjs';
@@ -809,4 +812,56 @@ test('installed finalizer seats two and retains the retail promo on its chosen s
  assert.deepEqual((await db.query("select subtotal,discount,total from public.landerware_public_orders where id=$1",[id])).rows,[{subtotal:15000,discount:937,total}]);
  assert.deepEqual((await db.query("select email,unit_amount,discount from public.landerware_public_order_students where order_id=$1 order by email",[id])).rows,
   [{email:roster[0].email,unit_amount:7500,discount:0},{email:roster[1].email,unit_amount:7500,discount:937}]);
+});
+
+test('signed Sandbox receipt seats two Heartsaver students once through the installed finalizer',async()=>{
+ const n=95, orderId=uuid(n), account='acct_ReceiptFixture';
+ await db.exec(`
+  insert into public.courses values ('23dfcfa7-4224-46ed-8d45-64d43d5425db','aha-heartsaver-fa-cpr-aed','native_heartsaver_209809_draft','AHA Heartsaver First Aid CPR AED') on conflict (id) do nothing;
+  create table if not exists public.instructor_qualifications(id uuid primary key,instructor_id uuid);
+  create table if not exists public.native_heartsaver_full_course_policy(public_course_id text,course_id uuid,profile_key text,scope_id text,max_students integer,unit_amount integer,source_qualification_id uuid,enabled boolean,verified boolean,publication_enabled boolean,instruction_minutes integer,cleanup_minutes integer);
+  create or replace function public.native_heartsaver_full_course_ready(text,timestamptz) returns boolean language sql as $$select $1='209809' and $2>now()$$;
+ `);
+ await db.query('insert into public.instructor_qualifications values($1,$2)',[uuid(295),uuid(20+n)]);
+ await db.exec("delete from public.native_heartsaver_full_course_policy where public_course_id='209809'");
+ await db.query(`insert into public.native_heartsaver_full_course_policy values
+  ('209809','23dfcfa7-4224-46ed-8d45-64d43d5425db','native_heartsaver_209809_draft','brian-shipyard-b.v1',4,9500,$1,true,true,true,120,30)`,[uuid(295)]);
+ const s={...(await setup(n,2,true)),livemode:false};
+ const now=Date.now(), stamp=Math.floor(now/1000), secret='whsec_fixture_seating_95';
+ const payload=JSON.stringify({id:'evt_ReceiptProof95',account,livemode:false,type:'checkout.session.completed',data:{object:s}});
+ const header='t='+stamp+',v1='+createHmac('sha256',secret).update(stamp+'.'+payload).digest('hex');
+ const ingress=()=>new Request('https://fixture.example.test/webhooks/stripe/sandbox-delivery',
+   {method:'POST',headers:{'stripe-signature':header},body:payload});
+ const receiptDb=new DatabaseSync(':memory:');
+ try{
+  receiptDb.exec(await readFile(new URL('./stripe-sandbox-https-receipts.sql',import.meta.url),'utf8'));
+  const env={STRIPE_SANDBOX_ENABLED:'true',STRIPE_SANDBOX_EXPIRES_MS:String(now+900000),
+   STRIPE_SANDBOX_SIGNING_SECRET:secret,STRIPE_SANDBOX_SESSION:s.id,STRIPE_SANDBOX_ORDER:orderId,
+   STRIPE_SANDBOX_ACCOUNT:account,STRIPE_SANDBOX_AMOUNT:'19000',RECEIPTS:{
+    prepare:sql=>({bind:(...args)=>({run:()=>{receiptDb.prepare(sql).run(...args);return {success:true};}})})
+   }};
+  let reads=0;
+  const tick=()=>settleSandboxIngressReceipt({
+   expected:{livemode:false,checkoutId:s.id,orderId,amountCents:19000},
+   loadReceipts:async ({sessionId,orderId,limit})=>receiptDb.prepare(
+    'SELECT event_id,session_id,order_id,amount_cents FROM stripe_sandbox_receipt WHERE session_id=? AND order_id=? LIMIT ?'
+   ).all(sessionId,orderId,limit),
+   verifyAndFinalize:id=>reportOfferPayment(id,{
+    stripe:{retrieve:async key=>{assert.equal(key,s.id);reads++;return s;}},
+    loadHeldOrder:async key=>(await db.query("select to_jsonb(h) v from lw_offer_events.offer_hold h where id=$1",[key])).rows[0]?.v,
+    applyPaid:proof=>settle(n,proof.providerEvidence)
+   })
+  });
+  const roster=async()=>(await db.query('select count(*)::integer n from public.registrations r join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1',[offer(n)])).rows[0].n;
+  assert.deepEqual(await tick(),{status:'awaiting_delivery'});
+  assert.equal(reads,0);assert.equal(await roster(),0);
+  for(let i=0;i<2;i++){
+   assert.equal((await receiveSandboxDelivery(ingress(),env,now)).status,200);
+   assert.deepEqual(await tick(),{status:'confirmed'});
+   assert.equal(await roster(),2);
+  }
+  assert.equal(receiptDb.prepare('select count(*) n from stripe_sandbox_receipt').get().n,1);
+  assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offer(n)])).rows[0].n,1);
+  assert.equal((await db.query("select count(*)::integer n from public.landerware_messages where idempotency_key like $1 and delivery_status='pending'",['public-order-paid:'+orderId+':%'])).rows[0].n,2);
+ }finally{receiptDb.close();}
 });
