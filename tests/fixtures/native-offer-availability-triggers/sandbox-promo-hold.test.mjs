@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createOfferCheckoutTransport} from './offer-checkout-transport.mjs';
 import {PGlite} from '@electric-sql/pglite';
 const offer='lw-offer-v2-'+'a'.repeat(64),id='ee88f143-7a29-4ceb-aa8d-3ba8db50fef9',other='0b64346c-4335-4cd9-bb47-839fe07d4c4c';
 test('real fixture hold and selected promo seats commit atomically with exact replay',async()=>{
@@ -23,6 +24,47 @@ test('real fixture hold and selected promo seats commit atomically with exact re
  await assert.rejects(reviewed(19000),/calendar_offer_price_changed/);
  const {rows:[failed]}=await db.query('select (select count(*)::int from lw_offer_events.offer_hold) holds,(select count(*)::int from lw_offer_events.sandbox_promo_redemption) uses');
  assert.deepEqual(failed,{holds:0,uses:0});
+ // Run the staging HTTP path against the same transactional calendar DB.
+ const siteOrigin='https://staging.example.test';
+ let stripeCalls=0;
+ const never=async()=>{throw Error('unexpected_adapter');};
+ const {handle}=createOfferCheckoutTransport({siteOrigin,
+   lookupPublishedOffer:never,admitRequest:async()=>true,claimIntake:never,
+   claimPromoIntake:async body=>{
+     if(body.promo.code!=='ExamplePromo')throw Error('promo_not_available');
+     const {rows:[hold]}=await db.query(`select id,final_cents from
+       lw_offer_events.claim_sandbox_retail_promo_hold_reviewed($1,$2,$3,$4,'g','r',$5::integer[],$6)`,
+       [body.intentId,body.offerId,body.students.length,body.seenUnitCents,body.promo.studentIndexes,body.promo.reviewedTotalCents]);
+     return {orderId:hold.id,finalCents:hold.final_cents};
+   },
+   beginCreation:async id=>(await db.query('select * from lw_offer_events.offer_hold where id=$1',[id])).rows[0],
+   bindCheckout:async (id,session)=>(await db.query(`update lw_offer_events.offer_hold set checkout_id=$2
+      where id=$1 and (checkout_id is null or checkout_id=$2) returning id`,[id,session])).rows[0]?.id===id,
+   stripe:{mode:'test',retrieve:never,create:async (params,key)=>{
+     stripeCalls++;
+     assert.equal(key,'calendar-offer:'+id);
+     assert.equal(params.get('line_items[0][price_data][unit_amount]'),'17813');
+     assert.ok(![...params.values()].includes('ExamplePromo'));
+     return {id:'cs_test_RealSql',livemode:false,mode:'payment',currency:'usd',amount_total:17813,
+      payment_status:'unpaid',status:'open',client_reference_id:id,
+      metadata:{landerware_offer_order_id:id,landerware_order_id:id},url:'https://checkout.stripe.com/c/pay/cs_test_RealSql'};
+   }},loadHeldOrder:never,applyPaid:never,verifyWebhook:never});
+ const request=reviewedTotalCents=>new Request(siteOrigin+'/api/offer-checkout/',{
+   method:'POST',headers:{origin:siteOrigin,'content-type':'application/json'},
+   body:JSON.stringify({offerId:offer,intentId:id,seenUnitCents:9500,payerEmail:'fixture@example.test',
+    students:[{firstName:'Test',lastName:'One',email:'one@example.test'},{firstName:'Test',lastName:'Two',email:'two@example.test'}],
+    promo:{code:'ExamplePromo',studentIndexes:[1],reviewedTotalCents}})
+ });
+ const stale=await handle(request(19000));
+ assert.equal(stale.status,409);
+ assert.equal((await stale.json()).code,'offer_price_changed');
+ assert.equal(stripeCalls,0);
+ assert.deepEqual((await db.query('select (select count(*)::int from lw_offer_events.offer_hold) holds,(select count(*)::int from lw_offer_events.sandbox_promo_redemption) uses')).rows[0],{holds:0,uses:0});
+ const accepted=await handle(request(17813));
+ assert.equal(accepted.status,200);
+ assert.equal((await accepted.json()).checkoutUrl,'https://checkout.stripe.com/c/pay/cs_test_RealSql');
+ assert.equal(stripeCalls,1);
+ assert.equal((await db.query('select checkout_id from lw_offer_events.offer_hold where id=$1',[id])).rows[0].checkout_id,'cs_test_RealSql');
  assert.equal(await reviewed(17813),17813);
  await assert.rejects(reviewed(19000),/calendar_offer_price_changed/);
  assert.equal(await reviewed(17813),17813);
