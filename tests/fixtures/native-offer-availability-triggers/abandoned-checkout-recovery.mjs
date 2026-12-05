@@ -25,7 +25,7 @@ function exactLink(selection,available,now){
    const url=new URL(available.registrationUrl);
    const session=url.searchParams.get('session')??'';
    if(url.origin!==SITE||url.pathname!=='/register/'||url.username||url.password||url.hash||url.searchParams.size!==1||
-      (!OFFER.test(session)&&!NAT.test(session)))return null;
+      (!OFFER.test(session)&&!NAT.test(session))||session!==available.publicSessionId)return null;
    return url.href;
  }catch{return null;}
 }
