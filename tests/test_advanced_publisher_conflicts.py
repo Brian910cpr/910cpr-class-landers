@@ -1,4 +1,5 @@
 import unittest
+from scripts.block_start_time_selector import native_occupied_lower_bound
 from scripts.layered_publication_adapter import publish
 from scripts.layered_selector_adapter import aware
 
@@ -45,6 +46,21 @@ class AdvancedPublisherTests(unittest.TestCase):
         for row in (canonical("winner", count=0), canonical("winner", available=False),
                     dict(canonical("winner"), source_file="legacy")):
             self.assertEqual(project([self.pals], [row])["offers"], [self.pals])
+
+    def test_native_manual_seat_counts_as_occupancy_even_if_external_total_unknown(self):
+        snapshot = dict(source="manual", registration_backend="landerware",
+                        canonical_recorded_registration_count=1)
+        self.assertTrue(native_occupied_lower_bound(snapshot))
+        row = dict(canonical("winner", count=None, available=False),
+                   native_occupied_lower_bound=native_occupied_lower_bound(snapshot))
+        self.assertEqual(project([self.pals], [row])["offers"], [])
+        self.assertEqual(project([self.acls], [row])["offers"], [self.acls])
+        self.assertIsNone(row["active_registration_count"])
+        self.assertFalse(row["count_available"])
+        for change in ({"registration_backend":"enrollware"}, {"source":"import"},
+                       {"canonical_recorded_registration_count":0},
+                       {"canonical_recorded_registration_count":True}):
+            self.assertFalse(native_occupied_lower_bound(dict(snapshot, **change)))
 
     def test_two_verified_collisions_flag_neither_erased(self):
         result = project([self.pals, self.acls], [*self.sources, canonical("legacy-a")])
