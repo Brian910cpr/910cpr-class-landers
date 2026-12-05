@@ -198,6 +198,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertEqual({o['startTime'] for o in choices},expected)
         self.assertTrue(all(o['scheduleRole']=='open_day' for o in choices))
         self.assertNotIn('anchored_day_requires_attached_offer',result['rejectionReasonCounts'])
+        self.assertFalse(result['windowGenerationReasonCounts'])
         # A real private seat, in contrast, retains only the engine's legal bookends.
         self.sources=[dict(self.sources[1],kind='paid',gravity_disposition='candidate',
                            course_id='329495',visibility='private')]
@@ -208,6 +209,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertEqual({o['startTime'] for o in result['offers'] if o['courseId']=='210549'},
                          {'11:00','13:00'})
         self.assertFalse(any(o['offerType']=='seated_class' for o in result['offers']))
+        self.assertEqual(result['windowGenerationReasonCounts'], {'anchored_day_requires_attached_offer': 1})
 
     def test_strict_rehearsal_hard_only_shell_and_hold_do_not_create_day_gravity(self):
         self.windows=[]; self.coverage=[]; self.sources=[]
@@ -682,7 +684,8 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(any(o.get('scheduleRole')=='open_day' and o.get('instructor')=='Brian Ennis' for o in day))
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o.get('instructor')=='Michelle' for o in day))
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o['date']=='2026-10-12' for o in payload['offers']))
-        self.assertIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
+        self.assertGreater(payload['windowGenerationReasonCounts'].get('anchored_day_requires_attached_offer', 0), 0)
+        self.assertNotIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
 
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')

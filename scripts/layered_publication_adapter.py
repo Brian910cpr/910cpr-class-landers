@@ -202,6 +202,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     catalog = {str(c["course_id"]): c for c in courses}
     origins = {str(w.get("source_availability_window", i)): w for i, w in enumerate(windows)}
     accepted, rejected = [], []
+    window_generation_reasons = Counter()
     def diagnostic(candidate):
         row = encode(candidate)
         start = aware(candidate["start"])
@@ -211,6 +212,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             courseName=course.get("clean_course_name") or course.get("short_title") or candidate["course"])
         return row
     for report in calculation["reports"]:
+        window_generation_reasons.update(report.get("window_generation_reasons", {}))
         rejected.extend(diagnostic(candidate) for candidate in report["rejected"])
         for candidate in report["accepted"]:
             course = catalog[candidate["course"]]
@@ -388,6 +390,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         whole_block_presented_as_class=False, availability_source_used="explicit_layered_coverage",
         availability_fallback_used=False, horizonDays=0, minimumLeadHours=0,
         rejectedCourseStartTimes=rejected, rejectionReasonCounts=dict(Counter(reason for row in rejected for reason in row.get("reasons",[]))),
+        windowGenerationReasonCounts=dict(window_generation_reasons),
         reconciliationIssues=calculation["issues"], layeredDiagnostics=encode(calculation),
         proof=dict(whole_block_presented_as_class=False, availability_windows_are_not_rendered_as_class_times=True))
     _rebuild_dates(payload,unique)

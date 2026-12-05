@@ -241,6 +241,7 @@ def run(fixture):
     if grid is not None and (not isinstance(grid, int) or grid <= 0 or 60 % grid):
         raise ValueError('invalid slot grid')
     candidates, edges, free_intervals = [], [], []
+    window_generation_reasons = Counter()
     def candidate(course, start, instructor, location, origin):
         candidates.append({"id": "candidate-" + str(len(candidates) + 1), "course": course,
                            "family": courses[course]["family"], "start": start,
@@ -272,6 +273,12 @@ def run(fixture):
                     and (not layered_windows or policy.get('shared_room_edges')
                          or (b['start'] < we and b['end'] > ws))]
         if relevant:
+            # Record the generation decision separately from rejected starts.
+            # A physically free interval on an anchored instructor's day does
+            # not enter the ordinary free-grid scan; no fictitious candidates.
+            if (any(b['instructor'] == instructor for b in relevant)
+                    and resource_availability[index]['free']):
+                window_generation_reasons['anchored_day_requires_attached_offer'] += 1
             for block in relevant:
                 for side in ("left", "right"):
                     edge = {"id": block["id"] + "-" + side, "block_id": block["id"],
@@ -426,6 +433,7 @@ def run(fixture):
             "ignored_sources": ignored, "normalized_occupancy": occupied, "blocks": blocks,
             "edges": edges, "merge_decisions": merge_decisions, "free_intervals": free_intervals, "candidates": candidates,
             "accepted": accepted, "rejected": rejected,
+            "window_generation_reasons": dict(window_generation_reasons),
             "counts": {"sources": len(sources), "occupied": len(occupied),
                        "blocks": len(blocks), "candidates": len(candidates), "public_offers": len(accepted),
                        "rejected": len(rejected)},
