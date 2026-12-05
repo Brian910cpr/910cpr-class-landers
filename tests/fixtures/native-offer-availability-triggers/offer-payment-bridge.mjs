@@ -39,8 +39,10 @@ export async function beginOfferPayment(orderId,{beginCreation,bindCheckout,stri
     await stripe.create(p,'calendar-offer:'+hold.id);
   let checkout;
   try { checkout=new URL(session?.url); } catch { throw Error('checkout_unavailable'); }
+  const linkedCheckoutId=/^\/[cg]\/pay\/(cs_(?:test|live)_[a-zA-Z0-9]+)\/?$/.exec(checkout.pathname)?.[1];
   if (!binding(hold,session) || session.status !== 'open' || session.payment_status !== 'unpaid' ||
-      checkout.origin!=='https://checkout.stripe.com' || checkout.username || checkout.password)
+      checkout.origin!=='https://checkout.stripe.com' || checkout.username || checkout.password ||
+      linkedCheckoutId!==session.id)
     throw Error('checkout_not_bound');
   if (!await bindCheckout(hold.id,session.id)) throw Error('checkout_not_bound');
   // Stripe's session lifetime is separate: the calendar must expire it at the
