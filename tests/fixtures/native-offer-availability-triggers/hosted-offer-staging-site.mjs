@@ -8,6 +8,8 @@ import {createSandboxPreviewReturn} from './sandbox-preview-return.mjs';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STRIPE_PATH=/^\/[cg]\/pay\/(cs_test_[A-Za-z0-9]{1,240})\/?$/;
 const COOKIE='__Host-lw_preview_receipt';
+// Readback has no power to extend the separate 15-minute calendar hold.
+const READBACK_MAX_AGE_SECONDS=20 * 60;
 const JSON_HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store',
  'referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow'};
 const response=(x,status,extra={})=>new Response(JSON.stringify(x),{status,headers:{...JSON_HEADERS,...extra}});
@@ -61,9 +63,9 @@ export function createHostedOfferStagingSite({origin,checkout,persistProof,looku
      const token=randomBytes(32).toString('hex'),digest=createHash('sha256').update(token,'ascii').digest('hex');
      // Transactional adapter must confirm the committed order-to-Checkout
      // binding before writing hash-only state. No such record means no redirect.
-     const accepted=await persistProof({intentId:body.intentId,checkoutId:match[1],mode:'test',digest,expiresAt:clock()+600000});
+     const accepted=await persistProof({intentId:body.intentId,checkoutId:match[1],mode:'test',digest,expiresAt:clock()+READBACK_MAX_AGE_SECONDS*1000});
      if(accepted!==true)return fail();
-     return response({checkoutUrl},200,{'set-cookie':COOKIE+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600'});
+     return response({checkoutUrl},200,{'set-cookie':COOKIE+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+READBACK_MAX_AGE_SECONDS});
    }catch{return fail();}
  };
 }

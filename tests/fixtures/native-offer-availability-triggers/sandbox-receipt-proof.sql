@@ -20,10 +20,11 @@ begin
   if p_order is null or coalesce(p_checkout,'') !~ '^cs_test_[A-Za-z0-9]{1,240}$'
     or coalesce(p_digest,'') !~ '^[0-9a-f]{64}$' or p_expires_at_ms is null then return false; end if;
   if p_expires_at_ms <= floor(extract(epoch from current_time_stamp)*1000)
-    or p_expires_at_ms > floor(extract(epoch from current_time_stamp + interval '11 minutes')*1000) then return false; end if;
+    or p_expires_at_ms > floor(extract(epoch from current_time_stamp + interval '21 minutes')*1000) then return false; end if;
   expires := pg_catalog.to_timestamp(p_expires_at_ms/1000.0);
   select * into h from lw_offer_events.offer_hold where id=p_order for update;
-  if not found or h.state<>'held' or h.checkout_id is distinct from p_checkout or h.expires_at<=current_time_stamp then return false; end if;
+  if not found or h.state<>'held' or h.checkout_id is distinct from p_checkout or h.expires_at<=current_time_stamp
+     or expires>h.expires_at+interval '6 minutes' then return false; end if;
   insert into lw_offer_events.sandbox_receipt_proof(token_digest,order_id,checkout_id,expires_at)
     values(p_digest,p_order,p_checkout,expires) on conflict(token_digest) do nothing;
   return found;

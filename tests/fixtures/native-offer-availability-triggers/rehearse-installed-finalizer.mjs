@@ -309,7 +309,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    const out=await stagedSite(req);
    if(req.method==='POST'&&out.ok){
      const cookie=out.headers.get('set-cookie');
-     assert.match(cookie??'',/^__Host-lw_preview_receipt=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+     assert.match(cookie??'',/^__Host-lw_preview_receipt=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=1200$/);
      returnCookie=cookie.split(';')[0];
    }
    return out;
@@ -394,12 +394,18 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const {createHash}=await import('node:crypto');
  const {createHostedOfferReceiptReader}=await import('./hosted-offer-receipt-reader.mjs');
  const receiptOrigin='https://receipt-preview.example.test';
- const receiptExpiry=Date.now()+600000;
+ const receiptBegin=Date.now(), receiptExpiry=receiptBegin+1200000;
  const receiptHash=createHash('sha256').update(readReceiptToken).digest('hex');
+ const holdDeadlineBefore=await scalar('select expires_at from lw_offer_events.offer_hold where id=$1',[intentId]);
+ assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
+   [intentId,checkoutId,'f'.repeat(64),receiptBegin+22*60000]),false);
+
  assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
    [intentId,'cs_live_NotTest',receiptHash,receiptExpiry]),false);
  assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
    [intentId,checkoutId,receiptHash,receiptExpiry]),true);
+ assert.deepEqual(await scalar('select expires_at from lw_offer_events.offer_hold where id=$1',[intentId]),holdDeadlineBefore);
+
  assert.equal(await scalar('select lw_offer_events.bind_sandbox_receipt_proof($1,$2,$3,$4)',
    [intentId,checkoutId,receiptHash,receiptExpiry]),false);
  const receiptReader=createHostedOfferReceiptReader({siteOrigin:receiptOrigin,lookup:digest=>
@@ -622,6 +628,11 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  await db.query("update public.registrations set status='registered' where id=$1",[firstSeat]);
  assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'confirmed'});
  assert.match(await (await stagedSite(paymentReturn)).text(),/Registration confirmed/);
+ const lateReceipt=clock=>createHostedOfferReceiptReader({siteOrigin:receiptOrigin,clock,
+   lookup:digest=>scalar('select lw_offer_events.read_sandbox_receipt_proof($1)',[digest])});
+ assert.deepEqual(await (await lateReceipt(()=>receiptBegin+12*60000)(receiptRequest)).json(),{status:'confirmed'});
+ assert.equal((await lateReceipt(()=>receiptExpiry+1)(receiptRequest)).status,404);
+
  if(capture) console.log('Captured Stripe $95 paid sandbox event: one isolated Heartsaver class, one roster seat, one confirmation record after authenticated loopback HTTP delivery and duplicate replay.');
 
 });
