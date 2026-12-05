@@ -198,7 +198,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </section>
 </main>
 <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
-<script src="/assets/group-calendar-picker.js?v=2"></script>
+<script src="/assets/group-calendar-picker.js?v=20261205-preference"></script>
 <script>
 (() => {
   'use strict';
@@ -252,6 +252,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       params.set('format',formats.querySelector('input:checked')?.value==='heartcode'?'heartcode':'book');
       params.set('setting',path.value==='bus'?'bus':'facility');
       if(currentQuote.groups>1)params.set('group_layout',layout);
+    }
+    for(const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','prospect_ref']) {
+      if(selected.has(key))params.set(key,selected.get(key).slice(0,100));
     }
     return '/group-training.html?'+params.toString()+'#request-form';
   };
