@@ -305,6 +305,7 @@ class LayeredAdapterTests(unittest.TestCase):
             self.at('00:00',1), lambda w:(self.at('08:00'),self.at('12:00',11)),
             lambda w,c:False, verified_demand_only=True, shared_room_edges=True)
         self.assertFalse(report['seated_offers'])
+        self.assertFalse(any(c['mode'] == 'existing_seated' for c in report['customer_options']))
         occupied = {row['id']: row for row in report['normalized_occupancy']}
         self.assertEqual(occupied['fixture-private-anchor']['start'], self.at('12:00'))
         self.assertEqual(occupied['fixture-private-anchor']['end'], self.at('13:00'))
@@ -315,6 +316,35 @@ class LayeredAdapterTests(unittest.TestCase):
             for left,right in [(self.at('12:00'),self.at('14:00')),
                                (self.at('22:00'),self.at('09:00',11))]:
                 self.assertTrue(candidate['end'] <= left or candidate['start'] >= right)
+
+    def test_strict_seated_projection_separates_eligibility_from_anchor_gravity(self):
+        self.policy['automatic_travel_buffers'] = False
+        base = dict(start=self.at('12:00'), end=self.at('13:00'), instructor='Brian',
+                    resource=self.policy['primary_resource'], location_resolution='location_resource_map',
+                    course_id='210549', kind='paid', count_available=True, active_registration_count=1,
+                    strict_canonical_commitment=True, gravity_disposition='candidate',
+                    source_event_id='fixture-anchor', external_class_id='fixture-shared')
+        def calculate(rows):
+            return build_shadow([self.window], rows, self.courses, self.policy, self.resources,
+                self.at('00:00',1), lambda w:(self.at('08:00'),self.at('18:00')),
+                lambda w,c:False, verified_demand_only=True, shared_room_edges=True)
+        for visibility, direct, expected in [('public',True,True), ('private',True,False),
+                ('unlisted',True,False), ('internal',True,False), ('public',False,False),
+                ('public',None,False), (None,True,False)]:
+            with self.subTest(visibility=visibility,direct=direct):
+                result = calculate([dict(base, visibility=visibility, public_direct_booking=direct)])
+                self.assertEqual(bool(result['seated_offers']),expected)
+                self.assertEqual(any(c['mode']=='existing_seated' for c in result['customer_options']),expected)
+                self.assertEqual(result['normalized_occupancy'][0]['kind'],'paid')
+                self.assertEqual(self.starts(result),{'11:00','13:00'})
+        public = dict(base, visibility='public', public_direct_booking=True)
+        mirror = dict(public, source_event_id='fixture-mirror', visibility='private',
+                      strict_canonical_commitment=False)
+        result = calculate([public,mirror])
+        self.assertFalse(result['seated_offers'])
+        self.assertEqual(self.starts(result),{'11:00','13:00'})
+        self.assertEqual(len(result['normalized_occupancy']),1)
+        self.assertFalse(calculate([dict(public, instructor_unassigned=True)])['seated_offers'])
 
     def test_missing_travel_fails_closed_not_no_travel_assumption(self):
         self.busy=[dict(start=self.at('09:00'),end=self.at('11:00'),instructor='Brian',

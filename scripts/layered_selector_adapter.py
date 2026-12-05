@@ -50,6 +50,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         # Strict rehearsal only: owner full-course +/- 24h rule; skills exempt.
         "full_course_repeat_gap_minutes": 1440 if verified_demand_only else 0,
         "directional_travel_on_relevant_side": verified_demand_only,
+        "require_verified_seated_projection": verified_demand_only,
         "travel_minutes": {}, "instructor_family_eligibility": {},
         "automatic_travel_buffers": policy.get("automatic_travel_buffers") is not False,
         "adr_lead_minutes": int(policy.get("adr_lead_minutes", 0)),
@@ -113,11 +114,15 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         return {str(row[key]) for key in ("source_event_id", "external_class_id")
                 if row.get(key) is not None and str(row[key]).strip()}
     canonical_ids = set()
+    restricted_ids = set()
     ordered_occupancy = list(enumerate(occupancy))
     if verified_demand_only:
         for row in occupancy:
             if row.get("strict_canonical_commitment"):
                 canonical_ids.update(identities(row))
+            if (str(row.get("visibility") or "").strip().casefold() in {"private", "unlisted", "internal"}
+                    or row.get("public_direct_booking") is False):
+                restricted_ids.update(identities(row))
         # Canonical identity wins over a public-looking exact-geometry mirror.
         # Nonidentical geometry is still conservatively retained as occupancy.
         ordered_occupancy.sort(key=lambda pair: not pair[1].get("strict_canonical_commitment"))
@@ -169,6 +174,16 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))
         origin = fixture["sources"][-1]
+        if verified_demand_only:
+            # An operational Anchor is not necessarily a seated booking choice.
+            # This is diagnostic eligibility only; publication separately proves the route.
+            origin["seated_projection_eligible"] = bool(
+                verified and kind in {"paid", "seated"} and cid in fixture["courses"]
+                and str(busy.get("visibility") or "").strip().casefold() == "public"
+                and busy.get("public_direct_booking") is True
+                and not identities(busy).intersection(restricted_ids)
+                and busy.get("instructor") and not busy.get("instructor_unassigned")
+                and not busy.get("normalization_issue"))
         if verified_demand_only and busy.get("strict_canonical_commitment"):
             # In-memory provenance for the copied unassigned blocker; never a public offer.
             origin["canonical_source_id"] = origin["id"]
