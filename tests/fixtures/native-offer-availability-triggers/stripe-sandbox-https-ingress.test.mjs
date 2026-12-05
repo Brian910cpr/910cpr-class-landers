@@ -7,7 +7,7 @@ const now=1796420000000,t=String(now/1000),order='ac611111-2222-3333-4444-555555
 const evt={id:'evt_Fixture',type:'checkout.session.completed',livemode:false,data:{object:{id,livemode:false,mode:'payment',status:'complete',payment_status:'paid',amount_total:19000,currency:'usd',client_reference_id:order,metadata:{landerware_order_id:order,landerware_offer_order_id:order},customer_details:{email:'placeholder@example.test'}}}};
 function testbed(){
  const rows=new Map();
- const env={STRIPE_SANDBOX_ENABLED:'true',STRIPE_SANDBOX_SIGNING_SECRET:secret,STRIPE_SANDBOX_SESSION:id,STRIPE_SANDBOX_ORDER:order,
+ const env={STRIPE_SANDBOX_ENABLED:'true',STRIPE_SANDBOX_EXPIRES_MS:String(now+30*60*1000),STRIPE_SANDBOX_SIGNING_SECRET:secret,STRIPE_SANDBOX_SESSION:id,STRIPE_SANDBOX_ORDER:order,
  STRIPE_SANDBOX_ACCOUNT:'acct_Fixture',STRIPE_SANDBOX_AMOUNT:'19000',RECEIPTS:{prepare(sql){assert.match(sql,/ON CONFLICT/);return {bind(...args){return {async run(){
  if(!rows.has(args[0]))rows.set(args[0],args);return {success:true};
  }}}}}}};
@@ -30,4 +30,12 @@ test('disabled or unavailable storage cannot acknowledge delivery',async()=>{
  const {env}=testbed();
  assert.equal((await run(req(),{...env,STRIPE_SANDBOX_ENABLED:'false'},now)).status,503);
  assert.equal((await run(req(),{...env,RECEIPTS:{prepare(){throw Error('offline');}}},now)).status,503);
+});
+
+test('missing, expired, or overly long run approval windows never acknowledge',async()=>{
+ const {env,rows}=testbed();
+ for(const deadline of [undefined,String(now),String(now-1),String(now+60*60*1000+1),'forever']){
+  assert.equal((await run(req(),{...env,STRIPE_SANDBOX_EXPIRES_MS:deadline},now)).status,503);
+ }
+ assert.equal(rows.size,0);
 });

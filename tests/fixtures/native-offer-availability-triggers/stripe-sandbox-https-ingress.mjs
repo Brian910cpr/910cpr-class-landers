@@ -1,6 +1,7 @@
 // Isolated Stripe Sandbox ingress proof. No roster, payment or email credentials.
 const path='/webhooks/stripe/sandbox-delivery';
 const sql='INSERT INTO stripe_sandbox_receipt (event_id, session_id, order_id, amount_cents) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (event_id) DO NOTHING';
+const maxWindowMs=60*60*1000;
 const output=(status)=>new Response(null,{status,headers:{'cache-control':'no-store'}});
 const check=(v,p)=>typeof v==='string'&&p.test(v);
 async function bodyBytes(req){
@@ -16,7 +17,9 @@ async function bodyBytes(req){
 export async function receiveSandboxDelivery(req,env,now=Date.now()){
  const u=new URL(req.url);
  if(u.pathname!==path||u.search||req.method!=='POST')return output(404);
- if(env?.STRIPE_SANDBOX_ENABLED!=='true' ||
+ const deadline=Number(env?.STRIPE_SANDBOX_EXPIRES_MS);
+ if(env?.STRIPE_SANDBOX_ENABLED!=='true' || !check(env.STRIPE_SANDBOX_EXPIRES_MS,/^[0-9]{13}$/)||
+    !Number.isSafeInteger(now)||!Number.isSafeInteger(deadline)||deadline<=now||deadline-now>maxWindowMs||
     !check(env.STRIPE_SANDBOX_SIGNING_SECRET,/^whsec_[A-Za-z0-9_-]{12,120}$/) ||
     !check(env.STRIPE_SANDBOX_SESSION,/^cs_test_[A-Za-z0-9]{1,250}$/) ||
     !check(env.STRIPE_SANDBOX_ORDER,/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i) ||
