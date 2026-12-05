@@ -28,7 +28,7 @@ export async function previewQuote(search, request=fetch) {
  return Object.freeze({offerId:offer,course:q.course,location:q.location,startsAt:q.startsAt,endsAt:q.endsAt,
   amountCents:q.amountCents,price:q.amountCents/100,seatCount:Math.min(10,q.seatCount)});
 }
-export async function startPreviewPayment(quote,intentId,entries,request=fetch) {
+export async function startPreviewPayment(quote,intentId,entries,request=fetch,reviewedPromo=null) {
  if(!OFFER.test(quote?.offerId??'') || !INTENT.test(intentId??'') || !Number.isSafeInteger(quote.amountCents) ||
     !Number.isSafeInteger(quote.seatCount) || quote.amountCents<1 ||
     !Array.isArray(entries)||entries.length<1||entries.length>Math.min(10,quote.seatCount))
@@ -36,12 +36,24 @@ export async function startPreviewPayment(quote,intentId,entries,request=fetch) 
  if(entries.some(e=>!e || e.billingCode || e.addons?.length ||
     (e.manualChoice&&e.manualChoice!=='own-copy') || (e.firstAidChoice&&e.firstAidChoice!=='none')))
    throw Error('preview_options_not_enabled');
+ let promo;
+ if(reviewedPromo!==null) {
+   if(!reviewedPromo||typeof reviewedPromo!=='object'||Array.isArray(reviewedPromo)||
+      Object.keys(reviewedPromo).some(k=>!['code','studentIndexes','reviewedTotalCents'].includes(k))||
+      typeof reviewedPromo.code!=='string'||!/^[A-Za-z0-9][A-Za-z0-9-]{3,39}$/.test(reviewedPromo.code.trim())||
+      !Array.isArray(reviewedPromo.studentIndexes)||reviewedPromo.studentIndexes.length<1||
+      new Set(reviewedPromo.studentIndexes).size!==reviewedPromo.studentIndexes.length||
+      reviewedPromo.studentIndexes.some(i=>!Number.isSafeInteger(i)||i<0||i>=entries.length)||
+      !Number.isSafeInteger(reviewedPromo.reviewedTotalCents)||reviewedPromo.reviewedTotalCents<1||
+      reviewedPromo.reviewedTotalCents>=quote.amountCents*entries.length)throw Error('promo_review_invalid');
+   promo={code:reviewedPromo.code.trim(),studentIndexes:[...reviewedPromo.studentIndexes],reviewedTotalCents:reviewedPromo.reviewedTotalCents};
+ }
  const students=entries.map(({firstName,lastName,email,phone})=>({firstName,lastName,email,phone}));
  const response=await request(ENDPOINT,{method:'POST',headers:{'content-type':'application/json'},
    body:JSON.stringify({offerId:quote.offerId,intentId,seenUnitCents:quote.amountCents,
-      payerEmail:students[0].email,payerPhone:students[0].phone,students})});
+      payerEmail:students[0].email,payerPhone:students[0].phone,students,...(promo?{promo}:{})})});
  if(!response.ok) {
-   if(response.status===409){const failure=await response.json().catch(()=>null);if(failure?.code==='offer_price_changed')throw Error('offer_price_changed');throw Error('insufficient_seats')}
+   if(response.status===409){const failure=await response.json().catch(()=>null);if(failure?.code==='offer_price_changed')throw Error('offer_price_changed');if(failure?.code==='promo_not_available')throw Error('promo_not_available');throw Error('insufficient_seats')}
    throw Error('registration_failed');
  }
  const p=await response.json();
