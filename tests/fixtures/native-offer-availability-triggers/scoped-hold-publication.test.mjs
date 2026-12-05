@@ -31,8 +31,19 @@ test('holding one offer only suppresses its conflicting shared links until recon
  const quote=n=>query('select lw_offer_events.lookup_published_offer_checkout($1)',[id(n)]);
  const claim=(n,i=n)=>query('select (lw_offer_events.claim_calendar_offer($1,$2,1,9500)).id',[uuid(i),id(n)]);
  const origin='https://scoped-checkout.example.test';
+ let changeAfterRead=false;
  const stage=createHostedOfferStagingSite({origin,persistProof:async()=>false,lookupProof:async()=>null,
-   readOfferFeed:()=>query('select lw_offer_events.read_scoped_offer_feed()'),
+   readOfferFeed:async()=> {
+     const candidate=await query('select lw_offer_events.read_scoped_offer_feed()');
+     if(changeAfterRead) {
+       changeAfterRead=false;
+       await db.exec('insert into lw_offer_events.availability_dirty values(1)');
+     }
+     return candidate;
+   },
+   readOfferRevision:async()=>Number(await query(`select case when published_revision>=canonical_revision
+     and valid_until>statement_timestamp() and observed_at is not null then source_revision else -1 end
+     from lw_offer_events.publication where singleton`)),
    checkout:async req=>{
      const row=await query('select lw_offer_events.lookup_published_offer_checkout($1)',[new URL(req.url).searchParams.get('offer')]);
      return new Response(JSON.stringify(row),{status:row?200:409});
@@ -82,7 +93,10 @@ test('holding one offer only suppresses its conflicting shared links until recon
  assert.equal(await query("select lw_offer_events.commit_publication($1,clock_timestamp(),clock_timestamp()+interval '8 minutes',$2,'fixture calendar','fixture csv')",[rev,web]),true);
  assert.equal((await quote(6)).offerId,id(6));
  await assertParity([1,2,3,4,5,6]);
- await db.exec('insert into lw_offer_events.availability_dirty values(1)');
+ changeAfterRead=true;
+ const raced=await get('/go/live-offers');
+ assert.equal(raced.status,503); // stale response must stop before delivery
+ assert.deepEqual(await raced.json(),{error:'availability_temporarily_unverified'});
  assert.equal(await quote(6),null); // unrelated canonical updates still require rebuild
  } finally {await db.close()}
 });
