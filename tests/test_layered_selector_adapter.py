@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from scripts.layered_selector_adapter import build_shadow
 
@@ -88,6 +88,18 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertIn('00:00',self.starts(self.report()))
         self.assertIn('23:00',self.starts(self.report()))
         self.assertEqual(self.starts(self.report('03:30','04:30',10)),{'03:30'})
+
+    def test_clear_wide_window_uses_half_hour_grid_for_qualified_courses(self):
+        report = self.report('08:00', '18:00', 10)
+        expected = lambda count: {
+            (self.at('08:00') + timedelta(minutes=30 * i)).strftime('%H:%M')
+            for i in range(count)
+        }
+        for cid in ['210549', '209808', '209818']:
+            self.assertEqual(self.starts(report, cid), expected(19))
+        for cid in ['209806', '209809']:
+            self.assertEqual(self.starts(report, cid), expected(16))
+        self.assertTrue(all(c['mode'] == 'free' for c in report['accepted']))
 
     def test_heartsaver_cpr_aed_uses_90_plus_15_at_real_edges(self):
         self.courses.append(dict(course_id='344085', course_family='Heartsaver', kind='full'))
