@@ -48,3 +48,22 @@ test('BLS alias retains attribution when opening its standalone quote',()=>{
   assert.equal(next.searchParams.get('utm_content'),'PTEST');
   assert.equal(next.searchParams.get('utm_campaign'),'example');
 });
+
+const {parseGroupWindows,eligibleWindows}=require('../docs/assets/group-training-calendar.js');
+const groupNow=Date.parse('2026-12-07T13:00:00Z');
+const groupSlot={program:'AHA BLS Group',windowStart:'2026-12-07T18:00:00Z',start:'2026-12-07T19:00:00Z',windowEnd:'2026-12-07T22:00:00Z',durationMinutes:120,maxPeople:12};
+const groupFeed=(row=groupSlot)=>({schemaVersion:'group-instructor-windows.v1',publishedAt:'2026-12-07T12:58:00Z',validUntil:'2026-12-07T13:06:00Z',windows:[row]});
+test('checked start is 2 p.m. Eastern and requires the exact program and headcount',()=>{
+  const feed=parseGroupWindows(groupFeed(),groupNow);
+  assert.equal(eligibleWindows(feed,'AHA BLS Group',12,groupNow)[0].time,'14:00');
+  assert.equal(eligibleWindows(feed,'AHA ACLS Group',12,groupNow).length,0);
+  assert.equal(eligibleWindows(feed,'AHA BLS Group',13,groupNow).length,0);
+  assert.equal(eligibleWindows(feed,'AHA BLS Group',0,groupNow).length,0);
+  assert.equal(eligibleWindows(feed,'AHA BLS Group',12,feed.until).length,0);
+});
+test('the public calendar refuses narrow, expired, unverified and stale feed rows',()=>{
+  assert.equal(parseGroupWindows(groupFeed({...groupSlot,windowStart:groupSlot.start}),groupNow),null);
+  assert.equal(parseGroupWindows(groupFeed({...groupSlot,windowEnd:'2026-12-07T21:59:00Z'}),groupNow),null);
+  assert.equal(parseGroupWindows(groupFeed({...groupSlot,instructor:'private'}),groupNow),null);
+  assert.equal(parseGroupWindows(groupFeed(),Date.parse('2026-12-07T13:06:00Z')),null);
+});
