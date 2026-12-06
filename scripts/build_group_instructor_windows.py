@@ -5,10 +5,12 @@ occupancy from the canonical calendars and roster/hold source. Do not run
 against published individual start times, raw free/busy, or request preferences.
 """
 from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
 
 UTC = timezone.utc
-HOUR = timedelta(hours=1)
 MAX_LEASE = timedelta(minutes=10)
+PROFILE_PATH = Path(__file__).resolve().parents[1] / "data/config/group_scheduling_profiles.json"
 
 
 def parse(value):
@@ -28,12 +30,24 @@ def as_wire(value):
     return at_minute(value).strftime("%Y-%m-%dT%H:%M:00Z")
 
 
+def load_group_profiles():
+    config = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
+    if config["schemaVersion"] != "group-scheduling-profiles.v1":
+        raise ValueError("unrecognized group profile configuration")
+    return config
+
+
 def public_instructor_windows(candidates, now):
     now = now.astimezone(UTC) if now.utcoffset() is not None else None
     if now is None:
         raise ValueError("now requires an offset")
     published = now.replace(second=0, microsecond=0)
     lease = published + MAX_LEASE
+    cfg = load_group_profiles()
+    profiles = {p["key"]: p for p in cfg["profiles"]}
+    lead = timedelta(minutes=cfg["bufferBeforeMinutes"])
+    after = timedelta(minutes=cfg["bufferAfterMinutes"])
+    minimum = timedelta(minutes=cfg["minimumWindowMinutes"])
     accepted = {}
     for row in candidates:
         try:
@@ -47,9 +61,24 @@ def public_instructor_windows(candidates, now):
             minutes, count = row["duration_minutes"], row["max_people"]
             if not isinstance(program, str) or not 0 < len(program.strip()) <= 200 or not (type(minutes) is int and 1 <= minutes <= 600 and type(count) is int and 1 <= count <= 10000):
                 raise ValueError("missing exact program, duration, or capacity")
+            profile = profiles[row["profile_key"]]
+            setting = row["setting"]
+            if setting not in {"facility", "bus"}:
+                raise ValueError("unverified onsite setting")
+            max_count = cfg["mobileClassroomMaxParticipants"] if setting == "bus" else cfg["standardMaxParticipants"]
+            if (program.strip().casefold() not in {value.casefold() for value in profile["requestLabels"]} or
+                    minutes != profile["durationMinutes"] or count > max_count or
+                    row["availability_source"] != profile["windowSource"]):
+                raise ValueError("approved group profile mismatch")
+            course_keys = profile["canonicalCourseKeys"]
+            if course_keys:
+                if row["canonical_course_key"] not in course_keys:
+                    raise ValueError("verified native course mapping required")
+            elif profile["credential"] != "non-certifying" or row.get("native_group_program_key") != profile["key"]:
+                raise ValueError("verified native non-certifying program required")
             start = at_minute(parse(row["start"]))
-            left = start - HOUR
-            right = start + timedelta(minutes=max(minutes, 120)) + HOUR
+            left = start - lead
+            right = max(left + minimum, start + timedelta(minutes=minutes) + after)
             proof = row["coverage"]
             observed, expires = parse(proof["observed_at"]), parse(proof["valid_until"])
             until = min(expires, observed + MAX_LEASE).replace(second=0,microsecond=0)
@@ -60,8 +89,8 @@ def public_instructor_windows(candidates, now):
                 if end <= begin or begin < right and end > left:
                     # A pickup can be soft for a manual request, never in live availability.
                     raise ValueError("busy or incomplete occupancy")
-            entry = dict(program=program.strip(),start=as_wire(start),windowStart=as_wire(left),windowEnd=as_wire(right),durationMinutes=minutes,maxPeople=count)
-            ident = (entry["program"].casefold(),entry["start"])
+            entry = dict(program=program.strip(),start=as_wire(start),windowStart=as_wire(left),windowEnd=as_wire(right),durationMinutes=minutes,maxPeople=count,setting=setting)
+            ident = (entry["program"].casefold(),entry["start"],setting)
             accepted.setdefault(ident, []).append((entry, until))
         except (ValueError, TypeError, KeyError, AttributeError):
             continue
