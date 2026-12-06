@@ -84,3 +84,14 @@ test('a token from another session cannot appear in a recovery message',()=>{
  const native=plan({availability:{...avail,registrationUrl:nativeUrl,publicSessionId:'14801194'}});
  assert.ok(native.body.includes(nativeUrl));
 });
+
+test('a verified canonical LanderWare session can be shared, but not a different token',()=>{
+ const id='lw-f450a199-41f5-42f6-bd55-2a443ab1100f';
+ const link='https://www.910cpr.com/register/?session='+id;
+ const native={...avail,publicSessionId:id,registrationUrl:link};
+ assert.ok(plan({availability:native}).body.includes(link));
+ for(const availability of [{...native,publicSessionId:'lw-4454c905-35fd-4c56-aef9-10611b98660a'},
+   {...native,registrationUrl:link+'&extra=x'},{...native,checkoutVerified:false}]){
+   assert.doesNotMatch(plan({availability}).body,/\/register\//);
+ }
+});
