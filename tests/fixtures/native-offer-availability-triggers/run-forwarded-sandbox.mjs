@@ -62,13 +62,16 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
  listener.stdout.on('data',tally);listener.stderr.on('data',tally);
  try {
    const secret=await whileListening(new Promise((ok,fail)=>{
-     let observed='';
-     const readChunk=chunk=>{
-       observed=(observed+chunk.toString()).slice(-8000);
-       const parsed=/webhook signing secret is\s+(whsec_[A-Za-z0-9_-]{12,120})(?=\s|$)/i.exec(observed);
-       if(parsed)ok(parsed[1]);
+     const readStream=()=>{
+       let observed='';
+       return chunk=>{
+         observed=(observed+chunk.toString()).slice(-8000);
+         // An arbitrary stdout/stderr chunk ending inside the secret isn't readiness.
+         const parsed=/webhook signing secret is\s+(whsec_[A-Za-z0-9_-]{12,120})(?=\s)/i.exec(observed);
+         if(parsed)ok(parsed[1]);
+       };
      };
-     listener.stdout.on('data',readChunk);listener.stderr.on('data',readChunk);
+     listener.stdout.on('data',readStream());listener.stderr.on('data',readStream());
      timer=setTimeout(()=>fail(Error('sandbox_listener_not_ready')),35000);
    }));
    clearTimeout(timer);
