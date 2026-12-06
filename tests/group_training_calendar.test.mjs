@@ -51,7 +51,7 @@ test('BLS alias retains attribution when opening its standalone quote',()=>{
 
 const {parseGroupWindows,eligibleWindows}=require('../docs/assets/group-training-calendar.js');
 const groupNow=Date.parse('2026-12-07T13:00:00Z');
-const groupSlot={program:'AHA BLS Group',windowStart:'2026-12-07T18:00:00Z',start:'2026-12-07T19:00:00Z',windowEnd:'2026-12-07T22:00:00Z',durationMinutes:120,maxPeople:12};
+const groupSlot={program:'AHA BLS Group',windowStart:'2026-12-07T18:00:00Z',start:'2026-12-07T19:00:00Z',windowEnd:'2026-12-07T22:00:00Z',durationMinutes:120,maxPeople:12,setting:'facility'};
 const groupFeed=(row=groupSlot)=>({schemaVersion:'group-instructor-windows.v1',publishedAt:'2026-12-07T12:58:00Z',validUntil:'2026-12-07T13:06:00Z',windows:[row]});
 test('checked start is 2 p.m. Eastern and requires the exact program and headcount',()=>{
   const feed=parseGroupWindows(groupFeed(),groupNow);
@@ -66,4 +66,11 @@ test('the public calendar refuses narrow, expired, unverified and stale feed row
   assert.equal(parseGroupWindows(groupFeed({...groupSlot,windowEnd:'2026-12-07T21:59:00Z'}),groupNow),null);
   assert.equal(parseGroupWindows(groupFeed({...groupSlot,instructor:'private'}),groupNow),null);
   assert.equal(parseGroupWindows(groupFeed(),Date.parse('2026-12-07T13:06:00Z')),null);
+});
+
+test('mobile classroom slots do not leak into facility times or accept more than eight',()=>{
+  assert.equal(parseGroupWindows(groupFeed({...groupSlot,setting:'bus'}),groupNow),null);
+  const feed=parseGroupWindows(groupFeed({...groupSlot,setting:'bus',maxPeople:8}),groupNow);
+  assert.equal(eligibleWindows(feed,'AHA BLS Group',8,groupNow).length,0);
+  assert.equal(eligibleWindows(feed,'AHA BLS Group',8,groupNow,'bus').length,1);
 });
