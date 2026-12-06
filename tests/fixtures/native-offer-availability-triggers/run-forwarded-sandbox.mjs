@@ -15,7 +15,8 @@ const fixture='rehearse-installed-finalizer.mjs';
 export async function runForwardedSandbox(env=process.env,{execute=exec,launch=spawn}={}) {
  const binary=env.LW_STRIPE_CLI_BINARY,home=env.LW_STRIPE_CLI_HOME,account=env.LW_STRIPE_SANDBOX_ACCOUNT;
  const port=Number(env.LW_STRIPE_FORWARD_PORT||42723);
- const paths=[binary,home,env.LW_EXACT_V16_SOURCE,env.LW_VERIFIED_FINALIZER_SQL,env.LW_STRIPE_TEST_URL_FILE];
+ const paths=[binary,home,env.LW_EXACT_V16_SOURCE,env.LW_VERIFIED_FINALIZER_SQL,
+   env.LW_STRIPE_TEST_URL_FILE,env.LW_REGISTER_SOURCE];
  if(paths.some(s=>typeof s!=='string'||!isAbsolute(s))||!validAccount.test(account??'')||
     !Number.isSafeInteger(port)||port<1024||port>65535||env.LW_STRIPE_FORWARD!=='1')
    throw Error('explicit_sandbox_fixture_configuration_required');
@@ -74,8 +75,8 @@ export async function runForwardedSandbox(env=process.env,{execute=exec,launch=s
    const fixtureEnv={...cliEnv,LW_STRIPE_FORWARD:'1',LW_STRIPE_CLI_BINARY:binary,LW_STRIPE_CLI_HOME:home,
      LW_STRIPE_SANDBOX_ACCOUNT:account,LW_EXACT_V16_SOURCE:env.LW_EXACT_V16_SOURCE,
      LW_VERIFIED_FINALIZER_SQL:env.LW_VERIFIED_FINALIZER_SQL,LW_STRIPE_TEST_URL_FILE:env.LW_STRIPE_TEST_URL_FILE,
-     LW_STRIPE_FORWARD_PORT:String(port),LW_STRIPE_FORWARD_SECRET:secret};
-   if(env.LW_REGISTER_SOURCE)fixtureEnv.LW_REGISTER_SOURCE=env.LW_REGISTER_SOURCE;
+     LW_STRIPE_FORWARD_PORT:String(port),LW_STRIPE_FORWARD_SECRET:secret,
+     LW_REGISTER_SOURCE:env.LW_REGISTER_SOURCE};
    child=launch(process.execPath,['--test','--test-reporter=tap','--test-name-pattern','^'+proofName+'$',fixture],
      {env:fixtureEnv,stdio:['ignore','pipe','inherit']});
    const proof=createInterface({input:child.stdout,crlfDelay:Infinity});

@@ -265,7 +265,10 @@ click-through of the rendered form and never writes to the public roster.
    webhook and native SQL finalizer. Set LW_EXACT_V16_SOURCE,
    LW_VERIFIED_FINALIZER_SQL, LW_STRIPE_CLI_BINARY, LW_STRIPE_CLI_HOME,
    LW_STRIPE_SANDBOX_ACCOUNT (the independently verified Sandbox account),
-   and LW_STRIPE_TEST_URL_FILE (a new path in a private local directory).
+   LW_STRIPE_TEST_URL_FILE (a new path in a private local directory), and
+   LW_REGISTER_SOURCE (absolute path to `docs/register/index.html` from the
+   checkout under test). The forwarding run rejects a missing registration
+   source rather than falling back to the API-only preview.
 3. Set LW_STRIPE_FORWARD=1 and run:
 
    `node run-forwarded-sandbox.mjs`

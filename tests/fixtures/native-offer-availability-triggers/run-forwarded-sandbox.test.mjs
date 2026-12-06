@@ -82,3 +82,12 @@ for(const proof of ['unmatched','skip']) test(`exit zero with ${proof} does not 
  await assert.rejects(runForwardedSandbox(env,f),/named proof 0/);
  assert.equal(f.steps.at(-1),'closed');
 });
+
+test('without the rich registration page source the runner cannot contact Stripe',async()=>{
+ for(const input of [undefined,'docs/register/index.html']){
+   const f=fixture();
+   await assert.rejects(runForwardedSandbox({...env,LW_REGISTER_SOURCE:input},f),
+     {message:'explicit_sandbox_fixture_configuration_required'});
+   assert.deepEqual(f.steps,[]);
+ }
+});
