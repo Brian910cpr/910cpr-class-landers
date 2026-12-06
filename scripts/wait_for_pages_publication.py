@@ -32,10 +32,11 @@ def matching_pages_run(runs, expected_sha, refresh_completed_at):
         and run.get("created_at")
         and stamp(run["created_at"]) >= cutoff
     ]
-    return max(candidates, key=lambda run: run["created_at"], default=None)
+    return max(candidates, key=lambda run: (stamp(run["created_at"]),
+        run.get("id") or 0, run.get("run_attempt") or 0), default=None)
 
 
-def read_runs(repo, token, expected_sha):
+def read_runs(repo, token, expected_sha, refresh_completed_at=None):
     """Read bounded, commit-filtered Pages candidates, never arbitrary huge run lists.
 
     A transient truncated GitHub response is retried by main(), within its
@@ -58,8 +59,34 @@ def read_runs(repo, token, expected_sha):
             raise ValueError("GitHub workflow_runs is not a list")
         all_runs.extend(rows)
         if len(rows) < 30:
-            return all_runs
-    raise ValueError("GitHub workflow runs exceed bounded pagination")
+            break
+    else:
+        raise ValueError("GitHub workflow runs exceed bounded pagination")
+
+    # Some API responses omit exact-head runs from the filtered collection.
+    # Fall back only when no exact Pages candidate exists; the recent unfiltered
+    # collection is bounded and its rows must independently match name and SHA.
+    if refresh_completed_at is None:
+        has_candidate = any(row.get("name") == PAGES_NAME and row.get("head_sha") == expected_sha
+                            for row in all_runs)
+    else:
+        has_candidate = matching_pages_run(all_runs, expected_sha, refresh_completed_at) is not None
+    if has_candidate:
+        return all_runs
+    request = Request(
+        f"https://api.github.com/repos/{repo}/actions/runs?per_page=30&page=1",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urlopen(request, timeout=12) as response:
+        rows = json.load(response)["workflow_runs"]
+    if not isinstance(rows, list):
+        raise ValueError("GitHub workflow_runs is not a list")
+    return [row for row in rows
+            if row.get("name") == PAGES_NAME and row.get("head_sha") == expected_sha]
 
 
 def main():
@@ -80,7 +107,7 @@ def main():
 
     while True:
         try:
-            run = matching_pages_run(read_runs(repo, token, expected_sha), expected_sha, finished)
+            run = matching_pages_run(read_runs(repo, token, expected_sha, finished), expected_sha, finished)
         except (OSError, HTTPException, ValueError, KeyError) as exc:
             # Never ignore a failed/missing probe. Retry only within a strict bound.
             print(f"Unable to confirm Pages status ({type(exc).__name__}); retrying.")
