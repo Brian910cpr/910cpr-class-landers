@@ -1,0 +1,74 @@
+-- Provider lifecycle for calendar-owned holds, installed with calendar-hold-first.sql.
+-- Functions are private: only the service adapter may attest to Stripe state.
+alter table lw_offer_events.offer_hold add column checkout_create_started_at timestamptz;
+alter table lw_offer_events.offer_hold add constraint checkout_requires_started_intent
+  check (checkout_id is null or checkout_create_started_at is not null);
+
+create function lw_offer_events.begin_offer_checkout(p_hold uuid)
+returns lw_offer_events.offer_hold
+language plpgsql security invoker set search_path='' as $$
+declare h lw_offer_events.offer_hold;
+begin
+  perform 1 from lw_offer_events.publication where singleton for update;
+  select * into strict h from lw_offer_events.offer_hold where id=p_hold for update;
+  if h.state<>'held' or h.expires_at<=pg_catalog.clock_timestamp() then raise exception 'hold_unavailable'; end if;
+  if h.checkout_create_started_at is null then
+    update lw_offer_events.offer_hold set checkout_create_started_at=pg_catalog.clock_timestamp()
+      where id=p_hold returning * into h;
+  end if;
+  return h;
+end;
+$$;
+
+-- Provider session bindings are write-once. An already-started request may
+-- bind after the local deadline to preserve a Stripe recovery target, but a
+-- completed or released order will never accept a different binding.
+create function lw_offer_events.bind_offer_checkout(p_hold uuid,p_checkout text)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare h lw_offer_events.offer_hold;
+begin
+  if p_checkout is null or p_checkout !~ '^cs_(test|live)_[a-zA-Z0-9]{1,250}$' then return false; end if;
+  perform 1 from lw_offer_events.publication where singleton for update;
+  select * into h from lw_offer_events.offer_hold where id=p_hold for update;
+  if not found or h.state<>'held' or h.checkout_create_started_at is null then return false; end if;
+  if h.checkout_id is not null then return h.checkout_id=p_checkout and h.expires_at>pg_catalog.clock_timestamp(); end if;
+  update lw_offer_events.offer_hold set checkout_id=p_checkout where id=p_hold;
+  return h.expires_at>pg_catalog.clock_timestamp();
+exception when unique_violation then return false;
+end;
+$$;
+
+-- A never-started hold may be released after its deadline. If creation
+-- started and was not bound (e.g. timeout), keep the hold for reconciliation.
+-- With a known ID, release requires the private worker's fresh exact Stripe
+-- read confirming expired + unpaid. The row lock serializes with paid work.
+create function lw_offer_events.release_expired_offer_hold(p_hold uuid,p_provider jsonb default null)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare h lw_offer_events.offer_hold;
+begin
+  perform 1 from lw_offer_events.publication where singleton for update;
+  select * into h from lw_offer_events.offer_hold where id=p_hold for update;
+  if not found or h.state<>'held' or h.expires_at>pg_catalog.clock_timestamp()
+    or h.payment_intent_id is not null then return false; end if;
+  if h.checkout_create_started_at is not null then
+    if h.checkout_id is null or p_provider->>'id' is distinct from h.checkout_id
+      or p_provider->>'status' is distinct from 'expired'
+      or p_provider->>'payment_status' is distinct from 'unpaid'
+      or p_provider->>'mode' is distinct from 'payment'
+      or p_provider->>'client_reference_id' is distinct from h.id::text
+      or p_provider->>'amount_total' is distinct from h.final_cents::text
+      or p_provider->>'currency' is distinct from h.currency then return false;
+    end if;
+  elsif p_provider is not null then
+    return false;
+  end if;
+  update lw_offer_events.offer_hold set state='unpaid_released' where id=p_hold;
+  return true;
+end;
+$$;
+revoke all on function lw_offer_events.begin_offer_checkout(uuid),
+  lw_offer_events.bind_offer_checkout(uuid,text), lw_offer_events.release_expired_offer_hold(uuid,jsonb)
+  from public, anon, authenticated;
+grant execute on function lw_offer_events.begin_offer_checkout(uuid),
+  lw_offer_events.bind_offer_checkout(uuid,text), lw_offer_events.release_expired_offer_hold(uuid,jsonb)
+  to service_role;

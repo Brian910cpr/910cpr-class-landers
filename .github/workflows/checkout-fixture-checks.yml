@@ -1,0 +1,28 @@
+name: Checkout fixture checks
+on:
+  pull_request:
+    paths:
+      - 'tests/fixtures/native-offer-availability-triggers/**'
+      - 'docs/register/index.html'
+      - '.github/workflows/checkout-fixture-checks.yml'
+permissions:
+  contents: read
+concurrency:
+  group: checkout-fixtures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  isolated-checkout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tests/fixtures/native-offer-availability-triggers
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: node test-offline.mjs
