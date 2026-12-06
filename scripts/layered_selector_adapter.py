@@ -128,7 +128,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
-        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal"}
+        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal", "unlisted"}
                 and kind in {"paid", "seated", "planted"}):
             kind = "commitment"
             cid = ""  # Not public course inventory; keep the same occupied interval.
