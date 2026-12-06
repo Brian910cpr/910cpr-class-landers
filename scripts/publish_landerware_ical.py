@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.reception_offer_feed import build_reception_feed
+
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "docs" / "data" / "admin_schedule.json"
 OUTPUT = ROOT / "docs" / "data" / "landerware.ics"
@@ -50,7 +52,7 @@ def event_uid(row: dict[str, Any]) -> str:
     return f"{source}-{start}-{course}@landerware.910cpr.com"
 
 
-def build_ical(payload: Any) -> str:
+def build_ical(payload: Any, *, verified_offers=(), course_labels=None, now=None) -> str:
     rows = payload.get("sessions", []) if isinstance(payload, dict) else []
     generated = fmt_dt(payload.get("generated_at")) or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
@@ -90,6 +92,13 @@ def build_ical(payload: Any) -> str:
             lines.append(f"URL:{ical_escape(row.get('registration_url'))}")
         lines.append("STATUS:CONFIRMED")
         lines.append("END:VEVENT")
+    # Offers are only calendar annotations, never an occupancy/anchor input.
+    # Do not use raw selector candidates; supply an exact checkout proof per offer.
+    if verified_offers:
+        offer_ical = build_reception_feed(verified_offers, course_labels or {}, now or datetime.now(timezone.utc))
+        offer_lines = offer_ical.split("\r\n")
+        if "BEGIN:VEVENT" in offer_lines:
+            lines.extend(offer_lines[offer_lines.index("BEGIN:VEVENT"):offer_lines.index("END:VCALENDAR")])
     lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"
 
