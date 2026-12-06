@@ -74,3 +74,14 @@ class GroupInstructorWindowsTests(unittest.TestCase):
         self.assertEqual(self.window(row),[])
         row["native_group_program_key"]="group-family-friends"
         self.assertEqual(self.window(row)[0]["windowEnd"],"2026-12-07T22:00:00Z")
+
+    def test_verified_group_bls_reopens_after_a_hold_and_requires_fresh_proof(self):
+        self.assertEqual(len(self.window(self.row)),1)
+        held=deepcopy(self.row)
+        held["blockers"]=[dict(start="2026-12-07T19:00:00Z",end="2026-12-07T21:30:00Z",kind="checkout_hold")]
+        self.assertEqual(self.window(held),[])
+        self.assertEqual(public_instructor_windows([self.row],datetime(2026,12,7,13,6,tzinfo=timezone.utc))["windows"],[])
+        renewed=deepcopy(self.row)
+        renewed["coverage"].update(observed_at="2026-12-07T13:09:00Z",valid_until="2026-12-07T13:18:00Z")
+        restored=public_instructor_windows([renewed],datetime(2026,12,7,13,9,tzinfo=timezone.utc))
+        self.assertEqual(restored["windows"][0]["start"],"2026-12-07T19:00:00Z")

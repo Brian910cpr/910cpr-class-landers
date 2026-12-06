@@ -53,6 +53,11 @@
   function eligibleWindows(feed,program,count,now,setting='facility'){
     return feed&&now<feed.until&&Number.isSafeInteger(count)&&count>0?feed.rows.filter(x=>x.program===key(program)&&x.setting===setting&&x.maxPeople>=count&&x.left>now):[];
   }
+  function groupAvailabilityMessage(feed,now){
+    return feed&&now<feed.until
+      ?'No verified times to show for this selection. Tell us what works for you below.'
+      :'We couldn’t verify live times right now. Tell us what works for you below.';
+  }
   function init(doc,location,picker){
     const form=doc?.querySelector('[data-group-request]');
     if(!form)return;
@@ -98,8 +103,7 @@
         :eligible.length?'Choose a highlighted date, then a start time.'
         :!program.value.trim()||!Number(count.value)?'Choose a program and enter your group size to see instructor openings.'
         :state==='loading'?'Checking instructor availability…'
-        :state==='ready'&&feed&&Date.now()<feed.until?'No checked starts for this program and group size. Tell us what works for you below.'
-        :'Live times aren’t available right now. Tell us what works for you below.';
+        :groupAvailabilityMessage(feed,Date.now());
       calendar?.render({minDay:today,maxDay:last,selectedDay:date.value,selectedTime:time.value,days,starts});
     }
     if(picker)calendar=picker.mount(host,{monthCount:3,onDate:day=>{date.value=day;time.value='';update();},onStart:value=>{time.value=value;update();}});
@@ -158,5 +162,5 @@
     void refresh();
     doc.defaultView?.setInterval(()=>{if(!doc.hidden)void refresh();},60000);
   }
-  return {easternDay,dayRange,attributedLink,parseGroupWindows,eligibleWindows,init};
+  return {easternDay,dayRange,attributedLink,parseGroupWindows,eligibleWindows,groupAvailabilityMessage,init};
 });
