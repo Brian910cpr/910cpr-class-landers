@@ -151,8 +151,14 @@ provider evidence through the existing payment bridge, and retries the same
 idempotent calendar transaction. Only the exact busy-writer review reason is
 eligible. Three attempts back off; exhausted or permanent failures remain for
 manual review. No retry creates a new payment, expires a hold, or releases seats.
-The worker requires a private scheduler and an operator alert for exhausted
-reviews before production use; no schedule or route is deployed here.
+`paid-review-operator-view.sql` follows the retry schema in isolated staging.
+It exposes only an internal order ID, a coarse reason and the attempt count
+to the service role. Exhausted busy-writer reviews appear after the final
+backoff; permanent paid failures appear immediately. Settled orders leave
+the queue. The disposable `paid-review-operator-view.test.mjs` exercises the
+exact claim routine and checks that anonymous and authenticated callers are
+rejected. A private scheduler and operator notification still need to be
+wired before production; this fixture sends nothing.
 
 ### Optional real Stripe sandbox readback and expiry
 
