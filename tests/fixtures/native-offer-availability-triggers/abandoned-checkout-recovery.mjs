@@ -6,6 +6,7 @@ const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE=/^\+[1-9][0-9]{7,14}$/;
 const OFFER=/^lw-offer-v2-[0-9a-f]{64}$/;
 const NAT=/^\d{3,16}$/;
+const LW_SESSION=/^lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const SITE='https://www.910cpr.com';
 const FAMILIES=Object.freeze({
  bls:'/bls.html',acls:'/acls.html',pals:'/pals.html',heartsaver:'/heartsaver.html',
@@ -25,7 +26,7 @@ function exactLink(selection,available,now){
    const url=new URL(available.registrationUrl);
    const session=url.searchParams.get('session')??'';
    if(url.origin!==SITE||url.pathname!=='/register/'||url.username||url.password||url.hash||url.searchParams.size!==1||
-      (!OFFER.test(session)&&!NAT.test(session))||session!==available.publicSessionId)return null;
+      (!OFFER.test(session)&&!NAT.test(session)&&!LW_SESSION.test(session))||session!==available.publicSessionId)return null;
    return url.href;
  }catch{return null;}
 }
