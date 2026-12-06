@@ -41,17 +41,17 @@
     if(!(published<=now&&now<until&&until-published<=600000))return null;
     const rows=[];
     for(const row of payload.windows){
-      if(!exact(row,['program','start','windowStart','windowEnd','durationMinutes','maxPeople']))return null;
+      if(!exact(row,['program','start','windowStart','windowEnd','durationMinutes','maxPeople','setting']))return null;
       const start=instant(row.start),left=instant(row.windowStart),right=instant(row.windowEnd);
-      if(typeof row.program!=='string'||!key(row.program)||row.program.length>200||!Number.isSafeInteger(row.maxPeople)||row.maxPeople<1||row.maxPeople>10000||
+      if(typeof row.program!=='string'||!key(row.program)||row.program.length>200||!Number.isSafeInteger(row.maxPeople)||row.maxPeople<1||row.maxPeople>15||!['facility','bus'].includes(row.setting)||(row.setting==='bus'&&row.maxPeople>8)||
          !Number.isSafeInteger(row.durationMinutes)||row.durationMinutes<1||row.durationMinutes>600||
          !(left>published&&start-left===3600000&&right-start===(Math.max(120,row.durationMinutes)+60)*60000))return null;
-      if(left>now)rows.push({program:key(row.program),start,left,duration:row.durationMinutes,time:easternTime.format(start),day:easternDay(new Date(start)),maxPeople:row.maxPeople});
+      if(left>now)rows.push({program:key(row.program),start,left,duration:row.durationMinutes,setting:row.setting,time:easternTime.format(start),day:easternDay(new Date(start)),maxPeople:row.maxPeople});
     }
     return {until,rows};
   }
-  function eligibleWindows(feed,program,count,now){
-    return feed&&now<feed.until&&Number.isSafeInteger(count)&&count>0?feed.rows.filter(x=>x.program===key(program)&&x.maxPeople>=count&&x.left>now):[];
+  function eligibleWindows(feed,program,count,now,setting='facility'){
+    return feed&&now<feed.until&&Number.isSafeInteger(count)&&count>0?feed.rows.filter(x=>x.program===key(program)&&x.setting===setting&&x.maxPeople>=count&&x.left>now):[];
   }
   function init(doc,location,picker){
     const form=doc?.querySelector('[data-group-request]');
@@ -74,7 +74,7 @@
     const program=field('program'),count=field('headcount');
     if(!host||!summary||!program||!count)return;
     let calendar,feed=null,state='loading',expiryTimer,request=null,initialPending=true;
-    const current=()=>eligibleWindows(feed,program.value,Number(count.value),Date.now());
+    const current=()=>eligibleWindows(feed,program.value,Number(count.value),Date.now(),source.searchParams.get('setting')==='bus'?'bus':'facility');
     function update(){
       const eligible=current();
       const days=new Map(eligible.map(x=>[x.day,true]));
