@@ -130,7 +130,8 @@ jobs:
         if: always()
         with:
           name: canonical-demand-production-proof
-          path: ${{ runner.temp }}/canonical-demand-proof/
+          path: ${{ runner.temp }}/canonical-demand-proof/proof.json
+          if-no-files-found: warn
 
   reconciliation-health:
     if: github.event_name == 'schedule' || github.event.inputs.projection == 'reconciliation-health'
