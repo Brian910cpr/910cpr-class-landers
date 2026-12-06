@@ -245,7 +245,8 @@ def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
             continue
         raw_value = clean_text(item.get(name.lower()))
         for part in raw_value.split(","):
-            parsed = parse_ics_datetime(part)
+            params = item.get("params") if isinstance(item.get("params"), dict) else {}
+            parsed = parse_ics_datetime(part, params)
             if parsed:
                 values.append(parsed)
     return values
@@ -356,6 +357,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     parsed_events: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     skipped = Counter()
+    override_keys: set[tuple[str, str]] = set()
     source_id = source_key(source)
     calendar_id = calendar_id_from_source(source)
     stype = source_type(source)
@@ -376,6 +378,12 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         if line == "END:VEVENT":
             if current is None:
                 continue
+            # Preserve the original recurrence identity even if the replacement
+            # is outside the snapshot window or a cancellation has no DTSTART.
+            recurrence_id = parse_ics_datetime(current.get("recurrence_id_raw", ""), current.get("recurrence_id_params"))
+            uid = current.get("event_id") or current.get("raw_properties", {}).get("UID")
+            if recurrence_id and clean_text(uid) and (current.get("start") or clean_text(current.get("status")).upper() == "CANCELLED"):
+                override_keys.add(recurrence_key(uid, recurrence_id))
             start_raw = current.get("start_raw")
             start_dt = parse_ics_datetime(start_raw, current.get("start_params")) if start_raw else None
             if not start_dt:
@@ -424,7 +432,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         elif name == "CREATED":
             current["created"] = ics_datetime_to_iso(value) or value
         elif name in {"RRULE", "RDATE", "EXDATE"}:
-            current.setdefault("recurrence", []).append({name.lower(): value})
+            current.setdefault("recurrence", []).append({name.lower(): value, **({"params": params} if params else {})})
 
         current["calendar_source_id"] = source_id
         current["calendar_id"] = calendar_id
@@ -432,15 +440,11 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         current["read_only_snapshot"] = True
 
     duplicate_keys: set[tuple[str, str]] = set()
-    override_keys: set[tuple[str, str]] = set()
     for event in parsed_events:
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
         uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
         if event_start and not recurrence_rules(event):
             duplicate_keys.add(recurrence_key(uid, event_start))
-        recurrence_id = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
-        if recurrence_id:
-            override_keys.add(recurrence_key(uid, recurrence_id))
 
     normalized_events = []
     for index, event in enumerate(parsed_events, start=1):

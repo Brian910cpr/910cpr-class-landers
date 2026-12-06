@@ -315,6 +315,58 @@ END:VCALENDAR
         self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
 
 
+    def test_timezone_qualified_recurrence_exclusion_and_addition(self) -> None:
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:tz-exception
+DTSTART;TZID=America/New_York:20260622T090000
+DTEND;TZID=America/New_York:20260622T100000
+RRULE:FREQ=DAILY;COUNT=3
+EXDATE;TZID=America/New_York:20260623T090000
+RDATE;TZID=America/New_York:20260625T090000
+END:VEVENT
+END:VCALENDAR
+"""
+        events, skipped = exporter.parse_ics_events(
+            ics, {"calendar_source_key": "test", "mode": "explicit_availability"},
+            datetime(2026, 6, 1), datetime(2026, 7, 1),
+        )
+        self.assertEqual(
+            ["2026-06-22T09:00:00-04:00", "2026-06-24T09:00:00-04:00",
+             "2026-06-25T09:00:00-04:00"],
+            [event["start"] for event in events],
+        )
+        self.assertEqual(1, skipped["excluded_by_exdate"])
+
+    def test_outside_window_replacement_and_startless_cancellation(self) -> None:
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:move-out
+DTSTART;TZID=America/New_York:20260622T090000
+DTEND;TZID=America/New_York:20260622T100000
+RRULE:FREQ=DAILY;COUNT=3
+END:VEVENT
+BEGIN:VEVENT
+UID:move-out
+RECURRENCE-ID:20260623T130000Z
+DTSTART:20260702T130000Z
+DTEND:20260702T140000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:move-out
+RECURRENCE-ID:20260624T130000Z
+STATUS:CANCELLED
+END:VEVENT
+END:VCALENDAR
+"""
+        events, skipped = exporter.parse_ics_events(
+            ics, {"calendar_source_key": "test", "mode": "explicit_availability"},
+            datetime(2026, 6, 1), datetime(2026, 7, 1),
+        )
+        self.assertEqual(["2026-06-22T09:00:00-04:00"], [event["start"] for event in events])
+        self.assertEqual(2, skipped["suppressed_by_recurrence_override"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
