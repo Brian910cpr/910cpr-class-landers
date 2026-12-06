@@ -167,7 +167,8 @@ jobs:
               && Array.isArray(report.gaps) && Array.isArray(report.non_session_sources)
               && count(report.canonical_external_sessions) !== null
               && count(report.stale_source_checks) !== null
-              && count(report.record_integrity_gaps) !== null;
+              && count(report.record_integrity_gaps) !== null
+              && report.record_integrity_gaps + report.stale_source_checks === report.gaps.length;
             const healthy = valid && report.healthy === true && report.gaps.length === 0
               && process.env.AUDIT_OUTCOME === 'success';
             const aggregate = {
