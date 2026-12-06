@@ -10,7 +10,7 @@ const env={LW_STRIPE_CLI_BINARY:'/fixture/stripe',LW_STRIPE_CLI_HOME:'/fixture/n
  LW_STRIPE_FORWARD:'1',LW_STRIPE_FORWARD_PORT:'42731',STRIPE_API_KEY:'sk_live_MustNotRead',
  LW_REGISTER_SOURCE:'/fixture/register.html'};
 const returned=data=>({stdout:JSON.stringify(data)});
-const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false,proof='pass'}={})=>{
+const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false,proof='pass',splitReady=false}={})=>{
  const steps=[];let listener;
  const execute=async (bin,args,o)=>{
    steps.push(args);
@@ -31,7 +31,14 @@ const fixture=({live=false,account='acct_Synthetic',exit=0,dropListener=false,pr
      assert.deepEqual(args,['listen','--events','checkout.session.completed,checkout.session.async_payment_succeeded',
         '--forward-to','http://127.0.0.1:42731/webhooks/stripe/test-offer']);
      assert.equal(o.env.LW_STRIPE_FORWARD_SECRET,undefined);
-     queueMicrotask(()=>child.stderr.emit('data','Ready! Your webhook signing secret is whsec_FixtureSigned_123456 (^C to quit)'));
+     queueMicrotask(()=>{
+       if(!splitReady)child.stderr.emit('data','Ready! Your webhook signing secret is whsec_FixtureSigned_123456 (^C to quit)');
+       else {
+         child.stderr.emit('data','Ready! Your webhook signing secret is whsec_FixtureSigned_');
+         child.stdout.write('separate stream\n');
+         child.stderr.emit('data','123456 (^C to quit)');
+       }
+     });
    }else{
      assert.match(args.join(' '),/rehearse-installed-finalizer\.mjs$/);
      assert.ok(!args.join(' ').includes('whsec_'));
@@ -90,4 +97,10 @@ test('without the rich registration page source the runner cannot contact Stripe
      {message:'explicit_sandbox_fixture_configuration_required'});
    assert.deepEqual(f.steps,[]);
  }
+});
+
+test('listener readiness waits for the complete secret on its own stream',async()=>{
+ const f=fixture({splitReady:true});
+ await runForwardedSandbox(env,f);
+ assert.equal(f.steps.at(-1),'closed');
 });
