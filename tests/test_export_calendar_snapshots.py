@@ -276,6 +276,45 @@ END:VCALENDAR
         self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
 
 
+    def test_utc_override_matches_local_start_in_split_series(self) -> None:
+        source = {"calendar_source_key": "test", "mode": "inverse_blocking"}
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:prior-parent
+DTSTART;TZID=America/New_York:20260819T150000
+DTEND;TZID=America/New_York:20260819T173000
+RRULE:FREQ=WEEKLY;UNTIL=20260820T035959Z;BYDAY=MO,TU,WE,TH,FR
+END:VEVENT
+BEGIN:VEVENT
+UID:current-parent
+DTSTART;TZID=America/New_York:20260820T150000
+DTEND;TZID=America/New_York:20260820T173000
+RRULE:FREQ=WEEKLY;UNTIL=20270527T035959Z;BYDAY=MO,TU,WE,TH,FR
+END:VEVENT
+BEGIN:VEVENT
+UID:current-parent
+RECURRENCE-ID:20261210T200000Z
+DTSTART:20261210T223000Z
+DTEND:20261210T224500Z
+END:VEVENT
+END:VCALENDAR
+"""
+        events, skipped = exporter.parse_ics_events(
+            ics, source, datetime(2026, 12, 10), datetime(2026, 12, 17)
+        )
+        self.assertEqual(
+            [
+                ("2026-12-10T22:30:00+00:00", "2026-12-10T22:45:00+00:00"),
+                ("2026-12-11T15:00:00-05:00", "2026-12-11T17:30:00-05:00"),
+                ("2026-12-14T15:00:00-05:00", "2026-12-14T17:30:00-05:00"),
+                ("2026-12-15T15:00:00-05:00", "2026-12-15T17:30:00-05:00"),
+                ("2026-12-16T15:00:00-05:00", "2026-12-16T17:30:00-05:00"),
+            ],
+            [(event["start"], event["end"]) for event in events],
+        )
+        self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
