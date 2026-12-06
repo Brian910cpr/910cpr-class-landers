@@ -29,3 +29,21 @@ from the business data, exercise an actual eligible four-hour window and verify
 that one real conflict withdraws it. Keep the request-only version in production
 until that end-to-end readback succeeds. The existing standalone BLS quote
 uses a separate three-hour feed contract and is not changed by this draft.
+
+## Owner-specified group profiles
+
+The private catalog is `data/config/group_scheduling_profiles.json`. It records
+the group duration, up to 15 participants at the customer's facility (existing
+mobile classroom limit: 8), and the existing quote route as pricing authority.
+It does not duplicate prices or use the individual course duration. BLS is
+150 minutes, Heartsaver 180, ACLS and PALS 240 each, and Family & Friends 90.
+At 2 p.m. that requires, respectively, 1–5:30, 1–6, 1–7, and 1–5 Eastern
+(the four-hour minimum remains for Family & Friends). Advanced groups require
+Amy-approved time as well as appropriate qualifications. All group openings are
+still requests until confirmed. The existing live calculator and standalone BLS
+quote are unchanged; >15 keeps the custom quote/request lane.
+
+The deployment proof must bind each candidate to the exact operational course
+and group profile. Family & Friends is non-certifying: use an exact operational
+native group program mapping, never an unverified imported certificate course.
+The client rechecks program, setting, duration, capacity and feed freshness.
