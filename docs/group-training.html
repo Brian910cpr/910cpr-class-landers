@@ -262,20 +262,28 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </fieldset>
         <p data-group-custom-quote>We will confirm the price for this program after reviewing your team’s requirements.</p>
         <section class="section-box" id="group-preferred-date" data-group-date-selector aria-labelledby="group-date-heading">
-          <h3 id="group-date-heading">3. Choose your preferred date &amp; time</h3>
-          <p>This calendar records your preference for any group course. It does not show confirmed availability or reserve a class. We confirm the instructor, location, course duration and price before booking.</p>
-          <div class="group-date-layout">
+          <h3 id="group-date-heading">3. Choose an available date &amp; time</h3>
+          <p>Choose your course and enter your group size to see checked instructor openings. Requesting an opening doesn’t reserve it. We’ll confirm your location and final price before booking.</p>
+          <div class="group-live-layout">
             <div data-group-preference-calendar></div>
-            <div>
-              <label class="field"><span>Preferred date (optional)</span><input type="date" name="preferred_date" aria-describedby="group-preference-summary"></label>
-              <label class="field"><span>Preferred start time (Eastern, optional)</span><input type="time" name="preferred_time"></label>
-              <p id="group-preference-summary" role="status" aria-live="polite">No date selected. You can still send your request.</p>
-              <button class="button secondary" type="button" data-group-clear-date>Clear date &amp; time</button>
-              <label class="field"><span>Other dates / timing constraints (optional)</span><textarea name="preferred_times" rows="3" maxlength="400" placeholder="For example: Tuesday or Thursday afternoons, or a deadline your team needs to meet."></textarea></label>
-            </div>
+            <section class="group-calendar-panel group-live-register" aria-labelledby="group-review-heading">
+              <h3 id="group-review-heading">Request Your Session</h3>
+              <p id="group-preference-summary" role="status" aria-live="polite">Checking instructor availability. You can still send a request.</p>
+              <div class="group-live-card" data-group-selected-card hidden>
+                <strong data-group-selected-program></strong>
+                <p data-group-selected-start></p>
+                <p>On-site group training</p>
+                <a class="button primary" href="#group-request-contact">Request This Session</a>
+                <p class="note">Your time isn’t reserved until 910CPR confirms.</p>
+                <button class="button secondary" type="button" data-group-clear-date hidden>Clear date &amp; time</button>
+              </div>
+            </section>
           </div>
+          <input type="hidden" name="preferred_date">
+          <input type="hidden" name="preferred_time">
+          <label class="field"><span>Other dates / timing constraints (optional)</span><textarea name="preferred_times" rows="3" maxlength="400" placeholder="For example: Tuesday or Thursday afternoons, or a deadline your team needs to meet."></textarea></label>
         </section>
-        <h3>4. Your contact &amp; location details</h3>
+        <h3 id="group-request-contact">4. Your contact &amp; location details</h3>
         <div class="grid-2">
           <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" required></label>
           <label class="field"><span>Organization</span><input type="text" name="organization" autocomplete="organization"></label>
@@ -349,7 +357,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="/assets/live-sessions.js"></script>
 <script src="/assets/session-expiry.js"></script>
 <script src="/assets/hybrid-inventory.js"></script>
-<script defer src="/assets/group-training-flow.js?v=20261205-calendar"></script><script defer src="/assets/group-calendar-picker.js?v=20261205-preference"></script><script defer src="/assets/group-training-calendar.js?v=20261205-calendar"></script><script defer src="/assets/group-quote-document.js?v=3"></script><script defer src="/assets/group-training-quotes.js?v=20261205-calendar"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
+<script defer src="/assets/group-training-flow.js?v=20261205-calendar"></script><script defer src="/assets/group-calendar-picker.js?v=20261206-group-layout"></script><script defer src="/assets/group-training-calendar.js?v=20261206-instructor-windows"></script><script defer src="/assets/group-quote-document.js?v=3"></script><script defer src="/assets/group-training-quotes.js?v=20261205-calendar"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
 <article id="group-quote-printout" hidden aria-label="Printable group quote"></article>
 </body>
 </html>
