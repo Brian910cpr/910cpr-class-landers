@@ -228,7 +228,11 @@ def in_export_window(start: datetime, window_start: datetime, window_end: dateti
 
 
 def recurrence_key(uid: Any, start: datetime | None) -> tuple[str, str]:
-    return clean_text(uid), start.isoformat() if start else ""
+    # A Google override can identify a local master occurrence in UTC.
+    if start is None:
+        return clean_text(uid), ""
+    aware = start if start.tzinfo is not None else start.replace(tzinfo=LOCAL_TZ)
+    return clean_text(uid), aware.astimezone(timezone.utc).isoformat()
 
 
 def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
