@@ -243,6 +243,19 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  // authoritative bundle before continuing the ordinary hosted test.
  await db.query('update public.resources set active=true where id=$1',[uuid(31+n)]);
  assert.equal((await db.query(sql,await scopedArgs())).rows[0].offer,offered);
+ // This disposable transaction demonstrates that an already-created intent
+ // can no longer start a new provider session after the room pauses.
+ await db.exec('begin');
+ try{
+  const intent=uuid(696);
+  await db.query('select lw_offer_events.claim_calendar_offer($1,$2,1,9500)',[intent,offered]);
+  assert.equal(await pause(uuid(31+n)),true);
+  await assert.rejects(db.query('select lw_offer_events.begin_offer_checkout($1)',[intent]),/held_room_unavailable/);
+ } finally {
+  await db.exec('rollback');
+ }
+ assert.equal((await lookup()).offerId,offered);
+
 
  const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
  // This option replays sanitized operator-captured test evidence only.
