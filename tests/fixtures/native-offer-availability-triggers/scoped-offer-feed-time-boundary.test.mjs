@@ -92,3 +92,26 @@ test('an offer crossing its start during the final revision read leaves other st
    assert.equal(body.includes(origin+'/register/?session='+id(2)),true,path);
  }
 });
+
+test('unqualified local wall clocks cannot become different offered times across consumers',async()=>{
+ for(const request of [
+  setup({validUntil:'2026-12-07T15:01:00'}),
+  setup({offers:[{...offer(2,t+1800000),startsAt:'2026-12-07T15:30:00'}]})
+ ]){
+  for(const path of paths){
+   const response=await request(path);
+   assert.equal(response.status,503,path);
+   assert.ok(!(await response.text()).includes(id(2)),path);
+  }
+ }
+ const request=setup({offers:[{...offer(2,t+1800000),
+  startsAt:'2026-12-07T10:30:00.123456-05:00',endsAt:'2026-12-07T12:30:00.123456-05:00'}]});
+ for(const path of paths){
+  const response=await request(path);
+  assert.equal(response.status,200,path);
+  const body=await readBody(response,path);
+  assert.ok(body.includes(origin+'/register/?session='+id(2)),path);
+  if(path.endsWith('.ics'))assert.match(body,/DTSTART:20261207T153000Z/);
+  if(!path.endsWith('.ics'))assert.match(body,/10:30/);
+ }
+});
