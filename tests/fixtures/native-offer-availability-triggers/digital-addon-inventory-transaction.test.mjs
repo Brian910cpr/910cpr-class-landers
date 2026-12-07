@@ -43,7 +43,24 @@ test('temporary seats and digital units commit together, and late-paid units sta
     then return false; end if;
    update unit_fixture set owner=null where owner=p_id and not paid;
    return found;
-  end $$;
+  end $;
+
+  -- Caller must already have verified the provider signature, account, amount, and currency.
+  create table settlement_review_fixture(
+   hold_id text primary key references hold_fixture, checkout text not null,
+   first_event text not null unique, reason text not null check (reason='stock_unavailable_after_release'));
+  create function settle_code_or_review(p_id text,p_checkout text,p_verified_event text)
+  returns text language plpgsql as $
+  declare h hold_fixture;
+  begin
+   select * into h from hold_fixture where id=p_id for update;
+   if not found or h.checkout is null or h.checkout is distinct from p_checkout
+     or nullif(btrim(p_verified_event),'') is null then return 'unmatched'; end if;
+   if exists(select 1 from settlement_review_fixture where hold_id=p_id) then return 'needs_review'; end if;
+   if see_paid(p_id,p_checkout) then return 'retained'; end if;
+   insert into settlement_review_fixture values(p_id,p_checkout,p_verified_event,'stock_unavailable_after_release');
+   return 'needs_review';
+  end $;
  `);
  const one=async(sql, args=[]) => (await db.query(sql,args)).rows[0];
  await db.query('select hold_code($1,$2)',['first',10]);
@@ -56,12 +73,23 @@ test('temporary seats and digital units commit together, and late-paid units sta
  assert.equal((await one("select see_paid('first','cs_test_exact') as ok")).ok,true);
  assert.equal((await one("select release_code('first',12,'cs_test_exact') as ok")).ok,false);
  assert.deepEqual(await one('select owner,paid from unit_fixture'),{owner:'first',paid:true});
+ assert.equal((await one("select settle_code_or_review('first','cs_test_exact','evt_first') as result")).result,'retained');
+ assert.equal((await one('select count(*)::int n from settlement_review_fixture')).n,0);
  await db.query("insert into unit_fixture values ('unit-2',null,false)");
  await db.query('select hold_code($1,$2)',['unpaid',20]);
  await db.query("update hold_fixture set started=true,checkout='cs_test_closed' where id='unpaid'");
  assert.equal((await one("select release_code('unpaid',21,'cs_test_closed') as ok")).ok,true);
  await db.query('select hold_code($1,$2)',['next',30]);
- assert.equal((await one("select see_paid('unpaid','cs_test_closed') as ok")).ok,false);
+ assert.equal((await one("select settle_code_or_review('unpaid','cs_test_other','evt_wrong') as result")).result,'unmatched');
+ assert.equal((await one("select settle_code_or_review('unpaid','cs_test_closed',' ') as result")).result,'unmatched');
+ assert.equal((await one('select count(*)::int n from settlement_review_fixture')).n,0);
+ for(const event of ['evt_late','evt_late','evt_another_exact_delivery']){
+  assert.equal((await one("select settle_code_or_review('unpaid','cs_test_closed',$1) as result",[event])).result,'needs_review');
+ }
+ assert.deepEqual((await db.query("select * from settlement_review_fixture")).rows,[{
+  hold_id:'unpaid',checkout:'cs_test_closed',first_event:'evt_late',reason:'stock_unavailable_after_release'
+ }]);
+ assert.equal((await one("select paid from hold_fixture where id='unpaid'")).paid,false);
  assert.deepEqual(await one("select owner,paid from unit_fixture where id='unit-2'"),{owner:'next',paid:false});
  } finally {await db.close();}
 });
