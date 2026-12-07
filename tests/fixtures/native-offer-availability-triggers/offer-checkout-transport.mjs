@@ -2,6 +2,7 @@
 // adapters; never pass a database/Stripe key or raw row to the browser.
 import {beginOfferPayment,reportOfferPayment} from './offer-payment-bridge.mjs';
 import {dispatchVerifiedOfferEvent} from './offer-webhook-dispatch.mjs';
+import {readBlsPreviewOptions} from './bls-public-addon-quote-gate.mjs';
 
 const OFFER=/^lw-offer-v2-[0-9a-f]{64}$/;
 const ID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -27,7 +28,7 @@ async function smallBody(req,limit=12000){
 }
 
 export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,claimIntake,admitRequest,
-  beginCreation,bindCheckout,stripe,loadHeldOrder,applyPaid,verifyWebhook,claimPromoIntake}) {
+  beginCreation,bindCheckout,stripe,loadHeldOrder,applyPaid,verifyWebhook,claimPromoIntake,readBlsCatalogPreview}) {
   const origin=new URL(siteOrigin);
   if(origin.protocol!=='https:'||origin.href!==origin.origin+'/')throw Error('invalid_site_origin');
   for (const fn of [lookupPublishedOffer,claimIntake,admitRequest,beginCreation,bindCheckout,loadHeldOrder,applyPaid,verifyWebhook])
@@ -44,6 +45,7 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
     retrieve:id=>TEST_SESSION.test(id)?testSession(stripe.retrieve(id)):Promise.reject(Error('staging_stripe_only'))};
   const payment={beginCreation,bindCheckout,stripe:provider,siteOrigin};
   if(claimPromoIntake!=null&&typeof claimPromoIntake!=='function')throw Error('invalid_promo_adapter');
+  if(readBlsCatalogPreview!=null&&typeof readBlsCatalogPreview!=='function')throw Error('invalid_addon_preview_adapter');
   const paymentReport={stripe:provider,loadHeldOrder,applyPaid};
 
   const handle=async function (req) {
@@ -60,8 +62,16 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
         if(q?.offerId!==id||!Number.isSafeInteger(q.amountCents)||q.amountCents<=0||
             !Number.isSafeInteger(q.seatCount)||q.seatCount<1||
             ![q.course,q.location,q.startsAt,q.endsAt].every(v=>typeof v==='string'&&v.length>0))return noOffer();
-        return send({offerId:q.offerId,course:q.course,location:q.location,startsAt:q.startsAt,endsAt:q.endsAt,
-          amountCents:q.amountCents,currency:'usd',seatCount:q.seatCount});
+        const base={offerId:q.offerId,course:q.course,location:q.location,startsAt:q.startsAt,endsAt:q.endsAt,
+          amountCents:q.amountCents,currency:'usd',seatCount:q.seatCount};
+        // Preview-only diagnostic. This neither admits add-on purchases nor
+        // changes the checkout UI. No option write exists on this route yet.
+        if(readBlsCatalogPreview&&q.courseId==='209806'){
+          const preview=await readBlsPreviewOptions({offerId:id,courseId:q.courseId,
+            publishVersion:q.publishVersion,baseCents:q.amountCents,currency:'usd'},readBlsCatalogPreview);
+          return send({...base,addOnPreview:{...preview,purchasable:false}});
+        }
+        return send(base);
       }catch{return failed();}
     }
     if(req.method!=='POST') return send({message:'Method not allowed.'},405);
