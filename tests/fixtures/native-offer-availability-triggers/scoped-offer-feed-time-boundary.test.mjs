@@ -115,3 +115,18 @@ test('unqualified local wall clocks cannot become different offered times across
   if(!path.endsWith('.ics'))assert.match(body,/10:30/);
  }
 });
+
+test('all feeds enforce the same bounded lease even if an adapter reports a long expiry',async()=>{
+ const max=15*60*1000, seen=iso(t-60000), good=iso(t-60000+max);
+ for(const path of paths){
+  for(const [expiry,status] of [[good,200],[iso(t-60000+max+1),503]]){
+   const run=createScopedOfferFeed({origin,clock:()=>t,readSnapshot:async()=>({
+    revision:4,observedAt:seen,validUntil:expiry,offers:[offer(2,t+1800000)]
+   }),readCurrentRevision:async()=>4});
+   const res=await run(new Request(origin+path));
+   assert.equal(res.status,status,path);
+   const body=await readBody(res,path);
+   assert.equal(body.includes(id(2)),status===200,path);
+  }
+ }
+});
