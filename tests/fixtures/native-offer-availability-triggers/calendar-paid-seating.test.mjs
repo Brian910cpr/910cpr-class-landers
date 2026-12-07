@@ -91,7 +91,7 @@ test('false paid result rolls back generated class and outbox, retaining evidenc
 test('payment reported against a released hold records review without a second class',async()=>{
  const e=await setup(3,1);
  await db.exec("update lw_offer_events.offer_hold set expires_at=now()-interval '1 minute' where checkout_id='cs_test_held3'");
- const released=(await db.query("select lw_offer_events.release_expired_offer_hold($1,$2) yes",[uuid(3),{...e,status:'expired',payment_status:'unpaid'}])).rows[0].yes;
+ const released=(await db.query("select lw_offer_events.release_expired_offer_hold($1,$2) yes",[uuid(3),{...e,status:'expired',payment_status:'unpaid',payment_intent:null}])).rows[0].yes;
  assert.equal(released,true);
  assert.equal((await settle(3,e)).status,'payment_review');assert.equal(await count('class_sessions'),2);
  assert.equal((await db.query("select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1",[uuid(3)])).rows[0].reason,'hold_already_released');
