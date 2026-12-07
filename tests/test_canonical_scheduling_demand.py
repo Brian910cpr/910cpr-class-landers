@@ -518,6 +518,39 @@ class LanderWareRetirementTests(unittest.TestCase):
         self.assertEqual([different, later], kept)
         self.assertEqual([], removed)  # Retirement is not a non-session classification.
 
+    def test_exact_retirement_filters_both_occupancy_inputs_without_erasing_other_commitments(self):
+        from copy import deepcopy
+        from scripts.block_start_time_selector import build_occupancy
+
+        stale = occurrence(session_id="80001", start_at="2026-12-07T17:30:00-05:00",
+                           end_at="2026-12-07T18:30:00-05:00")
+        different_id = dict(stale, session_id="80002")
+        different_instant = dict(stale, start_at="2026-12-08T17:30:00-05:00",
+                                 end_at="2026-12-08T18:30:00-05:00")
+        loaded = {
+            "sessions_current": {"sessions": [stale, different_id, different_instant]},
+            "schedule_future": {"sessions": [stale, different_id, different_instant]},
+            "canonical_demand": {
+                "retired_session_sources": [{"external_class_id": "80001",
+                                             "start_at": "2026-12-07T22:30:00Z"}],
+                "sessions": [],
+            },
+        }
+        original = deepcopy(loaded)
+        for allow_unresolved in (False, True):
+            with self.subTest(allow_unresolved=allow_unresolved):
+                blocks = build_occupancy(loaded, {}, allow_unresolved=allow_unresolved)
+                self.assertEqual(4, len(blocks))
+                for source in ("data/sessions_current.json", "docs/data/schedule_future.json"):
+                    selected = [row for row in blocks if row["source_file"] == source]
+                    self.assertEqual(2, len(selected))
+                    self.assertEqual({7, 8}, {row["start"].day for row in selected})
+                    self.assertTrue(all(row["end"] > row["start"] for row in selected))
+                    if allow_unresolved:
+                        self.assertEqual({"80001", "80002"},
+                                         {row["source_event_id"] for row in selected})
+                self.assertEqual(original, loaded)
+
     def test_retirement_cannot_override_active_canonical_counterpart(self):
         from datetime import datetime
         from scripts.fetch_canonical_scheduling_demand import validate_payload, SCHEMA_VERSION
