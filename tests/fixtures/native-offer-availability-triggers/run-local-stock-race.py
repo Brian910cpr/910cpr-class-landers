@@ -8,16 +8,7 @@ from pathlib import Path
 SOURCE = Path(__file__).with_name("digital-addon-inventory-transaction.test.mjs")
 DB = "checkout_race_fixture"
 
-def check_settlement_order(psql, env, cmd, paid_first):
-    """Inject conflicting synthetic evidence and prove hold lock serialization."""
-    order = "paid_first" if paid_first else "expiry_first"
-    checkout = "cs_test_" + order
-    paid = f"select see_paid('{order}','{checkout}');"
-    expire = f"select release_code('{order}',11,'{checkout}');"
-    winner, waiter = (paid, expire) if paid_first else (expire, paid)
-    cmd(f"insert into unit_fixture values ('unit-{order}',null,false);"
-        f"select hold_code('{order}',10);"
-        f"update hold_fixture set started=true, checkout='{checkout}' where id='{order}';")
+def assert_serialized(psql, env, cmd, order, winner, waiter, expected_second):
     import select
     import time
     with subprocess.Popen(psql, env=env, text=True, stdin=subprocess.PIPE,
@@ -46,12 +37,25 @@ def check_settlement_order(psql, env, cmd, paid_first):
                 first.stdin.close()
                 if first.wait(timeout=8) or second.wait(timeout=8):
                     raise AssertionError(f"{order}: a synthetic transaction failed.")
-                if second.stdout.read().strip() != "f":
-                    raise AssertionError(f"{order}: the losing evidence changed the committed hold.")
+                if second.stdout.read().strip() != expected_second:
+                    raise AssertionError(f"{order}: the waiting operation returned an unexpected state.")
             finally:
                 for child in (first, second):
                     if child.poll() is None:
                         child.kill()
+
+
+def check_settlement_order(psql, env, cmd, paid_first):
+    """Inject conflicting synthetic evidence and prove hold lock serialization."""
+    order = "paid_first" if paid_first else "expiry_first"
+    checkout = "cs_test_" + order
+    paid = f"select see_paid('{order}','{checkout}');"
+    expire = f"select release_code('{order}',11,'{checkout}');"
+    winner, waiter = (paid, expire) if paid_first else (expire, paid)
+    cmd(f"insert into unit_fixture values ('unit-{order}',null,false);"
+        f"select hold_code('{order}',10);"
+        f"update hold_fixture set started=true, checkout='{checkout}' where id='{order}';")
+    assert_serialized(psql, env, cmd, order, winner, waiter, "f")
     expected = f"{order}|t|t" if paid_first else "unowned|f|f"
     actual = cmd(f"select coalesce(u.owner,'unowned'),u.paid,h.paid "
                  f"from unit_fixture u,hold_fixture h where u.id='unit-{order}' and h.id='{order}';")
@@ -64,6 +68,40 @@ def check_settlement_order(psql, env, cmd, paid_first):
         ).stdout.strip() != "replacement|f":
             raise AssertionError("Late payment must not consume the replacement order's unit.")
     print(f"PASS: {order} serialized conflicting synthetic evidence without transferring a paid unit.")
+
+
+def check_room_pause_order(psql, env, cmd):
+    """Use the drafted pause function and a reduced paid-writer lock probe."""
+    source = SOURCE.with_name("publish-heartsaver-pilot.sql").read_text()
+    start = "create function lw_offer_events.pause_heartsaver_pilot_room"
+    fn = source[source.index(start):].split("\n$$;", 1)[0] + "\n$$;"
+    cmd("""
+      create schema lw_offer_events;
+      create table lw_offer_events.publication(singleton bool primary key,source_revision bigint,canonical_revision bigint);
+      insert into lw_offer_events.publication values(true,4,4);
+      create table public.resources(id uuid primary key,location_id uuid not null,active bool not null);
+      insert into public.resources values('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',true);
+      create table lw_offer_events.heartsaver_pilot_room_binding(scope_id text primary key,resource_id uuid,location_id uuid);
+      insert into lw_offer_events.heartsaver_pilot_room_binding
+      select 'brian-shipyard-b.v1',id,location_id from public.resources;
+      create function public.fixture_paid_writer_room_probe() returns bool language plpgsql as $$
+      begin
+        perform 1 from lw_offer_events.publication where singleton for update;
+        perform 1 from public.resources where id='00000000-0000-0000-0000-000000000001' and active for share;
+        return found;
+      end; $$;
+    """ + fn)
+    pause = "select lw_offer_events.pause_heartsaver_pilot_room('00000000-0000-0000-0000-000000000001');"
+    paid = "select public.fixture_paid_writer_room_probe();"
+    check = "select r.active,p.source_revision,p.canonical_revision from public.resources r,lw_offer_events.publication p;"
+    assert_serialized(psql, env, cmd, "room_paid_first", paid, pause, "t")
+    if cmd(check).stdout.strip() != "f|5|5":
+        raise AssertionError("The room pause did not fence publication after the room reader committed.")
+    cmd("update public.resources set active=true;")
+    assert_serialized(psql, env, cmd, "room_pause_first", pause, paid, "f")
+    if cmd(check).stdout.strip() != "f|6|6":
+        raise AssertionError("The waiting paid-writer probe did not see the paused room revision.")
+    print("PASS: Room pause and paid-writer room probe serialized in both lock orders.")
 
 
 def main():
@@ -118,6 +156,7 @@ def main():
     print("PASS: Two native PostgreSQL connections raced for the last digital unit.")
     check_settlement_order(psql, env, cmd, paid_first=True)
     check_settlement_order(psql, env, cmd, paid_first=False)
+    check_room_pause_order(psql, env, cmd)
 
 if __name__ == "__main__":
     main()
