@@ -257,6 +257,21 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal((await lookup()).offerId,offered);
 
 
+ await db.exec('begin');
+ try{
+  const intent=uuid(697), checkout='cs_test_RoomPausedDuringCreate';
+  await db.query('select lw_offer_events.claim_calendar_offer($1,$2,1,9500)',[intent,offered]);
+  await db.query('select lw_offer_events.begin_offer_checkout($1)',[intent]);
+  assert.equal(await pause(uuid(31+n)),true);
+  const bind=async id=>(await db.query('select lw_offer_events.bind_offer_checkout($1,$2) as redirect',[intent,id])).rows[0].redirect;
+  assert.equal(await bind(checkout),false,'Do not expose a redirect from a just-paused room');
+  assert.equal(await bind(checkout),false,'An exact repeat is still not a redirect');
+  assert.equal(await bind('cs_test_Other'),false,'Do not replace a bound checkout');
+  const saved=(await db.query('select checkout_id,state from lw_offer_events.offer_hold where id=$1',[intent])).rows[0];
+  assert.deepEqual(saved,{checkout_id:checkout,state:'held'},'Keep the Sandbox reference for exact reconciliation');
+ } finally {
+  await db.exec('rollback');
+ }
  const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
  // This option replays sanitized operator-captured test evidence only.
  // It does not assert network delivery, verify a provider signature here,
