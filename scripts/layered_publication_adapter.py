@@ -22,6 +22,16 @@ def active(policy):
     return policy.get("mode") == "active_local_v2"
 
 
+def _source_identities(source):
+    return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
+            if value is not None and str(value).strip()}
+
+
+def _nonpublic_source(source):
+    return (str(source.get("visibility") or "").strip().casefold() in
+            {"private", "unlisted", "internal"} or source.get("public_direct_booking") is False)
+
+
 def project_sources(rows, course_metadata):
     """Read-only durable projection. Unknown counts stay unknown; zero is explicit.
 
@@ -29,8 +39,20 @@ def project_sources(rows, course_metadata):
     does not reconcile source identities, infer headcounts, or write registrations.
     """
     result = []
+    # Carry restriction across exact canonical aliases, never time/venue similarity.
+    # The copy retains its physical interval and strict canonical demand evidence.
+    rows = list(rows)
+    restricted_ids = {identity for source in rows
+                      if (source.get("source_file") == "canonical_class_sessions"
+                          or source.get("strict_canonical_commitment"))
+                      and _nonpublic_source(source)
+                      for identity in _source_identities(source)}
     for original in rows:
         row = deepcopy(original)
+        if _source_identities(row) & restricted_ids:
+            row["public_direct_booking"] = False
+            if not _nonpublic_source(original):
+                row["visibility"] = "private"
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
         try:
@@ -405,7 +427,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     anchored_days = set()
     for source in calculation['projected_sources']:
         if ((verified(source) and source.get('instructor') and not source.get('instructor_unassigned')
-                if verified_demand_only else source.get('course_id'))
+                if verified_demand_only else (source.get('course_id') and not _nonpublic_source(source)))
                 and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
             identity_start = demand_start(source) if verified_demand_only else aware(source['start'])

@@ -605,6 +605,33 @@ class LayeredPublicationTests(unittest.TestCase):
                 restricted = [r for r in rejected if 'nonpublic_occupied_not_joinable' in r.get('reasons', [])]
                 self.assertEqual(restricted, [{'reasons': ['nonpublic_occupied_not_joinable']}])
 
+    def test_exact_canonical_alias_privacy_preserves_occupancy_and_unrelated_sources(self):
+        canonical = dict(source_file="canonical_class_sessions", source_event_id="canonical",
+                         external_class_id="shared", visibility="unlisted",
+                         course_id="209809", start="2026-10-11T12:00:00-04:00",
+                         end="2026-10-11T14:30:00-04:00", count_available=True,
+                         active_registration_count=1, gravity_disposition="candidate",
+                         strict_canonical_commitment=True)
+        mirror = dict(canonical, source_file="calendar", source_event_id="mirror",
+                      visibility="public", strict_canonical_commitment=False,
+                      public_direct_booking=True)
+        unrelated = dict(mirror, source_event_id="unrelated", external_class_id="other")
+        rows = [mirror, unrelated, canonical]
+        before = copy.deepcopy(rows)
+        for visibility in ("private", "unlisted", "internal"):
+            canonical["visibility"] = visibility
+            before = copy.deepcopy(rows)
+            projected = project_sources(rows, {})
+            self.assertEqual(rows, before)
+            self.assertEqual(projected[0]["visibility"], "private")
+            self.assertIs(projected[0]["public_direct_booking"], False)
+            self.assertEqual(projected[1]["visibility"], "public")
+            self.assertIs(projected[1]["public_direct_booking"], True)
+            self.assertEqual(projected[2]["gravity_disposition"], "candidate")
+            for source, original in zip(projected, rows):
+                self.assertEqual((source["start"], source["end"], source["active_registration_count"]),
+                                 (original["start"], original["end"], original["active_registration_count"]))
+
     def test_positive_count_changes_keep_occupied_edges_and_zero_does_not_free_room(self):
         row=self.add(11,'12:00','13:00',count=1)
         before=self.starts('329495');row['active_registration_count']=2
