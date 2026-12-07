@@ -8,7 +8,7 @@ const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-sto
 const texts={
  confirmed:['Registration confirmed','The test roster has both seats.'],
  verifying:['Checking your registration','Payment does not reserve a seat until the roster is confirmed.'],
- paid_needs_review:['Registration needs review','Do not start another payment.'],
+ paid_needs_review:['Registration needs review','The payment was recorded, but your seats are not confirmed. Do not start another payment.'],
  expired_unpaid:['This hold expired','No payment was recorded for this hold.'],
  canceled:['Checkout closed','Closing checkout does not confirm or release a seat.'],
  unavailable:['Registration status unavailable','Check again from your original checkout.']
