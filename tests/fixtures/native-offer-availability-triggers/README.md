@@ -300,6 +300,36 @@ click-through of the rendered form and never writes to the public roster.
    Record any skips and no production changes. Expire an open unpaid test
    checkout if the run ends before payment; do not modify a live session.
 
+### Reproducible checkout acceptance
+
+Use one pinned commit for the fixture entry point, all relative SQL and JS
+dependencies, and the rich registration HTML. Don't overlay a new test onto
+a prior fixture directory: different return-cookie or transport contracts can
+fail before the behavior under test. Keep the private installed-function
+snapshots separate and record which version was read. Remove them after the run.
+Ordinary fixture CI does not execute `rehearse-installed-finalizer.mjs`.
+
+In a clean disposable workspace without any Stripe forwarding, provider
+credentials, captured event or replay mode, run the named synthetic cases
+against the exact read-only finalizer snapshot:
+
+- `node --test --test-name-pattern='calendar publishes the same selectable Heartsaver offer' rehearse-installed-finalizer.mjs`
+  verifies a missing, wrong, inactive or undersized reviewed room and a disabled
+  pilot publish no bundle. An eligible synthetic room produces one common
+  register URL across the web, calendar and CSV; its held offer seats in the
+  isolated roster only after payment evidence.
+- `node --test --test-name-pattern='signed Sandbox receipt seats two Heartsaver' rehearse-installed-finalizer.mjs`
+  verifies no recipients before a verified payment receipt, exactly the two
+  submitted student addresses in the pending confirmation queue after commit,
+  and no new messages on replay. A separate payer gets no student email unless
+  listed as a student. This is ordinary course behavior, not the pool event's
+  primary-contact-only policy.
+
+An actual browser acceptance still requires the rich form, independently
+verified Sandbox event and amount, committed roster readback, and authenticated
+return to the staging site. Queued email is not delivery; use a designated
+isolated mail sink if testing delivery. Record these results separately.
+
 ## Release gates for shared offers and checkout
 
 Use one LanderWare admission/revision boundary for the customer selector, exact
