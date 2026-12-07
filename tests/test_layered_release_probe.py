@@ -7,10 +7,11 @@ from scripts import run_layered_release_probe as probe
 class ProbeTests(unittest.TestCase):
     def test_gravity_summary_conserves_sparse_counter_and_does_not_publish_identity(self):
         audit = {"positive_source_rows": 3, "gravity_dispositions": {
-            "gravity_observed": 2, "unresolved_lead": 1}}
+            "gravity_observed": 1, "unresolved_lead": 1, "unresolved_instruction_interval": 1}}
         summary = probe.operational_summary({"canonicalOperationalAudit": audit})
         self.assertTrue(summary["gravity_partition_verified"])
         self.assertEqual(summary["gravity_dispositions"]["candidate_not_evaluated"], 0)
+        self.assertEqual(summary["gravity_dispositions"]["unresolved_instruction_interval"], 1)
         self.assertEqual(sum(summary["gravity_dispositions"].values()), 3)
         for bad in ({"gravity_observed": 2}, {"gravity_observed": True},
                     {"gravity_observed": -1}, {"gravity_observed": "3"},

@@ -304,6 +304,7 @@ def operational_summary(payload):
                     "stale_external_hard_only",
                     "unverified_external_hard_only",
                     "unresolved_course",
+                    "unresolved_instruction_interval",
                     "unresolved_lead",
                     "unassigned_no_verified_default",
                     "hard_only",
