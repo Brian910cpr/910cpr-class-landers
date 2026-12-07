@@ -53,7 +53,7 @@ export async function startPreviewPayment(quote,intentId,entries,request=fetch,r
    body:JSON.stringify({offerId:quote.offerId,intentId,seenUnitCents:quote.amountCents,
       payerEmail:students[0].email,payerPhone:students[0].phone,students,...(promo?{promo}:{})})});
  if(!response.ok) {
-   if(response.status===409){const failure=await response.json().catch(()=>null);if(failure?.code==='offer_price_changed')throw Error('offer_price_changed');if(failure?.code==='promo_not_available')throw Error('promo_not_available');throw Error('insufficient_seats')}
+   if(response.status===409){const failure=await response.json().catch(()=>null);if(failure?.code==='offer_price_changed')throw Error('offer_price_changed');if(failure?.code==='promo_not_available')throw Error('promo_not_available');if(failure?.code==='offer_unavailable')throw Error('offer_unavailable');throw Error('insufficient_seats')}
    throw Error('registration_failed');
  }
  const p=await response.json();
@@ -88,7 +88,7 @@ export function renderOfferPreview(source){
  s=replaceExact(s,'cards.length>=10','cards.length>=session.seatCount');
  s=replaceExact(s,'students.children.length>=10','students.children.length>=session.seatCount');
  s=replaceBetween(s,'const order=entries(),r=await fetch','}catch(err){',"const checkoutUrl=await startPreviewPayment(session,key,entries());status.className='status ok';status.textContent='Opening Stripe test checkout…';location.assign(checkoutUrl)");
- s=replaceExact(s,"const messages={invalid_billing_code:","const messages={offer_price_changed:'This session’s price changed. Refresh to review the new total before paying. You haven’t been charged.',invalid_billing_code:");
+ s=replaceExact(s,"const messages={invalid_billing_code:","const messages={offer_unavailable:'This time is no longer available to book online. Check the calendar for another time.',offer_price_changed:'This session’s price changed. Refresh to review the new total before paying. You haven’t been charged.',invalid_billing_code:");
  s=s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,tag=>tag.includes("previewQuote,startPreviewPayment")?tag:"");
  s=s.replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi,"");
  if(/wktwgcnwdvbebcobgyey|GTM-PQS8DCBH|const COMPANY_BILLING_CODES=\[\{/.test(s))throw Error('live_dependency_in_preview');
