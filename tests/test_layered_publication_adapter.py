@@ -50,9 +50,10 @@ class LayeredPublicationTests(unittest.TestCase):
             row.setdefault("instruction_start", self.at(day,start).isoformat())
         self.sources.append(row);return row
 
-    def calculation(self):
+    def calculation(self, *, strict_source_identity=False):
         return calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
-            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,self.policy.get('travel_minutes'))
+            lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,self.policy.get('travel_minutes'),
+            strict_source_identity=strict_source_identity)
 
     def payload(self,seated=()):
         return publish(self.calculation(),self.page,self.courses,self.windows,self.now,
@@ -415,7 +416,7 @@ class LayeredPublicationTests(unittest.TestCase):
         people = [{"display_name": "Brian Ennis", "external_ids": {"instructor_id": "lead-1"}}]
         self.sources = [bind_commitment(base, raw, people, {"209809"})]
         self.add(11, "11:30", "12:00", kind="hold")
-        calculation = self.calculation()
+        calculation = self.calculation(strict_source_identity=True)
         report = calculation["reports"][0]
         audit = hard_block_audit([raw], calculation["projected_sources"], calculation["reports"])
         self.assertEqual(audit["positive_hard_rows"], 1)
@@ -425,7 +426,8 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertIn(self.at(11, "14:30"), starts)
         self.assertNotIn(self.at(11, "11:00"), starts)
         payload = publish(calculation, self.page, self.courses, self.windows, self.now,
-                          lambda *_: (None, None, None, "no_routes"), lambda *_: [])
+                          lambda *_: (None, None, None, "no_routes"), lambda *_: [],
+                          verified_demand_only=True)
         self.assertFalse(payload["offers"])
         self.assertNotIn(raw["canonical_session_id"], render_html(payload))
         self.assertNotIn(raw["canonical_session_id"], repr(public_selector_availability_payload(payload)))
@@ -451,7 +453,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(allocation["source_lead_unassigned"])
         self.assertFalse(allocation["instructor_unassigned"])
         self.assertEqual(allocation["instructor_binding"], "qualified_owner_default")
-        actual = self.calculation()
+        actual = self.calculation(strict_source_identity=True)
         self.assertEqual(len(actual["reports"]), 2)
         self.assertTrue(hard_block_audit([raw], actual["projected_sources"], actual["reports"])["audit_complete"])
         owner_report, other_report = actual["reports"]
@@ -463,7 +465,7 @@ class LayeredPublicationTests(unittest.TestCase):
 
         # Sharing the actual room must still block a different instructor.
         self.sources = [dict(allocation, resource=self.room)]
-        shared = self.calculation()
+        shared = self.calculation(strict_source_identity=True)
         self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in shared["reports"][1]["accepted"]))
         external = bind_commitment(base.copy(), dict(raw, operational_commitment_state="unverified_external_hard_only"),
                                    [owner], catalog, self.policy, lambda *_: True)
@@ -474,7 +476,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(self.sources[0]["source_lead_unassigned"])
         self.assertTrue(self.sources[0]["instructor_unassigned"])
         self.assertEqual(self.sources[0]["kind"], "hold")
-        unresolved = self.calculation()
+        unresolved = self.calculation(strict_source_identity=True)
         self.assertTrue(any(row["instructor"] == "Other Qualified Instructor" and row["kind"] == "hold"
                             for row in unresolved["reports"][1]["normalized_occupancy"]))
         self.assertFalse(any(c["start"] == self.at(11, "12:00") for c in unresolved["reports"][1]["accepted"]))
