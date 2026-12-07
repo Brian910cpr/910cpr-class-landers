@@ -13,7 +13,10 @@ import {resumeUnboundSandboxCheckout} from './resume-unbound-sandbox-checkout.mj
 import {runSandboxRecoveryTick} from './run-sandbox-recovery-tick.mjs';
 import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
-import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
+import {bindLocalPreviewCheckout,createOfferPreviewSite,createSecureOfferBrowserPreviewSite} from './offer-123-preview-site.mjs';
+import {startSecureOfferLoopback} from './secure-offer-loopback.mjs';
+import {request as httpsRequest} from 'node:https';
+import {execFileSync} from 'node:child_process';
 import {createHostedOfferStagingSite} from './hosted-offer-staging-site.mjs';
 import {createScopedOfferSqlReadAdapter} from './scoped-offer-sql-read-adapter.mjs';
 import {createStagedHeartsaverSelectorAction} from './staged-heartsaver-selector.mjs';
@@ -165,7 +168,7 @@ test('a newer overlapping class is detected without opening or replacing it',asy
  assert.equal((await settle(10,e)).status,'payment_review');
  assert.equal((await db.query('select reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[uuid(10)])).rows[0].reason,'canonical_promotion_grant_not_current');
 });
-test('calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster',{timeout:270000},async()=>{
+test('calendar publishes the same selectable Heartsaver offer to web and CSV, then accepts that ID into a hold and pays to a roster',{timeout:270000},async t=>{
  const n=11, classStart=new Date(Date.now()+4*86400000).toISOString();
  await db.query('insert into public.people values($1,$2,true)',[uuid(21+n),'Fixture Instructor']);
  await db.query('insert into public.resources values($1,$2,4,true)',[uuid(31+n),uuid(14)]);
@@ -365,7 +368,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  // Only map its own relative checkout route into this isolated transport.
  const hostedOrigin='https://pilot.example.test';
  let returnCookie;
- const stagedSite=createHostedOfferStagingSite({origin:hostedOrigin,
+ const makeHostedStage=origin=>createHostedOfferStagingSite({origin,
    readOfferFeed:privateOfferReads.readSnapshot,readOfferRevision:privateOfferReads.readCurrentRevision,
    checkout:req=>{
      const u=new URL(req.url);
@@ -379,6 +382,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      [p.intentId,p.checkoutId,p.digest,p.expiresAt]),
    lookupProof:digest=>scalar('select lw_offer_events.read_sandbox_receipt_proof($1)',[digest])
  });
+ const stagedSite=makeHostedStage(hostedOrigin);
  const captureCookie=async req=>{
    const out=await stagedSite(req);
    if(req.method==='POST'&&out.ok){
@@ -438,8 +442,48 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    }
    return startPreviewPayment(quote,intentId,checkoutStudents,request);
  }
- let checkoutUrl;
- if(registerSource){
+ let checkoutUrl,fetchTls=null;
+ if(process.env.LW_PREVIEW_TLS_FIXTURE==='1'){
+   // This optional branch is strictly synthetic. It cannot contact Stripe.
+   if(!registerSource||forward||capture||recovery||race||sourcePath)throw Error('synthetic_tls_fixture_required');
+   const host='secure-heartsaver.example.test';
+   const temp=await mkdtemp(join(tmpdir(),'lw-under-tls-'));
+   let socket;
+   t.after(async()=>{try{await socket?.close()}finally{await rm(temp,{recursive:true,force:true})}});
+   const keyPath=join(temp,'key.pem'),certPath=join(temp,'cert.pem');
+   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-noenc','-days','1','-subj','/CN='+host,
+     '-addext','subjectAltName=DNS:'+host,'-keyout',keyPath,'-out',certPath],{stdio:'ignore',timeout:10000});
+   const tls={key:await readFile(keyPath),cert:await readFile(certPath)};
+   const register=await readFile(registerSource,'utf8');
+   const module=await readFile(new URL('./offer-123-preview.mjs',import.meta.url),'utf8');
+   socket=await startSecureOfferLoopback({hostname:host,tls,makeHandler:origin=>{
+     const stage=makeHostedStage(origin);
+     return createSecureOfferBrowserPreviewSite({origin,offerId:offered,registerSource:register,previewModule:module,
+       readAsset:async()=>null,checkout:stage,readReturn:stage});
+   }});
+   fetchTls=(path,init={})=>new Promise((resolve,reject)=>{
+     const headers=new Headers(init.headers);
+     headers.set('host',new URL(socket.origin).host);
+     if(init.method==='POST'){
+       headers.set('origin',socket.origin);
+       headers.set('content-length',String(Buffer.byteLength(init.body)));
+     }
+     const req=httpsRequest({hostname:'127.0.0.1',port:socket.port,servername:host,ca:tls.cert,
+       method:init.method||'GET',path,headers:Object.fromEntries(headers)},res=>{
+       const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>{
+         const cookie=res.headers['set-cookie']?.[0];
+         if(init.method==='POST'&&res.statusCode===200&&cookie)returnCookie=cookie.split(';')[0];
+         resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers}));
+       });
+     });
+     req.on('error',reject);req.end(init.body);
+   });
+   const rendered=await fetchTls('/register/'+search);
+   assert.equal(rendered.status,200);
+   assert.match(await rendered.text(),/Add other students/);
+   assert.equal((await fetchTls('/register/offer-123-preview.mjs')).status,200);
+   checkoutUrl=await quoteAndStart(fetchTls);
+ }else if(registerSource){
    const register=await readFile(registerSource,'utf8');
    const module=await readFile(new URL('./offer-123-preview.mjs',import.meta.url),'utf8');
    let privateSite,privateOrigin;
@@ -522,6 +566,11 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const paymentReturn=new Request(returnPath,{headers:{cookie:returnCookie}});
  assert.equal((await stagedSite(new Request(returnPath))).status,404);
  assert.match(await (await stagedSite(paymentReturn)).text(),/Checking your registration/);
+ const tlsReturn='/register/checkout/?payment=return&checkout='+checkoutId;
+ if(fetchTls){
+   assert.equal((await fetchTls(tlsReturn)).status,404);
+   assert.match(await (await fetchTls(tlsReturn,{headers:{cookie:returnCookie}})).text(),/Checking your registration/);
+ }
  const secret=forward?process.env.LW_STRIPE_FORWARD_SECRET:'whsec_'+randomBytes(32).toString('hex');
  let delivered;
  const arrived=new Promise(resolve=>{delivered=resolve;});
@@ -731,6 +780,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  await db.query("update public.registrations set status='registered' where id=$1",[firstSeat]);
  assert.deepEqual(await (await receiptReader(receiptRequest)).json(),{status:'confirmed'});
  assert.match(await (await stagedSite(paymentReturn)).text(),/Registration confirmed/);
+ if(fetchTls)assert.match(await (await fetchTls(tlsReturn,{headers:{cookie:returnCookie}})).text(),/Registration confirmed/);
  const lateReceipt=clock=>createHostedOfferReceiptReader({siteOrigin:receiptOrigin,clock,
    lookup:digest=>scalar('select lw_offer_events.read_sandbox_receipt_proof($1)',[digest])});
  assert.deepEqual(await (await lateReceipt(()=>receiptBegin+12*60000)(receiptRequest)).json(),{status:'confirmed'});
