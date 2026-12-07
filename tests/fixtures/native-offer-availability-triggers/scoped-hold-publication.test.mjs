@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHostedOfferStagingSite} from './hosted-offer-staging-site.mjs';
+import {createScopedOfferSqlReadAdapter} from './scoped-offer-sql-read-adapter.mjs';
 import {PGlite} from '@electric-sql/pglite';
 
 test('holding one offer only suppresses its conflicting shared links until reconciliation',async()=>{
@@ -28,27 +29,29 @@ test('holding one offer only suppresses its conflicting shared links until recon
  await seed(6,25,11,21,31,'block-e'); // same day, independent
  const web=JSON.stringify({offers:[1,2,3,4,5,6].map(n=>({offerId:id(n),course:'Class '+n,location:'Room',amountCents:9500,seatCount:4}))});
  assert.equal(await query("select lw_offer_events.commit_publication(0,clock_timestamp(),clock_timestamp()+interval '8 minutes',$1,'fixture calendar','fixture csv')",[web]),true);
- const quote=n=>query('select lw_offer_events.lookup_published_offer_checkout($1)',[id(n)]);
+ const reads=createScopedOfferSqlReadAdapter({query:db.query.bind(db)});
+ const quote=n=>reads.lookupOffer(id(n));
+ assert.equal(await reads.lookupOffer('not-an-offer'),null);
  const claim=(n,i=n)=>query('select (lw_offer_events.claim_calendar_offer($1,$2,1,9500)).id',[uuid(i),id(n)]);
  const origin='https://scoped-checkout.example.test';
  let changeAfterRead=false;
  const stage=createHostedOfferStagingSite({origin,persistProof:async()=>false,lookupProof:async()=>null,
    readOfferFeed:async()=> {
-     const candidate=await query('select lw_offer_events.read_scoped_offer_feed()');
+     const candidate=await reads.readSnapshot();
      if(changeAfterRead) {
        changeAfterRead=false;
        await db.exec('insert into lw_offer_events.availability_dirty values(1)');
      }
      return candidate;
    },
-   readOfferRevision:()=>query('select lw_offer_events.read_scoped_offer_revision()'),
+   readOfferRevision:reads.readCurrentRevision,
    checkout:async req=>{
-     const row=await query('select lw_offer_events.lookup_published_offer_checkout($1)',[new URL(req.url).searchParams.get('offer')]);
+     const row=await reads.lookupOffer(new URL(req.url).searchParams.get('offer'));
      return new Response(JSON.stringify(row),{status:row?200:409});
    }
  });
  assert.equal(await query("select has_function_privilege('anon', 'lw_offer_events.read_scoped_offer_revision()', 'EXECUTE')"),false);
- assert.equal(await query('select lw_offer_events.read_scoped_offer_revision()'),0);
+ assert.equal(await reads.readCurrentRevision(),0);
  const paths=['/offers.json','/landerware-sessions.ics','/go/live-offers'];
  const get=p=>stage(new Request(origin+p));
  const link=n=>origin+'/register/?session='+id(n);
@@ -96,8 +99,28 @@ test('holding one offer only suppresses its conflicting shared links until recon
  changeAfterRead=true;
  const raced=await get('/go/live-offers');
  assert.equal(raced.status,503); // stale response must stop before delivery
- assert.equal(await query('select lw_offer_events.read_scoped_offer_revision()'),null);
+ assert.equal(await reads.readCurrentRevision(),null);
  assert.deepEqual(await raced.json(),{error:'availability_temporarily_unverified'});
  assert.equal(await quote(6),null); // unrelated canonical updates still require rebuild
  } finally {await db.close()}
+});
+
+test('private read adapter never turns missing, malformed or mismatched evidence into availability',async()=>{
+ let calls=0, response={rows:[{value:null}]};
+ const one='lw-offer-v2-'+'0'.repeat(64);
+ const other='lw-offer-v2-'+'1'.repeat(64);
+ const reads=createScopedOfferSqlReadAdapter({query:async(sql,args)=>{
+  calls++;
+  if(args.length)assert.deepEqual(args,[one]);
+  assert.match(sql,/^select lw_offer_events\.(read_scoped_offer_feed\(\)|read_scoped_offer_revision\(\)|lookup_published_offer_checkout\(\$1\)) as value$/);
+  return response;
+ }});
+ assert.equal(await reads.lookupOffer('malformed'),null);
+ assert.equal(calls,0);
+ assert.equal(await reads.readCurrentRevision(),null);
+ assert.equal(await reads.readSnapshot(),null);
+ response={rows:[{value:0}]};assert.equal(await reads.readCurrentRevision(),0);
+ response={rows:[{value:'0'}]};await assert.rejects(reads.readCurrentRevision(),/invalid_private_feed_revision/);
+ response={rows:[]};await assert.rejects(reads.readSnapshot(),/invalid_private_read_result/);
+ response={rows:[{value:{offerId:other}}]};await assert.rejects(reads.lookupOffer(one),/invalid_private_offer_lookup/);
 });
