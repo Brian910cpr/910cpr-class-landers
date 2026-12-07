@@ -125,7 +125,7 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
       if(e?.message==='promo_not_available')return send({code:'promo_not_available',message:'This promotion is not available. Review the price before paying.'},409);
       if(e?.message==='calendar_offer_price_changed') return send({code:'offer_price_changed',message:'The price changed. Refresh to review the new total before paying.'},409);
       if(['calendar_refresh_required','calendar_offer_unavailable','calendar_offer_conflict',
-        'calendar_offer_full','offer_intent_conflict','hold_unavailable'].includes(e?.message))return noOffer();
+        'calendar_offer_full','offer_intent_conflict','hold_unavailable','held_room_unavailable'].includes(e?.message))return noOffer();
       if(['invalid_checkout_intake','invalid_checkout_student','duplicate_checkout_student'].includes(e?.message))
         return send({message:'Check the contact and student details.'},400);
       return failed();
