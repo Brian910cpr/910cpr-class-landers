@@ -4,7 +4,7 @@ import { reconcileDueHold } from './reconcile-due-hold.mjs';
 const hold = {id:'order',checkoutId:'cs_test_RosterHold',livemode:false,claimToken:'worker',amount:7500,currency:'usd',status:'checkout_open',holdExpiresAt:'2026-12-02T16:15:00Z'};
 const now=Date.parse(hold.holdExpiresAt);
 const valid={id:hold.checkoutId,client_reference_id:hold.id,amount_total:hold.amount,currency:hold.currency,mode:'payment',livemode:false,metadata:{landerware_order_id:hold.id,landerware_offer_order_id:hold.id}};
-const open={...valid,status:'open',payment_status:'unpaid'};
+const open={...valid,status:'open',payment_status:'unpaid',payment_intent:null};
 const expired={...open,status:'expired'};
 const paid={...valid,status:'complete',payment_status:'paid',payment_intent:'pi_test'};
 const fixture=(snapshots,{fail=false,cas=true}={})=>{
@@ -46,4 +46,17 @@ test('stale worker cannot announce paid seating when its write is refused',async
   const f=fixture([open,paid],{cas:false});
   assert.equal(await reconcileDueHold(hold,f),'retry');
   assert.deepEqual(f.trace,['get','expire','get','finalize']);
+});
+
+test('hold remains protected when provider closure lacks explicit no-payment-intent evidence',async()=>{
+ for(const payment_intent of [undefined,'pi_PendingCapture',{id:'pi_PendingCapture'}]){
+  for(const snapshot of [open,expired]){
+   const f=fixture([{...snapshot,payment_intent}]);
+   assert.equal(await reconcileDueHold(hold,f),'wait');
+   assert.deepEqual(f.trace,['get'],'Do not expire a possibly settling payment or release it');
+  }
+  const crossed=fixture([open,{...expired,payment_intent}]);
+  assert.equal(await reconcileDueHold(hold,crossed),'wait');
+  assert.deepEqual(crossed.trace,['get','expire','get'],'A contradictory terminal read cannot release the hold');
+ }
 });
