@@ -156,3 +156,12 @@ $$;
 -- No authenticated or publication worker grants: only a separately approved
 -- room operator (or the disposable fixture owner) may get this capability.
 revoke all on function lw_offer_events.pause_heartsaver_pilot_room(uuid) from public,anon,authenticated,service_role;
+
+-- The exact reviewed resource is frozen on a server-owned hold. This read
+-- runs under the already-held publication lock before any checkout begins.
+create function lw_offer_events.heartsaver_pilot_room_accepts_checkout(p_resource uuid)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select exists(select 1 from public.resources r where r.id=p_resource and r.active);
+$$;
+revoke all on function lw_offer_events.heartsaver_pilot_room_accepts_checkout(uuid) from public,anon,authenticated;
+grant execute on function lw_offer_events.heartsaver_pilot_room_accepts_checkout(uuid) to service_role;
