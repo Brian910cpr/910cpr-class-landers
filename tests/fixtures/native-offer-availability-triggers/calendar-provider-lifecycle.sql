@@ -38,15 +38,26 @@ $$;
 -- completed or released order will never accept a different binding.
 create function lw_offer_events.bind_offer_checkout(p_hold uuid,p_checkout text)
 returns boolean language plpgsql security invoker set search_path='' as $$
-declare h lw_offer_events.offer_hold;
+declare h lw_offer_events.offer_hold; pilot_ready boolean;
 begin
   if p_checkout is null or p_checkout !~ '^cs_(test|live)_[a-zA-Z0-9]{1,250}$' then return false; end if;
   perform 1 from lw_offer_events.publication where singleton for update;
   select * into h from lw_offer_events.offer_hold where id=p_hold for update;
   if not found or h.state<>'held' or h.checkout_create_started_at is null then return false; end if;
-  if h.checkout_id is not null then return h.checkout_id=p_checkout and h.expires_at>pg_catalog.clock_timestamp(); end if;
-  update lw_offer_events.offer_hold set checkout_id=p_checkout where id=p_hold;
-  return h.expires_at>pg_catalog.clock_timestamp();
+  if h.checkout_id is not null and h.checkout_id is distinct from p_checkout then return false; end if;
+  if h.checkout_id is null then
+    update lw_offer_events.offer_hold set checkout_id=p_checkout where id=p_hold;
+  end if;
+  if h.expires_at<=pg_catalog.clock_timestamp() then return false; end if;
+  -- Preserve the exact reference for recovery even when a pause lands
+  -- during creation, but do not return a redirect from the paused room.
+  if h.snapshot->>'course_id'='23dfcfa7-4224-46ed-8d45-64d43d5425db' then
+    if pg_catalog.to_regprocedure('lw_offer_events.heartsaver_pilot_room_accepts_checkout(uuid)') is null then return false; end if;
+    execute 'select lw_offer_events.heartsaver_pilot_room_accepts_checkout($1)'
+      into pilot_ready using h.resource_id;
+    return pilot_ready is true;
+  end if;
+  return true;
 exception when unique_violation then return false;
 end;
 $$;
