@@ -15,6 +15,7 @@ import {stripeTestCliProvider} from './stripe-test-cli-provider.mjs';
 import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
 import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
 import {createHostedOfferStagingSite} from './hosted-offer-staging-site.mjs';
+import {createScopedOfferSqlReadAdapter} from './scoped-offer-sql-read-adapter.mjs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
@@ -230,7 +231,8 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  // An operator pause after publication must fence the already-issued URL, not
  // merely prevent the next publication from advertising this room.
  const pause=async id=>(await db.query('select lw_offer_events.pause_heartsaver_pilot_room($1) as changed',[id])).rows[0].changed;
- const lookup=async()=>(await db.query('select lw_offer_events.lookup_published_offer_checkout($1) as offer',[offered])).rows[0].offer;
+ const privateOfferReads=createScopedOfferSqlReadAdapter({query:(sql,args)=>db.query(sql,args)});
+ const lookup=()=>privateOfferReads.lookupOffer(offered);
  assert.equal((await lookup()).offerId,offered);
  assert.equal(await pause(uuid(211)),false,'A different active room is not affected');
  assert.equal((await lookup()).offerId,offered);
@@ -340,7 +342,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const scalar=async(sql,args)=>Object.values((await db.query(sql,args)).rows[0])[0];
  const transport=createOfferCheckoutTransport({
    siteOrigin,admitRequest:async()=>true,
-   lookupPublishedOffer:v=>scalar('select lw_offer_events.lookup_published_offer_checkout($1)',[v]),
+   lookupPublishedOffer:privateOfferReads.lookupOffer,
    claimIntake:body=>scalar('select lw_offer_events.claim_offer_checkout_intake($1,$2,$3,$4,null,$5::jsonb)',
      [body.intentId,body.offerId,body.seenUnitCents,body.payerEmail,JSON.stringify(body.students)]),
    beginCreation:v=>scalar('select to_jsonb(lw_offer_events.begin_offer_checkout($1))',[v]),
@@ -361,6 +363,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const hostedOrigin='https://pilot.example.test';
  let returnCookie;
  const stagedSite=createHostedOfferStagingSite({origin:hostedOrigin,
+   readOfferFeed:privateOfferReads.readSnapshot,readOfferRevision:privateOfferReads.readCurrentRevision,
    checkout:req=>{
      const u=new URL(req.url);
      assert.equal(u.pathname,new URL(url).pathname);
@@ -398,6 +401,14 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    return captureCookie(new Request(target,{...init,headers}));
  };
  const search=new URL(bundle.web.offers[0].registrationUrl,siteOrigin).search;
+ const publishedPaths=['/offers.json','/landerware-sessions.ics','/go/live-offers'];
+ const readStageFeed=path=>stagedSite(new Request(hostedOrigin+path));
+ for(const path of publishedPaths){
+   const view=await readStageFeed(path);
+   assert.equal(view.status,200,path);
+   assert.equal(view.headers.get('cache-control'),'no-store',path);
+   assert.ok((await view.text()).replace(/\r\n /g,'').includes(hostedOrigin+'/register/'+search),path);
+ }
  const registerSource=process.env.LW_REGISTER_SOURCE;
  if(registerSource&&capture)throw Error('use_two_student_preview_without_captured_replay');
  const checkoutStudents=students(seatQuantity).map(s=>registerSource?{...s,email:s.email.replace('@example.com','@example.test')}:s);
@@ -451,7 +462,12 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal(await scalar('select count(*)::integer from lw_offer_events.fresh_publication',[]),0);
  // Once the hold changes the Calendar revision, a previously shared link
  // can't still display a purchasable quote from the stale public snapshot.
- assert.equal(await scalar('select lw_offer_events.lookup_published_offer_checkout($1)',[offered]),null);
+ assert.equal(await lookup(),null);
+ for(const path of publishedPaths){
+   const view=await readStageFeed(path);
+   assert.equal(view.status,200,path);
+   assert.ok(!(await view.text()).replace(/\r\n /g,'').includes(offered),path);
+ }
  const staleQuote=await fromPreview('/api/offer-checkout/?offer='+offered);
  assert.equal(staleQuote.status,409);
  assert.match((await staleQuote.json()).message,/no longer available/);
