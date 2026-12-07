@@ -31,3 +31,22 @@ export function checkPilotBusyAuthority({offer,requiredSources,snapshots,revisio
  // Returning clear does not authorize publication, holds, seating or purchases.
  return overlaps?blocked:clear;
 }
+
+// Isolated worker boundary only. commit must recheck the exact revision under
+// its publication lock; a successful private busy read alone never publishes.
+export async function tryPublishBusyCheckedPilot({offer,requiredSources,expectedRevision,readBusy,commit,clock=Date.now}={}){
+ if(typeof readBusy!=='function'||typeof commit!=='function'||typeof clock!=='function'||
+    !Number.isSafeInteger(expectedRevision)||expectedRevision<0||!offer||
+    typeof offer.occupiedFrom!=='string'||typeof offer.occupiedUntil!=='string')return unknown;
+ const candidate=structuredClone(offer);
+ const scope=Array.isArray(requiredSources)?[...requiredSources]:requiredSources;
+ let snapshots;
+ try {
+  snapshots=await readBusy({occupiedFrom:candidate.occupiedFrom,occupiedUntil:candidate.occupiedUntil,
+   expectedRevision,requiredSources:Array.isArray(scope)?[...scope]:scope});
+ }catch{return unknown;}
+ const result=checkPilotBusyAuthority({offer:candidate,requiredSources:scope,snapshots,
+   revision:expectedRevision,now:clock()});
+ if(result.status!=='clear_for_this_check')return result;
+ return {status:await commit({offer:candidate,expectedRevision})===true?'published':'publication_not_committed'};
+}
