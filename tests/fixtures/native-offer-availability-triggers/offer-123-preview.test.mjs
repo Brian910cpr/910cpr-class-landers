@@ -85,7 +85,7 @@ test('staging browser submits only the selected reviewed promo, never falling ba
  for(const invalid of [{studentIndexes:[1,1]},{studentIndexes:[2]},{reviewedTotalCents:19000}]){
    await assert.rejects(startPreviewPayment(q,intent,entries,()=>assert.fail(),{...promo,...invalid}),/promo_review_invalid/);
  }
- for(const code of ['promo_not_available','offer_price_changed']){
+ for(const code of ['promo_not_available','offer_price_changed','offer_unavailable']){
    let attempts=0;
    await assert.rejects(startPreviewPayment(q,intent,entries,async ()=>{
      attempts++;
