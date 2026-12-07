@@ -173,6 +173,9 @@ test('paid stock exception rolls back native writes and keeps one exact reconcil
   await assert.rejects(settle(n,{...e,amount_total:e.amount_total-1}),/checkout_evidence_mismatch/);
   assert.equal((await db.query('select 1 from lw_offer_events.paid_offer_reconciliation where order_id=$1',[id])).rows.length,0);
   assert.deepEqual(await settle(n,e),{status:'payment_review'});
+  // A later delivery cannot treat a transient fixture recovery as manual approval.
+  await db.exec("update public.test_control set mode='good'");
+  await assert.rejects(settle(n,{...e,payment_intent:'pi_not_the_bound_payment'}),/checkout_evidence_mismatch/);
   assert.deepEqual(await settle(n,e),{status:'payment_review'});
   const cases=(await db.query('select checkout_id,payment_intent_id,result,reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[id])).rows;
   assert.deepEqual(cases,[{checkout_id:e.id,payment_intent_id:e.payment_intent,result:'payment_review',reason:'stock_unavailable_after_release'}]);
