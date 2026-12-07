@@ -78,6 +78,7 @@ begin
     if h.checkout_id is null or p_provider->>'id' is distinct from h.checkout_id
       or p_provider->>'status' is distinct from 'expired'
       or p_provider->>'payment_status' is distinct from 'unpaid'
+      or pg_catalog.jsonb_typeof(p_provider->'payment_intent') is distinct from 'null'
       or p_provider->>'mode' is distinct from 'payment'
       or p_provider->>'client_reference_id' is distinct from h.id::text
       or p_provider->>'amount_total' is distinct from h.final_cents::text
