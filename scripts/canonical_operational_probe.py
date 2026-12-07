@@ -102,10 +102,15 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
     instructor = str(lead.get("display_name") or "").strip() if lead else ""
     start, end = bounds(raw)
     conflict = contradictory_bounds(raw)
-    gravity = bool(state == "attested_active" and start and end and instructor and course and not conflict)
+    instruction_start = instant(raw.get("start_at"))
+    instruction_end = instant(raw.get("end_at"))
+    valid_instruction = bool(start and end and instruction_start and instruction_end
+                             and start <= instruction_start < instruction_end <= end)
+    gravity = bool(state == "attested_active" and valid_instruction and instructor and course and not conflict)
     disposition = (
         "candidate" if gravity else "contradictory_consumption_bounds" if conflict else
         state if state in OCCUPIED - {"attested_active"} else
+        "unresolved_instruction_interval" if state == "attested_active" and not valid_instruction else
         "unresolved_course" if state == "attested_active" and not course else
         binding if state == "attested_active" else "hard_only"
     )
@@ -117,7 +122,9 @@ def bind_commitment(canonical, raw, people, catalog, policy=None, qualified=None
     if (raw.get("location_id") and joined_location.casefold() == SHIPYARD_JOINED_LABEL
             and raw_location.casefold() in labels):
         canonical["location"] = joined_location
-    canonical.update(start=start, end=end, instructor=instructor or "Unknown",
+    canonical.update(start=start, end=end,
+                     instruction_start=instruction_start if valid_instruction else None,
+                     instructor=instructor or "Unknown",
                      source_lead_unassigned=unassigned,
                      instructor_unassigned=not instructor, course_id=course,
                      kind="paid" if gravity else "hold", strict_canonical_commitment=True,

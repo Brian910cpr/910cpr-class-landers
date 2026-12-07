@@ -200,9 +200,26 @@ class CanonicalOperationalHttpContractTests(unittest.TestCase):
                 prop = bind_commitment({"source_event_id": "occupied"}, row, people, catalog)
                 self.assertEqual((prop["start"].hour, prop["end"].hour), (expected_start, expected_end))
                 self.assertEqual(prop["kind"], kind)
+                self.assertEqual(prop["instruction_start"].hour, 15)
                 self.assertFalse(prop["public_direct_booking"])
                 if kind == "hold":
                     self.assertEqual(prop["gravity_disposition"], "contradictory_consumption_bounds")
                 report = {"normalized_occupancy": [{"id": "occupied", "start": prop["start"],
                           "end": prop["end"], "kind": prop["kind"], "course": prop["course_id"]}]}
                 self.assertTrue(hard_block_audit([row], [prop], [report])["audit_complete"])
+
+    def test_missing_instruction_interval_retains_hard_occupancy(self):
+        from scripts.canonical_operational_probe import bind_commitment
+        raw = dict(operational_commitment_state="attested_active",
+                   start_at=None, end_at="2030-09-14T17:00:00Z",
+                   consumption_start_at="2030-09-14T14:00:00Z",
+                   consumption_end_at="2030-09-14T18:00:00Z",
+                   catalog_course_id="359474", lead_instructor_id="lead",
+                   lead_instructor_identity={"status": "verified", "catalog_external_id": "42"})
+        people = [{"display_name": "Lead", "external_ids": {"instructor_id": "42"}}]
+        row = bind_commitment({}, raw, people, {"359474": {"family": "BLS"}})
+        self.assertEqual((row["start"].hour, row["end"].hour), (14, 18))
+        self.assertIsNone(row["instruction_start"])
+        self.assertEqual(row["kind"], "hold")
+        self.assertEqual(row["gravity_disposition"], "unresolved_instruction_interval")
+        self.assertFalse(row["public_direct_booking"])
