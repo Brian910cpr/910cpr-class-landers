@@ -135,3 +135,24 @@ end;
 $$;
 revoke all on function lw_offer_events.withdraw_heartsaver_pilot(text) from public,anon,authenticated;
 grant execute on function lw_offer_events.withdraw_heartsaver_pilot(text) to service_role;
+
+-- Staging operator entry point, not an automatic trigger on resource writes.
+-- The publication row is always locked before the resource row, in the same
+-- order as the paid writer. Existing paid evidence and holds are not erased.
+-- Exposing this operation requires a similarly scoped authorized room editor.
+create function lw_offer_events.pause_heartsaver_pilot_room(p_resource uuid)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+  perform 1 from lw_offer_events.publication where singleton for update;
+  update public.resources room set active=false
+  from lw_offer_events.heartsaver_pilot_room_binding binding
+  where binding.scope_id='brian-shipyard-b.v1' and binding.resource_id=p_resource
+    and room.id=binding.resource_id and room.location_id=binding.location_id and room.active;
+  if not found then return false; end if;
+  update lw_offer_events.publication set canonical_revision=source_revision+1, source_revision=source_revision+1 where singleton;
+  return true;
+end;
+$$;
+-- No authenticated or publication worker grants: only a separately approved
+-- room operator (or the disposable fixture owner) may get this capability.
+revoke all on function lw_offer_events.pause_heartsaver_pilot_room(uuid) from public,anon,authenticated,service_role;
