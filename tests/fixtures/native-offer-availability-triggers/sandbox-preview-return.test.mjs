@@ -8,11 +8,11 @@ test('Sandbox return reads only the bound test roster and never trusts the brows
  const siteOrigin='https://preview.example.test';
  const checkout='cs_test_Expected', token='3'.repeat(64),now=6700000000000;
  const secretHeader={cookie:'__Host-lw_preview_receipt='+token};
- let lookups=0, dbStatus='confirmed', rosterCommitted=false;
+ let lookups=0, dbStatus='confirmed', rosterCommitted=false, paymentVerified=false;
  const receiptReader=createHostedOfferReceiptReader({siteOrigin,clock:()=>now,lookup:async key=>{
    lookups++;
    if(key!==createHash('sha256').update(token).digest('hex'))return null;
-   return {mode:'test',checkout,expiresAt:now+10000,status:dbStatus,rosterCommitted};
+   return {mode:'test',checkout,expiresAt:now+10000,status:dbStatus,rosterCommitted,paymentVerified};
  }});
  const handle=createSandboxPreviewReturn({siteOrigin,receiptReader});
  const get=(q,headers={})=>handle(new Request(siteOrigin+'/register/checkout/'+q,{headers}));
@@ -32,6 +32,8 @@ test('Sandbox return reads only the bound test roster and never trusts the brows
  assert.match(html,/Registration confirmed/);
  assert.ok(!html.includes(token)&&!html.includes(checkout));
  dbStatus='payment_review';
+ assert.match(await (await get(prefix+checkout,secretHeader)).text(),/Checking your registration/);
+ paymentVerified=true;
  const review=await (await get(prefix+checkout,secretHeader)).text();
  assert.match(review,/The payment was recorded, but your seats are not confirmed/);
  assert.match(review,/Do not start another payment/);
