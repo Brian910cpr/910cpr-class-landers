@@ -75,6 +75,43 @@ class LayeredAdapterTests(unittest.TestCase):
                                    end='2026-12-11T05:00:00-05:00')
         self.assertEqual(run(fixture)['accepted'], [])
 
+    def test_verified_gravity_midnight_cleanup_and_merged_instruction_days(self):
+        from scripts.layered_scheduling_engine import run
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo('America/New_York')
+        fixture = dict(name='synthetic-cleanup-day', now='2026-12-01T00:00:00Z',
+            policy=dict(business_timezone='America/New_York', shared_room_edges=False,
+                        slot_minutes=30, cleanup_minutes=0,
+                        directional_travel_on_relevant_side=True,
+                        require_verified_seated_projection=True, location_capacity_one=True),
+            courses={'skills': dict(family='BLS', kind='skills', duration_minutes=60)},
+            capabilities={'Instructor': ['skills']},
+            room_availability=[dict(id='room', location='site', capacity=1,
+                start='2026-12-10T21:00:00-05:00', end='2026-12-11T05:00:00-05:00')],
+            instructor_availability=[dict(id='instructor', instructor='Instructor',
+                locations=['site'], start='2026-12-10T21:00:00-05:00',
+                end='2026-12-11T05:00:00-05:00')],
+            sources=[dict(id='first', instructor='Instructor', location='site',
+                kind='paid', course='skills', headcount=1, capacity=1,
+                start='2026-12-10T22:00:00-05:00', end='2026-12-11T00:30:00-05:00',
+                instruction_start='2026-12-10T22:30:00-05:00')])
+        def observed(result):
+            return {(c['start'].astimezone(zone).strftime('%d %H:%M'), c['mode'])
+                    for c in result['accepted']}
+        # Cleanup on the next day must still block physical occupancy without
+        # making the next instructional day an anchored day.
+        self.assertEqual(observed(run(fixture)), {('10 21:00', 'barnacle'),
+            ('11 00:30', 'free'), ('11 01:00', 'free'), ('11 01:30', 'free'),
+            ('11 02:00', 'free'), ('11 02:30', 'free'), ('11 03:00', 'free'),
+            ('11 03:30', 'free'), ('11 04:00', 'free')})
+        # Two physically contiguous classes with distinct instructional dates
+        # must constrain both dates even though they form one physical block.
+        fixture['sources'].append(dict(fixture['sources'][0], id='second',
+            start='2026-12-11T00:30:00-05:00', end='2026-12-11T01:30:00-05:00',
+            instruction_start='2026-12-11T00:30:00-05:00'))
+        self.assertEqual(observed(run(fixture)),
+                         {('10 21:00', 'barnacle'), ('11 01:30', 'barnacle')})
+
     def test_layered_edges_follow_business_day_not_intersection_utc_date(self):
         from scripts.layered_scheduling_engine import run
         def fixture(start, end, anchor_start, anchor_end):
