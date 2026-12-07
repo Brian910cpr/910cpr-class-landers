@@ -13,7 +13,7 @@ async function viewOfferReceipt(entries, lookup) {
  try {receipt=await lookup(requested[0][1]);} catch {return state('unavailable');}
  if(!receipt)return state('unavailable');
  if(receipt.status==='confirmed'&&receipt.rosterCommitted===true)return state('confirmed');
- if(receipt.status==='payment_review')return state('paid_needs_review');
+ if(receipt.status==='payment_review'&&receipt.paymentVerified===true)return state('paid_needs_review');
  if(receipt.status==='expired'&&receipt.paymentVerified===false)return state('expired_unpaid');
  // A cancel link or pending webhook is not authoritative and must never unlock a hold.
  return state('verifying');
@@ -23,7 +23,8 @@ const cases=[
  ['fresh browser redirect is not payment',[['receipt',token],['return','success']],{status:'hold'},'verifying',1],
  ['confirmed wording follows committed roster',[['receipt',token]],{status:'confirmed',rosterCommitted:true,email:'private@example.test'},'confirmed',1],
  ['paid alone cannot mean confirmed',[['receipt',token]],{status:'confirmed',rosterCommitted:false},'verifying',1],
- ['paid review explicitly remains unconfirmed',[['receipt',token]],{status:'payment_review'},'paid_needs_review',1],
+ ['paid review explicitly remains unconfirmed',[['receipt',token]],{status:'payment_review',paymentVerified:true},'paid_needs_review',1],
+ ['unproven payment review stays pending',[['receipt',token]],{status:'payment_review'},'verifying',1],
  ['expired verified unpaid receipt',[['receipt',token]],{status:'expired',paymentVerified:false},'expired_unpaid',1],
  ['unverified expired payment remains pending',[['receipt',token]],{status:'expired'},'verifying',1],
  ['cancel path cannot end a hold',[['receipt',token],['return','cancel']],{status:'hold'},'verifying',1],
