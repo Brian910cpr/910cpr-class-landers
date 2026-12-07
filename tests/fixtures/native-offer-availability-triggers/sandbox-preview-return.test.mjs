@@ -32,5 +32,11 @@ test('Sandbox return reads only the bound test roster and never trusts the brows
  assert.match(html,/Registration confirmed/);
  assert.ok(!html.includes(token)&&!html.includes(checkout));
  dbStatus='payment_review';
- assert.match(await (await get(prefix+checkout,secretHeader)).text(),/Do not start another payment/);
+ const review=await (await get(prefix+checkout,secretHeader)).text();
+ assert.match(review,/The payment was recorded, but your seats are not confirmed/);
+ assert.match(review,/Do not start another payment/);
+ assert.doesNotMatch(review,/Registration confirmed|cs_test_|<form|<button/);
+ const wrong=await get(prefix+'cs_test_Wrong',secretHeader);
+ assert.equal(wrong.status,404);
+ assert.doesNotMatch(await wrong.text(),/The payment was recorded/);
 });
