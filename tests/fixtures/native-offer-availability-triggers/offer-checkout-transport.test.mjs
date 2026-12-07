@@ -14,13 +14,15 @@ function setup(flags={}){
  const trace=[];
  let hold, intake;
  const q={offerId:selected,course:'AHA Heartsaver First Aid CPR AED',location:'Shipyard Room B',startsAt:'2030-01-01T15:00:00Z',
-  endsAt:'2030-01-01T17:00:00Z',amountCents:amount,seatCount:4,internalResource:'not for browser'};
+  endsAt:'2030-01-01T17:00:00Z',amountCents:amount,seatCount:4,internalResource:'not for browser',
+  courseId:flags.courseId,publishVersion:'synthetic-published-version'};
  const id='cs_test_pilot';
  const session={id,mode:'payment',status:'open',payment_status:'unpaid',livemode:false,currency:'usd',amount_total:9500,
    client_reference_id:typedIntent,metadata:{landerware_offer_order_id:typedIntent,landerware_order_id:typedIntent},
    url:'https://checkout.stripe.com/c/pay/cs_test_pilot'};
  let confirmed=false;
  const adapters={siteOrigin,lookupPublishedOffer:async()=>{trace.push('quote');return flags.noQuote?null:q;},
+   ...(flags.readBlsCatalogPreview&&{readBlsCatalogPreview:flags.readBlsCatalogPreview}),
    admitRequest:async()=>{trace.push('admit');return !flags.throttled;},
    claimIntake:async body=>{trace.push('calendar claim');if(flags.claimError)throw Error(flags.claimError);
      if(body.offerId!==selected)throw Error('calendar_offer_unavailable');
@@ -177,4 +179,34 @@ test('stale, invalid or changed promo cannot silently charge the regular amount'
  const body={...promoOrder,students:[{...existing[0],billingCode:'corporate'},existing[1]]};
  assert.equal((await mixed.handle(request(body))).status,400);
  assert.deepEqual(mixed.trace,[]);
+});
+
+test('staging GET can preview mapped BLS options without holding, paying or exposing product state',async()=>{
+ const {handle,trace}=setup({courseId:'209806',amountCents:7500,readBlsCatalogPreview:async q=>{
+   assert.equal(q.publishVersion,'synthetic-published-version');
+   assert.equal(q.offerId,offerId);
+   return {...q,entries:[{key:'manual_option',display_name:'eManual',unit_amount:2000,active:true}],
+     state:new Map([['manual_option',{available:true,product_id:'private_example',fulfillment_mode:'digital_code',inventory_required:true}]])};
+ }});
+ const r=await handle(new Request(base+'?offer='+offerId));
+ assert.equal(r.status,200);const q=await r.json();
+ assert.equal(q.amountCents,7500);
+ assert.equal(q.addOnPreview.purchasable,false);
+ assert.deepEqual(q.addOnPreview.options,[{key:'manual_option',label:'eManual',amountCents:2000}]);
+ assert.doesNotMatch(JSON.stringify(q),/private_example/);
+ assert.equal((await handle(request({...customer,addOnKeysBySeat:[['manual_option']]}))).status,400);
+ assert.deepEqual(trace,['quote']);
+});
+test('failed add-on read preserves the base quote and Heartsaver does not call the BLS reader',async()=>{
+ let calls=0;
+ const readBlsCatalogPreview=async()=>{calls++;throw Error('private catalog issue');};
+ for(const courseId of ['209806','209809']){
+  const {handle,trace}=setup({courseId,readBlsCatalogPreview});
+  const r=await handle(new Request(base+'?offer='+offerId));assert.equal(r.status,200);
+  const q=await r.json();
+  if(courseId==='209806')assert.deepEqual(q.addOnPreview,{status:'temporarily_unavailable',options:[],purchasable:false});
+  else assert.equal('addOnPreview' in q,false);
+  assert.deepEqual(trace,['quote']);
+ }
+ assert.equal(calls,1);
 });
