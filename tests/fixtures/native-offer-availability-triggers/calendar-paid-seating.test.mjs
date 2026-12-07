@@ -38,6 +38,10 @@ create function public.native_checkout_finalize_order(id uuid,pi text,e jsonb) r
 begin
  update public.landerware_public_orders o set status='paid',stripe_payment_intent_id=pi where o.id=$1;
  insert into public.test_receipt values($1);
+ -- Inject a deterministic unavailable-stock signal only after partial native writes.
+ if (select mode='stock_lost' from public.test_control) then
+   raise exception using errcode='P7501',message='stock_unavailable_after_release';
+ end if;
  if (select mode='good' from public.test_control) then
    update public.landerware_public_order_students set registration_id=gen_random_uuid() where order_id=$1;
    insert into public.registrations select registration_id,$1,'registered' from public.landerware_public_order_students where order_id=$1;
@@ -158,6 +162,26 @@ test('a paid draft order preserves its frozen manual book and each student price
  assert.deepEqual((await db.query('select email,unit_amount,selected_addons,selected_options from public.landerware_public_order_students where order_id=$1 order by email',[id])).rows,
   option.students.map((s,i)=>({...s,email:roster[i].email})));
  assert.equal((await db.query('select count(*)::int n from public.registrations where class_session_id=$1',[id])).rows[0].n,2);
+});
+
+
+test('paid stock exception rolls back native writes and keeps one exact reconciliation record',async()=>{
+ const n=78,id=uuid(n),e=await setup(n,2);
+ const before=await Promise.all(['class_sessions','landerware_public_orders','landerware_public_order_students','registrations','test_receipt'].map(count));
+ await db.exec("update public.test_control set mode='stock_lost'");
+ try {
+  await assert.rejects(settle(n,{...e,amount_total:e.amount_total-1}),/checkout_evidence_mismatch/);
+  assert.equal((await db.query('select 1 from lw_offer_events.paid_offer_reconciliation where order_id=$1',[id])).rows.length,0);
+  assert.deepEqual(await settle(n,e),{status:'payment_review'});
+  assert.deepEqual(await settle(n,e),{status:'payment_review'});
+  const cases=(await db.query('select checkout_id,payment_intent_id,result,reason from lw_offer_events.paid_offer_reconciliation where order_id=$1',[id])).rows;
+  assert.deepEqual(cases,[{checkout_id:e.id,payment_intent_id:e.payment_intent,result:'payment_review',reason:'stock_unavailable_after_release'}]);
+  assert.deepEqual(await Promise.all(['class_sessions','landerware_public_orders','landerware_public_order_students','registrations','test_receipt'].map(count)),before);
+  const h=(await db.query('select state,payment_intent_id,paid_class_session_id from lw_offer_events.offer_hold where id=$1',[id])).rows[0];
+  assert.deepEqual(h,{state:'held',payment_intent_id:e.payment_intent,paid_class_session_id:null});
+ } finally {
+  await db.exec("update public.test_control set mode='good'");
+ }
 });
 
 test.after(()=>db.close());
