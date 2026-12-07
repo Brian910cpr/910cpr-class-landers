@@ -165,3 +165,24 @@ returns boolean language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function lw_offer_events.heartsaver_pilot_room_accepts_checkout(uuid) from public,anon,authenticated;
 grant execute on function lw_offer_events.heartsaver_pilot_room_accepts_checkout(uuid) to service_role;
+
+-- List exact unresolved Sandbox sessions already handed to the provider for
+-- this paused room. Discovery only: neither provider nor roster is modified.
+create function lw_offer_events.list_paused_room_sandbox_sessions(p_resource uuid,p_limit integer)
+returns table(order_id uuid,checkout_id text)
+language plpgsql stable security invoker set search_path='' as $$
+begin
+  if p_limit is null or p_limit not between 1 and 20 then raise exception 'invalid_paused_room_limit'; end if;
+  return query
+  select h.id,h.checkout_id from lw_offer_events.offer_hold h
+  join lw_offer_events.heartsaver_pilot_room_binding b on b.resource_id=h.resource_id
+  join public.resources r on r.id=b.resource_id and r.location_id=b.location_id
+  where h.resource_id=p_resource and b.scope_id='brian-shipyard-b.v1' and not r.active
+    and h.snapshot->>'course_id'='23dfcfa7-4224-46ed-8d45-64d43d5425db'
+    and h.state='held' and h.checkout_create_started_at is not null and h.payment_intent_id is null
+    and h.checkout_id ~ '^cs_test_[A-Za-z0-9]{1,250}$'
+  order by h.checkout_create_started_at,h.id limit p_limit;
+end;
+$$;
+revoke all on function lw_offer_events.list_paused_room_sandbox_sessions(uuid,integer) from public,anon,authenticated;
+grant execute on function lw_offer_events.list_paused_room_sandbox_sessions(uuid,integer) to service_role;
