@@ -180,6 +180,13 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                 # A hard interval is not necessarily a settled class. Only
                 # attested demand may enter the engine's bookend/day gravity.
                 kind = "paid" if verified else "commitment"
+        elif ((str(busy.get("visibility") or "").strip().casefold() in {"private", "internal", "unlisted"}
+               or busy.get("public_direct_booking") is False)
+              and kind in {"paid", "seated", "planted"}):
+            # Preserve the legacy shadow privacy guard during integration. Strict
+            # verified demand above retains operational gravity independently.
+            kind = "commitment"
+            cid = ""
         elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),

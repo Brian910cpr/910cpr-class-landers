@@ -391,6 +391,24 @@ class LayeredAdapterTests(unittest.TestCase):
                                (self.at('22:00'),self.at('09:00',11))]:
                 self.assertTrue(candidate['end'] <= left or candidate['start'] >= right)
 
+    def test_legacy_shadow_restricted_class_retains_occupancy_without_public_seat(self):
+        # Compatibility during rollout: strict canonical mode has separate
+        # operational gravity; the legacy shadow must never expose these seats.
+        for visibility, direct in [('private', True), ('internal', True),
+                                   ('unlisted', True), ('public', False)]:
+            with self.subTest(visibility=visibility, direct=direct):
+                self.busy = []
+                self.add('12:00', '14:30', '209806', active_registration_count=1,
+                         visibility=visibility, public_direct_booking=direct)
+                report = self.report('08:00', '18:00', 10)
+                self.assertFalse(report['seated_offers'])
+                self.assertEqual(report['normalized_occupancy'][0]['kind'], 'commitment')
+                self.assertIn('08:00', self.starts(report, '209806'))
+                self.assertIn('14:30', self.starts(report, '209806'))
+                self.assertNotIn('12:00', self.starts(report, '209806'))
+        self.busy[0].update(visibility='public', public_direct_booking=True)
+        self.assertEqual(len(self.report('08:00', '18:00', 10)['seated_offers']), 1)
+
     def test_strict_seated_projection_separates_eligibility_from_anchor_gravity(self):
         self.policy['automatic_travel_buffers'] = False
         base = dict(start=self.at('12:00'), end=self.at('13:00'), instructor='Brian',
