@@ -336,6 +336,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  const cliAccount=forward?process.env.LW_STRIPE_SANDBOX_ACCOUNT:null;
  const actual=forward?stripeTestCliProvider(process.env.LW_STRIPE_CLI_BINARY,process.env.LW_STRIPE_CLI_HOME,undefined,cliAccount):null;
  let checkoutId=recovery?.session.id??capture?.data.object.id??'cs_test_exactheart';
+ let stripeCreates=0;
  const e=capture?.data.object??{id:checkoutId,object:'checkout.session',payment_intent:'pi_hsExact11',mode:'payment',status:'complete',payment_status:'paid',
    livemode:false,client_reference_id:intentId,amount_total:expectedTotal,currency:'usd',
    metadata:{landerware_order_id:intentId,landerware_offer_order_id:intentId}};
@@ -353,6 +354,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
      assert.equal(req.headers.get('stripe-signature'),'fixture-only');return capture??{livemode:false,type:'checkout.session.completed',data:{object:e}};
    },
    stripe:{mode:'test',create:async (params)=>{
+     stripeCreates++;
      assert.equal(params.get('line_items[0][price_data][unit_amount]'),String(expectedTotal));
      if(actual){const checkout=await actual.create(params,'calendar-offer:'+intentId);checkoutId=checkout.id;return checkout;}
      return {...e,status:'open',payment_status:'unpaid',url:'https://checkout.stripe.com/c/pay/'+checkoutId};
@@ -418,6 +420,14 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(quote.amountCents,9500);
    assert.ok(quote.seatCount>=seatQuantity);
    assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
+   if(!forward&&!capture&&!recovery){
+     const staleIntent=randomUUID();
+     await assert.rejects(startPreviewPayment({...quote,amountCents:quote.amountCents-100},
+       staleIntent,checkoutStudents,request),/offer_price_changed/);
+     assert.equal(stripeCreates,0,'A stale customer review cannot start even a test checkout');
+     assert.equal(await scalar('select count(*)::integer from lw_offer_events.offer_hold where offer_id=$1',[offered]),0);
+     assert.equal(await scalar('select count(*)::integer from public.class_sessions where source_offer_id=$1',[offered]),0);
+   }
    return startPreviewPayment(quote,intentId,checkoutStudents,request);
  }
  let checkoutUrl;
