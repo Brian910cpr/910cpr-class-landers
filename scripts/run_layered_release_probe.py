@@ -290,7 +290,8 @@ def operational_summary(payload):
                      "closed_overlap_only", "temporally_disjoint")
     coverage = {
         field: {key: count(audit[field].get(key)) for key in coverage_keys}
-        for field in ("occupied_window_coverage", "pending_window_coverage")
+        for field in ("occupied_window_coverage", "pending_window_coverage",
+                      "missing_gravity_window_coverage")
         if isinstance(audit.get(field), dict)
     }
     effective_keys = ("expected_pairs", "verified_pairs", "missing_effective_block_pairs",

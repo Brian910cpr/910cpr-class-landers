@@ -28,6 +28,17 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(probe.operational_summary(
             {"canonicalOperationalAudit": audit})["gravity_partition_verified"])
 
+    def test_missing_gravity_coverage_summary_exports_only_known_counts(self):
+        audit = {"missing_gravity_window_coverage": {
+            "engine_observed": 0, "evaluated_overlap_not_observed": 1,
+            "closed_overlap_only": 1, "temporally_disjoint": 1, "fixture-private-id": 999}}
+        summary = probe.operational_summary({"canonicalOperationalAudit": audit})
+        self.assertEqual(summary["missing_gravity_window_coverage"], {
+            "engine_observed": 0, "evaluated_overlap_not_observed": 1,
+            "closed_overlap_only": 1, "temporally_disjoint": 1})
+        self.assertNotIn("fixture-private-id", json.dumps(summary))
+        self.assertFalse(summary["all_occupied_seen_by_engine"])
+
     def test_failed_calculation_restores_shadow_policy_and_records_no_publication(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)

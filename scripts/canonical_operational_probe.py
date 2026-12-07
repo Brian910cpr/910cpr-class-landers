@@ -346,6 +346,11 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=
         coverage = {
             "occupied_window_coverage": window_coverage(raw, engine_seen, selected, reports, closed or []),
             "pending_window_coverage": window_coverage(pending_only, pending_seen, selected, reports, closed or []),
+            # Temporal diagnostics only; disjoint or closed does not establish
+            # complete horizon, qualification, or release coverage.
+            "missing_gravity_window_coverage": window_coverage(
+                {key: raw[key] for key in candidates - engine_gravity},
+                set(), selected, reports, closed or []),
         }
     effective = {}
     if selected is not None and primary_resource is not None:
