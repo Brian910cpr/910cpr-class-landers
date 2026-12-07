@@ -16,6 +16,7 @@ import {previewQuote,startPreviewPayment} from './offer-123-preview.mjs';
 import {bindLocalPreviewCheckout,createOfferPreviewSite} from './offer-123-preview-site.mjs';
 import {createHostedOfferStagingSite} from './hosted-offer-staging-site.mjs';
 import {createScopedOfferSqlReadAdapter} from './scoped-offer-sql-read-adapter.mjs';
+import {createStagedHeartsaverSelectorAction} from './staged-heartsaver-selector.mjs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
@@ -403,6 +404,13 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    return captureCookie(new Request(target,{...init,headers}));
  };
  const search=new URL(bundle.web.offers[0].registrationUrl,siteOrigin).search;
+ const selector=createStagedHeartsaverSelectorAction({origin:hostedOrigin,
+   request:(url,options)=>stagedSite(new Request(url,options))});
+ const selected={...bundle.web.offers[0],kind:'dynamic_offer'};
+ const fallback={mode:'schedule-email-request',href:'mailto:fixture@example.test',label:'Request This Session'};
+ const stageAction=await selector(selected,fallback);
+ assert.deepEqual(stageAction,{mode:'native',href:hostedOrigin+'/register/'+search,label:'Register',notice:''});
+ assert.equal(await selector({...selected,location:'Wrong room'},fallback),fallback);
  const publishedPaths=['/offers.json','/landerware-sessions.ics','/go/live-offers'];
  const readStageFeed=path=>stagedSite(new Request(hostedOrigin+path));
  for(const path of publishedPaths){
@@ -478,6 +486,7 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
    assert.equal(view.status,200,path);
    assert.ok(!(await view.text()).replace(/\r\n /g,'').includes(offered),path);
  }
+ assert.equal(await selector(selected,fallback),fallback);
  const staleQuote=await fromPreview('/api/offer-checkout/?offer='+offered);
  assert.equal(staleQuote.status,409);
  assert.match((await staleQuote.json()).message,/no longer available/);
