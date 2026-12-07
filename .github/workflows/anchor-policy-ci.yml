@@ -3,6 +3,7 @@ name: Anchor policy CI
 on:
   pull_request:
     paths:
+      - 'scripts/layered_publication_adapter.py'
       - 'scripts/export_calendar_snapshots.py'
       - 'tests/test_export_calendar_snapshots.py'
       - 'scripts/anchor_state.py'

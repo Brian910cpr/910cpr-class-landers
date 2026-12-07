@@ -7,7 +7,7 @@
   <meta name="description" content="Choose American Red Cross BLS, CPR/AED, or First Aid/CPR/AED, then select an available Wilmington date and time.">
   <link rel="canonical" href="https://www.910cpr.com/arc.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261203-session-request1">
   <style>
     :root {
       color-scheme: light;
@@ -892,6 +892,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <span>Show all Red Cross course options</span>
           </label>
             
+          <label class="compare-toggle">
+            <input id="compare-toggle" type="checkbox">
+            <span>Compare dates across Red Cross courses</span>
+          </label>
           </div>
         </div>
         <div class="course-rail" data-course-rail>
@@ -906,7 +910,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <h3 id="family-group-heading">Red Cross Group</h3>
             <p>Request American Red Cross BLS or First Aid, CPR &amp; AED training for your team.</p>
           </div>
-          <a href="/group-training.html#group-arc">Request Group Training</a>
+          <a href="/group-training.html#group-arc" aria-label="Get Quote for Red Cross Group">Get Quote</a>
         </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
@@ -924,6 +928,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <h2>Register</h2>
           <p class="register-note">Times shown are start times. Please allow enough time for the course you selected.</p>
           <div id="course-list" class="course-list"></div>
+          <p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject=Red%20Cross%20class%20request&amp;body=I%20would%20like%20to%20request%20a%20class.%20I%20understand%20this%20is%20not%20a%20reservation.%0A%0ACourse%20or%20credential%20needed%3A%0APreferred%20date%20or%20time%20%28optional%29%3A%0AMy%20name%3A%20">Request a class by email</a>. This is not a reservation.</p>
         </div>
       </div>
     </section>
@@ -965,18 +970,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/arc.json?v=2026-12-01T05%3A03%3A04.778124%2B00%3A00";
+    const availabilityUrl = "/data/block-selector-availability/arc.json?v=2026-12-07T15%3A07%3A14.285368%2B00%3A00";
     const courseOptions = [{"courseId": "248288", "courseName": "American Red Cross Basic Life Support", "family": "ARC", "variant": "bls", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["bls"], "iconLabel": "ARC", "imageUrl": "/images/arc-in-person-training.png", "imageFit": "cover", "imageAlt": "American Red Cross Basic Life Support course option", "deliveryBadge": "IN-PERSON", "clarification": "Red Cross BLS classroom option.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 99, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "arc_bls", "title": "American Red Cross Basic Life Support", "certifying_body": "ARC", "family": "BLS", "short_description": "Red Cross BLS option for healthcare students and providers whose requirement specifically accepts ARC.", "who_this_is_for": "Students whose employer, school, or program asks for American Red Cross BLS.", "topics_covered": ["CPR", "AED use", "Ventilation concepts", "Team response", "Choking response"], "required_materials": ["Course materials as assigned for the selected Red Cross class format."], "certification_issued": "American Red Cross certificate after successful completion.", "compliance_acceptance_notes": ["Use ARC only when your requirement accepts or requests Red Cross certification."], "full_course_page": "/arc.html"}}, {"courseId": "372258", "courseName": "American Red Cross Adult CPR/AED", "family": "ARC", "variant": "cpr-aed", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["cpr-aed"], "iconLabel": "CPR", "imageUrl": "/images/arc-blended-training.png", "imageFit": "cover", "imageAlt": "American Red Cross Adult CPR AED course option", "deliveryBadge": "ONLINE + SKILLS", "clarification": "Red Cross Adult CPR/AED skills option.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 90, "fullWidth": false, "skillsContexts": [], "details": {}}, {"courseId": "369209", "courseName": "American Red Cross First Aid/CPR/AED", "family": "ARC", "variant": "first-aid-cpr-aed", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["first-aid-cpr-aed"], "iconLabel": "FA", "imageUrl": "/images/arc-in-person-training.png", "imageFit": "cover", "imageAlt": "American Red Cross First Aid CPR AED course option", "deliveryBadge": "IN-PERSON", "clarification": "Red Cross Adult and Pediatric First Aid, CPR, and AED classroom option.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 110, "fullWidth": false, "skillsContexts": [], "details": {}}, {"courseId": "509474", "courseName": "Skills Session Only", "family": "ARC", "variant": "skills-session-only", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["skills-session-only", "skills-only", "509474"], "iconLabel": "ARC", "imageUrl": "/images/ARCLTP.png", "imageFit": "contain", "imageAlt": "Skills Session Only course option", "deliveryBadge": "SKILLS SESSION ONLY", "clarification": "Already completed your online portion? Choose your in-person skills date. Online coursework is not included.", "familyGroup": "", "familyLabel": "", "optionLabel": "Skills Session Only — $55", "price": 55, "fullWidth": true, "skillsContexts": [{"key": "arc-blended", "label": "Red Cross", "template_course_id": "372258"}], "details": {}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const showSchedulePreview = false;
     const publicationOptions = {showSchedulePreview, pagePath:"/arc.html",
       familyContext:"arc"};
     const optionGroups = {"ARC": {"family": "ARC", "label": "All Red Cross options", "courseIds": ["248288", "372258", "369209", "509474"]}};
-    const asapOptionLabel = "All Red Cross options";
+    const asapOptionLabel = "Compare dates across Red Cross courses";
     const unsupportedOptions = [];
     const groupCourseOptions = false;
     let scheduleDates = embeddedScheduleDates;
@@ -1246,6 +1251,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {...publicationOptions, skillsContext,
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)};
     }
 
@@ -1285,7 +1291,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const box = document.createElement('div');
       box.className = 'empty asap-alternative';
       const message = document.createElement('p');
-      message.textContent = `${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`;
+      message.textContent = "No matching times for this course. Compare dates if another Red Cross course meets your requirement.";
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'asap-alternative-button';
@@ -1802,12 +1808,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
-        if (action.mode === 'schedule-preview') {
+        if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {
           link.classList.remove('register-link');
           const cue = document.createElement('div');
           cue.className = 'schedule-cue';
           cue.textContent = 'Possible start time';
           summary.prepend(cue);
+        }
+        if (action.mode === 'schedule-email-request' || action.mode === 'schedule-preview') {
+          link.className = 'session-request-cta';
         }
         if (requestNotice) {
           requestNotice.className = 'registration-request-notice';
@@ -1904,53 +1913,46 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     });
 
     let availabilityRequestId = 0;
-    async function loadResolvedAvailability() {
+    async function loadResolvedAvailability(latest = false) {
       const requestId = ++availabilityRequestId;
-      availabilityState = 'checking';
-      setAvailabilityMessage('Checking current class times...');
-      renderAll();
+      const keepCurrent = availabilityReady() && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability);
+      if (!keepCurrent) {
+        availabilityState = 'checking';
+        setAvailabilityMessage('Checking current class times...');
+        renderAll();
+      }
       try {
-        const response = await fetch(availabilityUrl, { cache: 'no-store' });
-        if (!response.ok) {
-          throw new Error(`availability fetch failed: ${response.status}`);
-        }
-        const payload = await response.json();
-        if (!payload || payload.schemaVersion !== 'selector-resolved-availability.v1' || !Array.isArray(payload.dates)) {
-          throw new Error('availability payload has an unexpected shape');
-        }
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {latest, request: fetch});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, publicationOptions);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();
       } catch (error) {
         if (requestId !== availabilityRequestId) return;
         console.error(error);
+        if (keepCurrent && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) return;
         resolvedAvailability = null;
         scheduleDates = [];
         availabilityState = 'failed';
-        setAvailabilityMessage('Current class times are temporarily unavailable. Please retry in a moment or contact 910CPR.');
+        setAvailabilityMessage('Class times are being refreshed. This page will check again automatically.');
         renderAll();
       }
     }
 
     function refreshVisibleAvailability() {
-      if (document.hidden || !availabilityReady()) return;
-      renderAll();
-      const hasDynamicOffers = resolvedAvailability?.dates?.some(day =>
-        day.startTimes?.some(slot => slot.courses?.some(course => course.offerType !== 'seated_class'))
-      );
-      const expiresAt = Date.parse(resolvedAvailability?.validUntil);
-      if (hasDynamicOffers && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
-        return loadResolvedAvailability();
+      if (document.hidden || availabilityState === 'checking') return;
+      if (!availabilityReady() || ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) {
+        return loadResolvedAvailability(true);
       }
+      renderAll();
     }
 
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) loadResolvedAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     });
   </script>
 </body>

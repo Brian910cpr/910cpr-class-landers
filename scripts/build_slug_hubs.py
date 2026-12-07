@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timedelta
 from html import escape, unescape
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 if __package__ in (None, ""):
@@ -3260,6 +3260,48 @@ def render_heartsaver_course_flow(
     return "\n".join(rendered)
 
 
+# Use the live family selector as the only inventory view for this landing page.
+# The static course page must not publish a second schedule from legacy seeds.
+FIRST_AID_CPR_AED_FORMATS = (
+    (
+        "hs-fa-cpr-aed-ip",
+        "Fully in person",
+        "Learn and practice first aid, CPR, and AED skills in a classroom.",
+        "/heartsaver.html#first-aid-cpr-aed",
+        "See in-person options",
+    ),
+    (
+        "hs-fa-cpr-aed-bl",
+        "Online + in-person skills",
+        "Complete the online lessons first, then attend an in-person skills session.",
+        "/heartsaver.html#first-aid-cpr-aed-blended",
+        "See blended options",
+    ),
+)
+
+
+def render_first_aid_cpr_aed_formats() -> str:
+    cards = "\n".join(
+        f"""
+      <article class="training-option-card" id="{escape(anchor, quote=True)}">
+        <h3>{escape(title)}</h3>
+        <p>{escape(copy)}</p>
+        <a class="button primary" href="{escape(href, quote=True)}">{escape(label)}</a>
+      </article>
+"""
+        for anchor, title, copy, href, label in FIRST_AID_CPR_AED_FORMATS
+    )
+    return f"""
+  <section class="section-box heartsaver-course-flow" id="heartsaver-first-aid-cpr-aed" aria-labelledby="first-aid-cpr-aed-formats">
+    <div class="section-heading heartsaver-course-heading">
+      <h2 id="first-aid-cpr-aed-formats">Choose your class format</h2>
+      <p class="section-copy">The 910CPR schedule shows the available options and whether you can register or need to request a time.</p>
+    </div>
+    <div class="training-option-grid">{cards}</div>
+  </section>
+"""
+
+
 def render_heartsaver_split_course_page(
     page: dict[str, Any],
     visible_tabs: list[tuple[dict[str, Any], list[dict[str, Any]]]],
@@ -3271,7 +3313,8 @@ def render_heartsaver_split_course_page(
     requestable_offers: list[dict[str, Any]],
     universal_offers: list[dict[str, Any]],
 ) -> str:
-    flow = render_heartsaver_course_flow(
+    use_live_selector = group_id == "heartsaver-first-aid-cpr-aed"
+    flow = render_first_aid_cpr_aed_formats() if use_live_selector else render_heartsaver_course_flow(
         page,
         visible_tabs,
         group_mode=False,
@@ -3305,6 +3348,12 @@ def render_heartsaver_split_course_page(
   {render_other_training_options(page)}
 </div>
 """
+    # Never let the retired inventory scripts rehydrate this static entry point.
+    inventory_scripts = "" if use_live_selector else """
+<script src="/assets/hub-ui.js?v=20260511-hash-tabs"></script>
+<script src="/assets/live-sessions.js"></script>
+<script src="/assets/session-expiry.js"></script>
+<script src="/assets/hybrid-inventory.js"></script>""".strip()
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3325,10 +3374,7 @@ def render_heartsaver_split_course_page(
     {body}
   </div>
 </div>
-<script src="/assets/hub-ui.js?v=20260511-hash-tabs"></script>
-<script src="/assets/live-sessions.js"></script>
-<script src="/assets/session-expiry.js"></script>
-<script src="/assets/hybrid-inventory.js"></script>
+{inventory_scripts}
 </body>
 </html>"""
 
@@ -3850,6 +3896,31 @@ def clean_generated_html(html: str) -> str:
     return "\n".join(line.rstrip() for line in html.splitlines()).rstrip() + "\n"
 
 
+def write_slug_hub_page(page: dict[str, Any], render: Callable[[], str], build_meta: Any) -> Path:
+    """The group quote page is maintained directly, not by the legacy hub template."""
+    slug = str(page["slug"])
+    output = OUTPUT_DIR / f"{slug}.html"
+    if slug == "group-training":
+        # Never replace the maintained quote/request flow with the old hub
+        # renderer. A missing or incomplete source is a build failure, not
+        # permission to publish a degraded page.
+        html = output.read_text(encoding="utf-8")
+        required = (
+            'id="group-bls"', 'id="group-family-cpr"', 'id="group-heartsaver"',
+            'id="group-arc"', 'id="group-hsi"', 'id="group-acls"',
+            'id="group-pals"', 'id="group-other"', 'id="request-form"',
+            'id="group-quote-printout"', '/assets/group-training-flow.js',
+            '/assets/group-quote-document.js', '/assets/group-training-quotes.js',
+            '/assets/group-request.js',
+        )
+        if any(marker not in html for marker in required):
+            raise ValueError("Maintained group-training page is missing required quote/request navigation")
+        return output
+    html = clean_generated_html(apply_build_metadata(render(), build_meta))
+    output.write_text(html, encoding="utf-8")
+    return output
+
+
 def build() -> None:
     reporter = BuildStatusReporter("build_slug_hubs")
     schedule_source_path = authoritative_schedule_path()
@@ -3894,18 +3965,18 @@ def build() -> None:
             page_universal_offers = universal_offers_by_page.get(page_slug, [])
             requestable_offer_summary_by_page[page_slug] = summarize_requestable_offers(page_requestable_offers)
             schedule_rows_by_page[page_slug] = hub_group_schedule_summary(page, sessions, page_requestable_offers, now=now)
-            html = render_page(
+            last_output = write_slug_hub_page(
                 page,
-                sessions,
-                banner_library,
-                requestable_offers=page_requestable_offers,
-                appointment_seed_offers=page_appointment_seed_offers,
-                universal_offers=page_universal_offers,
+                lambda: render_page(
+                    page,
+                    sessions,
+                    banner_library,
+                    requestable_offers=page_requestable_offers,
+                    appointment_seed_offers=page_appointment_seed_offers,
+                    universal_offers=page_universal_offers,
+                ),
+                build_meta,
             )
-            html = apply_build_metadata(html, build_meta)
-            html = clean_generated_html(html)
-            last_output = OUTPUT_DIR / f"{page['slug']}.html"
-            last_output.write_text(html, encoding="utf-8")
             if page_slug == "group-training":
                 legacy_group_path = OUTPUT_DIR / "group.html"
                 legacy_group_html = apply_build_metadata(render_group_legacy_alias(), build_meta)

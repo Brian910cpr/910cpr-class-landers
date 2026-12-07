@@ -2,7 +2,8 @@
 import json
 import re
 from pathlib import Path
-from scripts.class_registration_routing import rewrite_detail_routes, rewrite_directory_routes
+from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes
+from scripts.legacy_course_links import repaired_links
 from scripts import build_index_and_sitemap as class_index
 from scripts import refresh_class_finder_index as finder
 ROOT=Path(__file__).resolve().parents[1]
@@ -229,6 +230,25 @@ def refresh(root=ROOT, retired_previous_ids=None):
                 raise ValueError('ambiguous archived reference to nonpublic class')
             if updated_archive != original_archive:
                 changes[path] = updated_archive
+
+    # Keep retained numeric pages as landing pages; update links only. Do not
+    # resurrect or retag any privacy tombstone, and keep seat verification above.
+    config_path = root / "data/config/block_schedule_pages.json"
+    if config_path.is_file():
+        calendar_configs = json.loads(config_path.read_text(encoding="utf8"))["pages"]
+        native_ids = {
+            sid for sid, row in sessions.items()
+            if registration_action(row, verified_only=True)["mode"] == "native"
+        }
+        for detail in sorted((root / "docs/classes").glob("*.html")):
+            if not detail.stem.isdigit() or detail.stem in rejected_public_ids:
+                continue
+            original_detail = changes.get(detail)
+            if original_detail is None:
+                original_detail = detail.read_text(encoding="utf8")
+            repaired = repaired_links(original_detail, calendar_configs, native_ids)
+            if repaired != original_detail:
+                changes[detail] = repaired
 
     # Build every replacement before writing; never partially apply invalid identities.
     for file,content in changes.items():file.write_bytes(content.encode('utf8'))

@@ -16,3 +16,13 @@
 # Keep old Group Training bookmarks working with query and hash intact.
 /group/ /group.html 200
 /group-training/ /group-training.html 200
+
+# Canonical course aliases. Query parameters are retained by Pages redirects.
+/bls /bls.html 301
+/bls/ /bls.html 301
+/acls /acls.html 301
+/acls/ /acls.html 301
+/pals /pals.html 301
+/pals/ /pals.html 301
+/heartsaver /heartsaver.html 301
+/heartsaver/ /heartsaver.html 301

@@ -5,7 +5,7 @@
 <title>Schedule Page Error | 910CPR</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
-if (location.pathname.indexOf("/go/") === 0) {
+if (location.pathname.indexOf("/go/") === 0 && location.hostname !== "910cpr.com") {
   location.replace("https://910cpr.com" + location.pathname + location.search + location.hash);
 }
 </script>
@@ -71,7 +71,7 @@ window.dataLayer.push({
   path: location.pathname
 });
 </script>
-<meta name="robots" content="index,follow">
+<meta name="robots" content="noindex,follow">
 <link rel="canonical" href="https://www.910cpr.com/404.html">
 <!-- Google Tag Manager -->
 <script>
@@ -103,7 +103,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <p>We apologize for the inconvenience.</p>
 
   <div class="actions">
-    <a class="button" href="https://coastalcprtraining.enrollware.com/">Go to Full Schedule</a>
+    <a class="button" href="/schedule.html">Go to Full Schedule</a>
   </div>
 </div>
 <p class="entity-identity">910CPR is an Authorized American Heart Association Training Site serving Coastal North Carolina.</p>

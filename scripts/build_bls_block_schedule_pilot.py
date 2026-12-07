@@ -50,12 +50,15 @@ def selector_registration_action_script(page_path: str) -> str:
         if (action.href) link.href = action.href;
         link.textContent = action.label;
         const requestNotice = action.notice ? document.createElement('p') : null;
-        if (action.mode === 'schedule-preview') {{
+        if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {{
           link.classList.remove('register-link');
           const cue = document.createElement('div');
           cue.className = 'schedule-cue';
           cue.textContent = 'Possible start time';
           summary.prepend(cue);
+        }}
+        if (action.mode === 'schedule-email-request' || action.mode === 'schedule-preview') {{
+          link.className = 'session-request-cta';
         }}
         if (requestNotice) {{
           requestNotice.className = 'registration-request-notice';
@@ -1168,7 +1171,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">Family &amp; Friends CPR Group</h3>
             <p>Bring your family, friends, or community group together for hands-on CPR practice. This is an awareness class, not a certification course.</p>
           </div>
-          <a href="/group-training.html#group-family-cpr">Request Group Training</a>
+          <a href="/group-training.html#group-family-cpr" aria-label="Get Quote for Family &amp; Friends CPR Group">Get Quote</a>
         </section>''',
         "heartsaver.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/heartsaver_general.png" width="555" height="332" loading="lazy" alt="AHA Heartsaver training artwork">
@@ -1176,7 +1179,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">Heartsaver Group</h3>
             <p>Train your team in First Aid, CPR, and AED use. Ask about pediatric training for childcare and school teams.</p>
           </div>
-          <a href="/group-training.html#group-heartsaver">Request Group Training</a>
+          <a href="/group-training.html#group-heartsaver" aria-label="Get Quote for Heartsaver Group">Get Quote</a>
         </section>''',
         "arc.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/arc-in-person-training.png" width="1536" height="1024" loading="lazy" alt="Learners practicing CPR together on training manikins">
@@ -1184,7 +1187,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">Red Cross Group</h3>
             <p>Request American Red Cross BLS or First Aid, CPR &amp; AED training for your team.</p>
           </div>
-          <a href="/group-training.html#group-arc">Request Group Training</a>
+          <a href="/group-training.html#group-arc" aria-label="Get Quote for Red Cross Group">Get Quote</a>
         </section>''',
         "hsi.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/HSI.png" width="1650" height="1581" loading="lazy" alt="HSI Approved Training Center logo" class="group-card-art-contained">
@@ -1192,7 +1195,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">HSI Group</h3>
             <p>Request HSI BLS or First Aid, CPR &amp; AED training for your workplace or team.</p>
           </div>
-          <a href="/group-training.html#group-hsi">Request Group Training</a>
+          <a href="/group-training.html#group-hsi" aria-label="Get Quote for HSI Group">Get Quote</a>
         </section>''',
         "acls.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/acls_general.png" width="450" height="450" loading="lazy" alt="AHA Advanced Cardiovascular Life Support artwork" class="group-card-art-contained">
@@ -1200,7 +1203,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">ACLS Group</h3>
             <p>Request American Heart Association advanced cardiac life support training for your clinical team. We’ll confirm instructor availability.</p>
           </div>
-          <a href="/group-training.html#group-acls">Request Group Training</a>
+          <a href="/group-training.html#group-acls" aria-label="Get Quote for ACLS Group">Get Quote</a>
         </section>''',
         "pals.html": '''        <section class="course-selector-footer" id="group" aria-labelledby="family-group-heading">
           <img src="/images/pals_general.png" width="450" height="450" loading="lazy" alt="AHA Pediatric Advanced Life Support artwork" class="group-card-art-contained">
@@ -1208,7 +1211,7 @@ def render_html(payload: dict[str, Any]) -> str:
             <h3 id="family-group-heading">PALS Group</h3>
             <p>Request American Heart Association pediatric advanced life support training for your team. We’ll confirm instructor availability.</p>
           </div>
-          <a href="/group-training.html#group-pals">Request Group Training</a>
+          <a href="/group-training.html#group-pals" aria-label="Get Quote for PALS Group">Get Quote</a>
         </section>''',
     }
     group_page = Path(str(page_config.get("output_path", "")).replace("\\", "/")).name
@@ -1384,6 +1387,10 @@ def render_html(payload: dict[str, Any]) -> str:
     )
     option_groups_json = json.dumps(option_groups, ensure_ascii=False)
     compare_label_json = json.dumps(str(page_config.get("compare_mode", {}).get("label") or "Show all options"), ensure_ascii=False)
+    alternative_message = page_config.get("compare_mode", {}).get("alternative_message")
+    alternative_message_js = json.dumps(alternative_message, ensure_ascii=False) if alternative_message else (
+        "`${selectedCourseLabel()} has no matching near-term result, but another acceptable option is available.`"
+    )
     availability_url_json = json.dumps(availability_url)
     unsupported_options = [
         option
@@ -1439,6 +1446,11 @@ def render_html(payload: dict[str, Any]) -> str:
     explanation = html.escape(str(page_config.get("explanation") or ""))
     selector_intro = html.escape(str(page_config.get("selector_intro") or "Pick the option you need, then choose a date and start time."))
     registration_heading = html.escape(str(page_config.get("registration_heading") or "Register"))
+    request_family_names = {"/bls.html":"BLS","/acls.html":"ACLS","/pals.html":"PALS","/heartsaver.html":"Heartsaver","/arc.html":"Red Cross","/hsi.html":"HSI","/family-cpr.html":"Family & Friends CPR","/courses/uscg-first-aid-cpr-aed.html":"USCG First Aid / CPR / AED"}
+    request_family_name = request_family_names.get(public_page_path, "910CPR")
+    request_subject = quote(request_family_name + " class request", safe="")
+    request_body = quote("I would like to request a class. I understand this is not a reservation.\n\nCourse or credential needed:\nPreferred date or time (optional):\nMy name: ", safe="")
+    general_email_request = f'<p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject={request_subject}&amp;body={request_body}">Request a class by email</a>. This is not a reservation.</p>'
     registration_note = html.escape(str(
         "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
         if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
@@ -1590,7 +1602,7 @@ def render_html(payload: dict[str, Any]) -> str:
   <meta name="description" content="{meta_description}">
   <link rel="canonical" href="{canonical_url}">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261203-session-request1">
   <style>{css()}</style>
   {commerce_schema_html}
   {GTM_HEAD_SNIPPET}
@@ -1654,6 +1666,7 @@ def render_html(payload: dict[str, Any]) -> str:
           <h2>{registration_heading}</h2>
           <p class="register-note">{registration_note}</p>
           <div id="course-list" class="course-list"></div>
+          {general_email_request}
         </div>
       </div>
     </section>
@@ -1669,7 +1682,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261130-verified-skills1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -1950,6 +1963,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {{...publicationOptions, skillsContext,
+        scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
     }}
 
@@ -1989,7 +2003,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const box = document.createElement('div');
       box.className = 'empty asap-alternative';
       const message = document.createElement('p');
-      message.textContent = `${{selectedCourseLabel()}} has no matching near-term result, but another acceptable option is available.`;
+      message.textContent = {alternative_message_js};
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'asap-alternative-button';
@@ -2593,53 +2607,46 @@ def render_html(payload: dict[str, Any]) -> str:
     }});
 
     let availabilityRequestId = 0;
-    async function loadResolvedAvailability() {{
+    async function loadResolvedAvailability(latest = false) {{
       const requestId = ++availabilityRequestId;
-      availabilityState = 'checking';
-      setAvailabilityMessage('Checking current class times...');
-      renderAll();
+      const keepCurrent = availabilityReady() && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability);
+      if (!keepCurrent) {{
+        availabilityState = 'checking';
+        setAvailabilityMessage('Checking current class times...');
+        renderAll();
+      }}
       try {{
-        const response = await fetch(availabilityUrl, {{ cache: 'no-store' }});
-        if (!response.ok) {{
-          throw new Error(`availability fetch failed: ${{response.status}}`);
-        }}
-        const payload = await response.json();
-        if (!payload || payload.schemaVersion !== 'selector-resolved-availability.v1' || !Array.isArray(payload.dates)) {{
-          throw new Error('availability payload has an unexpected shape');
-        }}
+        const payload = await ResolvedSelectorAvailability.fetchCurrentPublication(availabilityUrl, {{latest, request: fetch}});
         if (requestId !== availabilityRequestId) return;
         resolvedAvailability = payload;
-        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, publicationOptions);
+        scheduleDates = ResolvedSelectorAvailability.datesForPublication(payload.dates, payload.validUntil, Date.now(), nativeClassCapabilities, currentPublicationOptions());
         availabilityState = 'ready';
         setAvailabilityMessage('');
         renderAll();
       }} catch (error) {{
         if (requestId !== availabilityRequestId) return;
         console.error(error);
+        if (keepCurrent && !ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) return;
         resolvedAvailability = null;
         scheduleDates = [];
         availabilityState = 'failed';
-        setAvailabilityMessage('Current class times are temporarily unavailable. Please retry in a moment or contact 910CPR.');
+        setAvailabilityMessage('Class times are being refreshed. This page will check again automatically.');
         renderAll();
       }}
     }}
 
     function refreshVisibleAvailability() {{
-      if (document.hidden || !availabilityReady()) return;
-      renderAll();
-      const hasDynamicOffers = resolvedAvailability?.dates?.some(day =>
-        day.startTimes?.some(slot => slot.courses?.some(course => course.offerType !== 'seated_class'))
-      );
-      const expiresAt = Date.parse(resolvedAvailability?.validUntil);
-      if (hasDynamicOffers && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {{
-        return loadResolvedAvailability();
+      if (document.hidden || availabilityState === 'checking') return;
+      if (!availabilityReady() || ResolvedSelectorAvailability.publicationNeedsRefresh(resolvedAvailability)) {{
+        return loadResolvedAvailability(true);
       }}
+      renderAll();
     }}
 
     loadResolvedAvailability();
     setInterval(refreshVisibleAvailability, 30000);
     document.addEventListener('visibilitychange', () => {{
-      if (!document.hidden) loadResolvedAvailability();
+      if (!document.hidden && availabilityState !== 'checking') loadResolvedAvailability(true);
     }});
   </script>
 </body>

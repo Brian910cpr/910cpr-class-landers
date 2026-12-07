@@ -91,7 +91,6 @@ a{color:#095474}
 <!-- Google Tag Manager -->
 <script>
 (function(w,d,s,l,i,m){
-if(d.documentElement.classList.contains('group-embedded'))return;
 var internal=/^\/(admin|control-center|internal|drafts|analytics-preferences)(\/|$)/.test(w.location.pathname);
 var excluded=new RegExp('(?:^|;\\s*)(?:lw_analytics_excluded|analytics_excluded)=1(?:;|$)').test(d.cookie);
 if(internal||excluded){m.split(',').forEach(function(id){w['ga-disable-'+id]=true;});return;}
@@ -140,7 +139,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <h2 id="estimate-heading">Your estimate</h2>
     <p id="quote-summary"></p>
     <p id="estimate-message" role="status" hidden></p>
-    <p class="note" id="split-note" hidden>The split-group estimate covers separate groups of up to 12. Training everyone together with additional instructors requires a custom quote.</p>
+    <p class="note" id="split-note" hidden>This estimate covers groups of up to 12 on separate dates. Need everyone trained on the same date? Request a quote that includes an additional instructor.</p>
     <div id="estimate">
       <dl>
         <dt id="instructor-label">Instructor fee</dt><dd id="instructor"></dd>
@@ -199,7 +198,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </section>
 </main>
 <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
-<script src="/assets/group-calendar-picker.js?v=2"></script>
+<script src="/assets/group-calendar-picker.js?v=20261205-preference"></script>
 <script>
 (() => {
   'use strict';
@@ -253,6 +252,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       params.set('format',formats.querySelector('input:checked')?.value==='heartcode'?'heartcode':'book');
       params.set('setting',path.value==='bus'?'bus':'facility');
       if(currentQuote.groups>1)params.set('group_layout',layout);
+    }
+    for(const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','prospect_ref']) {
+      if(selected.has(key))params.set(key,selected.get(key).slice(0,100));
     }
     return '/group-training.html?'+params.toString()+'#request-form';
   };
@@ -333,7 +335,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       :'No verified times for this selection. Request a date below and we’ll check it for you.';
   }
   function parseWindows(payload,now) {
-    // This BLS Group-specific feed is emitted only after verification of format,
+    // This BLS Group-specific feed contains three-hour windows. Any onsite lead-in
+    // is reserved privately by the publisher, not added to the customer window.
+    // A window is emitted only after verification of format,
     // venue, qualified staffing, stations and capacity. Generic free time is not evidence.
     const exact=(x,keys)=>x&&typeof x==='object'&&Object.keys(x).length===keys.length&&keys.every(key=>Object.hasOwn(x,key));
     const minute=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:00Z$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString()===x.replace(/Z$/,'.000Z')?Date.parse(x):NaN;
@@ -345,7 +349,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     for(const row of payload.windows){
       if(!exact(row,['start','end','format','setting','maxPeople'])) return null;
       const start=minute(row.start),end=minute(row.end);
-      if(!(start>published&&end-start===18000000)||!['book','heartcode'].includes(row.format)||
+      if(!(start>published&&end-start===3*60*60*1000)||!['book','heartcode'].includes(row.format)||
         !['facility','bus'].includes(row.setting)||!Number.isSafeInteger(row.maxPeople)||row.maxPeople<1||row.maxPeople>10000)return null;
       if(start>now)rows.push({start,format:row.format,setting:row.setting,maxPeople:row.maxPeople});
     }
@@ -394,7 +398,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('instructor').textContent = money(instructorTotal);
     get('total-label').textContent=multiple?'Split-group estimated total':'Estimated total';
     get('schedule-now').textContent=multiple?'Request dates for split groups':'Schedule Now';
-    get('calendar-help').textContent=multiple?'The estimate covers '+groups+' groups, with up to 12 per group. Prefer to train everyone together? Request a separate quote.':'Browse the BLS Group course calendar for a date and time that works for your team.';
+    get('calendar-help').textContent=multiple?'This estimate covers '+groups+' groups on separate dates, with up to '+splitGroupSize+' per group. Need everyone trained on the same date? Request a quote that includes an additional instructor.':'Browse the BLS Group course calendar for a date and time that works for your team.';
     get('supplies-label').textContent = `Cards and supplies · ${count} × ${money(pricing.supplies)}`;
     get('supplies').textContent = money(count * pricing.supplies);
     get('material-label').textContent = `${material.title} · ${count} × ${money(material.cents)}`;
@@ -410,7 +414,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       `Cards and supplies: ${count} x ${money(pricing.supplies)} = ${money(count*pricing.supplies)}`,
       `${material.title}: ${count} x ${money(material.cents)} = ${money(count*material.cents)}`,
       (multiple?'Split-group estimated total: ':'Estimated total: ')+total,'Class length: 2 to 2.5 hours. No booking or payment yet.',
-      ...(multiple?['Split-group pricing uses up to 12 people per group.','One combined class with additional instructors requires separate pricing.']:[]),
+      ...(multiple?['The estimate covers groups of up to '+splitGroupSize+' on separate dates.','For same-date training, request a quote that includes an additional instructor.']:[]),
       '910CPR will confirm staffing, location, availability and final price.',
       'Quote valid for 15 days from the date prepared.',
       'Availability shown during your visit can change as other registrations are made.',

@@ -54,7 +54,7 @@
   const split = panel.querySelector('[data-group-quote-split]');
   const layout = panel.querySelector('[data-group-quote-layout]');
   const dates = form.querySelector('[data-group-date-selector]');
-  let current = null, quote = null;
+  let current = null, quote = null, familyHash = location.hash;
   function exportQuote(print) {
     if (!quote || !current || !window.GroupQuoteDocument) return;
     const count = safeCount(field('headcount').value);
@@ -91,17 +91,22 @@
     showQuote();
   }
   function showFamily() {
-    const family = Object.hasOwn(catalog,location.hash) ? catalog[location.hash] : null;
+    if (location.hash === '#group-preferred-date') return;
+    familyHash = form.querySelector('[data-group-family]')?.value || location.hash;
+    const family = Object.hasOwn(catalog,familyHash) ? catalog[familyHash] : null;
     panel.hidden = !family;
     field('program').readOnly = Boolean(family);
     current = quote = null;
     if (layout) layout.value = 'split';
+    const custom = form.querySelector('[data-group-custom-quote]');
+    if (custom) custom.hidden = Boolean(family);
     if (!family) return;
     if (dates) dates.open = true;
     select.replaceChildren(...Object.entries(family).map(([key,v])=>{const option=node('option',v.name);option.value=key;return option;}));
+    if (familyHash === '#group-heartsaver') select.value='fa-total';
     showVariant(family);
   }
-  select.addEventListener('change',()=>{if(!panel.hidden)showVariant(catalog[location.hash]);});
+  select.addEventListener('change',()=>{if(!panel.hidden)showVariant(catalog[familyHash]);});
   addons.addEventListener('change',showQuote);
   field('headcount').addEventListener('input',()=>{if(!panel.hidden)showQuote();});
   form.addEventListener('formdata',event=>{

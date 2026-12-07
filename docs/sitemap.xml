@@ -25,6 +25,9 @@
     <loc>https://www.910cpr.com/hsi.html</loc>
   </url>
   <url>
+    <loc>https://www.910cpr.com/family-cpr.html</loc>
+  </url>
+  <url>
     <loc>https://www.910cpr.com/courses/uscg-first-aid-cpr-aed.html</loc>
   </url>
   <url>
@@ -35,9 +38,6 @@
   </url>
   <url>
     <loc>https://www.910cpr.com/courses/index.html</loc>
-  </url>
-  <url>
-    <loc>https://www.910cpr.com/classes/14996400.html</loc>
   </url>
   <url>
     <loc>https://www.910cpr.com/courses/acls-certification.html</loc>
@@ -130,9 +130,6 @@
     <loc>https://www.910cpr.com/courses/uscg-captain-first-aid-cpr.html</loc>
   </url>
   <url>
-    <loc>https://www.910cpr.com/industries/</loc>
-  </url>
-  <url>
     <loc>https://www.910cpr.com/industries/aquatics/</loc>
   </url>
   <url>
@@ -161,6 +158,9 @@
   </url>
   <url>
     <loc>https://www.910cpr.com/industries/hospitals/</loc>
+  </url>
+  <url>
+    <loc>https://www.910cpr.com/industries/</loc>
   </url>
   <url>
     <loc>https://www.910cpr.com/industries/logging/</loc>

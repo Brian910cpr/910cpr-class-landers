@@ -1,0 +1,68 @@
+name: Group hub regeneration CI
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/build_slug_hubs.py'
+      - 'scripts/validate_sitewide_links_strict.py'
+      - 'scripts/audit_sitewide_links.py'
+      - 'docs/group-training.html'
+      - 'data/config/slug_hubs.json'
+      - '.github/workflows/group-hub-regeneration-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  committed-input-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt openpyxl beautifulsoup4 tqdm pandas python-dateutil tzdata
+      - name: Rebuild hubs using committed inputs without publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp docs/group-training.html "$RUNNER_TEMP/group-training.before.html"
+          python -m scripts.build_slug_hubs
+          cmp "$RUNNER_TEMP/group-training.before.html" docs/group-training.html
+          test -s docs/group.html
+          grep -F '/group-training.html' docs/group.html >/dev/null
+          grep -F '/group-training.html#group-family-cpr' docs/family-cpr.html >/dev/null
+          echo 'Maintained group page is byte-identical after actual hub regeneration.'
+      - name: Restore final selector-owned pages for committed-input link audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This credential-free test exercises only the hub generator.
+          # Runtime selector regeneration requires uncommitted session inputs.
+          # Restore only its owned pages from the same checked-out revision.
+          git restore --source=HEAD --worktree -- docs/{bls,heartsaver,acls,pals,arc,arc-schedule,uscg-elementary-first-aid-cpr,hsi,family-cpr}.html
+          cmp "$RUNNER_TEMP/group-training.before.html" docs/group-training.html
+          grep -F '/group-training.html' docs/group.html >/dev/null
+          grep -F '/group-training.html#group-family-cpr' docs/family-cpr.html >/dev/null
+          echo 'Committed-input hub regression only; full runtime replay is a separate release gate.'
+      - name: Run strict local sitewide link audit
+        run: python -m scripts.validate_sitewide_links_strict
+      - name: Identify broken public source pages if audit fails
+        if: failure()
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+
+          report = Path("debug/sitewide_link_button_audit.csv")
+          if report.exists():
+              with report.open(encoding="utf-8-sig", newline="") as stream:
+                  for row in csv.DictReader(stream):
+                      if row.get("status") == "BROKEN":
+                          # No raw href, query, participant details or runtime inputs.
+                          print("Broken public source:", row.get("source_file"), "type:", row.get("destination_type"))
+          PY

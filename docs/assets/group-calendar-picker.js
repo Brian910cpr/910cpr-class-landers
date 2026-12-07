@@ -29,7 +29,8 @@
     }
     return timeFilters.filterDates([...grouped.values()],constraints).flatMap(day=>day.startTimes.map(row=>row.slot));
   }
-  function mount(host,{onDate,onStart}){
+  function mount(host,{onDate,onStart,mode='availability'}){
+    const preference=mode==='preference';
     const doc=host.ownerDocument;
     const make=(tag,label,cls)=>{
       const el=doc.createElement(tag);
@@ -47,9 +48,9 @@
     const nav=make('div','','group-calendar-nav');nav.append(prev,label,next);
     const grid=make('div','','group-calendar-grid');
     const times=make('div','','group-calendar-starts');
-    datePanel.append(make('h3','Calendar'),nav,grid,make('p','Choose a highlighted date to see its start times.','note'));
+    datePanel.append(make('h3',preference?'Preferred date':'Calendar'),nav,grid,make('p',preference?'Choose a date to request. These are not confirmed openings.':'Choose a highlighted date to see its start times.','note'));
     startPanel.append(make('h3','Start Times'),times);
-    host.replaceChildren(datePanel,startPanel);
+    host.replaceChildren(...(preference?[datePanel]:[datePanel,startPanel]));
     let view, data;
     function move(by){view=monthOffset(view,by);drawGrid();}
     function drawGrid(){
@@ -63,7 +64,7 @@
         date.disabled=key<data.minDay||key>data.maxDay||!data.days.has(key);
         const marked=data.days.has(key);
         date.classList.toggle('has-starts',marked);
-        date.setAttribute('aria-label',dateLabel.format(parseDay(key))+(marked?', checked start times':', no start times'));
+        date.setAttribute('aria-label',dateLabel.format(parseDay(key))+(preference?', preferred date option':marked?', checked start times':', no start times'));
         date.setAttribute('aria-pressed',String(key===data.selectedDay));return date;
       }));
     }
@@ -73,6 +74,7 @@
       if(!view || (dateChanged&&state.selectedDay>=state.minDay&&state.selectedDay<=state.maxDay))view=monthOffset(state.selectedDay||state.minDay,0);
       if(view<monthOffset(state.minDay,0)||view>monthOffset(state.maxDay,0))view=monthOffset(state.minDay,0);
       drawGrid();
+      if(preference)return;
       times.replaceChildren();
       if(!state.selectedDay){times.append(make('p','Choose a date first.','note'));return;}
       if(!state.starts.length){times.append(make('p','No starts match this date and filters.','note'));return;}

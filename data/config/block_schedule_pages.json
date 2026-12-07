@@ -147,19 +147,19 @@
     },
     "acls": {
       "page_key": "acls",
-      "selector_intro": "Choose a course to see verified dates and start times.",
+      "selector_intro": "Choose a course to see dates and start times.",
       "registration_heading": "Registration",
-      "registration_note": "No time shown? There are no verified online openings for this option right now.",
+      "registration_note": "Online registration is available only when a Register button appears.",
       "family": "ACLS",
       "certifying_body": "AHA",
       "title": "AHA ACLS Certification & Renewal in Wilmington, NC",
-      "meta_description": "Compare AHA ACLS initial, renewal and HeartCode skills training in Wilmington, NC. See dates when verified online openings are available.",
+      "meta_description": "Compare AHA ACLS initial, renewal and HeartCode skills training in Wilmington, NC. See the class calendar and check whether online registration is available.",
       "subtitle": "For clinicians who need an American Heart Association ACLS Provider eCard",
       "intro": "New or expired ACLS: choose Provider. Current ACLS card: choose Renewal. Prefer online coursework: choose HeartCode ACLS plus an in-person skills session.",
       "explanation": "910CPR provides American Heart Association Advanced Cardiovascular Life Support training for clinicians who manage adult cardiovascular emergencies.",
       "documentation_note": {
         "title": "Choose the ACLS path that matches your requirement",
-        "body": "Compare the three public AHA ACLS paths in Wilmington. Only verified online openings appear on the calendar.",
+        "body": "Compare the three public AHA ACLS paths in Wilmington. The calendar can show class times that are not open for online registration.",
         "bullets": [
           "ACLS Provider is the complete instructor-led path for initial certification or an expired card.",
           "ACLS Renewal is the focused classroom path for currently certified providers.",
@@ -290,19 +290,19 @@
     },
     "pals": {
       "page_key": "pals",
-      "selector_intro": "Choose a course to see verified dates and start times.",
+      "selector_intro": "Choose a course to see dates and start times.",
       "registration_heading": "Registration",
-      "registration_note": "No time shown? There are no verified online openings for this option right now.",
+      "registration_note": "Online registration is available only when a Register button appears.",
       "family": "PALS",
       "certifying_body": "AHA",
       "title": "AHA PALS Certification & Renewal in Wilmington, NC",
-      "meta_description": "Compare AHA PALS initial, renewal and HeartCode skills training in Wilmington, NC. See dates when verified online openings are available.",
+      "meta_description": "Compare AHA PALS initial, renewal and HeartCode skills training in Wilmington, NC. See the class calendar and check whether online registration is available.",
       "subtitle": "For clinicians who need an American Heart Association PALS Provider eCard",
       "intro": "New or expired PALS: choose Provider. Current PALS card: choose Renewal. Prefer online coursework: choose HeartCode PALS plus an in-person skills session.",
       "explanation": "910CPR provides American Heart Association Pediatric Advanced Life Support training for clinicians who respond to pediatric respiratory, shock, and cardiac emergencies.",
       "documentation_note": {
         "title": "Choose the PALS path that matches your requirement",
-        "body": "Compare the three public AHA PALS paths in Wilmington. Only verified online openings appear on the calendar.",
+        "body": "Compare the three public AHA PALS paths in Wilmington. The calendar can show class times that are not open for online registration.",
         "bullets": [
           "PALS Provider is the complete instructor-led path for initial certification or an expired card.",
           "PALS Renewal is the focused classroom path for currently certified providers.",
@@ -467,8 +467,9 @@
       "show_all_enabled": false,
       "group_course_options": true,
       "compare_mode": {
-        "enabled": false,
-        "label": "Need First Aid or CPR ASAP? Show all AHA Heartsaver options",
+        "enabled": true,
+        "label": "Compare dates across Heartsaver courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Heartsaver course meets your requirement.",
         "groups": {
           "Heartsaver": {
             "label": "All AHA Heartsaver options",
@@ -687,8 +688,8 @@
       "show_all_label": "Show all delivery options",
       "show_all_enabled": false,
       "compare_mode": {
-        "enabled": false,
-        "label": "",
+        "enabled": true,
+        "label": "Compare dates for classroom and blended training",
         "groups": {
           "USCG_AHA_HEARTSAVER_FIRST_AID_CPR_AED": {
             "label": "AHA Heartsaver First Aid CPR AED Total options",
@@ -896,8 +897,9 @@
       },
       "show_all_label": "Show all Red Cross course options",
       "compare_mode": {
-        "enabled": false,
-        "label": "All Red Cross options",
+        "enabled": true,
+        "label": "Compare dates across Red Cross courses",
+        "alternative_message": "No matching times for this course. Compare dates if another Red Cross course meets your requirement.",
         "groups": {
           "ARC": {
             "label": "All Red Cross options",

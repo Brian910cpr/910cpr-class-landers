@@ -35,7 +35,14 @@ for family,config in g.load_block_schedule_page_configs().items():
  slot=dict(startTime='14:00',displayStartTime='2:00 PM',courses=[c]);day=dict(date='2031-01-01',displayDate='January 1,2031',startTimes=[slot])
  p=dict(pageKey=family,pageConfig=config,dates=[day],counts={},generatedAt='2030-12-30T10:00:00-05:00',validUntil='2031-01-02T10:00:00-05:00')
  a=g.render_html(p);b=g.render_html(p)
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261130-verified-skills1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ assert 'scheduleView:ResolvedSelectorAvailability.scheduleViewProof(' in a, family
+ assert ('id="compare-toggle"' in a) == (family != 'family_cpr'), family
+ if family != 'uscg_first_aid_cpr_aed':
+  quote_key = family.replace('_', '-')
+  assert f'href="/group-training.html#group-{quote_key}" aria-label="Get Quote for ' in a, family
+ if family == 'heartsaver':
+  assert 'Compare dates across Heartsaver courses' in a
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261203-session-request1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
@@ -72,7 +79,7 @@ test('only fresh, explicitly scoped BLS preview rows offer an email request; pay
  assert.equal(api.datesForPublication(dates,end,Date.parse(end)+1,caps,o)[0].startTimes.length,1);
  assert.equal(api.registrationAction(keep,ctx,caps).mode,'native');
  const action=api.registrationAction(preview,ctx,caps);
- assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request by email');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
+ assert.equal(action.mode,'schedule-preview');const u=new URL(action.href);assert.equal(u.protocol,'mailto:');assert.equal(u.pathname,'brian@910cpr.com');assert.equal(action.label,'Request This Session');assert.match(action.notice,/not a reservation/);assert.match(u.searchParams.get('body'),/Date: 2026-12-01\r\nStart: 12:30 Eastern/);
  request(api.registrationAction(preview,{...ctx,pagePath:'/pals.html'},caps));
 });
 
@@ -89,5 +96,82 @@ test('each existing skills context survives the same projection that guards the 
   assert.equal(api.datesForPublication(dates,lease,t,caps,{...ctx,skillsContextVerified:false}).length,0);
   assert.equal(api.datesForPublication(dates,lease,t,caps,{...ctx,skillsContext:'unsupported'}).length,0);
   assert.equal(api.datesForPublication(dates,lease,Date.parse(lease),caps,ctx).length,0);
+ }
+});
+
+
+test('ACLS availability provides a seat request only for guarded published evidence', () => {
+ const date='2031-01-01', startTime='14:00', pagePath='/acls.html', instant=Date.parse(date+'T13:00:00Z');
+ const row={courseId:'209818', courseFamily:'ACLS',date,startTime,location:'Wilmington; Shipyard Blvd',
+   offerType:'seated_class', instructor:'Fixture',durationMinutes:120,availabilityBlockId:'seated:321',
+   registrationUrl:'https://coastalcprtraining.enrollware.com/enroll?id=321'};
+ const dynamic={...row,offerType:'dynamic_appointment',availabilityBlockId:'test-window'};
+ const payload={publicPage:'docs'+pagePath, generatedAt:date+'T12:59:00Z',validUntil:date+'T13:10:00Z',
+   liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['seated:321','test-window']}};
+ const opts={pagePath,scheduleView:api.scheduleViewProof(payload,pagePath)};
+ const all=[row,dynamic,{...row,availabilityBlockId:'seated:999'},{...row,registrationStatus:'closed'},
+   {...row,publicSelectable:false},{...row,location:'Private venue'},{...row,courseId:'509474'},{...row,isPrivate:true},
+   {...row,startTime:'15:00'},{...row,courseFamily:'PALS'},{...row,isFull:true}];
+ const dates=[{date,startTimes:[{startTime,courses:all}]}];
+ const rows=(at,options=opts) => api.datesForPublication(dates,payload.validUntil,at,caps,options)
+   .flatMap(d=>d.startTimes.flatMap(s=>s.courses));
+ assert.deepEqual(rows(instant),[row,dynamic]);
+ assert.deepEqual(rows(instant+11*60*1000),[row]);
+ assert.deepEqual(rows(instant+60*60*1000),[]);
+ assert.deepEqual(rows(instant,{...opts,pagePath:'/courses/uscg-first-aid-cpr-aed.html'}),[]);
+ assert.equal(api.scheduleViewProof(payload,'/pals.html'),null);
+ assert.equal(api.scheduleViewProof({...payload,liveAvailabilityGuard:{...payload.liveAvailabilityGuard,enabled:false}},pagePath),null);
+ for (const c of [row,dynamic]) {
+   const act=api.registrationAction(c,{...opts,instant},caps);
+   assert.equal(act.mode,'schedule-email-request'); assert.match(act.href,/^mailto:brian@910cpr.com/); assert.equal(act.label,'Request This Session');
+   assert.match(act.notice,/not reserved until 910CPR confirms/i);
+ }
+});
+
+test('fresh public Heartsaver slots expose an email request, not a fake checkout',()=>{
+ const date='2031-01-01', startTime='14:00', pagePath='/heartsaver.html', instant=Date.parse(date+'T13:00:00Z');
+ const dynamic={courseId:'209809', courseName:'AHA Heartsaver First Aid CPR AED', courseFamily:'HEARTSAVER',date,startTime,
+   location:'Wilmington; Shipyard Blvd',offerType:'dynamic_appointment',durationMinutes:120,
+   availabilityBlockId:'fixture-window',appointmentUrl:'https://coastalcprtraining.enrollware.com/enroll?id=999'};
+ const payload={publicPage:'docs'+pagePath,generatedAt:date+'T12:59:00Z',validUntil:date+'T13:10:00Z',
+   liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['fixture-window','seated:321']}};
+ const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
+ const result=api.registrationAction(dynamic,opts,caps);
+ assert.equal(result.mode,'schedule-email-request');assert.equal(result.label,'Request This Session');
+ assert.match(result.notice,/not reserved until 910CPR confirms/);
+ const url=new URL(result.href);
+ assert.equal(url.protocol,'mailto:');assert.equal(url.pathname,'brian@910cpr.com');
+ assert.match(url.searchParams.get('subject'),/Heartsaver class request: 2031-01-01 14:00/);
+ assert.match(url.searchParams.get('body'),/Course ID: 209809\r\nDate: 2031-01-01\r\nStart: 14:00 Eastern/);
+ assert.doesNotMatch(result.href,/enrollware|\/register\//i);
+ assert.equal(api.datesForPublication([{date,startTimes:[{startTime,courses:[dynamic]}]}],payload.validUntil,instant,caps,opts).length,1);
+ for(const bad of [{isPrivate:true},{isFull:true},{registrationStatus:'closed'},{courseId:'509474'},
+                   {availabilityBlockId:'unknown'},{location:'Private venue'}])
+   assert.notEqual(api.registrationAction({...dynamic,...bad},opts,caps).mode,'schedule-email-request');
+ assert.notEqual(api.registrationAction(dynamic,{...opts,scheduleView:null},caps).mode,'schedule-email-request');
+ assert.notEqual(api.registrationAction(dynamic,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
+ const seated={...dynamic,offerType:'seated_class',availabilityBlockId:'seated:321',instructor:'Fixture'};
+ assert.equal(api.registrationAction(seated,opts,caps).mode,'schedule-email-request');
+ assert.equal(api.registrationAction(seated,{...opts,instant:Date.parse(payload.validUntil)},caps).mode,'schedule-email-request');
+});
+
+test('request fallback covers all family pages without promoting generic offers to USCG',()=>{
+ const date='2031-01-01', startTime='14:00', instant=Date.parse(date+'T13:00:00Z');
+ for(const [pagePath,courseFamily,courseId] of [
+  ['/bls.html','BLS','209806'],['/acls.html','ACLS','209818'],['/pals.html','PALS','209805'],
+  ['/heartsaver.html','HEARTSAVER','209809'],['/family-cpr.html','HEARTSAVER','252737'],
+  ['/arc.html','ARC','248288'],['/hsi.html','HSI','463743'],
+ ]) {
+   const c={courseId,courseFamily,date,startTime,location:'Wilmington; Shipyard Blvd',offerType:'seated_class',
+    instructor:'Fixture',durationMinutes:120,availabilityBlockId:'seated:321'};
+   const payload={publicPage:'docs'+pagePath,generatedAt:date+'T12:59:00Z',validUntil:date+'T13:10:00Z',
+    liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['seated:321']}};
+   const opts={pagePath,instant,scheduleView:api.scheduleViewProof(payload,pagePath)};
+   const action=api.registrationAction(c,opts,caps);
+   assert.equal(action.mode,'schedule-email-request',pagePath);
+   assert.match(action.notice,/^Scheduled class/);
+   assert.match(new URL(action.href).searchParams.get('body'),/seat in this scheduled class/);
+   assert.notEqual(api.registrationAction({...c,isPrivate:true},opts,caps).mode,'schedule-email-request');
+   assert.notEqual(api.registrationAction(c,{...opts,pagePath:'/courses/uscg-first-aid-cpr-aed.html'},caps).mode,'schedule-email-request');
  }
 });
