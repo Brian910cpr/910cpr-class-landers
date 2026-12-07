@@ -877,12 +877,20 @@ test('signed Sandbox receipt seats two Heartsaver students once through the inst
    })
   });
   const roster=async()=>(await db.query('select count(*)::integer n from public.registrations r join public.class_sessions s on s.id=r.class_session_id where s.source_offer_id=$1',[offer(n)])).rows[0].n;
+  const confirmations=async()=>(await db.query(
+   "select recipient,delivery_status,template_key from public.landerware_messages where idempotency_key like $1 order by recipient",
+   ['public-order-paid:'+orderId+':%'])).rows;
+  const expectedConfirmations=students(2).map(s=>({
+   recipient:s.email.toLowerCase(),delivery_status:'pending',template_key:'retail-paid-confirmation-v3'
+  }));
   assert.deepEqual(await tick(),{status:'awaiting_delivery'});
+  assert.deepEqual(await confirmations(),[], 'Missing provider receipt cannot queue enrollment mail');
   assert.equal(reads,0);assert.equal(await roster(),0);
   for(let i=0;i<2;i++){
    assert.equal((await receiveSandboxDelivery(ingress(),env,now)).status,200);
    assert.deepEqual(await tick(),{status:'confirmed'});
    assert.equal(await roster(),2);
+   assert.deepEqual(await confirmations(),expectedConfirmations,'Exact students only, once each, including after replay');
   }
   assert.equal(receiptDb.prepare('select count(*) n from stripe_sandbox_receipt').get().n,1);
   assert.equal((await db.query('select count(*)::integer n from public.class_sessions where source_offer_id=$1',[offer(n)])).rows[0].n,1);
