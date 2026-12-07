@@ -10,7 +10,7 @@ const TEST_SESSION=/^cs_test_[a-zA-Z0-9]+$/;
 const JSON_HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store',
  'referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
 const send=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:JSON_HEADERS});
-const noOffer=()=>send({message:'This time is no longer available to book online. Check the calendar for another time.'},409);
+const noOffer=()=>send({code:'offer_unavailable',message:'This time is no longer available to book online. Check the calendar for another time.'},409);
 const failed=()=>send({message:'Online checkout could not start. No registration is confirmed.'},503);
 async function smallBody(req,limit=12000){
  if(!req.body)throw Error('body_invalid');
