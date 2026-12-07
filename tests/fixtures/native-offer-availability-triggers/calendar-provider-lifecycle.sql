@@ -7,11 +7,24 @@ alter table lw_offer_events.offer_hold add constraint checkout_requires_started_
 create function lw_offer_events.begin_offer_checkout(p_hold uuid)
 returns lw_offer_events.offer_hold
 language plpgsql security invoker set search_path='' as $$
-declare h lw_offer_events.offer_hold;
+declare
+  h lw_offer_events.offer_hold;
+  pilot_ready boolean;
 begin
   perform 1 from lw_offer_events.publication where singleton for update;
   select * into strict h from lw_offer_events.offer_hold where id=p_hold for update;
   if h.state<>'held' or h.expires_at<=pg_catalog.clock_timestamp() then raise exception 'hold_unavailable'; end if;
+  -- A paused reviewed room must also fence a previously created offer hold,
+  -- not only new holds. Only the exact pilot profile uses the optional gate.
+  -- Keep the existing token/evidence intact for bind, expiry and paid review.
+  if h.snapshot->>'course_id'='23dfcfa7-4224-46ed-8d45-64d43d5425db' then
+    if pg_catalog.to_regprocedure('lw_offer_events.heartsaver_pilot_room_accepts_checkout(uuid)') is null then
+      raise exception 'held_room_unavailable';
+    end if;
+    execute 'select lw_offer_events.heartsaver_pilot_room_accepts_checkout($1)'
+      into pilot_ready using h.resource_id;
+    if pilot_ready is distinct from true then raise exception 'held_room_unavailable'; end if;
+  end if;
   if h.checkout_create_started_at is null then
     update lw_offer_events.offer_hold set checkout_create_started_at=pg_catalog.clock_timestamp()
       where id=p_hold returning * into h;
