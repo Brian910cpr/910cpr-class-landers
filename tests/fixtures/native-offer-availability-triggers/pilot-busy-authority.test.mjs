@@ -40,3 +40,17 @@ test('a fresh clear check cannot publish over a newer canonical revision',async(
  assert.equal(commits,2,'Do not call the protected publisher on missing, blocked or expired evidence');
  assert.equal(observed,3);
 });
+
+test('a clear check passes the first private-source expiry, not a new publisher TTL',async()=>{
+ const checked=[
+  snap('instructor',[],{observedAt:at('11:53'),validUntil:at('12:07')}),
+  snap('room',[],{observedAt:at('11:56'),validUntil:'2026-12-11T12:04:00.000750-05:00'})
+ ];
+ let bound;
+ assert.deepEqual(await tryPublishBusyCheckedPilot({
+  offer,requiredSources:input.requiredSources,expectedRevision:91,clock:()=>now,
+  readBusy:async()=>checked,commit:async args=>{bound=args;return true;}
+ }),{status:'published'});
+ assert.deepEqual(bound,{offer,expectedRevision:91,
+  observedAt:'2026-12-11T16:53:00.000Z',validUntil:'2026-12-11T17:04:00.000Z'});
+});

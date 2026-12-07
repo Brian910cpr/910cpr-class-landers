@@ -48,5 +48,10 @@ export async function tryPublishBusyCheckedPilot({offer,requiredSources,expected
  const result=checkPilotBusyAuthority({offer:candidate,requiredSources:scope,snapshots,
    revision:expectedRevision,now:clock()});
  if(result.status!=='clear_for_this_check')return result;
- return {status:await commit({offer:candidate,expectedRevision})===true?'published':'publication_not_committed'};
+ // Carry the oldest observation and the first expiry into the locked write.
+ // Normalize downward to millisecond precision rather than extending evidence.
+ const observedAt=new Date(Math.min(...snapshots.map(s=>ms(s.observedAt)))).toISOString();
+ const validUntil=new Date(Math.min(...snapshots.map(s=>ms(s.validUntil)))).toISOString();
+ return {status:await commit({offer:candidate,expectedRevision,observedAt,validUntil})===true
+  ?'published':'publication_not_committed'};
 }

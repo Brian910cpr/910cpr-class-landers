@@ -20,7 +20,7 @@ create function lw_offer_events.publish_heartsaver_pilot(
 declare
    pub lw_offer_events.publication;
    cid constant uuid:='23dfcfa7-4224-46ed-8d45-64d43d5425db';
-   v_now timestamptz:=clock_timestamp();
+   v_now timestamptz;
    v_end timestamptz;
    v_cleanup_end timestamptz;
    v_id text;
@@ -36,6 +36,8 @@ declare
    v_csv text;
 begin
    select * into strict pub from lw_offer_events.publication where singleton for update;
+   -- The snapshot can expire while queued behind a source change or hold.
+   v_now:=clock_timestamp();
    if p_revision is distinct from pub.source_revision or
      p_start is null or p_start<=v_now or p_observed_at is null or p_observed_at>v_now
      or p_valid_until is null or p_valid_until<=v_now or p_valid_until>p_observed_at+interval '15 minutes'
