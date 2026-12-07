@@ -201,7 +201,23 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.equal((await db.query(sql,[...args.slice(0,4),uuid(211)])).rows[0].offer,null,'wrong room even with enough capacity');
  assert.equal((await db.query("select has_table_privilege('service_role','lw_offer_events.heartsaver_pilot_room_binding','UPDATE') as allowed")).rows[0].allowed,false);
  assert.equal((await db.query("select has_table_privilege('anon','lw_offer_events.heartsaver_pilot_room_binding','SELECT') as allowed")).rows[0].allowed,false);
- const offered=(await db.query(sql,args)).rows[0].offer;
+ const scopedArgs=async()=>[(await db.query('select source_revision from lw_offer_events.publication')).rows[0].source_revision,...args.slice(1)];
+ const currentBundle=async()=>(await db.query('select published_revision,web,csv,calendar from lw_offer_events.publication')).rows[0];
+ for(const [makeIneligible,restore,reason] of [
+   [()=>db.query("update public.resources set active=false where id=$1",[uuid(31+n)]),
+    ()=>db.query("update public.resources set active=true where id=$1",[uuid(31+n)]),'inactive approved room'],
+   [()=>db.query("update public.resources set capacity=3 where id=$1",[uuid(31+n)]),
+    ()=>db.query("update public.resources set capacity=4 where id=$1",[uuid(31+n)]),'approved room below class capacity'],
+   [()=>db.exec("update public.native_heartsaver_full_course_policy set publication_enabled=false where public_course_id='209809'"),
+    ()=>db.exec("update public.native_heartsaver_full_course_policy set publication_enabled=true where public_course_id='209809'"),'disabled policy']
+ ]){
+  await makeIneligible();
+  const before=await currentBundle();
+  assert.equal((await db.query(sql,await scopedArgs())).rows[0].offer,null,reason);
+  assert.deepEqual(await currentBundle(),before,'An ineligible room or policy cannot publish a partial bundle');
+  await restore();
+ }
+ const offered=(await db.query(sql,await scopedArgs())).rows[0].offer;
  assert.match(offered,/^lw-offer-v2-[0-9a-f]{64}$/);
  const bundle=(await db.query('select web,csv,calendar from lw_offer_events.fresh_publication')).rows[0];
  assert.equal(bundle.web.offers[0].offerId,offered);
