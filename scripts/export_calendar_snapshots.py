@@ -359,6 +359,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     skipped = Counter()
     override_keys: set[tuple[str, str]] = set()
     cancelled_override_keys: set[tuple[str, str]] = set()
+    active_override_keys: set[tuple[str, str]] = set()
     source_id = source_key(source)
     calendar_id = calendar_id_from_source(source)
     stype = source_type(source)
@@ -393,6 +394,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
                     skipped["cancelled_recurrence_override"] += 1
                     current = None
                     continue
+                active_override_keys.add(key)
             start_raw = current.get("start_raw")
             start_dt = parse_ics_datetime(start_raw, current.get("start_params")) if start_raw else None
             if not start_dt:
@@ -448,6 +450,9 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         current["source_type"] = stype
         current["read_only_snapshot"] = True
 
+    conflicting_keys = cancelled_override_keys & active_override_keys
+    if conflicting_keys:
+        skipped["conflicting_recurrence_revisions"] += len(conflicting_keys)
     duplicate_keys: set[tuple[str, str]] = set()
     for event in parsed_events:
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))

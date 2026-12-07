@@ -822,7 +822,7 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
             for source in sources:
                 key = str(source.get("calendar_source_key") or UNKNOWN)
                 item = evidence[key]
-                if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
+                if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "cancelled_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
                     raise ValueError("incomplete_export")
                 observed = datetime.fromisoformat(item["generated_at"].replace("Z", "+00:00"))
                 start = datetime.fromisoformat(item["date_range"]["start"].replace("Z", "+00:00"))

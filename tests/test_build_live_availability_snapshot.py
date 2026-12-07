@@ -54,10 +54,24 @@ END:VCALENDAR
                 self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
                 self.assertEqual(3, len(events))
                 self.assertFalse(any(event.get("status") == "CANCELLED" for event in events))
-                blocks, _, _ = snapshot.build_snapshot(
-                    {"calendar_sources": [source]}, {}, {"courses": []},
-                    {"events_by_source": {"fixture": events}},
-                )
+                calendar = {"calendar_sources": [source]}
+                people = {"people": [{"person_id": "fixture", "display_name": "Fixture Instructor"}]}
+                packet = {
+                    "events_by_source": {"fixture": events},
+                    "source_evidence": {"fixture": {
+                        "export_status": "ok", "warnings": [], "skipped": skipped,
+                        "generated_at": "2026-07-01T00:00:00-04:00",
+                        "date_range": {"start": "2026-07-01T00:00:00-04:00",
+                                       "end": "2026-07-04T00:00:00-04:00"},
+                    }},
+                }
+                blocks, _, _ = snapshot.build_snapshot(calendar, people, {"courses": []}, packet)
+                now = datetime.fromisoformat("2026-07-01T00:01:00-04:00")
+                self.assertTrue(snapshot.layered_calendar_coverage(calendar, people, packet, blocks, now=now))
+                packet["source_evidence"]["fixture"]["skipped"] = {
+                    **skipped, "conflicting_recurrence_revisions": 1,
+                }
+                self.assertEqual([], snapshot.layered_calendar_coverage(calendar, people, packet, blocks, now=now))
                 day = [block for block in blocks if block["date"] == "2026-07-02"]
                 self.assertTrue(any(block["source_event_id"] == "independent"
                                     and block["availability_status"] == "blocked" for block in day))
@@ -94,9 +108,10 @@ END:VEVENT
 END:VCALENDAR
 """
         source = {"calendar_source_key": "fixture", "mode": "explicit_availability"}
-        events, _ = exporter.parse_ics_events(
+        events, skipped = exporter.parse_ics_events(
             ics, source, datetime(2026, 7, 1), datetime(2026, 7, 3)
         )
+        self.assertEqual(1, skipped["conflicting_recurrence_revisions"])
         self.assertEqual(2, len(events))
         self.assertTrue(events[1]["recurrence_revision_conflict"])
         blocks, _, _ = snapshot.build_snapshot(
