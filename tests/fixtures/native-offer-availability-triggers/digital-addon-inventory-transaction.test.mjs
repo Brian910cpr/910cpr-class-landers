@@ -43,14 +43,14 @@ test('temporary seats and digital units commit together, and late-paid units sta
     then return false; end if;
    update unit_fixture set owner=null where owner=p_id and not paid;
    return found;
-  end $;
+  end $$;
 
   -- Caller must already have verified the provider signature, account, amount, and currency.
   create table settlement_review_fixture(
    hold_id text primary key references hold_fixture, checkout text not null,
    first_event text not null unique, reason text not null check (reason='stock_unavailable_after_release'));
   create function settle_code_or_review(p_id text,p_checkout text,p_verified_event text)
-  returns text language plpgsql as $
+  returns text language plpgsql as $$
   declare h hold_fixture;
   begin
    select * into h from hold_fixture where id=p_id for update;
@@ -60,7 +60,7 @@ test('temporary seats and digital units commit together, and late-paid units sta
    if see_paid(p_id,p_checkout) then return 'retained'; end if;
    insert into settlement_review_fixture values(p_id,p_checkout,p_verified_event,'stock_unavailable_after_release');
    return 'needs_review';
-  end $;
+  end $$;
  `);
  const one=async(sql, args=[]) => (await db.query(sql,args)).rows[0];
  await db.query('select hold_code($1,$2)',['first',10]);
