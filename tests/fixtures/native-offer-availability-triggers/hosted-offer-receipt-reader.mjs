@@ -27,7 +27,7 @@ export function createHostedOfferReceiptReader({lookup,siteOrigin,clock=Date.now
   if(!row||row.mode!=='test'||row.checkout!==checkout||
      !Number.isSafeInteger(row.expiresAt)||row.expiresAt<=clock())return send('unavailable',404);
   if(row.status==='confirmed'&&row.rosterCommitted===true)return send('confirmed');
-  if(row.status==='payment_review')return send('paid_needs_review');
+  if(row.status==='payment_review'&&row.paymentVerified===true)return send('paid_needs_review');
   if(row.status==='expired'&&row.paymentVerified===false)return send('expired_unpaid');
   return send('verifying');
  };
