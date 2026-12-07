@@ -20,7 +20,7 @@ test('a protected interval overlapping cleanup blocks the candidate without emit
  const one=snap('room',[hours('11:00','13:00'),hours('15:30','16:30')]);
  assert.deepEqual(check(snap('instructor'),one),{status:'clear_for_this_check'});
  assert.deepEqual(check(snap('instructor',[{...hours('15:00','17:30'),summary:'Do not export'}]),one),{status:'blocked'});
- const earlier={...offer,occupiedFrom:at('12:00'),occupiedUntil:at('14:30')};
+ const earlier={...offer,occupiedFrom:at('12:30'),occupiedUntil:at('14:30')};
  assert.deepEqual(checkPilotBusyAuthority({...input,offer:earlier,snapshots:[
   snap('instructor',[hours('15:00','17:30')]),snap('room')]}),{status:'clear_for_this_check'});
 });
