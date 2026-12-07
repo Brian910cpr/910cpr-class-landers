@@ -12,7 +12,8 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "7,17,27,37,47,57 * * * *"
+    # Leave a full extra refresh opportunity inside the 15-minute public lease.
+    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
   push:
     branches:
       - main
@@ -81,7 +82,9 @@ jobs:
         with:
           # Serialized refreshes must build current main, not a queued event SHA.
           ref: main
-          fetch-depth: 0
+          # Publication only needs the current tree and a short rebase horizon.
+          fetch-depth: 8
+          fetch-tags: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -295,7 +298,16 @@ jobs:
           git status --short
           git restore --worktree .
 
-          git fetch origin main
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base HEAD origin/main >/dev/null; then
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              git fetch --no-tags --deepen=32 origin refs/heads/main:refs/remotes/origin/main
+            fi
+            if ! git merge-base HEAD origin/main >/dev/null; then
+              echo "No shared history with remote main. Refusing to publish a stale snapshot."
+              exit 1
+            fi
+          fi
           if ! git rebase origin/main; then
             git rebase --abort || true
             echo "Remote main changed in a conflicting way. Refusing to overwrite newer schedule data."
