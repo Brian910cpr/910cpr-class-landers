@@ -38,8 +38,8 @@ function setup(flags={}){
      session.amount_total=hold.final_cents;
      return {orderId:typedIntent,finalCents:18063};
    }}),
-   beginCreation:async ()=>{trace.push('creation intent');return hold;},
-   bindCheckout:async (_,s)=>{trace.push('bound');hold.checkout_id=s;return true;},
+   beginCreation:async ()=>{trace.push('creation intent');if(flags.roomPaused)throw Error('held_room_unavailable');return hold;},
+   bindCheckout:async (_,s)=>{trace.push('bound');hold.checkout_id=s;return !flags.bindRefused;},
    stripe:{mode:'test',create:async(p,key)=>{trace.push('stripe create');
        assert.equal(p.get('line_items[0][price_data][unit_amount]'),String(hold.final_cents));assert.equal(key,'calendar-offer:'+typedIntent);
        assert.ok(![...p.values()].includes(customer.payerEmail));
@@ -209,4 +209,18 @@ test('failed add-on read preserves the base quote and Heartsaver does not call t
   assert.deepEqual(trace,['quote']);
  }
  assert.equal(calls,1);
+});
+
+test('room pause before provider start is unavailable; pause during create cannot return a checkout link',async()=>{
+ const before=setup({roomPaused:true});
+ const unavailable=await before.handle(request());
+ assert.equal(unavailable.status,409);
+ assert.deepEqual(before.trace,['admit','calendar claim','creation intent']);
+ assert.deepEqual(await unavailable.json(),await (await setup({noQuote:true}).handle(new Request(base+'?offer='+offerId))).json());
+ const during=setup({bindRefused:true});
+ const response=await during.handle(request());
+ assert.equal(response.status,503);
+ assert.deepEqual(during.trace,['admit','calendar claim','creation intent','stripe create','bound']);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.doesNotMatch(await response.text(),/checkoutUrl|checkout\.stripe\.com|cs_test_/);
 });
