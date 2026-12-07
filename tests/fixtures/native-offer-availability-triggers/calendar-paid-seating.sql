@@ -49,6 +49,14 @@ begin
     return jsonb_build_object('status','paid','classSessionId',h.paid_class_session_id,'idempotentReplay',true);
   end if;
 
+  -- Stock loss is a permanent manual review. A provider replay is not an
+  -- operator decision and must not take newly restocked units or seat students.
+  if exists(select 1 from lw_offer_events.paid_offer_reconciliation x
+    where x.order_id=h.id and x.checkout_id=h.checkout_id and x.payment_intent_id=v_pi
+      and x.result='payment_review' and x.reason='stock_unavailable_after_release') then
+    return jsonb_build_object('status','payment_review');
+  end if;
+
   -- Retain exact paid evidence even if deterministic canonical seating fails.
   -- Expiry may not release it while payment needs reconciliation.
   update lw_offer_events.offer_hold set payment_intent_id=v_pi where id=h.id;
