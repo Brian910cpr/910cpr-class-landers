@@ -270,22 +270,32 @@ def run(fixture):
                       else datetime.fromisoformat(window["start"].replace("Z", "+00:00")).tzinfo)
         first_day = ws.astimezone(local_zone).date()
         last_day = (we - timedelta(microseconds=1)).astimezone(local_zone).date()
+        # Physical blocks can cross midnight or combine adjacent occupied
+        # sessions. In the verified path, gravity belongs to instructional
+        # starts, not setup/cleanup dates or the span of a merged block.
+        strict_gravity = bool(layered_windows and policy.get('require_verified_seated_projection'))
+        window_days = [first_day + timedelta(days=n)
+                       for n in range((last_day - first_day).days + 1)]
+        def block_days(block):
+            if strict_gravity:
+                return {stamp(sources[source_id]["instruction_start"]).astimezone(local_zone).date()
+                        for source_id in block["source_ids"]
+                        if sources[source_id].get("instruction_start")}
+            return {day for day in window_days
+                    if block["start"].astimezone(local_zone).date() <= day
+                    <= (block["end"] - timedelta(microseconds=1)).astimezone(local_zone).date()}
+        days_by_block = {block["id"]: block_days(block) for block in blocks}
         relevant = [b for b in blocks if (b["instructor"] == instructor or (policy.get("shared_room_edges")
                         and b["start_location"] == location and b["end_location"] == location
                         and b["start"] <= we and b["end"] >= ws))
-                    and b["start"].astimezone(local_zone).date() <= last_day
-                    and (b["end"] - timedelta(microseconds=1)).astimezone(local_zone).date() >= first_day
-                    and (not layered_windows or policy.get('shared_room_edges')
+                    and days_by_block[b["id"]].intersection(window_days)
+                    and (strict_gravity or not layered_windows or policy.get('shared_room_edges')
                          or (b['start'] < we and b['end'] > ws))]
-        # A single physical intersection can span several business dates.
-        # Scope gravity to the candidate's local start date, without clipping
-        # the physical occupancy or requiring a course to finish before midnight.
-        scoped_days = bool(layered_windows and first_day != last_day and relevant)
-        window_days = [first_day + timedelta(days=n)
-                       for n in range((last_day - first_day).days + 1)] if scoped_days else []
-        gravity_days = {day for day in window_days for block in relevant
-                        if block["start"].astimezone(local_zone).date() <= day
-                        <= (block["end"] - timedelta(microseconds=1)).astimezone(local_zone).date()}
+        # Scope starts without clipping physical occupancy or requiring a
+        # course to finish before midnight. A clear day retains its grid.
+        scoped_days = bool(layered_windows and relevant and (strict_gravity or first_day != last_day))
+        gravity_days = {day for block in relevant for day in days_by_block[block["id"]]
+                        if day in window_days}
         if relevant:
             # Record the generation decision separately from rejected starts.
             # A physically free interval on an anchored instructor's day does
@@ -315,7 +325,8 @@ def run(fixture):
                         start = edge["time"] - minutes(gap + meta["duration_minutes"]) if side == "left" else edge["time"] + minutes(gap)
                         if directional and not (ws <= start and start + minutes(meta["duration_minutes"]) <= we):
                             continue
-                        if scoped_days and start.astimezone(local_zone).date() not in gravity_days:
+                        if scoped_days and start.astimezone(local_zone).date() not in (
+                                days_by_block[block["id"]] if strict_gravity else gravity_days):
                             continue
                         candidate(course, start, instructor, location,
                                   {"mode": "barnacle", "edge_id": edge["id"], "source_ids": edge["source_ids"]})

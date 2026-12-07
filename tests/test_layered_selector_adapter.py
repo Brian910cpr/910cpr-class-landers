@@ -39,6 +39,42 @@ class LayeredAdapterTests(unittest.TestCase):
         return {c['start'].astimezone(self.at('00:00').tzinfo).strftime('%H:%M')
                 for c in report['accepted'] if c['course']==cid}
 
+    def test_verified_gravity_uses_instruction_date_not_physical_bounds(self):
+        from scripts.layered_scheduling_engine import run
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo('America/New_York')
+        fixture = dict(name='synthetic-instruction-day', now='2026-12-01T00:00:00Z',
+            policy=dict(business_timezone='America/New_York', shared_room_edges=False,
+                        slot_minutes=30, cleanup_minutes=0,
+                        directional_travel_on_relevant_side=True,
+                        require_verified_seated_projection=True, location_capacity_one=True),
+            courses={'skills': dict(family='BLS', kind='skills', duration_minutes=60)},
+            capabilities={'Instructor': ['skills']},
+            room_availability=[dict(id='room', location='site', capacity=1,
+                start='2026-12-10T21:00:00-05:00', end='2026-12-11T05:00:00-05:00')],
+            instructor_availability=[dict(id='instructor', instructor='Instructor',
+                locations=['site'], start='2026-12-10T21:00:00-05:00', end='2026-12-11T05:00:00-05:00')],
+            sources=[dict(id='occupied', instructor='Instructor', location='site',
+                kind='paid', course='skills', headcount=1, capacity=1,
+                start='2026-12-10T23:30:00-05:00', end='2026-12-11T01:30:00-05:00',
+                instruction_start='2026-12-11T00:00:00-05:00')])
+        result = run(fixture)
+        observed = {(c['start'].astimezone(zone).strftime('%d %H:%M'), c['mode'])
+                    for c in result['accepted']}
+        self.assertEqual(observed, {('10 21:00','free'), ('10 21:30','free'),
+                                    ('10 22:00','free'), ('10 22:30','free'),
+                                    ('11 01:30','barnacle')})
+        occupied_start = datetime.fromisoformat(fixture['sources'][0]['start'])
+        occupied_end = datetime.fromisoformat(fixture['sources'][0]['end'])
+        self.assertTrue(all(c['end'] <= occupied_start or c['start'] >= occupied_end
+                            for c in result['accepted']))
+        # The instruction date still governs a split window that does not
+        # intersect the occupied interval; no arbitrary starts later that day.
+        for key in ('room_availability','instructor_availability'):
+            fixture[key][0].update(start='2026-12-11T02:00:00-05:00',
+                                   end='2026-12-11T05:00:00-05:00')
+        self.assertEqual(run(fixture)['accepted'], [])
+
     def test_layered_edges_follow_business_day_not_intersection_utc_date(self):
         from scripts.layered_scheduling_engine import run
         def fixture(start, end, anchor_start, anchor_end):
