@@ -358,6 +358,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     current: dict[str, Any] | None = None
     skipped = Counter()
     override_keys: set[tuple[str, str]] = set()
+    cancelled_override_keys: set[tuple[str, str]] = set()
     source_id = source_key(source)
     calendar_id = calendar_id_from_source(source)
     stype = source_type(source)
@@ -383,7 +384,15 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
             recurrence_id = parse_ics_datetime(current.get("recurrence_id_raw", ""), current.get("recurrence_id_params"))
             uid = current.get("event_id") or current.get("raw_properties", {}).get("UID")
             if recurrence_id and clean_text(uid) and (current.get("start") or clean_text(current.get("status")).upper() == "CANCELLED"):
-                override_keys.add(recurrence_key(uid, recurrence_id))
+                key = recurrence_key(uid, recurrence_id)
+                override_keys.add(key)
+                if clean_text(current.get("status")).upper() == "CANCELLED":
+                    # A recurrence tombstone suppresses the master occurrence,
+                    # but its own DTSTART is not a live calendar interval.
+                    cancelled_override_keys.add(key)
+                    skipped["cancelled_recurrence_override"] += 1
+                    current = None
+                    continue
             start_raw = current.get("start_raw")
             start_dt = parse_ics_datetime(start_raw, current.get("start_params")) if start_raw else None
             if not start_dt:
@@ -451,6 +460,13 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
         has_rrule = bool(recurrence_rules(event))
         has_override = bool(event.get("recurrence_id"))
+        if has_override:
+            original_start = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
+            uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
+            if recurrence_key(uid, original_start) in cancelled_override_keys:
+                # Conflicting revisions cannot establish positive availability.
+                # Retain the active interval as conservative blocking evidence.
+                event["recurrence_revision_conflict"] = True
         if not has_rrule and event_start and not event_in_window(event, event_start):
             skipped["outside_export_window"] += 1
             continue

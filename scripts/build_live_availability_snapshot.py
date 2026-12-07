@@ -614,7 +614,12 @@ def normalize_event_block(source: dict[str, Any], event: dict[str, Any], person:
     stype = source_type(source)
     confirmed_training_class = is_confirmed_training_class(source, event)
     matched_course = confirmed_training_course(event, course_catalog) if confirmed_training_class else None
-    blocking = confirmed_training_class or is_blocking_event(event) or stype in {"blocking_calendar", "occupancy_calendar"}
+    blocking = (
+        confirmed_training_class
+        or event.get("recurrence_revision_conflict") is True
+        or is_blocking_event(event)
+        or stype in {"blocking_calendar", "occupancy_calendar"}
+    )
     status = "blocked" if blocking else "available"
     location_key = source.get("default_location_key")
     source_location = clean_text(event.get("location"))

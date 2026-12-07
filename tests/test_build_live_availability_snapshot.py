@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import tempfile
 from pathlib import Path
@@ -10,6 +11,102 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class LiveAvailabilitySnapshotTest(unittest.TestCase):
+    def test_timed_recurrence_tombstone_is_not_a_live_interval(self) -> None:
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:series
+SUMMARY:HARD
+DTSTART:20260701T090000
+DTEND:20260701T100000
+RRULE:FREQ=DAILY;COUNT=3
+END:VEVENT
+BEGIN:VEVENT
+UID:series
+RECURRENCE-ID:20260702T090000
+DTSTART:20260702T090000
+DTEND:20260702T100000
+STATUS:CANCELLED
+END:VEVENT
+BEGIN:VEVENT
+UID:independent
+SUMMARY:TRAVEL
+DTSTART:20260702T120000
+DTEND:20260702T130000
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR
+"""
+        for mode in ("explicit_availability", "inverse_blocking"):
+            with self.subTest(mode=mode):
+                source = {
+                    "calendar_source_key": "fixture",
+                    "owner_instructor_key": "fixture",
+                    "mode": mode,
+                    "inverse_expansion_start_datetime": "2026-07-01T00:00:00",
+                    "inverse_expansion_horizon_days": 3,
+                    "inverse_expansion_min_gap_minutes": 30,
+                    "inverse_expansion_require_active_appointment_container": False,
+                }
+                events, skipped = exporter.parse_ics_events(
+                    ics, source, datetime(2026, 7, 1), datetime(2026, 7, 4)
+                )
+                self.assertEqual(1, skipped["cancelled_recurrence_override"])
+                self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
+                self.assertEqual(3, len(events))
+                self.assertFalse(any(event.get("status") == "CANCELLED" for event in events))
+                blocks, _, _ = snapshot.build_snapshot(
+                    {"calendar_sources": [source]}, {}, {"courses": []},
+                    {"events_by_source": {"fixture": events}},
+                )
+                day = [block for block in blocks if block["date"] == "2026-07-02"]
+                self.assertTrue(any(block["source_event_id"] == "independent"
+                                    and block["availability_status"] == "blocked" for block in day))
+                if mode == "explicit_availability":
+                    self.assertFalse(any(block["availability_status"] == "available" for block in day))
+                else:
+                    self.assertTrue(any(block["availability_status"] == "available"
+                                        and block["start_time"] <= "09:00"
+                                        and block["end_time"] >= "10:00" for block in day))
+
+    def test_conflicting_active_override_cannot_create_explicit_availability(self) -> None:
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:series
+SUMMARY:HARD
+DTSTART:20260701T090000
+DTEND:20260701T100000
+RRULE:FREQ=DAILY;COUNT=2
+END:VEVENT
+BEGIN:VEVENT
+UID:series
+RECURRENCE-ID:20260702T090000
+DTSTART:20260702T090000
+DTEND:20260702T100000
+STATUS:CANCELLED
+END:VEVENT
+BEGIN:VEVENT
+UID:series
+RECURRENCE-ID:20260702T090000
+DTSTART:20260702T110000
+DTEND:20260702T120000
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR
+"""
+        source = {"calendar_source_key": "fixture", "mode": "explicit_availability"}
+        events, _ = exporter.parse_ics_events(
+            ics, source, datetime(2026, 7, 1), datetime(2026, 7, 3)
+        )
+        self.assertEqual(2, len(events))
+        self.assertTrue(events[1]["recurrence_revision_conflict"])
+        blocks, _, _ = snapshot.build_snapshot(
+            {"calendar_sources": [source]}, {}, {"courses": []},
+            {"events_by_source": {"fixture": events}},
+        )
+        day = [block for block in blocks if block["date"] == "2026-07-02"]
+        self.assertEqual(1, len(day))
+        self.assertEqual("blocked", day[0]["availability_status"])
+
     def test_missing_local_snapshot_creates_placeholder_blocked_source(self) -> None:
         calendar_payload = {
             "calendar_sources": [{
