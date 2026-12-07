@@ -269,6 +269,13 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
   assert.equal(await bind('cs_test_Other'),false,'Do not replace a bound checkout');
   const saved=(await db.query('select checkout_id,state from lw_offer_events.offer_hold where id=$1',[intent])).rows[0];
   assert.deepEqual(saved,{checkout_id:checkout,state:'held'},'Keep the Sandbox reference for exact reconciliation');
+  const read=async resource=>(await db.query('select * from lw_offer_events.list_paused_room_sandbox_sessions($1,5)',[resource])).rows;
+  assert.deepEqual(await read(uuid(211)),[]);
+  assert.deepEqual(await read(uuid(31+n)),[{order_id:intent,checkout_id:checkout}]);
+  assert.deepEqual(await read(uuid(31+n)),[{order_id:intent,checkout_id:checkout}],'Listing does not release or mutate the hold');
+  await db.query("update lw_offer_events.offer_hold set payment_intent_id='pi_mock_already_paid' where id=$1",[intent]);
+  assert.deepEqual(await read(uuid(31+n)),[],'Paid evidence is never an expiry candidate');
+
  } finally {
   await db.exec('rollback');
  }
