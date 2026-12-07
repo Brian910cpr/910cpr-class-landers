@@ -16,6 +16,22 @@ def aware(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
+def demand_start(row):
+    """Canonical instructional identity is independent of physical occupancy."""
+    try:
+        if not row.get("strict_canonical_commitment"):
+            return aware(row["start"]).astimezone(timezone.utc)
+        raw = row["instruction_start"]
+        value = datetime.fromisoformat(raw.replace("Z", "+00:00")) if isinstance(raw, str) else raw
+        if value.utcoffset() is None:
+            return None
+        value = value.astimezone(timezone.utc)
+        lower, upper = (aware(row[k]).astimezone(timezone.utc) for k in ("start", "end"))
+        return value if lower <= value < upper else None
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
                  shared_room_edges=False, *, verified_demand_only=False, repeat_occupancy=()):
@@ -155,7 +171,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         count = busy.get("active_registration_count")
         if verified_demand_only:
             if busy.get("strict_canonical_commitment"):
-                verified = busy.get("gravity_disposition") == "candidate"
+                verified = busy.get("gravity_disposition") == "candidate" and demand_start(busy) is not None
             else:
                 verified = not identities(busy).intersection(canonical_ids) and (
                     busy.get("operational_has_active_seat") is True or
@@ -174,6 +190,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))
         origin = fixture["sources"][-1]
+        if verified_demand_only and kind in {"paid", "seated"}:
+            origin["instruction_start"] = demand_start(busy).isoformat()
         if verified_demand_only:
             # An operational Anchor is not necessarily a seated booking choice.
             # This is diagnostic eligibility only; publication separately proves the route.
@@ -225,7 +243,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                 continue
             try:
                 start, end = aware(row["start"]), aware(row["end"])
-                if end.timestamp() <= start.timestamp():
+                instruction = demand_start(row)
+                if end.timestamp() <= start.timestamp() or instruction is None:
                     continue
             except (KeyError, TypeError, ValueError, AttributeError):
                 continue
@@ -233,7 +252,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             for name in fixture["capabilities"]:
                 if (instructor == name.strip().casefold() or
                         (name in brian_names and instructor in {"brian", "brian ennis"})):
-                    repeat_demand.append(dict(instructor=name, course=cid, start=start.isoformat()))
+                    repeat_demand.append(dict(instructor=name, course=cid, start=instruction.isoformat()))
         fixture["repeat_demand"] = repeat_demand
     locations = ({s["location"] for s in fixture["sources"]} | {primary}
                  if fixture["policy"]["automatic_travel_buffers"] else set())

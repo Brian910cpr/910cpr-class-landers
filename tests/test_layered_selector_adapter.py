@@ -294,6 +294,7 @@ class LayeredAdapterTests(unittest.TestCase):
             instructor='Brian', resource=room, location_resolution='location_resource_map',
             course_id='210549', kind='paid', visibility='private', count_available=True,
             active_registration_count=1, strict_canonical_commitment=True,
+            instruction_start=self.at('12:00'),
             gravity_disposition='candidate', source_event_id='fixture-private-anchor'),
             dict(start=self.at('13:00'), end=self.at('14:00'), instructor='Brian',
             location='explicit travel', kind='commitment', availability_location_mode='instructor_time_only',
@@ -323,6 +324,7 @@ class LayeredAdapterTests(unittest.TestCase):
                     resource=self.policy['primary_resource'], location_resolution='location_resource_map',
                     course_id='210549', kind='paid', count_available=True, active_registration_count=1,
                     strict_canonical_commitment=True, gravity_disposition='candidate',
+                    instruction_start=self.at('12:00'),
                     source_event_id='fixture-anchor', external_class_id='fixture-shared')
         def calculate(rows):
             return build_shadow([self.window], rows, self.courses, self.policy, self.resources,

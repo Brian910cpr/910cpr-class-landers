@@ -46,6 +46,8 @@ class LayeredPublicationTests(unittest.TestCase):
             end=self.at(day,end).isoformat(),instructor=name,course_id=cid,resource=self.room,
             location_resolution='location_resource_map',source_file='canonical_class_sessions',
             active_registration_count=count,count_available=count is not None,**extra)
+        if row.get("strict_canonical_commitment"):
+            row.setdefault("instruction_start", self.at(day,start).isoformat())
         self.sources.append(row);return row
 
     def calculation(self):

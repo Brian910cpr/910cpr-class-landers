@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 import hashlib
 import json
-from scripts.layered_selector_adapter import aware
+from scripts.layered_selector_adapter import aware, demand_start
 from scripts.layered_publication_adapter import calculate, project_sources, SCHEMA
 from scripts.fetch_canonical_scheduling_demand import _atomic_write_json
 
@@ -72,7 +72,9 @@ def repeat_scope(rows, start, end):
     chosen = []
     for row in rows:
         try:
-            instant = aware(row['start']).astimezone(timezone.utc)
+            instant = demand_start(row)
+            if instant is None:
+                continue
         except (KeyError, ValueError, TypeError, AttributeError):
             continue  # Existing physical scope retains unresolved bounds.
         if lower <= instant <= upper:

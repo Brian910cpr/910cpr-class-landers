@@ -7,7 +7,7 @@ missing bounds close the affected resource horizon. Existing records are immutab
 from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
-from scripts.layered_selector_adapter import aware, build_shadow
+from scripts.layered_selector_adapter import aware, build_shadow, demand_start
 from scripts.layered_scheduling_engine import encode as encode_value, MissingDirectionalTravel
 import json
 
@@ -265,7 +265,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         if not source:
             return False
         if source.get("strict_canonical_commitment"):
-            return source.get("gravity_disposition") == "candidate"
+            return source.get("gravity_disposition") == "candidate" and demand_start(source) is not None
         if source_identities(source).intersection(canonical_ids):
             return False
         count = source.get("active_registration_count")
@@ -315,7 +315,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 reason = "seated_public_joinability_not_verified"
             else:
                 try:
-                    start = aware(source.get("instruction_start") or source["start"])
+                    start = aware(demand_start(source))
                     exact = (str(original.get("courseId")) == str(source.get("course_id"))
                              and original.get("date") == start.date().isoformat()
                              and original.get("startTime") == start.strftime("%H:%M")
@@ -357,8 +357,10 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 if verified_demand_only else source.get('course_id'))
                 and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
-            anchored_days.add((aware(source['start']).date().isoformat(),
-                               instructor_key(source.get('instructor'))))
+            identity_start = demand_start(source) if verified_demand_only else aware(source['start'])
+            if identity_start is not None:
+                anchored_days.add((aware(identity_start).date().isoformat(),
+                                   instructor_key(source.get('instructor'))))
     for offer in accepted:
         if offer.get('offerType') == 'seated_class' and (not verified_demand_only or
                 (offer.get('instructor') and verified(matched_source(offer)))):

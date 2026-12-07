@@ -389,9 +389,10 @@ def run(fixture):
             if busy.get('kind') == 'planted' and busy.get('headcount') is None:
                 uncertain_family_groups.add((busy['instructor'], busy['start'].astimezone(zone).date().isoformat(), consolidation_identity(busy['course'])))
             continue
-        group = (busy['instructor'], busy['start'].astimezone(zone).date().isoformat(), consolidation_identity(busy['course']))
-        seating_positions.setdefault(group, {}).setdefault((busy['start'], busy['location']), []).append(busy['id'])
-        paid_full_starts.setdefault((busy['instructor'], consolidation_identity(busy['course'])), set()).add(busy['start'])
+        instruction = stamp(busy["instruction_start"]) if busy.get("instruction_start") else busy["start"]
+        group = (busy['instructor'], instruction.astimezone(zone).date().isoformat(), consolidation_identity(busy['course']))
+        seating_positions.setdefault(group, {}).setdefault((instruction, busy['location']), []).append(busy['id'])
+        paid_full_starts.setdefault((busy['instructor'], consolidation_identity(busy['course'])), set()).add(instruction)
     for group, positions in seating_positions.items(): family_counts[group] = len(positions)
     for c in sorted(candidates, key=lambda x: (x["start"], x["course"])):
         reasons = []
@@ -459,7 +460,7 @@ def run(fixture):
         capacity, count = busy.get('capacity'), busy.get('headcount')
         remaining = max(0, capacity-count) if isinstance(capacity,int) and isinstance(count,int) else None
         if remaining == 0: continue
-        seated.append(dict(source_id=busy['id'], course=busy.get('course'), start=busy['start'],
+        seated.append(dict(source_id=busy['id'], course=busy.get('course'), start=stamp(busy["instruction_start"]) if busy.get("instruction_start") else busy['start'],
             end=busy['raw_end'] if busy['raw_end']>busy['start'] else busy['end'],
             occupied_end=busy['end'], instructor=busy['instructor'], location=busy['location'],
             remaining_seats=remaining, seats_status='known' if remaining is not None else 'unknown', mode='existing_seated'))

@@ -133,7 +133,8 @@ class DayCacheTests(unittest.TestCase):
         clear=self.run_cache(strict=True)
         self.assertIn('11:30',starts(clear,'359474'))
         self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
-        prior=f.add(10,'12:00','13:00',cid='359474',count=1,kind='paid',
+        prior=f.add(10,'11:30','13:30',cid='359474',count=1,kind='paid',
+                    instruction_start=f.at(10,'12:00').isoformat(),
                     strict_canonical_commitment=True,gravity_disposition='candidate',visibility='private')
         # No physical overlap. A repeat-only source must not invent offsite
         # travel requirements or convert a clear day into an anchored day.
@@ -146,12 +147,21 @@ class DayCacheTests(unittest.TestCase):
         self.assertEqual(changed['reports'][0]['normalized_occupancy'],[])
         self.assertTrue(all(c['mode']=='free' for c in changed['reports'][0]['accepted']))
         self.assertEqual(self.run_cache(strict=True)['incremental_cache']['hits'],1)
-        prior.update(instructor='Other Instructor')
+        # Changing only the instructional start invalidates warm lookaround.
+        prior.update(instruction_start=f.at(10,'12:30').isoformat())
+        shifted=self.run_cache(strict=True)
+        self.assertEqual(shifted['incremental_cache']['hits'],0)
+        self.assertNotIn('12:00',starts(shifted,'359474'))
+        self.assertIn('12:30',starts(shifted,'359474'))
+        prior.update(instruction_start=None)
+        self.assertEqual(starts(self.run_cache(strict=True),'359474'),starts(clear,'359474'))
+        prior.update(instruction_start=f.at(10,'12:00').isoformat(),instructor='Other Instructor')
         self.assertEqual(starts(self.run_cache(strict=True),'359474'),starts(clear,'359474'))
         prior.update(instructor='Brian Ennis',gravity_disposition='hard_only')
         self.assertEqual(starts(self.run_cache(strict=True),'359474'),starts(clear,'359474'))
         f.sources=[]
-        future=f.add(12,'12:00','13:00',cid='359474',count=1,kind='paid',
+        future=f.add(12,'11:30','13:30',cid='359474',count=1,kind='paid',
+                     instruction_start=f.at(12,'12:00').isoformat(),
                      strict_canonical_commitment=True,gravity_disposition='candidate',visibility='private')
         future.update(resource='unknown-offsite',location='fixture offsite',location_resolution='offsite')
         changed=self.run_cache(strict=True)
