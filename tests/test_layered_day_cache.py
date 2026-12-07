@@ -240,3 +240,32 @@ class DayCacheTests(unittest.TestCase):
         self.assertIn(near,scoped)
         self.assertIn(crossing,scoped)
         self.assertNotIn(far,scoped)
+
+    def test_crossing_horizon_confirmed_and_pending_intervals_constrain_actual_offers(self):
+        f=self.f
+        f.windows=f.windows[:1];f.coverage=f.coverage[:1]
+        f.now=f.at(11,'00:00')
+        f.coverage[0].update(observed_at=f.now.isoformat(),
+                             valid_until=(f.now+timedelta(hours=1)).isoformat())
+        def offers():
+            return self.run_cache(strict=True)['reports'][0]['accepted']
+        clear=offers()
+        self.assertTrue(any(c['start'] == f.at(11,'00:00') for c in clear))
+        for kind,count,gravity in [('paid',1,'candidate'),('hold',0,'hard_only')]:
+            with self.subTest(kind=kind):
+                f.sources=[]
+                row=f.add(10,'23:30','23:59',cid='210549',count=count,kind=kind,
+                          strict_canonical_commitment=True,gravity_disposition=gravity,
+                          visibility='private',public_direct_booking=False)
+                row['end']=f.at(11,'00:30').isoformat()
+                if kind=='hold':
+                    row['pending_registration_count']=1
+                result=offers()
+                self.assertTrue(result)
+                self.assertTrue(all(c['start'] >= f.at(11,'00:30') for c in result))
+                self.assertFalse(any(c['mode']=='seated' for c in result))
+                if kind=='hold':
+                    self.assertTrue(all(c['mode']=='free' for c in result))
+                    self.assertTrue(any(c['start'] >= f.at(11,'12:00') for c in result))
+        f.sources=[]
+        self.assertEqual(offers(),clear)
