@@ -128,7 +128,7 @@ test('shared 1-2-3 rejects unsolved options and a stale offer never creates paym
     /preview_options_not_enabled/);
  }
  assert.deepEqual(trace,['quote']);
- await assert.rejects(startPreviewPayment(quote,intentId,[student],fetchPreview),/insufficient_seats/);
+ await assert.rejects(startPreviewPayment(quote,intentId,[student],fetchPreview),/offer_unavailable/);
  assert.deepEqual(trace,['quote','admit','calendar claim']);
 });
 
