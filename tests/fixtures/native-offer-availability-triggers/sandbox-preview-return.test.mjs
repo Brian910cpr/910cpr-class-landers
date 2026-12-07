@@ -42,3 +42,34 @@ test('Sandbox return reads only the bound test roster and never trusts the brows
  assert.equal(wrong.status,404);
  assert.doesNotMatch(await wrong.text(),/The payment was recorded/);
 });
+
+test('Sandbox expiry stays pending unless the committed receipt explicitly says unpaid',async()=>{
+ const siteOrigin='https://preview.example.test', checkout='cs_test_Expiry', token='6'.repeat(64);
+ const base={mode:'test',checkout,expiresAt:100,status:'expired',rosterCommitted:false};
+ let lookups=0,row=base;
+ const handler=createSandboxPreviewReturn({siteOrigin,receiptReader:createHostedOfferReceiptReader({
+  siteOrigin,clock:()=>50,lookup:async digest=>{
+   assert.equal(digest,createHash('sha256').update(token).digest('hex'));
+   lookups++;
+   return row;
+  }
+ })});
+ const page=async query=>(await handler(new Request(siteOrigin+'/register/checkout/'+query,{
+  headers:{cookie:'__Host-lw_preview_receipt='+token}
+ }))).text();
+ assert.match(await page('?payment=cancel'),/Checkout closed/);
+ assert.equal(lookups,0,'Cancel never reads or releases the hold');
+ const status=()=>page('?payment=return&checkout='+checkout);
+ for(const verified of [undefined,true,null]){
+  row={...base,paymentVerified:verified};
+  const html=await status();
+  assert.match(html,/Checking your registration/);
+  assert.doesNotMatch(html,/No payment was recorded|<button|<form|Registration confirmed/);
+ }
+ row={...base,paymentVerified:false};
+ const expired=await status();
+ assert.match(expired,/This hold expired/);
+ assert.match(expired,/No payment was recorded for this hold/);
+ assert.equal(await status(),expired,'Reload re-reads the same committed status');
+ assert.doesNotMatch(expired,/cs_test_|<button|<form|Registration confirmed/);
+});
