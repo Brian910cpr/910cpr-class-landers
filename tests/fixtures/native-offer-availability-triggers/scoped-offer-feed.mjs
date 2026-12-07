@@ -28,10 +28,12 @@ function fold(line) {
 // PostgreSQL timestamptz JSON includes an offset; never let the runtime infer one.
 const wireInstant=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const parseInstant=value=>typeof value==='string'&&wireInstant.test(value)?Date.parse(value):NaN;
+const MAX_OFFER_LEASE_MS=15*60*1000;
 function clean(snapshot,origin,now){
+ const observed=parseInstant(snapshot?.observedAt), until=parseInstant(snapshot?.validUntil);
  if(!Number.isSafeInteger(snapshot?.revision)||snapshot.revision<0||
-   !Number.isFinite(parseInstant(snapshot.observedAt))||parseInstant(snapshot.observedAt)>now||
-   !Number.isFinite(parseInstant(snapshot.validUntil))||parseInstant(snapshot.validUntil)<=now||
+   !Number.isFinite(observed)||observed>now||
+   !Number.isFinite(until)||until<=now||until-observed>MAX_OFFER_LEASE_MS||
    !Array.isArray(snapshot.offers)||snapshot.offers.length>2000)throw Error('feed_unavailable');
  const seen=new Set();
  const offers=snapshot.offers.flatMap(x=>{
