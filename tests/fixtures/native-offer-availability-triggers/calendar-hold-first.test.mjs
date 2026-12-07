@@ -79,7 +79,10 @@ test('provider creation intent is durable and session binding is write-once',asy
 });
 test('expiry distinguishes never started, ambiguous creation, and exact unpaid closure',async () => {
  const release=async (id,p=null)=>(await db.query('select lw_offer_events.release_expired_offer_hold($1,$2) ok',[uuid(id),p])).rows[0].ok;
- const proof={id:'cs_test_first1',status:'expired',payment_status:'unpaid',mode:'payment',client_reference_id:uuid(1),amount_total:7500,currency:'usd'};
+ const proof={id:'cs_test_first1',status:'expired',payment_status:'unpaid',payment_intent:null,mode:'payment',client_reference_id:uuid(1),amount_total:7500,currency:'usd'};
+ for (const payment_intent of [undefined,'pi_StillSettling',{id:'pi_StillSettling'}]) {
+  assert.equal(await release(1,{...proof,payment_intent}),false,'Ambiguous provider evidence cannot release in the DB');
+ }
  assert.equal(await release(1,proof),false,'not due yet');
  await db.exec("update lw_offer_events.offer_hold set expires_at=now()-interval '1 minute'");
  assert.equal(await release(2),false,'creation may have succeeded despite a lost response');
