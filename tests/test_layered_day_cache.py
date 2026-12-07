@@ -203,3 +203,40 @@ class DayCacheTests(unittest.TestCase):
         scoped=scoped_sources([near,far],first,first+timedelta(days=1),90)
         self.assertIn(near,scoped)
         self.assertNotIn(far,scoped)
+
+    def test_last_horizon_day_keeps_future_repeat_and_travel_dependencies(self):
+        from scripts.layered_day_cache import selector_horizon, scoped_sources, repeat_scope
+        f=self.f
+        f.windows=f.windows[:1];f.coverage=f.coverage[:1]
+        f.now=aware('2026-07-14T00:00:00-04:00')
+        f.coverage[0].update(observed_at=f.now.isoformat(),
+                             valid_until=(f.now+timedelta(hours=1)).isoformat())
+        first,last=selector_horizon(f.now)
+        start=aware(f.windows[0]['start'])
+        self.assertEqual(aware(f.windows[0]['end']),last)
+        def starts(result,cid):
+            return {aware(c['start']).strftime('%H:%M') for c in result['reports'][0]['accepted'] if c['course']==cid}
+        clear=self.run_cache(strict=True)
+        self.assertIn('12:30',starts(clear,'359474'))
+        future=f.add(12,'11:30','13:30',cid='359474',count=1,kind='paid',
+                     instruction_start=f.at(12,'12:00').isoformat(),
+                     strict_canonical_commitment=True,gravity_disposition='candidate',visibility='private')
+        future.update(resource='unknown-offsite',location='fixture offsite',location_resolution='offsite')
+        self.assertGreater(aware(future['start']),last)
+        self.assertIn(future,repeat_scope(f.sources,start,last))
+        changed=self.run_cache(strict=True)
+        self.assertIn('12:00',starts(changed,'359474'))
+        self.assertNotIn('12:30',starts(changed,'359474'))
+        self.assertEqual(starts(clear,'210549'),starts(changed,'210549'))
+        self.assertEqual(changed['reports'][0]['normalized_occupancy'],[])
+        self.assertTrue(all(c['mode']=='free' for c in changed['reports'][0]['accepted']))
+        near=dict(start=(last+timedelta(minutes=30)).isoformat(),
+                  end=(last+timedelta(hours=2)).isoformat())
+        crossing=dict(start=(last-timedelta(minutes=30)).isoformat(),
+                      end=(last+timedelta(minutes=30)).isoformat())
+        far=dict(start=(last+timedelta(days=2)).isoformat(),
+                 end=(last+timedelta(days=2,hours=1)).isoformat())
+        scoped=scoped_sources([near,crossing,far],start,last,90)
+        self.assertIn(near,scoped)
+        self.assertIn(crossing,scoped)
+        self.assertNotIn(far,scoped)
