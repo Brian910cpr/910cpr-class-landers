@@ -720,6 +720,14 @@ def normalize_live_calendar_block_occupancy(payload: Any, allow_unresolved: bool
     return out
 
 
+def native_occupied_lower_bound(session: dict[str, Any]) -> bool:
+    """A local recorded seat proves occupancy, not the entire external roster."""
+    count = session.get("canonical_recorded_registration_count")
+    return (session.get("registration_backend") == "landerware"
+            and session.get("source") == "manual"
+            and type(count) is int and count > 0)
+
+
 def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False,
                     *, canonical_operational_probe=False, operational_policy=None) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
@@ -777,6 +785,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "visibility": session.get("visibility"),
             "count_available": session.get("count_available") is True,
             "active_registration_count": session.get("active_registration_count"),
+            "native_occupied_lower_bound": native_occupied_lower_bound(session),
         })
     if canonical_operational_probe:
         from scripts.canonical_operational_probe import bind_commitment
