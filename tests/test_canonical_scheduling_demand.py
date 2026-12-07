@@ -384,6 +384,43 @@ class CanonicalOperationalProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "conserve"):
             window_coverage(relationships, set(), selected, reports, [])
 
+    def test_missing_gravity_partition_conserves_only_unobserved_candidates(self):
+        from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
+
+        def ts(hour):
+            return f"2026-12-08T{hour:02}:00:00Z"
+
+        person = {"display_name": "Fixture Lead", "external_ids": {"instructor_id": "i1"}}
+        rows = []
+        projected = []
+        for key, start, end in (("observed", 9, 10), ("omitted", 10, 11),
+                                ("closed", 11, 12), ("disjoint", 13, 14)):
+            raw = demand(canonical_session_id=key, start_at=ts(start), end_at=ts(end),
+                         session_status="active", operational_commitment_state="attested_active",
+                         canonical_recorded_registration_count=1, catalog_course_id="359474",
+                         lead_instructor_id="fixture-assignment",
+                         lead_instructor_identity={"status": "verified", "catalog_external_id": "i1"})
+            rows.append(raw)
+            projected.append(bind_commitment({"source_event_id": key}, raw, [person], {"359474"}))
+        self.assertTrue(all(row["kind"] == "paid" and not row["public_direct_booking"]
+                            for row in projected))
+        selected = [
+            {"source_availability_window": "open", "start": ts(9), "end": ts(11)},
+            {"source_availability_window": "closed", "start": ts(11), "end": ts(13)},
+        ]
+        reports = [{"availability_window": "open", "normalized_occupancy": [
+            {"id": "observed", "start": ts(9), "end": ts(10), "kind": "paid", "course": "359474"}
+        ]}]
+        audit = hard_block_audit(rows, projected, reports, {"359474"},
+                                 selected=selected, closed=[{"window_id": "closed"}])
+        missing = audit["missing_gravity_window_coverage"]
+        self.assertEqual(missing, dict(engine_observed=0, evaluated_overlap_not_observed=1,
+                                       closed_overlap_only=1, temporally_disjoint=1))
+        self.assertEqual(sum(missing.values()), audit["gravity_dispositions"]["candidate_not_evaluated"])
+        self.assertEqual(audit["positive_hard_rows"], 4)
+        self.assertTrue(audit["global_hard_projection_verified"])
+        self.assertFalse(audit["audit_complete"])
+
     def test_private_verified_seat_keeps_full_consumption_without_roster_or_route(self):
         from scripts.canonical_operational_probe import bind_commitment, hard_block_audit
         raw = demand(source="confirmed_booking_intake", visibility="private",
