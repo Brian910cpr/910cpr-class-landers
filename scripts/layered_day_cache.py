@@ -89,6 +89,14 @@ def repeat_scope(rows, start, end):
                      and identities(row) & ids and row not in chosen]
 
 
+def selector_horizon(now, horizon_days=90):
+    """Local calendar horizon shared by the calculator and protected audit."""
+    if not 1 <= horizon_days <= 90:
+        raise ValueError('cache horizon must be 1..90 days')
+    first = aware(now).astimezone(ZONE).replace(hour=0, minute=0, second=0, microsecond=0)
+    return first, first + timedelta(days=horizon_days)
+
+
 def cached_calculate(windows, occupancy, courses, policy, resources, now, interval,
                      qualified, coverage, travel_minutes=None, *, cache_dir, horizon_days=90, strict_source_identity=False,
                      transition_witness=None):
@@ -96,9 +104,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         raise ValueError('transition witness requires strict rehearsal')
     # Cache expiry is an instant; repeated local-clock hours must not extend it.
     now=aware(now).astimezone(timezone.utc)
-    horizon_start=now.astimezone(ZONE).replace(hour=0,minute=0,second=0,microsecond=0)
-    horizon_end=horizon_start+timedelta(days=horizon_days)
-    if not 1 <= horizon_days <= 90: raise ValueError('cache horizon must be 1..90 days')
+    horizon_start, horizon_end = selector_horizon(now, horizon_days)
     cache_dir=Path(cache_dir)
     travel = int(policy.get("adr_lead_minutes", 0)) if policy.get("automatic_travel_buffers") is False else max(
         [0]+[int(v) for v in (travel_minutes or {}).values() if isinstance(v,(int,float)) and v>=0])

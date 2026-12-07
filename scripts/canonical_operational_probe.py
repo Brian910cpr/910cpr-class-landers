@@ -169,6 +169,28 @@ def window_coverage(relationships, observed, selected, reports, closed):
     return result
 
 
+def missing_horizon_coverage(relationships, observed, horizon):
+    """Count unseen rows relative to the actual selector horizon, never disclose identities.
+
+    A padded source scan can legitimately contain rows outside the selected horizon.
+    This diagnostic does not establish lead/qualification coverage or pass a release gate.
+    """
+    first, last = map(instant, horizon)
+    if first is None or last is None or first >= last:
+        raise ValueError("Invalid selector horizon")
+    result = dict(before_horizon=0, after_horizon=0, intersects_horizon=0)
+    for key, (start, end) in relationships.items():
+        if key in observed:
+            continue
+        if end <= first:
+            result["before_horizon"] += 1
+        elif start >= last:
+            result["after_horizon"] += 1
+        else:
+            result["intersects_horizon"] += 1
+    return result
+
+
 def effective_window_audit(relationships, canon, selected, reports, closed, primary_resource):
     """Check physical overlap per selected window, not global source presence.
 
@@ -270,7 +292,7 @@ def effective_window_audit(relationships, canon, selected, reports, closed, prim
     return result
 
 
-def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None, primary_resource=None):
+def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None, primary_resource=None, horizon=None):
     # Compare an independent relationship count to the endpoint's classified
     # state. A legacy count/flag cannot silently shrink the denominator.
     live = [r for r in rows if r.get("session_status") in LIVE]
@@ -352,6 +374,13 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=
                 {key: raw[key] for key in candidates - engine_gravity},
                 set(), selected, reports, closed or []),
         }
+    if horizon is not None:
+        coverage.update({
+            "missing_occupied_horizon_coverage": missing_horizon_coverage(raw, engine_seen, horizon),
+            "missing_pending_horizon_coverage": missing_horizon_coverage(pending_only, pending_seen, horizon),
+            "missing_gravity_horizon_coverage": missing_horizon_coverage(
+                {key: raw[key] for key in candidates}, engine_gravity, horizon),
+        })
     effective = {}
     if selected is not None and primary_resource is not None:
         effective = effective_window_audit(raw | pending_only, canon, selected, reports, closed or [], primary_resource)

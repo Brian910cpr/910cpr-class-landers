@@ -430,6 +430,15 @@ jobs:
                           if not isinstance(values, dict):
                               values = {}
                           partitions[field] = {key: safe_count(values.get(key)) for key in partition_keys}
+                      horizon_partitions = {}
+                      for field in ("missing_occupied_horizon_coverage", "missing_pending_horizon_coverage",
+                                    "missing_gravity_horizon_coverage"):
+                          values = audit.get(field)
+                          if not isinstance(values, dict):
+                              values = {}
+                          horizon_partitions[field] = {key: safe_count(values.get(key)) for key in (
+                              "before_horizon", "after_horizon", "intersects_horizon")}
+                      print(f"{mode} {family}: missing_horizon_partitions={horizon_partitions}")
                       gravity_keys = ("contradictory_consumption_bounds",
                                       "stale_external_hard_only",
                                       "unverified_external_hard_only",

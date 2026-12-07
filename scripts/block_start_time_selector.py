@@ -1332,7 +1332,7 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
     # V2 remains opt-in. Room hours alone never establish calendar coverage.
     if layered_active(layered_policy):
         from scripts.layered_publication_adapter import publish
-        from scripts.layered_day_cache import cached_calculate
+        from scripts.layered_day_cache import cached_calculate, selector_horizon
         venue_aliases = {str(value).casefold().strip()
             for venue in loaded["location_resource_map"].get("locations", [])
             if any(resource.get("resource_name") == layered_policy["primary_resource"]
@@ -1379,7 +1379,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
             result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
                 calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
                 selected=windows, closed=calculation["closed_windows"],
-                primary_resource=effective_layered_policy["primary_resource"])
+                primary_resource=effective_layered_policy["primary_resource"],
+                horizon=selector_horizon(reference_now, 90))
             if result.get("offers"):
                 raise BlockSelectorInputError("Operational rehearsal must not produce offers")
         else:

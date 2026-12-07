@@ -39,6 +39,26 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("fixture-private-id", json.dumps(summary))
         self.assertFalse(summary["all_occupied_seen_by_engine"])
 
+    def test_missing_horizon_partition_uses_local_boundaries_and_exports_only_counts(self):
+        from datetime import timedelta
+        from scripts.layered_day_cache import selector_horizon
+        from scripts.canonical_operational_probe import missing_horizon_coverage
+        first, last = selector_horizon(datetime(2026, 12, 7, 16, tzinfo=timezone.utc))
+        first, last = first.astimezone(timezone.utc), last.astimezone(timezone.utc)
+        hour = timedelta(hours=1)
+        rows = {"before": (first-hour, first), "after": (last, last+hour),
+                "cross_start": (first-hour, first+hour), "cross_end": (last-hour, last+hour),
+                "seen": (first, first+hour)}
+        counts = missing_horizon_coverage(rows, {"seen"}, (first, last))
+        self.assertEqual(counts, {"before_horizon": 1, "after_horizon": 1, "intersects_horizon": 2})
+        with self.assertRaises(ValueError):
+            missing_horizon_coverage(rows, set(), (last, first))
+        audit = {"missing_occupied_horizon_coverage": dict(counts, private_fixture=999)}
+        summary = probe.operational_summary({"canonicalOperationalAudit": audit})
+        self.assertEqual(summary["missing_occupied_horizon_coverage"], counts)
+        self.assertNotIn("private_fixture", json.dumps(summary))
+        self.assertFalse(summary["all_occupied_seen_by_engine"])
+
     def test_failed_calculation_restores_shadow_policy_and_records_no_publication(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)

@@ -294,6 +294,11 @@ def operational_summary(payload):
                       "missing_gravity_window_coverage")
         if isinstance(audit.get(field), dict)
     }
+    horizon_keys = ("before_horizon", "after_horizon", "intersects_horizon")
+    for field in ("missing_occupied_horizon_coverage", "missing_pending_horizon_coverage",
+                  "missing_gravity_horizon_coverage"):
+        if isinstance(audit.get(field), dict):
+            coverage[field] = {key: count(audit[field].get(key)) for key in horizon_keys}
     effective_keys = ("expected_pairs", "verified_pairs", "missing_effective_block_pairs",
                       "unsafe_free_or_offer_pairs", "closed_pairs",
                       "unresolved_applicability_pairs", "unrelated_pairs")
