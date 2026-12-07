@@ -227,6 +227,23 @@ test('calendar publishes the same selectable Heartsaver offer to web and CSV, th
  assert.deepEqual([...publishedLink.searchParams],[['session',offered]],'one public session query, never internal offer alias');
  assert.ok(bundle.csv.includes(bundle.web.offers[0].registrationUrl));
  assert.ok(bundle.calendar.replace(/\r\n /g,'').includes(bundle.web.offers[0].registrationUrl));
+ // An operator pause after publication must fence the already-issued URL, not
+ // merely prevent the next publication from advertising this room.
+ const pause=async id=>(await db.query('select lw_offer_events.pause_heartsaver_pilot_room($1) as changed',[id])).rows[0].changed;
+ const lookup=async()=>(await db.query('select lw_offer_events.lookup_published_offer_checkout($1) as offer',[offered])).rows[0].offer;
+ assert.equal((await lookup()).offerId,offered);
+ assert.equal(await pause(uuid(211)),false,'A different active room is not affected');
+ assert.equal((await lookup()).offerId,offered);
+ assert.equal(await pause(uuid(31+n)),true);
+ assert.equal(await pause(uuid(31+n)),false,'Repeated pause is a no-op');
+ assert.equal(await lookup(),null,'Old direct link cannot be admitted from a stale row');
+ assert.equal((await db.query('select count(*)::int n from lw_offer_events.fresh_publication')).rows[0].n,0,'No stale web, calendar or CSV bundle');
+ assert.equal((await db.query("select has_function_privilege('service_role','lw_offer_events.pause_heartsaver_pilot_room(uuid)','execute') as allowed")).rows[0].allowed,false);
+ // Disposable fixture only: restore the approved room and regenerate the
+ // authoritative bundle before continuing the ordinary hosted test.
+ await db.query('update public.resources set active=true where id=$1',[uuid(31+n)]);
+ assert.equal((await db.query(sql,await scopedArgs())).rows[0].offer,offered);
+
  const siteOrigin='https://pilot.example.com', url=siteOrigin+'/api/offer-checkout/';
  // This option replays sanitized operator-captured test evidence only.
  // It does not assert network delivery, verify a provider signature here,
