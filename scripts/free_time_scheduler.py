@@ -88,7 +88,14 @@ class CalendarLoadResult:
 
 def load_config() -> dict[str, Any]:
     with CONFIG_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+        config = json.load(handle)
+    policy_path = ROOT / "data" / "config" / "layered_scheduling_policy.json"
+    if policy_path.is_file():
+        with policy_path.open("r", encoding="utf-8") as handle:
+            policy = json.load(handle)
+        config["automatic_travel_buffers"] = policy.get("automatic_travel_buffers") is not False
+        config["adr_lead_minutes"] = int(policy.get("adr_lead_minutes", 0))
+    return config
 
 
 def load_local_secrets() -> dict[str, Any]:
@@ -810,7 +817,15 @@ def evaluate_candidate_session(
     class_location = resolve_location(course["location"], config)
     end = start + timedelta(minutes=course["duration_minutes"])
     cleanup_end = end + timedelta(minutes=course["cleanup_minutes"])
+    use_travel = config.get("automatic_travel_buffers") is not False
+    adr_lead = 0 if use_travel else int(config.get("adr_lead_minutes", 0))
+    if adr_lead < 0:
+        raise ValueError("ADR lead must not be negative")
     conflicts = overlapping_blocks(blocks, start, cleanup_end)
+    if adr_lead:
+        conflicts.extend(block for block in blocks
+                         if block.calendar == "adr" and block not in conflicts
+                         and start < block.start and cleanup_end > block.start - timedelta(minutes=adr_lead))
     base = {
         "course_key": course["course_key"],
         "course_title": course["course_title"],
@@ -831,7 +846,7 @@ def evaluate_candidate_session(
         names = ", ".join(f"{block.calendar}: {block.summary or '(untitled)'}" for block in conflicts[:3])
         return None, {**base, "reason": f"Rejected because it overlaps blocking event(s): {names}."}
 
-    previous = find_previous_block(blocks, start)
+    previous = find_previous_block(blocks, start) if use_travel else None
     if previous:
         previous_location = resolve_location(previous.location, config, is_adr_event=(previous.calendar == "adr"))
         drive = estimate_drive_minutes(previous_location, class_location)
@@ -847,7 +862,7 @@ def evaluate_candidate_session(
                 ),
             }
 
-    next_block = find_next_block(blocks, cleanup_end)
+    next_block = find_next_block(blocks, cleanup_end) if use_travel else None
     if next_block:
         next_location = resolve_location(next_block.location, config, is_adr_event=(next_block.calendar == "adr"))
         drive = estimate_drive_minutes(class_location, next_location)
@@ -877,7 +892,8 @@ def evaluate_candidate_session(
         "enrollware_class_id": course.get("enrollware_class_id"),
         "enrollware_enroll_url": course.get("enrollware_enroll_url"),
         "page_slug": slug,
-        "availability_explanation": "Accepted because no ADR or DoNotSchedule conflict was found and travel buffers were satisfied.",
+        "availability_explanation": ("No occupied time or cleanup conflicts; automatic travel checks satisfied."
+                                     if use_travel else "No occupied time, cleanup, or ADR lead-in conflicts."),
     }, None
 
 
@@ -2300,7 +2316,7 @@ def recheck_proposed_session(page_slug: str) -> int:
         print("RECHECK PASS:")
         print("The proposed session is still available.")
         print("No current ADR or DoNotSchedule conflict was found.")
-        print("Travel and cleanup buffers are satisfied.")
+        print("The proposed class and cleanup do not overlap calendar blocks.")
         return 0
 
     print("RECHECK FAIL:")

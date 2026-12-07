@@ -606,5 +606,54 @@ class LayeredAdapterTests(unittest.TestCase):
             self.report()
 
 
+    def test_legacy_free_time_manual_mode_keeps_cleanup_and_real_blocks(self):
+        from scripts.free_time_scheduler import evaluate_candidate_session, CalendarEvent
+        config = {'locations': {'Wilmington Office': {'address':'Shipyard','city':'Wilmington'},
+                                'ADR Station': {'address':'Riegelwood','city':'Riegelwood'}},
+                  'automatic_travel_buffers': False}
+        course = dict(course_key='bls', course_title='BLS', location='Wilmington Office',
+                      duration_minutes=120, cleanup_minutes=30, capacity=12)
+        shift = CalendarEvent('adr', 'Shift', '', 'ADR Station', self.at('12:00'), self.at('16:00'), 'ADR Station')
+        self.assertIsNotNone(evaluate_candidate_session(course,self.at('09:30'),[shift],config)[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('09:45'),[shift],config)[0])
+        self.assertIsNotNone(evaluate_candidate_session(course,self.at('08:00'),[shift],
+                                                          dict(config, adr_lead_minutes=90))[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('08:15'),[shift],
+                                                       dict(config, adr_lead_minutes=90))[0])
+        self.assertIsNone(evaluate_candidate_session(course,self.at('09:30'),[shift],
+                                                       dict(config, automatic_travel_buffers=True))[0])
+
+    def test_private_class_blocks_interval_but_does_not_block_same_course_on_that_day(self):
+        self.add('12:00', '14:30', '209806', active_registration_count=1, visibility='private')
+        report = self.report('08:00', '18:00', 10)
+        self.assertEqual(report['seated_offers'], [])
+        self.assertIn('08:00', self.starts(report, '209806'))
+        self.assertIn('14:30', self.starts(report, '209806'))
+        self.assertNotIn('12:00', self.starts(report, '209806'))
+        self.busy[0]['visibility'] = 'public'
+        self.assertEqual(len(self.report('08:00', '18:00', 10)['seated_offers']), 1)
+
+    def test_private_offsite_class_keeps_travel_and_leaves_unrelated_hours(self):
+        self.busy = [dict(start=self.at('08:00'), end=self.at('10:30'), instructor='Brian',
+            course_id='209806', location='Synthetic offsite venue', visibility='private',
+            source_file='canonical_class_sessions', active_registration_count=1)]
+        room = self.policy['primary_resource']
+        travel = {room+'->Synthetic offsite venue':30, 'Synthetic offsite venue->'+room:30}
+        report = build_shadow([self.window], self.busy, self.courses, self.policy, self.resources,
+            self.at('00:00',1), lambda w:(self.at('07:00'),self.at('16:00')),
+            lambda w,c:False, travel_minutes=travel)
+        self.assertFalse(report['seated_offers'])
+        starts = self.starts(report, '209806')
+        self.assertTrue(starts)
+        self.assertTrue(all(start >= '11:00' for start in starts))
+
+    def test_private_anchor_promotion_is_not_public_even_when_registered(self):
+        from scripts.anchor_state import anchor_promotion_reason
+        row = dict(demand_basis='canonical_active_registrations', active_registration_count=1,
+                   visibility='private')
+        self.assertFalse(anchor_promotion_reason(row))
+        self.assertEqual(anchor_promotion_reason(dict(row, visibility='public')),
+                         'canonical_active_registration')
+
 if __name__=='__main__':
     unittest.main()
