@@ -1,6 +1,6 @@
 """Read-only canonical commitments for the gated scheduler rehearsal."""
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 LIVE = {"scheduled", "active"}
 OCCUPIED = {"attested_active", "stale_external_hard_only", "unverified_external_hard_only"}
@@ -292,7 +292,65 @@ def effective_window_audit(relationships, canon, selected, reports, closed, prim
     return result
 
 
-def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None, primary_resource=None, horizon=None):
+def padded_repeat_candidate_audit(rows, canon, observed, reports, courses, scope, horizon):
+    """Independently check actual generated candidates against padded full-course starts.
+
+    Zero candidates is unresolved, not evidence of no dependency. This is a
+    diagnostic subset of the protected audit, not a release admission rule.
+    """
+    first, last = map(instant, horizon)
+    if first is None or last is None or first >= last or scope not in {"course", "family"}:
+        raise ValueError("Invalid padded repeat audit configuration")
+    meta = {str(c["course_id"]): c for c in courses}
+    def full_scope(cid):
+        course = meta.get(str(cid))
+        if not course or course.get("blended_classroom_skills") == "blended" or course.get("kind") == "skills":
+            return None
+        return str(cid) if scope == "course" else str(course.get("course_family") or course.get("family") or "") or None
+    def person(value):
+        name = str(value or "").strip().casefold()
+        return "brian ennis" if name in {"brian", "brian ennis"} else name
+    def key(candidate):
+        return (str(candidate.get("course")), person(candidate.get("instructor")),
+                candidate.get("location"), instant(candidate.get("start")), instant(candidate.get("end")))
+    result = dict(padded_rows=0, rows_with_verified_candidate_pairs=0,
+                  rows_with_unresolved_candidate_pairs=0, rows_without_generated_candidate=0,
+                  expected_pairs=0, verified_pairs=0, unresolved_pairs=0)
+    for ident, (left, right) in rows.items():
+        if ident in observed or (left < last and right > first):
+            continue
+        source = canon[ident]
+        group = full_scope(source.get("course_id"))
+        instruction = instant(source.get("instruction_start"))
+        instructor = person(source.get("instructor"))
+        if source.get("gravity_disposition") != "candidate" or not group or not instruction or not instructor:
+            continue
+        result["padded_rows"] += 1
+        expected = verified = 0
+        for report in reports:
+            accepted = {key(c) for c in report.get("accepted", [])}
+            rejected = {key(c): c for c in report.get("rejected", [])}
+            for candidate in report.get("candidates", []):
+                cid, who, _, start, end = key(candidate)
+                if (who != instructor or full_scope(cid) != group or not start
+                        or abs(start - instruction) >= timedelta(hours=24)):
+                    continue
+                expected += 1
+                match = rejected.get(key(candidate))
+                if (end and end > start and match and key(candidate) not in accepted
+                        and "full_course_repeat_gap" in match.get("reasons", [])):
+                    verified += 1
+        result["expected_pairs"] += expected
+        result["verified_pairs"] += verified
+        result["unresolved_pairs"] += expected - verified
+        disposition = ("rows_without_generated_candidate" if not expected else
+                       "rows_with_verified_candidate_pairs" if expected == verified else
+                       "rows_with_unresolved_candidate_pairs")
+        result[disposition] += 1
+    return result
+
+
+def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=None, closed=None, primary_resource=None, horizon=None, repeat_courses=None, repeat_scope=None):
     # Compare an independent relationship count to the endpoint's classified
     # state. A legacy count/flag cannot silently shrink the denominator.
     live = [r for r in rows if r.get("session_status") in LIVE]
@@ -381,6 +439,10 @@ def hard_block_audit(rows, projected, reports, scoped_courses=None, *, selected=
             "missing_gravity_horizon_coverage": missing_horizon_coverage(
                 {key: raw[key] for key in candidates}, engine_gravity, horizon),
         })
+    if horizon is not None and repeat_courses is not None:
+        coverage["padded_repeat_candidate_audit"] = padded_repeat_candidate_audit(
+            {key: raw[key] for key in candidates}, canon, engine_gravity,
+            reports, repeat_courses, repeat_scope, horizon)
     effective = {}
     if selected is not None and primary_resource is not None:
         effective = effective_window_audit(raw | pending_only, canon, selected, reports, closed or [], primary_resource)

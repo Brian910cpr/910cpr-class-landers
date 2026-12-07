@@ -1380,7 +1380,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                 calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
                 selected=windows, closed=calculation["closed_windows"],
                 primary_resource=effective_layered_policy["primary_resource"],
-                horizon=selector_horizon(reference_now, 90))
+                horizon=selector_horizon(reference_now, 90), repeat_courses=selected_courses,
+                repeat_scope=effective_layered_policy.get("full_class_consolidation_scope", "family"))
             if result.get("offers"):
                 raise BlockSelectorInputError("Operational rehearsal must not produce offers")
         else:

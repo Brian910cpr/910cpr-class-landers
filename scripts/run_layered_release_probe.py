@@ -305,6 +305,12 @@ def operational_summary(payload):
     if isinstance(audit.get("effective_window_coverage"), dict):
         coverage["effective_window_coverage"] = {key: count(audit["effective_window_coverage"].get(key))
                                                   for key in effective_keys}
+    repeat_keys = ("padded_rows", "rows_with_verified_candidate_pairs",
+                   "rows_with_unresolved_candidate_pairs", "rows_without_generated_candidate",
+                   "expected_pairs", "verified_pairs", "unresolved_pairs")
+    if isinstance(audit.get("padded_repeat_candidate_audit"), dict):
+        coverage["padded_repeat_candidate_audit"] = {
+            key: count(audit["padded_repeat_candidate_audit"].get(key)) for key in repeat_keys}
     # The producer emits a sparse counter. Missing report is not zero.
     gravity_keys = ("contradictory_consumption_bounds",
                     "stale_external_hard_only",

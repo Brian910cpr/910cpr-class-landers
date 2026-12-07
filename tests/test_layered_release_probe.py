@@ -5,6 +5,38 @@ from unittest.mock import patch
 from scripts import run_layered_release_probe as probe
 
 class ProbeTests(unittest.TestCase):
+    def test_padded_repeat_candidate_audit_checks_actual_rejection_not_absence(self):
+        from scripts.canonical_operational_probe import padded_repeat_candidate_audit
+        def dt(day, hour):
+            return datetime(2026, 12, day, hour, tzinfo=timezone.utc)
+        rows = {"private-fixture": (dt(6, 20), dt(6, 22))}
+        canon = {"private-fixture": {"gravity_disposition": "candidate",
+                 "course_id": "a", "instruction_start": dt(6, 20), "instructor": "Brian"}}
+        courses = [{"course_id": "a", "family": "BLS"}, {"course_id": "b", "family": "BLS"},
+                   {"course_id": "s", "family": "BLS", "kind": "skills"}]
+        candidate = {"course": "b", "instructor": "Brian Ennis", "location": "room",
+                     "start": dt(7, 19), "end": dt(7, 20), "reasons": ["full_course_repeat_gap"]}
+        edge = dict(candidate, start=dt(7, 20), end=dt(7, 21))
+        skills = dict(candidate, course="s")
+        def audit(reports, scope="family"):
+            return padded_repeat_candidate_audit(rows, canon, set(), reports, courses,
+                                                 scope, (dt(7, 0), dt(8, 0)))
+        report = {"candidates": [candidate, edge, skills], "rejected": [candidate], "accepted": [edge, skills]}
+        result = audit([report])
+        self.assertEqual(result["expected_pairs"], 1)
+        self.assertEqual(result["verified_pairs"], 1)
+        self.assertEqual(result["rows_with_verified_candidate_pairs"], 1)
+        self.assertEqual(audit([report], "course")["rows_without_generated_candidate"], 1)
+        self.assertEqual(audit([])["rows_without_generated_candidate"], 1)
+        unsafe = dict(report, accepted=[candidate])
+        self.assertEqual(audit([unsafe])["unresolved_pairs"], 1)
+        self.assertEqual(audit([unsafe])["rows_with_unresolved_candidate_pairs"], 1)
+        result["private-fixture"] = 999
+        summary = probe.operational_summary({"canonicalOperationalAudit": {"padded_repeat_candidate_audit": result}})
+        self.assertNotIn("private-fixture", json.dumps(summary))
+        self.assertFalse(summary["all_occupied_seen_by_engine"])
+
+
     def test_gravity_summary_conserves_sparse_counter_and_does_not_publish_identity(self):
         audit = {"positive_source_rows": 3, "gravity_dispositions": {
             "gravity_observed": 1, "unresolved_lead": 1, "unresolved_instruction_interval": 1}}
