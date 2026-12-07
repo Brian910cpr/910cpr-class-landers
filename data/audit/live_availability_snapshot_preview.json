@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T18:12:09.974204+00:00",
+  "generated_at": "2026-12-07T18:16:35.342507+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -22,7 +22,7 @@
         "display_name": "Brian Ennis"
       }
     ],
-    "blocks_generated": 243,
+    "blocks_generated": 242,
     "blocks_blocked": 13,
     "dns_markers_found": 0,
     "blocked_reason_counts": {
@@ -36,38 +36,14 @@
       "inverse_google_calendar": 1
     },
     "availability_status_counts": {
-      "blocked": 90,
+      "blocked": 89,
       "available": 153
     },
     "inverse_generated_availability_blocks": 153,
-    "inverse_blocking_event_blocks": 90,
+    "inverse_blocking_event_blocks": 89,
     "confirmed_training_class_blocks": 0
   },
   "availability_blocks": [
-    {
-      "instructor_name": "Brian Ennis",
-      "person_id": "instructor_24057895173",
-      "start_datetime": "2026-12-07T06:00:00",
-      "end_datetime": "2026-12-07T13:15:00",
-      "date": "2026-12-07",
-      "end_date": "2026-12-07",
-      "start_time": "06:00",
-      "end_time": "13:15",
-      "availability_status": "blocked",
-      "availability_location_mode": "instructor_time_only",
-      "source_location": "UNKNOWN",
-      "location_name": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "allowed_course_families": [],
-      "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "3avr339h0vnuf2ga9jb0r2s9qg@google.com",
-      "summary": "Biz Babies Sx",
-      "source_type": "inverse_google_calendar",
-      "reasons": [
-        "read_only_preview",
-        "local_calendar_snapshot",
-        "inverse_calendar_blocking_event"
-      ]
-    },
     {
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
@@ -2207,11 +2183,11 @@
     {
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
-      "start_datetime": "2026-12-07T13:15:00",
+      "start_datetime": "2026-12-07T13:30:00",
       "end_datetime": "2026-12-07T16:30:00",
       "date": "2026-12-07",
       "end_date": "2026-12-07",
-      "start_time": "13:15",
+      "start_time": "13:30",
       "end_time": "16:30",
       "availability_status": "available",
       "availability_location_mode": "instructor_time_only",
@@ -6920,11 +6896,11 @@
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
       "start_datetime": "2027-03-07T00:00:00",
-      "end_datetime": "2027-03-07T13:15:00",
+      "end_datetime": "2027-03-07T13:30:00",
       "date": "2027-03-07",
       "end_date": "2027-03-07",
       "start_time": "00:00",
-      "end_time": "13:15",
+      "end_time": "13:30",
       "availability_status": "available",
       "availability_location_mode": "instructor_time_only",
       "source_location": "UNKNOWN",
@@ -6953,10 +6929,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-07T18:12:08.213863+00:00",
-      "end": "2027-03-07T18:12:08.213863+00:00",
-      "observed_at": "2026-12-07T18:12:09.903338+00:00",
-      "valid_until": "2026-12-07T18:27:09.903338+00:00",
+      "start": "2026-12-07T18:16:33.944868+00:00",
+      "end": "2027-03-07T18:16:33.944868+00:00",
+      "observed_at": "2026-12-07T18:16:35.247510+00:00",
+      "valid_until": "2026-12-07T18:31:35.247510+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
