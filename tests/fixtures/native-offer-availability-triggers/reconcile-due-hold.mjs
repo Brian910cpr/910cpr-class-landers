@@ -17,7 +17,7 @@ export async function reconcileDueHold(order, { now, getCheckout, expireCheckout
   let checkout;
   try { checkout = await getCheckout(order.checkoutId); } catch { return 'retry'; }
   if (!sameCheckout(checkout)) return 'reconcile';
-  if (checkout.status === 'open' && checkout.payment_status === 'unpaid') {
+  if (checkout.status === 'open' && checkout.payment_status === 'unpaid' && checkout.payment_intent === null) {
     // A payment can win between retrieving and expiring. Never infer expiry
     // from a failed request; confirm exact current provider state instead.
     try { await expireCheckout(order.checkoutId); } catch { /* reread below */ }
@@ -28,7 +28,7 @@ export async function reconcileDueHold(order, { now, getCheckout, expireCheckout
       typeof checkout.payment_intent === 'string' && checkout.payment_intent) {
     return await finalizePaid(order, checkout) ? 'finalized' : 'retry';
   }
-  if (checkout.status === 'expired' && checkout.payment_status === 'unpaid') {
+  if (checkout.status === 'expired' && checkout.payment_status === 'unpaid' && checkout.payment_intent === null) {
     return await releaseUnpaid(order, checkout) ? 'released' : 'retry';
   }
   return 'wait';
