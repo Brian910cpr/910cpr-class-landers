@@ -224,3 +224,15 @@ test('room pause before provider start is unavailable; pause during create canno
  assert.equal(response.headers.get('cache-control'),'no-store');
  assert.doesNotMatch(await response.text(),/checkoutUrl|checkout\.stripe\.com|cs_test_/);
 });
+
+test('checkout quote includes only the scoped Heartsaver public course identity',async()=>{
+ for(const [courseId,expected] of [['209809','209809'],['209806',undefined],[undefined,undefined]]){
+  const {handle,trace}=setup({courseId});
+  const reply=await handle(new Request(base+'?offer='+offerId));
+  assert.equal(reply.status,200);
+  const body=await reply.json();
+  assert.equal(body.courseId,expected);
+  assert.ok(!('internalResource' in body));
+  assert.deepEqual(trace,['quote']);
+ }
+});

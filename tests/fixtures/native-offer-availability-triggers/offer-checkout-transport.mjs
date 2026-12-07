@@ -63,7 +63,8 @@ export function createOfferCheckoutTransport({siteOrigin,lookupPublishedOffer,cl
             !Number.isSafeInteger(q.seatCount)||q.seatCount<1||
             ![q.course,q.location,q.startsAt,q.endsAt].every(v=>typeof v==='string'&&v.length>0))return noOffer();
         const base={offerId:q.offerId,course:q.course,location:q.location,startsAt:q.startsAt,endsAt:q.endsAt,
-          amountCents:q.amountCents,currency:'usd',seatCount:q.seatCount};
+          amountCents:q.amountCents,currency:'usd',seatCount:q.seatCount,
+          ...(q.courseId==='209809'?{courseId:q.courseId}:{})};
         // Preview-only diagnostic. This neither admits add-on purchases nor
         // changes the checkout UI. No option write exists on this route yet.
         if(readBlsCatalogPreview&&q.courseId==='209806'){

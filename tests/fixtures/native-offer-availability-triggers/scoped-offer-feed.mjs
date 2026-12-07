@@ -50,6 +50,7 @@ function clean(snapshot,origin,now){
    if(parseInstant(x.startsAt)<=now)return [];
    const date=Object.fromEntries(dateFmt.formatToParts(new Date(x.startsAt)).map(p=>[p.type,p.value]));
    return [{offerId:x.offerId,course:x.course,location:x.location,startsAt:x.startsAt,endsAt:x.endsAt,
+     ...(x.courseId==='209809'?{courseId:x.courseId}:{}),
      date:[date.year,date.month,date.day].join('-'),time:timeFmt.format(new Date(x.startsAt)),
      seatCount:x.seatCount,amountCents:x.amountCents,registrationUrl:new URL('/register/?session='+x.offerId,origin).href}];
  });

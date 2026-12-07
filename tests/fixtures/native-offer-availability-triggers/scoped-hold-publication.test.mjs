@@ -15,11 +15,12 @@ test('holding one offer only suppresses its conflicting shared links until recon
    await db.exec(await readFile(new URL(file,import.meta.url),'utf8'));
  const id=n=>'lw-offer-v2-'+String(n).repeat(64);
  const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const pilotCourse='23dfcfa7-4224-46ed-8d45-64d43d5425db';
  const query=async (sql,params=[]) => Object.values((await db.query(sql,params)).rows[0])[0];
  async function seed(n, hours, location, instructor, resource, scope) {
    await db.query(`insert into lw_offer_events.bookable_offer values($1,0,$2,$3,$4,$5,$6,null,
      now()+$7*interval '1 hour',now()+($7+2)*interval '1 hour',now()+$7*interval '1 hour',
-     now()+($7+2)*interval '1 hour',now()+interval '8 minutes',4,9500,'usd')`,[id(n),uuid(100+n),uuid(location),uuid(instructor),uuid(resource),scope,hours]);
+     now()+($7+2)*interval '1 hour',now()+interval '8 minutes',4,9500,'usd')`,[id(n),n===3?pilotCourse:uuid(100+n),uuid(location),uuid(instructor),uuid(resource),scope,hours]);
  }
  await seed(1,24,10,20,30,'block-a');
  await seed(2,24,10,20,30,'block-a');
@@ -27,7 +28,7 @@ test('holding one offer only suppresses its conflicting shared links until recon
  await seed(4,25,11,20,31,'block-c'); // same instructor overlaps, different room
  await seed(5,25,10,21,30,'block-d'); // same room overlaps, different instructor
  await seed(6,25,11,21,31,'block-e'); // same day, independent
- const web=JSON.stringify({offers:[1,2,3,4,5,6].map(n=>({offerId:id(n),course:'Class '+n,location:'Room',amountCents:9500,seatCount:4}))});
+ const web=JSON.stringify({offers:[1,2,3,4,5,6].map(n=>({offerId:id(n),course:'Class '+n,location:'Room',amountCents:9500,seatCount:4,...([2,3].includes(n)?{courseId:'209809'}:{})}))});
  assert.equal(await query("select lw_offer_events.commit_publication(0,clock_timestamp(),clock_timestamp()+interval '8 minutes',$1,'fixture calendar','fixture csv')",[web]),true);
  const reads=createScopedOfferSqlReadAdapter({query:db.query.bind(db)});
  const quote=n=>reads.lookupOffer(id(n));
@@ -69,6 +70,10 @@ test('holding one offer only suppresses its conflicting shared links until recon
    for(const n of want)assert.equal((await get('/api/offer-checkout/?offer='+id(n))).status,200);
  }
  await assertParity([1,2,3,4,5,6]);
+ const identities=(await (await get('/offers.json')).json()).offers.filter(x=>x.courseId);
+ assert.deepEqual(identities.map(x=>[x.offerId,x.courseId]),[[id(3),'209809']]);
+ assert.equal((await quote(3)).courseId,'209809');
+ assert.equal((await quote(2)).courseId,undefined,'A label in web JSON cannot override the bound course');
  for(const n of [1,2,3,4,5,6])assert.ok(await quote(n));
  assert.equal(await claim(1),uuid(1));
  await assertParity([3,6]);
