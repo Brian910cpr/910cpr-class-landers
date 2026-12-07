@@ -25,10 +25,13 @@ function fold(line) {
  }
  return [...parts,next].join('\r\n');
 }
+// PostgreSQL timestamptz JSON includes an offset; never let the runtime infer one.
+const wireInstant=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+const parseInstant=value=>typeof value==='string'&&wireInstant.test(value)?Date.parse(value):NaN;
 function clean(snapshot,origin,now){
  if(!Number.isSafeInteger(snapshot?.revision)||snapshot.revision<0||
-   !Number.isFinite(Date.parse(snapshot.observedAt))||Date.parse(snapshot.observedAt)>now||
-   !Number.isFinite(Date.parse(snapshot.validUntil))||Date.parse(snapshot.validUntil)<=now||
+   !Number.isFinite(parseInstant(snapshot.observedAt))||parseInstant(snapshot.observedAt)>now||
+   !Number.isFinite(parseInstant(snapshot.validUntil))||parseInstant(snapshot.validUntil)<=now||
    !Array.isArray(snapshot.offers)||snapshot.offers.length>2000)throw Error('feed_unavailable');
  const seen=new Set();
  const offers=snapshot.offers.flatMap(x=>{
@@ -37,12 +40,12 @@ function clean(snapshot,origin,now){
       typeof x.location!=='string'||!x.location.trim()||x.location.length>200||
       !Number.isSafeInteger(x.amountCents)||x.amountCents<1||
       !Number.isSafeInteger(x.seatCount)||x.seatCount<1||x.seatCount>100||
-      !Number.isFinite(Date.parse(x.startsAt))||
-      !Number.isFinite(Date.parse(x.endsAt))||Date.parse(x.endsAt)<=Date.parse(x.startsAt))throw Error('invalid_offer');
+      !Number.isFinite(parseInstant(x.startsAt))||
+      !Number.isFinite(parseInstant(x.endsAt))||parseInstant(x.endsAt)<=parseInstant(x.startsAt))throw Error('invalid_offer');
    seen.add(x.offerId);
    // A still-fresh snapshot may cross one start time before the next refresh.
    // Withdraw that offer without taking the other verified options offline.
-   if(Date.parse(x.startsAt)<=now)return [];
+   if(parseInstant(x.startsAt)<=now)return [];
    const date=Object.fromEntries(dateFmt.formatToParts(new Date(x.startsAt)).map(p=>[p.type,p.value]));
    return [{offerId:x.offerId,course:x.course,location:x.location,startsAt:x.startsAt,endsAt:x.endsAt,
      date:[date.year,date.month,date.day].join('-'),time:timeFmt.format(new Date(x.startsAt)),
