@@ -17,9 +17,12 @@ test('existing register layout is reused without live backend, analytics or bill
 },()=>{
  const source=readFileSync(process.env.LW_REGISTER_SOURCE,'utf8');
  const html=renderOfferPreview(source);
- for(const word of ['1. Your selected class','2. Students, add-ons','3. Review','Add other students'])assert.ok(html.includes(word));
+ for(const word of ['1. Your selected class','2. Students','3. Review','Add other students'])assert.ok(html.includes(word));
  assert.doesNotMatch(html,/wktwgcnwdvbebcobgyey|MaximBH|GTM-PQS8DCBH/);
- assert.match(html,/data-billing-code maxlength="80" disabled/);
+ assert.match(html,/<div hidden><label>Promo or billing code \(optional\)<input data-billing-code maxlength="80" disabled/);
+ assert.match(html,/No add-ons or billing codes are offered in this test preview/);
+ assert.match(html,/data-same-for-all disabled/);
+ assert.doesNotMatch(html,/Students, add-ons|choose their options|BLS Provider Manual eBook|AHA Heartsaver First Aid online|productOptions\(index,session\)/);
  assert.match(html,/students.children.length>=session.seatCount/);
  assert.throws(()=>renderOfferPreview(source.replace('const API=','let API=')),/registration_template_changed/);
 });

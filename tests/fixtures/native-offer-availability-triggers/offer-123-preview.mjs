@@ -78,13 +78,24 @@ export function renderOfferPreview(source){
   ""
  ].join('\n'));
  s=replaceExact(s,'<script>\nimport {previewQuote','<script type="module">\nimport {previewQuote');
- s=replaceBetween(s,'const COMPANY_BILLING_CODES=','const AHA_BLS_MANUAL_URL=',"const COMPANY_BILLING_CODES=[];\n");
+ s=replaceBetween(s,'const COMPANY_BILLING_CODES=','function studentHtml(',"const COMPANY_BILLING_CODES=[];\n");
+ s=replaceExact(s,'${productOptions(index,session)}','');
+ s=replaceExact(s,'2. Students, add-ons &amp; options','2. Students');
+ s=replaceExact(s,'Enter each student and choose their options. Your selected class stays the same.',
+  'Enter each student attending this class. This test preview uses the class fee only.');
+ s=replaceExact(s,'Before options or billing-code adjustments.','No add-ons or billing codes are offered in this test preview.');
+ s=replaceExact(s,'Estimate based on your selections. The server validates the final amount before payment.',
+  'The server checks the class fee before payment.');
  s=replaceBetween(s,'async function load(){',' function render(session)',"async function load(){render(await previewQuote(location.search));}\n");
  s=replaceExact(s,"const time=when(session.startsAt,session.endsAt),storageKey=","const time=when(session.startsAt,session.endsAt),storageKey=");
  s=replaceExact(s,'<div class="eyebrow checkout-step">1. Your selected class','<p class="fine">Test preview. Do not enter real student information.</p><div class="eyebrow checkout-step">1. Your selected class');
- s=replaceExact(s,'<input data-billing-code maxlength="80"','<input data-billing-code maxlength="80" disabled');
+ // Retain the inherited listeners' elements without offering inactive controls.
+ s=replaceExact(s,'<label>Promo or billing code (optional)<input data-billing-code maxlength="80"',
+  '<div hidden><label>Promo or billing code (optional)<input data-billing-code maxlength="80" disabled');
+ s=replaceExact(s,'${same}<p class="student-total"','${same}</div><p class="student-total"');
+ s=replaceExact(s,'type="checkbox" data-same-for-all','type="checkbox" data-same-for-all disabled');
  s=replaceExact(s,'Start with three characters to see a participating company.','Billing and promo codes are not enabled in this test preview.');
- s=replaceExact(s,'form.querySelectorAll(\'input,select,button\').forEach(control=>control.disabled=value);','form.querySelectorAll(\'input,select,button\').forEach(control=>control.disabled=value||control.hasAttribute("data-billing-code"));');
+ s=replaceExact(s,'form.querySelectorAll(\'input,select,button\').forEach(control=>control.disabled=value);','form.querySelectorAll(\'input,select,button\').forEach(control=>control.disabled=value||(control.hasAttribute("data-billing-code")||control.hasAttribute("data-same-for-all")));');
  s=replaceExact(s,'cards.length>=10','cards.length>=session.seatCount');
  s=replaceExact(s,'students.children.length>=10','students.children.length>=session.seatCount');
  s=replaceBetween(s,'const order=entries(),r=await fetch','}catch(err){',"const checkoutUrl=await startPreviewPayment(session,key,entries());status.className='status ok';status.textContent='Opening Stripe test checkout…';location.assign(checkoutUrl)");
