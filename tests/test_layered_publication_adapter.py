@@ -203,6 +203,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(result['windowGenerationReasonCounts'])
         # A real private seat, in contrast, retains only the engine's legal bookends.
         self.sources=[dict(self.sources[1],kind='paid',gravity_disposition='candidate',
+                           instruction_start=self.at(11,'12:00').isoformat(),
                            course_id='329495',visibility='private')]
         calc=calculate(self.windows,self.sources,self.courses,self.policy,self.resources,self.now,
             lambda w:(w['start'],w['end']),lambda w,c:True,self.coverage,
