@@ -11,10 +11,10 @@ from scripts.public_seated_request_envelope import ts
 from scripts.public_seated_request_feed import add_seated_requests
 
 
-def load_json(path):
+def load_json(path, limit=5*1024*1024):
     with Path(path).open("rb") as file:
-        raw = file.read(5*1024*1024+1)
-    if len(raw)>5*1024*1024:
+        raw = file.read(limit+1)
+    if len(raw)>limit:
         raise ValueError("input is too large for isolated preview")
     return json.loads(raw)
 
@@ -23,6 +23,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("demand","baseline","policy","closures","preview-dir"):
         p.add_argument("--"+name,required=True)
+    p.add_argument("--same-run-binding", help="Digest computed by the private preview job; no public input.")
     p.add_argument("--now",help="Optional replay clock; output is never an active feed.")
     args=p.parse_args()
     dest=Path(args.preview_dir).resolve(strict=True)
@@ -40,8 +41,9 @@ def main():
     page=policy.get("page")
     if not isinstance(page,str) or not re.fullmatch(r"/[a-z0-9-]+\.html",page):
         p.error("invalid page")
-    preview=add_seated_requests(load_json(args.baseline),load_json(args.demand),now,page,
-                                policy["courses"],policy["venues"],closures.get("closures"))
+    preview=add_seated_requests(load_json(args.baseline, limit=24*1024*1024),load_json(args.demand),now,page,
+                                policy["courses"],policy["venues"],closures.get("closures"),
+                                binding=args.same_run_binding)
     if preview is None:
         p.error("request proof or publication baseline failed validation; no output written")
     fd,temp=tempfile.mkstemp(dir=dest,suffix=".tmp")
