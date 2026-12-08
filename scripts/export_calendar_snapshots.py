@@ -196,7 +196,9 @@ def parse_ics_datetime(value: str, params: dict[str, str] | None = None) -> date
                 try:
                     return parsed.replace(tzinfo=ZoneInfo(tzid))
                 except Exception:
-                    return parsed.replace(tzinfo=LOCAL_TZ)
+                    # An unknown zone is not evidence of an Eastern local time.
+                    # Existing recurrence/bounds validation must handle uncertainty.
+                    return None
             return parsed
         except ValueError:
             continue

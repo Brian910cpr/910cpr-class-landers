@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import tempfile
 from pathlib import Path
@@ -123,6 +123,96 @@ END:VCALENDAR
         day = [block for block in blocks if block["date"] == "2026-07-02"]
         self.assertEqual(2, len(day))
         self.assertTrue(all(b["availability_status"] == "blocked" for b in day))
+
+    def test_runtime_conflict_evidence_survives_export_and_loader(self) -> None:
+        master = """BEGIN:VEVENT
+UID:series
+SUMMARY:HARD
+DTSTART:20260701T090000
+DTEND:20260701T120000
+RRULE:FREQ=DAILY;COUNT=2
+END:VEVENT
+"""
+        replacements = {
+            "malformed_bounds": """RECURRENCE-ID:20260702T090000
+DTSTART:20260702T130000
+DTEND:invalid
+STATUS:CONFIRMED
+""",
+            "unknown_identity_zone": """RECURRENCE-ID;TZID=Fixture/Unknown:20260702T090000
+DTSTART:20260702T130000
+DTEND:20260702T140000
+STATUS:CANCELLED
+""",
+            "unknown_bounds_zone": """RECURRENCE-ID:20260702T090000
+DTSTART;TZID=Fixture/Unknown:20260702T130000
+DTEND;TZID=Fixture/Unknown:20260702T140000
+STATUS:CONFIRMED
+""",
+            "clean": """RECURRENCE-ID;TZID=America/New_York:20260702T090000
+DTSTART:20260702T130000
+DTEND:20260702T140000
+STATUS:CONFIRMED
+""",
+        }
+        for mode in ("inverse_blocking", "explicit_availability"):
+            for case, properties in replacements.items():
+                with self.subTest(mode=mode, case=case):
+                    source = {
+                        "calendar_source_key": "fixture",
+                        "owner_instructor_key": "fixture",
+                        "mode": mode,
+                        "inverse_expansion_start_datetime": "2026-07-01T00:00:00",
+                        "inverse_expansion_horizon_days": 3,
+                        "inverse_expansion_min_gap_minutes": 30,
+                        "inverse_expansion_require_active_appointment_container": False,
+                    }
+                    calendar = {"calendar_sources": [source]}
+                    people = {"people": [{"person_id": "fixture", "display_name": "Fixture Instructor"}]}
+                    ics = ("BEGIN:VCALENDAR\n" + master
+                           + "BEGIN:VEVENT\nUID:series\nSUMMARY:HARD\n"
+                           + properties + "END:VEVENT\nEND:VCALENDAR\n")
+                    start = datetime.fromisoformat("2026-07-01T00:00:00-04:00")
+                    end = datetime.fromisoformat("2026-07-04T00:00:00-04:00")
+                    events, skipped = exporter.parse_ics_events(ics, source, start, end)
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        original_export_dir = exporter.RUNTIME_SNAPSHOT_DIR
+                        original_runtime_dir = snapshot.RUNTIME_CALENDAR_SNAPSHOT_DIR
+                        try:
+                            exporter.RUNTIME_SNAPSHOT_DIR = Path(temp_dir)
+                            snapshot.RUNTIME_CALENDAR_SNAPSHOT_DIR = Path(temp_dir)
+                            path = exporter.write_source_snapshot(
+                                source, events, start, end, "ok", "fixture", [], skipped
+                            )
+                            # Fix observation time without changing event geometry.
+                            packet = json.loads(path.read_text(encoding="utf-8"))
+                            packet["generated_at"] = start.isoformat()
+                            path.write_text(json.dumps(packet), encoding="utf-8")
+                            _, loaded, missing = snapshot.load_runtime_snapshots()
+                            self.assertEqual({}, missing)
+                            self.assertEqual(skipped, loaded["source_evidence"]["fixture"]["skipped"])
+                            blocks, _, _ = snapshot.build_snapshot(
+                                calendar, people, {"courses": []}, loaded
+                            )
+                            coverage = snapshot.layered_calendar_coverage(
+                                calendar, people, loaded, blocks, now=start + timedelta(minutes=1)
+                            )
+                            day = [b for b in blocks if b["date"] == "2026-07-02"]
+                            if case == "clean":
+                                self.assertTrue(coverage)
+                                self.assertFalse(any(e.get("generated_from_rrule") and
+                                                     e["start"].startswith("2026-07-02") for e in events))
+                            else:
+                                self.assertEqual([], coverage)
+                                self.assertTrue(any(e.get("generated_from_rrule") and
+                                                    e["start"].startswith("2026-07-02") and
+                                                    e.get("recurrence_revision_conflict") for e in events))
+                                self.assertTrue(any(b["availability_status"] == "blocked"
+                                                    and b["start_time"] == "09:00"
+                                                    and b["end_time"] == "12:00" for b in day))
+                        finally:
+                            exporter.RUNTIME_SNAPSHOT_DIR = original_export_dir
+                            snapshot.RUNTIME_CALENDAR_SNAPSHOT_DIR = original_runtime_dir
 
     def test_missing_local_snapshot_creates_placeholder_blocked_source(self) -> None:
         calendar_payload = {
