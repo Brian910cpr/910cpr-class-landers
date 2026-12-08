@@ -6,7 +6,7 @@ from tests.test_public_seated_request_envelope import fixture
 
 
 class SeatedRequestFeedTest(TestCase):
-    now = datetime(2031,1,2,17,30,tzinfo=timezone.utc)
+    now = datetime(2031,1,2,17,29,tzinfo=timezone.utc)
     page = "/bls.html"
     course = {"123":{"page":page,"family":"BLS","name":"Synthetic BLS"}}
     venue = {"fixture-location":"Wilmington; Shipyard Blvd"}
@@ -46,7 +46,7 @@ class SeatedRequestFeedTest(TestCase):
         self.assertIsNone(self.apply(self.baseline(),[],payload))
 
     def test_fresh_demand_does_not_republish_expired_baseline(self):
-        for expiry in ("2031-01-02T17:29:59Z", "2031-01-02T17:30:00Z"):
+        for expiry in ("2031-01-02T17:28:59Z", "2031-01-02T17:29:00Z"):
             with self.subTest(expiry=expiry):
                 baseline = self.baseline()
                 baseline["validUntil"] = expiry
@@ -71,3 +71,10 @@ class SeatedRequestFeedTest(TestCase):
                                             changed_closure, binding=binding))
         base["generatedAt"] = "2031-01-02T17:24:00Z"
         self.assertIsNone(apply(same_run_binding(base, payload, self.page, [])))
+
+
+    def test_expiring_request_does_not_affect_existing_paid_seat(self):
+        base=self.baseline()
+        future=datetime(2031,1,2,17,30,tzinfo=timezone.utc)
+        out=add_seated_requests(base,fixture(),future,self.page,self.course,self.venue,[])
+        self.assertEqual(out["offers"],base["offers"])
