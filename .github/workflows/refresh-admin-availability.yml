@@ -9,6 +9,7 @@ on:
         default: false
   schedule:
     # Leave a full extra refresh opportunity inside the 15-minute public lease.
+    # Recovery uses this same guarded current-main build; never republish expired snapshots.
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
   push:
     branches:
