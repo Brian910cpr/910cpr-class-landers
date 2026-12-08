@@ -12,6 +12,16 @@
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
     const mariner = context.pagePath === uscgTotalPage;
+    if (Object.hasOwn(course, 'seatedRequestProof') || Object.hasOwn(course, 'requestProofValidUntil')) {
+      const now = context.instant ?? Date.now(), stop = Date.parse(course.requestProofValidUntil);
+      const generated = context.scheduleView?.generatedAt;
+      if (course.seatedRequestProof !== 'seated-request-only.v1' || course.offerType !== 'seated_class' ||
+          course.registrationUrl || course.appointmentUrl ||
+          !Number.isFinite(now) || !Number.isFinite(generated) || !Number.isFinite(stop) ||
+          now < generated || stop <= now || stop > generated + 5 * 60 * 1000) {
+        return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
+      }
+    }
     // The already-deployed skills service validates current availability again.
     const skillsByPage = {
       '/heartsaver.html': ['heartsaver', ['cpr-aed', 'first-aid-cpr-aed']],
