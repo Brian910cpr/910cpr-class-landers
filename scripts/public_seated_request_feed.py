@@ -53,7 +53,12 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
         slots = {s["startTime"]:s for s in d.get("startTimes", [])}
         dates[d["date"]] = (d, slots)
         keys.update((d["date"], time, str(c.get("courseId")), c.get("location")) for time,s in slots.items() for c in s.get("courses",[]))
+    request_expiry = min(baseline_expiry, demand_time + timedelta(minutes=5))
     for offer in staged["requestOnlyOffers"]:
+        if request_expiry <= now:
+            continue
+        offer = dict(offer, seatedRequestProof="seated-request-only.v1",
+                     requestProofValidUntil=request_expiry.isoformat())
         day, time = offer["date"], offer["startTime"]
         if ((day,time,offer["courseId"],offer["location"]) in keys or
             overlaps_closure(offer["occupiedFrom"],offer["occupiedUntil"],closures)):
