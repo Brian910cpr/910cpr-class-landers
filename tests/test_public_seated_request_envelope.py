@@ -77,3 +77,27 @@ class SeatedRequestEnvelopeTests(TestCase):
         row["external_course_id"] = None
         row["public_request_course_id"] = "456"
         self.assertIsNone(request_envelope(payload, self.now))
+
+    def test_unmarked_duplicate_cannot_hide_conflicting_visibility(self):
+        for reverse in (False, True):
+            for variant in (False, True):
+                with self.subTest(reverse=reverse, variant=variant):
+                    payload = fixture()
+                    other = deepcopy(payload["sessions"][0])
+                    del other["seated_request"]
+                    other["visibility"] = "private"
+                    if variant:
+                        other["canonical_session_id"] = other["canonical_session_id"].upper()
+                    payload["sessions"].append(other)
+                    if reverse:
+                        payload["sessions"].reverse()
+                    self.assertIsNone(request_envelope(payload, self.now))
+
+    def test_unrelated_unmarked_row_does_not_suppress_request(self):
+        payload = fixture()
+        other = deepcopy(payload["sessions"][0])
+        del other["seated_request"]
+        other["canonical_session_id"] = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        other["visibility"] = "private"
+        payload["sessions"].append(other)
+        self.assertEqual(len(request_envelope(payload, self.now)["records"]), 1)

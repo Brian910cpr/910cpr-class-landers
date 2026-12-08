@@ -25,10 +25,18 @@ def request_envelope(payload, now):
     rows = payload.get("sessions")
     if not generated or not isinstance(rows, list) or not isinstance(now, datetime) or not now.tzinfo or not (timedelta(0) <= now-generated < timedelta(minutes=15)):
         return None
-    records, seen = [], set()
+    # Check outer identities before filtering optional request proofs. An unmarked
+    # duplicate can contradict eligibility just as a second marked row can.
+    identity_counts = {}
     for row in rows:
         if not isinstance(row, dict):
             return None
+        identity = row.get("canonical_session_id")
+        if isinstance(identity, str):
+            key = identity.lower()
+            identity_counts[key] = identity_counts.get(key, 0) + 1
+    records = []
+    for row in rows:
         r = row.get("seated_request")
         if r is None:
             continue
@@ -42,7 +50,7 @@ def request_envelope(payload, now):
         approved_public_course = row.get("public_request_course_id")
         canonical_course = approved_public_course if approved_public_course is not None else legacy_course
         if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier, flags=re.I)
-            or identifier.lower() in seen or identifier != row.get("canonical_session_id")
+            or identity_counts.get(identifier.lower()) != 1 or identifier != row.get("canonical_session_id")
             or not isinstance(r["course_id"], str) or not re.fullmatch(r"[0-9]+",r["course_id"])
             or canonical_course != r["course_id"]
             or legacy_course not in (None, "", canonical_course)
@@ -59,7 +67,6 @@ def request_envelope(payload, now):
             or row.get("registration_status") != "open" or row.get("registration_backend") != "landerware"
             or row.get("session_status") not in ("scheduled", "active")):
             return None
-        seen.add(identifier.lower())
         if start > now:
             records.append(r.copy())
     return {"observedAt":payload["generated_at"],"records":records}
