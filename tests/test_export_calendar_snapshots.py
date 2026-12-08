@@ -38,6 +38,45 @@ END:VCALENDAR
         rows, _ = exporter.parse_ics_events(ics, {**source, "mode":"explicit_availability"}, window_start, window_end)
         self.assertEqual([r["event_id"] for r in rows], ["future"])
 
+    def test_rdate_only_series_and_invalid_recurrence_values(self):
+        start = datetime(2026, 7, 1)
+        end = datetime(2026, 7, 5)
+        for mode in ("inverse_blocking", "explicit_availability"):
+            for properties, expected, reason in (
+                ("RDATE:20260703T090000\nEXDATE:20260702T090000", ["01", "03"], None),
+                ("RDATE:20260703T090000,invalid", ["01", "03"], "invalid_recurrence_value:RDATE"),
+                ("RDATE:20260703T090000\nEXDATE:20260701T090000,invalid", ["01", "03"], "invalid_recurrence_value:EXDATE"),
+                ("RDATE;TZID=Fixture/Unknown:20260703T090000", ["01"], "invalid_recurrence_value:RDATE"),
+            ):
+                with self.subTest(mode=mode, properties=properties):
+                    ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:HARD\n"
+                           "DTSTART:20260701T090000\nDTEND:20260701T120000\n"
+                           + properties + "\nEND:VEVENT\nEND:VCALENDAR\n")
+                    rows, skipped = exporter.parse_ics_events(
+                        ics, {"calendar_source_key": "fixture", "mode": mode}, start, end
+                    )
+                    self.assertEqual(expected, [row["start"][8:10] for row in rows])
+                    self.assertTrue(all(row["generated_from_rrule"] for row in rows))
+                    if reason:
+                        self.assertEqual(1, skipped[reason])
+                        self.assertTrue(all(row.get("recurrence_revision_conflict") for row in rows))
+                    else:
+                        self.assertFalse(any(row.get("recurrence_revision_conflict") for row in rows))
+
+    def test_unproven_carry_in_is_not_ordinary_outside_window(self):
+        for mode in ("inverse_blocking", "explicit_availability"):
+            for bounds in ("DTEND:invalid", "DURATION:PT48H", "DTEND:20260629T090000"):
+                with self.subTest(mode=mode, bounds=bounds):
+                    ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:HARD\n"
+                           "DTSTART:20260630T090000\n" + bounds + "\nEND:VEVENT\nEND:VCALENDAR\n")
+                    rows, skipped = exporter.parse_ics_events(
+                        ics, {"calendar_source_key": "fixture", "mode": mode},
+                        datetime(2026, 7, 1), datetime(2026, 7, 5)
+                    )
+                    self.assertEqual([], rows)
+                    self.assertEqual(1, skipped["invalid_active_event_bounds"])
+                    self.assertEqual(0, skipped.get("outside_export_window", 0))
+
     def test_derives_public_ics_url_from_google_calendar_cid(self) -> None:
         source = {
             "calendar_source_key": "amy_availability",

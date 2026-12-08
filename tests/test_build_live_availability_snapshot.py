@@ -149,6 +149,8 @@ DTSTART;TZID=Fixture/Unknown:20260702T130000
 DTEND;TZID=Fixture/Unknown:20260702T140000
 STATUS:CONFIRMED
 """,
+            "invalid_rdate": None,
+            "invalid_exdate": None,
             "clean": """RECURRENCE-ID;TZID=America/New_York:20260702T090000
 DTSTART:20260702T130000
 DTEND:20260702T140000
@@ -169,9 +171,14 @@ STATUS:CONFIRMED
                     }
                     calendar = {"calendar_sources": [source]}
                     people = {"people": [{"person_id": "fixture", "display_name": "Fixture Instructor"}]}
-                    ics = ("BEGIN:VCALENDAR\n" + master
-                           + "BEGIN:VEVENT\nUID:series\nSUMMARY:HARD\n"
-                           + properties + "END:VEVENT\nEND:VCALENDAR\n")
+                    if properties is None:
+                        extra = ("RDATE:20260702T090000,invalid\n" if case == "invalid_rdate"
+                                 else "EXDATE:20260702T090000,invalid\n")
+                        ics = "BEGIN:VCALENDAR\n" + master.replace("END:VEVENT", extra + "END:VEVENT") + "END:VCALENDAR\n"
+                    else:
+                        ics = ("BEGIN:VCALENDAR\n" + master
+                               + "BEGIN:VEVENT\nUID:series\nSUMMARY:HARD\n"
+                               + properties + "END:VEVENT\nEND:VCALENDAR\n")
                     start = datetime.fromisoformat("2026-07-01T00:00:00-04:00")
                     end = datetime.fromisoformat("2026-07-04T00:00:00-04:00")
                     events, skipped = exporter.parse_ics_events(ics, source, start, end)

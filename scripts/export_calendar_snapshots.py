@@ -237,7 +237,7 @@ def recurrence_key(uid: Any, start: datetime | None) -> tuple[str, str]:
     return clean_text(uid), aware.astimezone(timezone.utc).isoformat()
 
 
-def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
+def parse_recurrence_values(event: dict[str, Any], name: str, skipped: Counter) -> list[datetime]:
     values: list[datetime] = []
     raw_items = event.get("recurrence", [])
     if not isinstance(raw_items, list):
@@ -251,6 +251,8 @@ def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
             parsed = parse_ics_datetime(part, params)
             if parsed:
                 values.append(parsed)
+            else:
+                skipped[f"invalid_recurrence_value:{name}"] += 1
     return values
 
 
@@ -260,6 +262,11 @@ def recurrence_rules(event: dict[str, Any]) -> list[str]:
         if isinstance(item, dict) and item.get("rrule"):
             rules.append(clean_text(item["rrule"]))
     return [rule for rule in rules if rule]
+
+
+def has_recurrence(event: dict[str, Any]) -> bool:
+    return any(isinstance(item, dict) and any(key in item for key in ("rrule", "rdate", "exdate"))
+               for item in event.get("recurrence", []))
 
 
 def normalize_rrule_for_dtstart(rule: str, dtstart: datetime) -> str:
@@ -318,9 +325,16 @@ def expand_recurring_event(
         skipped["recurring_invalid_duration"] += 1
         return [], skipped
 
-    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE")}
-    rdates = parse_recurrence_values(event, "RDATE")
+    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE", skipped)}
+    rdates = parse_recurrence_values(event, "RDATE", skipped)
+    uncertain_dates = bool(skipped)
     occurrence_starts: list[datetime] = []
+    if any(isinstance(item, dict) and "rrule" in item and not clean_text(item["rrule"])
+           for item in event.get("recurrence", [])):
+        skipped["empty_recurrence_rule"] += 1
+        uncertain_dates = True
+    if not recurrence_rules(event) and in_export_window(start_dt, window_start, window_end):
+        occurrence_starts.append(start_dt)
     bounded_start, bounded_end = rrule_window_bounds(start_dt, window_start, window_end)
     for rule in recurrence_rules(event):
         try:
@@ -328,6 +342,9 @@ def expand_recurring_event(
             occurrence_starts.extend(rule_set.between(bounded_start, bounded_end, inc=True))
         except (ValueError, TypeError) as exc:
             skipped[f"rrule_parse_error:{type(exc).__name__}"] += 1
+            uncertain_dates = True
+    if uncertain_dates and in_export_window(start_dt, window_start, window_end):
+        occurrence_starts.append(start_dt)
     occurrence_starts.extend(value for value in rdates if in_export_window(value, window_start, window_end))
 
     expanded: list[dict[str, Any]] = []
@@ -341,7 +358,7 @@ def expand_recurring_event(
             continue
         seen_occurrences.add(occurrence_key)
         key = recurrence_key(uid, occurrence_start)
-        conflict = key in (conflicting_keys or set())
+        conflict = uncertain_dates or event.get("recurrence_revision_conflict") is True or key in (conflicting_keys or set())
         # Conflicting revisions cannot establish release of the original interval,
         # even when a replacement has the same DTSTART or EXDATE is also present.
         if not conflict:
@@ -450,9 +467,16 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
             if not start_dt:
                 skipped["missing_parseable_start"] += 1
             else:
-                if event_in_window(current, start_dt) or recurrence_rules(current):
+                end_dt = parse_ics_datetime(current.get("end_raw", ""), current.get("end_params"))
+                if (clean_text(current.get("status")).upper() != "CANCELLED"
+                        and (end_dt is None or recurrence_key(uid, end_dt)[1] <= recurrence_key(uid, start_dt)[1])):
+                    # Unknown geometry is not ordinary outside-window evidence.
+                    # DURATION-only and implicit-end semantics need separate validation.
+                    skipped["invalid_active_event_bounds"] += 1
+                    current["recurrence_revision_conflict"] = True
+                if event_in_window(current, start_dt) or has_recurrence(current):
                     parsed_events.append(current)
-                else:
+                elif not current.get("recurrence_revision_conflict"):
                     skipped["outside_export_window"] += 1
             current = None
             continue
@@ -508,13 +532,13 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     for event in parsed_events:
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
         uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
-        if event_start and not recurrence_rules(event):
+        if event_start and not has_recurrence(event):
             duplicate_keys.add(recurrence_key(uid, event_start))
 
     normalized_events = []
     for index, event in enumerate(parsed_events, start=1):
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
-        has_rrule = bool(recurrence_rules(event))
+        has_rrule = has_recurrence(event)
         has_override = bool(event.get("recurrence_id"))
         if has_override:
             original_start = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
