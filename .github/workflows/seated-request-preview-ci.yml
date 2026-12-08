@@ -5,6 +5,8 @@ on:
       - 'scripts/*public_seated_request*.py'
       - 'scripts/public_registration_closures.py'
       - 'tests/test_public_seated_request*.py'
+      - 'tests/seated_request_visibility.test.mjs'
+      - 'docs/assets/resolved-selector-availability.js'
       - '.github/workflows/seated-request-preview-ci.yml'
 permissions:
   contents: read
@@ -18,3 +20,6 @@ jobs:
           python-version: '3.12'
       - name: Test isolated request projection and feed merge
         run: python -B -m unittest tests.test_public_seated_request_envelope tests.test_public_seated_request_projection tests.test_public_seated_request_feed
+
+      - name: Test request-only visibility and expiry
+        run: node --test tests/seated_request_visibility.test.mjs
