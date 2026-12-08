@@ -38,10 +38,14 @@ def request_envelope(payload, now):
         start, end = ts(r["start_at"]), ts(r["end_at"])
         used_start, used_end = ts(r["consumption_start_at"]), ts(r["consumption_end_at"])
         count = row.get("active_registration_count")
+        legacy_course = row.get("external_course_id")
+        approved_public_course = row.get("public_request_course_id")
+        canonical_course = approved_public_course if approved_public_course is not None else legacy_course
         if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier, flags=re.I)
             or identifier.lower() in seen or identifier != row.get("canonical_session_id")
             or not isinstance(r["course_id"], str) or not re.fullmatch(r"[0-9]+",r["course_id"])
-            or row.get("external_course_id") != r["course_id"]
+            or canonical_course != r["course_id"]
+            or legacy_course not in (None, "", canonical_course)
             or not start or not end or start != ts(row.get("start_at")) or end != ts(row.get("end_at")) or end <= start
             or not used_start or not used_end or used_start > start or used_end < end
             or used_start != ts(row.get("consumption_start_at")) or used_end != ts(row.get("consumption_end_at"))
@@ -59,4 +63,3 @@ def request_envelope(payload, now):
         if start > now:
             records.append(r.copy())
     return {"observedAt":payload["generated_at"],"records":records}
-
