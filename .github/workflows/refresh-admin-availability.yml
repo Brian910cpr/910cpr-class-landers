@@ -9,6 +9,7 @@ on:
         default: false
   schedule:
     # Leave a full extra refresh opportunity inside the 15-minute public lease.
+    # Rebuild from current sources on a guarded recovery push as well.
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
   push:
     branches:
