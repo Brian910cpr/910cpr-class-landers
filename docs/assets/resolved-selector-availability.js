@@ -364,6 +364,13 @@
       startTimes: (day.startTimes || []).map(slot => ({...slot,
         courses: (slot.courses || []).filter(course => {
           if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
+          // Explicit request proof is never eligible via the generic seated/preview bypass.
+          if (Object.hasOwn(course, 'seatedRequestProof') || Object.hasOwn(course, 'requestProofValidUntil')) {
+            return registrationAction(course, {
+              pagePath:options.pagePath, date:day.date, startTime:slot.startTime,
+              scheduleView:options.scheduleView, scheduleViewClock, instant,
+            }, {}).mode === 'schedule-email-request';
+          }
           if (!cap && !options.skillsContextVerified) return true;
           const mode = registrationAction(course, {
             pagePath:options.pagePath, familyContext:options.familyContext,
