@@ -115,6 +115,38 @@ class CanonicalOperationalHttpContractTests(unittest.TestCase):
         corrupted = dict(catalog, **{"252737": dict(catalog["252737"], course_key="different")})
         self.assertIsNone(bind_commitment({}, raw[0], [owner], corrupted)["course_id"])
 
+    def test_exact_acls_renewal_key_preserves_occupancy_without_admitting_route(self):
+        import json
+        from scripts.canonical_operational_probe import bind_commitment
+        root = Path(__file__).resolve().parents[1]
+        catalog = {str(row["course_id"]): row for row in json.loads(
+            (root / "data/config/course_catalog.json").read_text(encoding="utf-8"))["courses"]}
+        instructor = {"person_id": "synthetic", "display_name": "Synthetic",
+                      "external_ids": {"instructor_id": "42"}}
+        base = {"course_key": "aha-acls-provider-renewal", "session_status": "scheduled",
+                "operational_commitment_state": "attested_active", "visibility": "private",
+                "start_at": "2030-09-14T15:00:00Z", "end_at": "2030-09-14T19:00:00Z",
+                "consumption_end_at": "2030-09-14T19:30:00Z",
+                "catalog_course_id": None, "external_course_id": None,
+                "lead_instructor_id": "synthetic", "lead_instructor_identity":
+                    {"status": "verified", "catalog_external_id": "42"}}
+        corrupt = dict(catalog, **{"209818": dict(catalog["209818"], course_key="wrong")})
+        for changes, current, expected in [
+            ({}, catalog, "209818"),
+            ({"catalog_course_id": "209818", "external_course_id": "209818"}, catalog, "209818"),
+            ({"catalog_course_id": "209806"}, catalog, None),
+            ({"external_course_id": "209806"}, catalog, None),
+            ({"external_course_id": "unknown"}, catalog, None),
+            ({}, corrupt, None),
+            ({"course_key": "similar-title-only"}, catalog, None),
+        ]:
+            with self.subTest(changes=changes, expected=expected):
+                result = bind_commitment({}, dict(base, **changes), [instructor], current)
+                self.assertEqual(expected, result["course_id"])
+                self.assertEqual("paid" if expected else "hold", result["kind"])
+                self.assertEqual("2030-09-14T19:30:00+00:00", result["end"].isoformat())
+                self.assertFalse(result["public_direct_booking"])
+
     def test_intake_label_uses_joined_shipyard_venue_with_no_room_or_route_claim(self):
         import json
         import subprocess

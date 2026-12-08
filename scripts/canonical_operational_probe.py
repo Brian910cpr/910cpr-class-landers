@@ -20,6 +20,14 @@ HISTORICAL_COURSE_KEYS = {
 def course_binding(raw, catalog):
     joined = str(raw.get("catalog_course_id") or "")
     alias = str(raw.get("external_course_id") or "")
+    # Exact canonical identity, not a title match or an enrollment route.
+    if raw.get("course_key") == "aha-acls-provider-renewal":
+        cid, expected_key = "209818", "aha_acls_provider_renewal"
+        metadata = catalog.get(cid, {})
+        if (metadata.get("course_key") != expected_key
+                or any(value and value != cid for value in (joined, alias))):
+            return None, "canonical_key_conflict"
+        return cid, "verified_canonical_course_key"
     historical = HISTORICAL_COURSE_KEYS.get(raw.get("course_key"))
     if historical:
         cid, expected_key = historical
