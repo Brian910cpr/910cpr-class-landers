@@ -13,7 +13,7 @@ def fixture():
         "consumption_end_at":"2031-01-02T20:30:00Z",
         "location_id":"fixture-location", "lead_instructor_name":"Fixture Instructor",
     }
-    row = dict(base, registration_backend="landerware", visibility="public",
+    row = dict(base, external_course_id="123", registration_backend="landerware", visibility="public",
                registration_status="open", session_status="scheduled",
                workspace_projection_status="current", count_available=True,
                demand_basis="canonical_active_registrations", active_registration_count=1)
@@ -51,3 +51,17 @@ class SeatedRequestEnvelopeTests(TestCase):
                 payload=fixture()
                 payload["sessions"][0]["seated_request"].update(patch)
                 self.assertIsNone(request_envelope(payload,self.now))
+
+    def test_case_variant_duplicate_identity_fails_closed(self):
+        payload = fixture()
+        other = deepcopy(payload["sessions"][0])
+        other["canonical_session_id"] = other["seated_request"]["canonical_session_id"] = other["canonical_session_id"].upper()
+        payload["sessions"].append(other)
+        self.assertIsNone(request_envelope(payload, self.now))
+
+    def test_course_identity_requires_exact_outer_evidence(self):
+        for course in (None, "", "456"):
+            with self.subTest(course=course):
+                payload = fixture()
+                payload["sessions"][0]["external_course_id"] = course
+                self.assertIsNone(request_envelope(payload, self.now))

@@ -1,0 +1,20 @@
+name: Seated request preview CI
+on:
+  pull_request:
+    paths:
+      - 'scripts/*public_seated_request*.py'
+      - 'scripts/public_registration_closures.py'
+      - 'tests/test_public_seated_request*.py'
+      - '.github/workflows/seated-request-preview-ci.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test isolated request projection and feed merge
+        run: python -B -m unittest tests.test_public_seated_request_envelope tests.test_public_seated_request_projection tests.test_public_seated_request_feed

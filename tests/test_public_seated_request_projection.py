@@ -2,7 +2,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from unittest import TestCase
 from scripts.public_seated_request_projection import project_seated_requests
-from test_public_seated_request_envelope import fixture
+from tests.test_public_seated_request_envelope import fixture
 
 
 class RequestProjectionTests(TestCase):

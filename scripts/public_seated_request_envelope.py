@@ -39,9 +39,9 @@ def request_envelope(payload, now):
         used_start, used_end = ts(r["consumption_start_at"]), ts(r["consumption_end_at"])
         count = row.get("active_registration_count")
         if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier, flags=re.I)
-            or identifier in seen or identifier != row.get("canonical_session_id")
+            or identifier.lower() in seen or identifier != row.get("canonical_session_id")
             or not isinstance(r["course_id"], str) or not re.fullmatch(r"[0-9]+",r["course_id"])
-            or (row.get("external_course_id") not in (None, "", r["course_id"]))
+            or row.get("external_course_id") != r["course_id"]
             or not start or not end or start != ts(row.get("start_at")) or end != ts(row.get("end_at")) or end <= start
             or not used_start or not used_end or used_start > start or used_end < end
             or used_start != ts(row.get("consumption_start_at")) or used_end != ts(row.get("consumption_end_at"))
@@ -55,7 +55,7 @@ def request_envelope(payload, now):
             or row.get("registration_status") != "open" or row.get("registration_backend") != "landerware"
             or row.get("session_status") not in ("scheduled", "active")):
             return None
-        seen.add(identifier)
+        seen.add(identifier.lower())
         if start > now:
             records.append(r.copy())
     return {"observedAt":payload["generated_at"],"records":records}
