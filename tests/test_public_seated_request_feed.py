@@ -44,3 +44,10 @@ class SeatedRequestFeedTest(TestCase):
         self.assertIsNone(self.apply(self.baseline(),None))
         payload=fixture();payload["generated_at"]="2031-01-02T17:28:00Z"
         self.assertIsNone(self.apply(self.baseline(),[],payload))
+
+    def test_fresh_demand_does_not_republish_expired_baseline(self):
+        for expiry in ("2031-01-02T17:29:59Z", "2031-01-02T17:30:00Z"):
+            with self.subTest(expiry=expiry):
+                baseline = self.baseline()
+                baseline["validUntil"] = expiry
+                self.assertIsNone(self.apply(baseline, []))
