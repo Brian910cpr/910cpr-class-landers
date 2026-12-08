@@ -370,6 +370,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     active_override_keys: set[tuple[str, str]] = set()
     active_revision_signatures: dict[tuple[str, str], set[str]] = {}
     ambiguous_series: set[str] = set()
+    invalid_active_override_keys: set[tuple[str, str]] = set()
     source_id = source_key(source)
     calendar_id = calendar_id_from_source(source)
     stype = source_type(source)
@@ -407,8 +408,18 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
                 if clean_text(current.get("status")).upper() == "CANCELLED":
                     current = None
                     continue
-            elif recurrence_id and clean_text(uid) and (current.get("start") or clean_text(current.get("status")).upper() == "CANCELLED"):
+            elif recurrence_id and clean_text(uid):
                 key = recurrence_key(uid, recurrence_id)
+                if clean_text(current.get("status")).upper() != "CANCELLED":
+                    replacement_start = parse_ics_datetime(current.get("start_raw", ""), current.get("start_params"))
+                    replacement_end = parse_ics_datetime(current.get("end_raw", ""), current.get("end_params"))
+                    # Malformed active revisions cannot establish release or availability.
+                    if (replacement_start is None or replacement_end is None
+                            or recurrence_key(uid, replacement_end)[1] <= recurrence_key(uid, replacement_start)[1]):
+                        invalid_active_override_keys.add(key)
+                        skipped["invalid_active_recurrence_bounds"] += 1
+                        current = None
+                        continue
                 override_keys.add(key)
                 if clean_text(current.get("status")).upper() == "CANCELLED":
                     # A recurrence tombstone suppresses the master occurrence,
@@ -488,7 +499,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         current["read_only_snapshot"] = True
 
     dual_active_conflicts = {key for key, signatures in active_revision_signatures.items() if len(signatures) > 1}
-    conflicting_keys = (cancelled_override_keys & active_override_keys) | dual_active_conflicts
+    conflicting_keys = (cancelled_override_keys & active_override_keys) | dual_active_conflicts | invalid_active_override_keys
     if conflicting_keys:
         skipped["conflicting_recurrence_revisions"] += len(conflicting_keys)
     duplicate_keys: set[tuple[str, str]] = set()

@@ -509,6 +509,48 @@ END:VEVENT
         self.assertFalse(any(r.get("generated_from_rrule") and
                              r["start"] == "2026-11-02T14:00:00+00:00" for r in rows))
 
+
+    def test_invalid_active_replacement_cannot_release_original(self):
+        master = "BEGIN:VEVENT\nUID:series\nDTSTART:20261102T140000Z\nDTEND:20261102T170000Z\nRRULE:FREQ=DAILY;COUNT=2\n%sEND:VEVENT\n"
+        override = "BEGIN:VEVENT\nUID:series\nRECURRENCE-ID:20261102T140000Z\n%sEND:VEVENT\n"
+        independent = "BEGIN:VEVENT\nUID:independent\nDTSTART:20261102T200000Z\nDTEND:20261102T210000Z\nEND:VEVENT\n"
+        valid = "DTSTART:20261102T140000Z\nDTEND:20261102T143000Z\n"
+        invalid = (
+            "DTEND:20261102T143000Z\n",
+            "DTSTART:not-a-date\nDTEND:20261102T143000Z\n",
+            "DTSTART:20261102T140000Z\n",
+            "DTSTART:20261102T140000Z\nDTEND:not-a-date\n",
+            "DTSTART:20261102T140000Z\nDTEND:20261102T130000Z\n",
+            "DTSTART:20261102T140000Z\nDTEND:20261102T140000Z\n",
+        )
+        for mode in ("inverse_blocking", "explicit_availability"):
+            for bounds in invalid:
+                for companion in ("", override % valid, override % "STATUS:CANCELLED\n"):
+                    for exclusion in ("", "EXDATE:20261102T140000Z\n"):
+                        with self.subTest(mode=mode, bounds=bounds, companion=companion, exclusion=exclusion):
+                            rows, skipped = exporter.parse_ics_events(
+                                "BEGIN:VCALENDAR\n" + (master % exclusion) + companion
+                                + (override % bounds) + independent + "END:VCALENDAR\n",
+                                {"calendar_source_key": "fixture", "mode": mode},
+                                datetime(2026, 11, 2), datetime(2026, 11, 4))
+                            self.assertEqual(1, skipped["invalid_active_recurrence_bounds"])
+                            original = [r for r in rows if r.get("generated_from_rrule")
+                                        and r["start"] == "2026-11-02T14:00:00+00:00"]
+                            self.assertEqual(1, len(original))
+                            self.assertEqual("2026-11-02T17:00:00+00:00", original[0]["end"])
+                            self.assertTrue(original[0]["recurrence_revision_conflict"])
+                            self.assertEqual(1, len([r for r in rows if r["event_id"] == "independent"]))
+                            other = [r for r in rows if r.get("generated_from_rrule")
+                                     and r["start"] == "2026-11-03T14:00:00+00:00"]
+                            self.assertEqual(1, len(other))
+                            self.assertFalse(other[0].get("recurrence_revision_conflict", False))
+        rows, skipped = exporter.parse_ics_events(
+            "BEGIN:VCALENDAR\n" + (master % "") + (override % valid) + "END:VCALENDAR\n",
+            {"calendar_source_key": "fixture", "mode": "inverse_blocking"},
+            datetime(2026, 11, 2), datetime(2026, 11, 4))
+        self.assertNotIn("invalid_active_recurrence_bounds", skipped)
+        self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
+
 if __name__ == "__main__":
     unittest.main()
 
