@@ -1,0 +1,46 @@
+from copy import deepcopy
+from datetime import datetime, timezone
+from unittest import TestCase
+from scripts.public_seated_request_feed import add_seated_requests
+from test_public_seated_request_envelope import fixture
+
+
+class SeatedRequestFeedTest(TestCase):
+    now = datetime(2031,1,2,17,30,tzinfo=timezone.utc)
+    page = "/bls.html"
+    course = {"123":{"page":page,"family":"BLS","name":"Synthetic BLS"}}
+    venue = {"fixture-location":"Wilmington; Shipyard Blvd"}
+
+    def baseline(self):
+        paid = {"courseId":"321","date":"2031-01-02","startTime":"15:45","durationMinutes":60,
+                "availabilityBlockId":"seated:555","location":"Wilmington; Shipyard Blvd",
+                "registrationUrl":"https://example.test/register"}
+        return {"publicPage":"docs"+self.page,"generatedAt":"2031-01-02T17:25:00Z","validUntil":"2031-01-02T17:35:00Z",
+                "dates":[{"date":paid["date"],"startTimes":[{"startTime":paid["startTime"],"courses":[paid]}]}],
+                "offers":[paid],"liveAvailabilityGuard":{"enabled":True,"renderedDates":[paid["date"]],
+                                                           "sourceBlocksUsed":[paid["availabilityBlockId"]]}}
+
+    def apply(self, base, closures, demand=None):
+        return add_seated_requests(base,fixture() if demand is None else demand,self.now,self.page,self.course,self.venue,closures)
+
+    def test_adds_request_without_disturbing_paid_path_or_expiry(self):
+        base=self.baseline()
+        saved=deepcopy(base)
+        out=self.apply(base,[])
+        offers=out["dates"][0]["startTimes"]
+        self.assertEqual([s["startTime"] for s in offers],["13:00","15:45"])
+        self.assertNotIn("registrationUrl",offers[0]["courses"][0])
+        self.assertEqual(offers[1]["courses"][0]["registrationUrl"],saved["offers"][0]["registrationUrl"])
+        self.assertEqual(out["validUntil"],"2031-01-02T17:35:00+00:00")
+        self.assertEqual(base,saved)
+
+    def test_setup_closure_excludes_request_not_unrelated_paid(self):
+        base=self.baseline()
+        out=self.apply(base,[{"startsAt":"2031-01-02T17:51:00Z","endsAt":"2031-01-02T17:55:00Z","reason":"private note"}])
+        self.assertEqual([s["startTime"] for s in out["dates"][0]["startTimes"]],["15:45"])
+        self.assertNotIn("reason",out["registrationClosures"][0])
+
+    def test_refuses_wrong_generation_or_unknown_closure(self):
+        self.assertIsNone(self.apply(self.baseline(),None))
+        payload=fixture();payload["generated_at"]="2031-01-02T17:28:00Z"
+        self.assertIsNone(self.apply(self.baseline(),[],payload))
