@@ -1,7 +1,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 from unittest import TestCase
-from scripts.public_seated_request_feed import add_seated_requests
+from scripts.public_seated_request_feed import add_seated_requests, same_run_binding
 from tests.test_public_seated_request_envelope import fixture
 
 
@@ -51,3 +51,23 @@ class SeatedRequestFeedTest(TestCase):
                 baseline = self.baseline()
                 baseline["validUntil"] = expiry
                 self.assertIsNone(self.apply(baseline, []))
+
+    def test_private_job_can_bind_two_real_source_clocks(self):
+        base, payload = self.baseline(), fixture()
+        base["generatedAt"] = "2031-01-02T17:27:00Z"
+        base["validUntil"] = "2031-01-02T17:42:00Z"
+        def apply(binding):
+            return add_seated_requests(base, payload, self.now, self.page, self.course, self.venue, [], binding=binding)
+
+        self.assertIsNone(apply(None))
+        binding = same_run_binding(base, payload, self.page, [])
+        merged = apply(binding)
+        self.assertEqual(merged["validUntil"], "2031-01-02T17:40:00+00:00")
+        self.assertIn("13:00", [r["startTime"] for r in merged["dates"][0]["startTimes"]])
+        self.assertIsNone(apply("é" * 64))
+        self.assertIsNone(apply("0" * 64))
+        changed_closure = [{"startsAt": "2031-01-03T18:21:00Z", "endsAt": "2031-01-03T19:00:00Z"}]
+        self.assertIsNone(add_seated_requests(base, payload, self.now, self.page, self.course, self.venue,
+                                            changed_closure, binding=binding))
+        base["generatedAt"] = "2031-01-02T17:24:00Z"
+        self.assertIsNone(apply(same_run_binding(base, payload, self.page, [])))
