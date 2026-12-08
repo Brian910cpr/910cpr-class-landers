@@ -299,6 +299,7 @@ def expand_recurring_event(
     window_end: datetime,
     duplicate_keys: set[tuple[str, str]],
     override_keys: set[tuple[str, str]],
+    conflicting_keys: set[tuple[str, str]] | None = None,
 ) -> tuple[list[dict[str, Any]], Counter]:
     skipped = Counter()
     start_raw = clean_text(event.get("start_raw"))
@@ -338,17 +339,24 @@ def expand_recurring_event(
             continue
         seen_occurrences.add(occurrence_key)
         key = recurrence_key(uid, occurrence_start)
-        if comparable_start in exclusions:
-            skipped["excluded_by_exdate"] += 1
-            continue
-        if key in override_keys:
-            skipped["suppressed_by_recurrence_override"] += 1
-            continue
-        if key in duplicate_keys:
-            skipped["duplicate_explicit_event_same_uid_start"] += 1
-            continue
+        conflict = key in (conflicting_keys or set())
+        # Conflicting revisions cannot establish release of the original interval,
+        # even when a replacement has the same DTSTART or EXDATE is also present.
+        if not conflict:
+            if comparable_start in exclusions:
+                skipped["excluded_by_exdate"] += 1
+                continue
+            if key in override_keys:
+                skipped["suppressed_by_recurrence_override"] += 1
+                continue
+            if key in duplicate_keys:
+                skipped["duplicate_explicit_event_same_uid_start"] += 1
+                continue
         occurrence_end = occurrence_start + duration
-        expanded.append(clone_event_for_occurrence(event, occurrence_start, occurrence_end, "recurring_expanded_instance"))
+        occurrence = clone_event_for_occurrence(event, occurrence_start, occurrence_end, "recurring_expanded_instance")
+        if conflict:
+            occurrence["recurrence_revision_conflict"] = True
+        expanded.append(occurrence)
     return expanded, skipped
 
 
@@ -481,9 +489,6 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
 
     dual_active_conflicts = {key for key, signatures in active_revision_signatures.items() if len(signatures) > 1}
     conflicting_keys = (cancelled_override_keys & active_override_keys) | dual_active_conflicts
-    # With conflicting active replacements, neither can prove that the master
-    # interval was released. Preserve the original occurrence too.
-    override_keys.difference_update(dual_active_conflicts)
     if conflicting_keys:
         skipped["conflicting_recurrence_revisions"] += len(conflicting_keys)
     duplicate_keys: set[tuple[str, str]] = set()
@@ -526,12 +531,10 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         event.setdefault("creator", UNKNOWN)
         event.setdefault("organizer", event.get("organizer", UNKNOWN))
         if has_rrule:
-            expanded, recurring_skipped = expand_recurring_event(event, window_start, window_end, duplicate_keys, override_keys)
+            expanded, recurring_skipped = expand_recurring_event(
+                event, window_start, window_end, duplicate_keys, override_keys, conflicting_keys
+            )
             skipped.update(recurring_skipped)
-            for occurrence in expanded:
-                occurrence_start = datetime.fromisoformat(occurrence["start"])
-                if recurrence_key(uid, occurrence_start) in dual_active_conflicts:
-                    occurrence["recurrence_revision_conflict"] = True
             normalized_events.extend(expanded)
         else:
             normalized_events.append(event)

@@ -450,6 +450,65 @@ END:VEVENT
                 self.assertTrue(all(r.get("recurrence_revision_conflict") for r in rows))
 
 
+
+    def test_conflicting_revisions_cannot_suppress_original_by_start_or_exdate(self):
+        master = """BEGIN:VEVENT
+UID:series
+DTSTART:20261102T140000Z
+DTEND:20261102T170000Z
+RRULE:FREQ=DAILY;COUNT=2
+%sEND:VEVENT
+"""
+        short = """BEGIN:VEVENT
+UID:series
+RECURRENCE-ID:20261102T140000Z
+DTSTART:20261102T140000Z
+DTEND:20261102T143000Z
+END:VEVENT
+"""
+        moved = short.replace("DTSTART:20261102T140000Z", "DTSTART:20261102T180000Z").replace("DTEND:20261102T143000Z", "DTEND:20261102T190000Z")
+        tombstone = """BEGIN:VEVENT
+UID:series
+RECURRENCE-ID:20261102T140000Z
+STATUS:CANCELLED
+END:VEVENT
+"""
+        independent = """BEGIN:VEVENT
+UID:independent
+DTSTART:20261102T200000Z
+DTEND:20261102T210000Z
+END:VEVENT
+"""
+        for mode in ("inverse_blocking", "explicit_availability"):
+            for second in (moved, tombstone):
+                for exclusion in ("", "EXDATE:20261102T140000Z\n"):
+                    for revisions in (short + second, second + short):
+                        with self.subTest(mode=mode, second=second, exclusion=exclusion, revisions=revisions):
+                            rows, skipped = exporter.parse_ics_events(
+                                "BEGIN:VCALENDAR\n" + (master % exclusion) + revisions + independent + "END:VCALENDAR\n",
+                                {"calendar_source_key": "fixture", "mode": mode},
+                                datetime(2026, 11, 2), datetime(2026, 11, 4))
+                            self.assertEqual(1, skipped["conflicting_recurrence_revisions"])
+                            original = [r for r in rows if r.get("generated_from_rrule")
+                                        and r["start"] == "2026-11-02T14:00:00+00:00"]
+                            self.assertEqual(1, len(original))
+                            self.assertEqual("2026-11-02T17:00:00+00:00", original[0]["end"])
+                            self.assertTrue(original[0]["recurrence_revision_conflict"])
+                            other = [r for r in rows if r.get("generated_from_rrule")
+                                     and r["start"] == "2026-11-03T14:00:00+00:00"]
+                            self.assertEqual(1, len(other))
+                            self.assertFalse(other[0].get("recurrence_revision_conflict", False))
+                            self.assertEqual(1, len([r for r in rows if r["event_id"] == "independent"]))
+        # A clean single replacement continues to suppress only its own master.
+        rows, skipped = exporter.parse_ics_events(
+            "BEGIN:VCALENDAR\n" + (master % "") + short + independent + "END:VCALENDAR\n",
+            {"calendar_source_key": "fixture", "mode": "inverse_blocking"},
+            datetime(2026, 11, 2), datetime(2026, 11, 4))
+        self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
+        self.assertNotIn("conflicting_recurrence_revisions", skipped)
+        self.assertFalse(any(r.get("generated_from_rrule") and
+                             r["start"] == "2026-11-02T14:00:00+00:00" for r in rows))
+
 if __name__ == "__main__":
     unittest.main()
 

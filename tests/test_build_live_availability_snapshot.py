@@ -112,15 +112,17 @@ END:VCALENDAR
             ics, source, datetime(2026, 7, 1), datetime(2026, 7, 3)
         )
         self.assertEqual(1, skipped["conflicting_recurrence_revisions"])
-        self.assertEqual(2, len(events))
-        self.assertTrue(events[1]["recurrence_revision_conflict"])
+        self.assertEqual(3, len(events))
+        affected = [e for e in events if e.get("recurrence_revision_conflict")]
+        self.assertEqual(2, len(affected))
+        self.assertTrue(any(e.get("generated_from_rrule") for e in affected))
         blocks, _, _ = snapshot.build_snapshot(
             {"calendar_sources": [source]}, {}, {"courses": []},
             {"events_by_source": {"fixture": events}},
         )
         day = [block for block in blocks if block["date"] == "2026-07-02"]
-        self.assertEqual(1, len(day))
-        self.assertEqual("blocked", day[0]["availability_status"])
+        self.assertEqual(2, len(day))
+        self.assertTrue(all(b["availability_status"] == "blocked" for b in day))
 
     def test_missing_local_snapshot_creates_placeholder_blocked_source(self) -> None:
         calendar_payload = {
