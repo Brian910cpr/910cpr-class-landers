@@ -39,6 +39,22 @@ class LayeredAdapterTests(unittest.TestCase):
         return {c['start'].astimezone(self.at('00:00').tzinfo).strftime('%H:%M')
                 for c in report['accepted'] if c['course']==cid}
 
+    def test_verified_qualification_is_scoped_to_complete_instructor_window(self):
+        windows = [
+            dict(self.window, instructor_name='Synthetic Instructor', person_id='synthetic',
+                 source_availability_window='qualified', span=(self.at('08:00'), self.at('10:00'))),
+            dict(self.window, instructor_name='Synthetic Instructor', person_id='synthetic',
+                 source_availability_window='not-qualified', span=(self.at('09:30'), self.at('13:00'))),
+        ]
+        report = build_shadow(windows, [], self.courses, self.policy, self.resources,
+            self.at('00:00', 1), lambda w: w['span'],
+            lambda w, c: w['source_availability_window'] == 'qualified' and c['course_id'] == '210549',
+            verified_demand_only=True)
+        self.assertEqual(self.starts(report), {'08:00', '08:30', '09:00'})
+        self.assertTrue(any(c['course'] == '210549' and
+            'instructor_not_qualified' in c['reasons'] for c in report['rejected']))
+        self.assertFalse(any(c['course'] != '210549' for c in report['accepted']))
+
     def test_verified_gravity_uses_instruction_date_not_physical_bounds(self):
         from scripts.layered_scheduling_engine import run
         from zoneinfo import ZoneInfo

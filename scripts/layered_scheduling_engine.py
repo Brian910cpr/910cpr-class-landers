@@ -411,7 +411,20 @@ def run(fixture):
         if (c["mode"] == "barnacle" and meta["kind"] == "skills"
                 and meta["duration_minutes"] > policy.get("short_skills_edge_max_minutes", 60)):
             reasons.append("short_skills_duration_exceeds_limit")
-        if not instructor_course_eligible(fixture, c["instructor"], c["course"], bool(layered_windows)):
+        window_capabilities = fixture.get("window_capabilities")
+        if layered_windows and window_capabilities is not None:
+            # One and the same declared instructor window must support the
+            # complete interval AND the course. Do not union qualifications
+            # across different dates or disjoint/overlapping windows.
+            eligible = any(w["instructor"] == c["instructor"]
+                           and w["location"] == c["location"]
+                           and stamp(w["start"]) <= c["start"]
+                           and c["end"] <= stamp(w["end"])
+                           and c["course"] in window_capabilities.get(w["instructor_source_id"], ())
+                           for w in layered_windows)
+        else:
+            eligible = instructor_course_eligible(fixture, c["instructor"], c["course"], bool(layered_windows))
+        if not eligible:
             reasons.append("instructor_not_qualified")
         if c["location"] not in meta.get("locations", [c["location"]]):
             reasons.append("course_location_not_allowed")

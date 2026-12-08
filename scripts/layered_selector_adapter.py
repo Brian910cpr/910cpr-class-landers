@@ -5,7 +5,7 @@ Room hours come from the owner's explicit policy; occupancy always wins.
 """
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from scripts.layered_scheduling_engine import MissingDirectionalTravel, run
+from scripts.layered_scheduling_engine import MissingDirectionalTravel, instructor_course_eligible, run
 
 ZONE = ZoneInfo("America/New_York")
 
@@ -94,6 +94,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             provider=course.get("provider") or course.get("brand"), locations=[primary])
     origins = {}
     brian_names = set()
+    if verified_demand_only:
+        fixture['window_capabilities'] = {}
     for index, window in enumerate(windows):
         if str(window.get("location_name") or "").casefold().strip() not in venue_aliases:
             raise ValueError("instructor window has no known Shipyard venue assignment")
@@ -121,6 +123,12 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             fixture["policy"]["instructor_family_eligibility"][instructor] = dict(
                 mode="all_except_families", excluded_families=policy["brian_excluded_families"],
                 all_skills=True)
+            # The owner's explicit family rule belongs to this identified window.
+            if verified_demand_only:
+                eligible = {cid for cid in fixture["courses"]
+                            if instructor_course_eligible(fixture, instructor, cid, True)}
+        if verified_demand_only:
+            fixture["window_capabilities"][wid] = sorted(eligible)
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
     source_keys = set()
