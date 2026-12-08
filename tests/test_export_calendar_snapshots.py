@@ -38,6 +38,51 @@ END:VCALENDAR
         rows, _ = exporter.parse_ics_events(ics, {**source, "mode":"explicit_availability"}, window_start, window_end)
         self.assertEqual([r["event_id"] for r in rows], ["future"])
 
+    def test_recurring_inverse_carry_in_and_exact_end_boundary(self):
+        for properties in (
+            "RRULE:FREQ=DAILY;COUNT=2",
+            "RDATE:20261202T090000",
+        ):
+            for poll, inverse_count in (("2026-12-01T15:00:00+00:00", 2),
+                                        ("2026-12-01T17:00:00+00:00", 1)):
+                for mode in ("inverse_blocking", "explicit_availability"):
+                    with self.subTest(properties=properties, poll=poll, mode=mode):
+                        ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:HARD\n"
+                               "DTSTART:20261201T090000\nDTEND:20261201T120000\n"
+                               + properties + "\nEND:VEVENT\nEND:VCALENDAR\n")
+                        rows, skipped = exporter.parse_ics_events(
+                            ics, {"calendar_source_key": "fixture", "mode": mode},
+                            datetime.fromisoformat(poll), datetime.fromisoformat("2026-12-03T00:00:00+00:00"))
+                        self.assertEqual(inverse_count if mode == "inverse_blocking" else 1, len(rows))
+                        if len(rows) == 2:
+                            self.assertEqual("2026-12-01T09:00:00", rows[0]["start"])
+                            self.assertEqual("2026-12-01T12:00:00", rows[0]["end"])
+
+    def test_mixed_floating_and_utc_recurrence_dates_share_identity(self):
+        ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:HARD\n"
+               "DTSTART:20261201T090000\nDTEND:20261201T120000\n"
+               "RRULE:FREQ=DAILY;COUNT=3\nRDATE:20261202T140000Z\n"
+               "EXDATE:20261201T140000Z\nEND:VEVENT\nEND:VCALENDAR\n")
+        for mode in ("inverse_blocking", "explicit_availability"):
+            with self.subTest(mode=mode):
+                rows, skipped = exporter.parse_ics_events(
+                    ics, {"calendar_source_key": "fixture", "mode": mode},
+                    datetime.fromisoformat("2026-12-01T00:00:00-05:00"),
+                    datetime.fromisoformat("2026-12-04T00:00:00-05:00"))
+                self.assertEqual(2, len(rows))
+                self.assertEqual(1, skipped["excluded_by_exdate"])
+                self.assertEqual(1, skipped["duplicate_generated_occurrence"])
+
+    def test_mixed_awareness_recurring_bounds_are_uncertain_not_a_crash(self):
+        ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\n"
+               "DTSTART:20261201T090000\nDTEND:20261201T170000Z\n"
+               "RRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT\nEND:VCALENDAR\n")
+        rows, skipped = exporter.parse_ics_events(
+            ics, {"calendar_source_key": "fixture", "mode": "inverse_blocking"},
+            datetime(2026, 12, 1), datetime(2026, 12, 4))
+        self.assertEqual([], rows)
+        self.assertEqual(1, skipped["recurring_mixed_bound_awareness"])
+
     def test_rdate_only_series_and_invalid_recurrence_values(self):
         start = datetime(2026, 7, 1)
         end = datetime(2026, 7, 5)

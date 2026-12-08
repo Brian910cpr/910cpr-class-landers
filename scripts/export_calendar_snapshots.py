@@ -211,18 +211,19 @@ def ics_datetime_to_iso(value: str, params: dict[str, str] | None = None) -> str
 
 
 def comparable_dt(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    # Use the same floating-time interpretation as recurrence_key.
+    aware = value if value.tzinfo is not None else value.replace(tzinfo=LOCAL_TZ)
+    return aware.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def rrule_window_bounds(dtstart: datetime, window_start: datetime, window_end: datetime) -> tuple[datetime, datetime]:
-    if dtstart.tzinfo is None:
-        return comparable_dt(window_start), comparable_dt(window_end)
-    return (
-        window_start.astimezone(dtstart.tzinfo) if window_start.tzinfo else window_start.replace(tzinfo=dtstart.tzinfo),
-        window_end.astimezone(dtstart.tzinfo) if window_end.tzinfo else window_end.replace(tzinfo=dtstart.tzinfo),
-    )
+    def in_master_zone(value: datetime) -> datetime:
+        aware = value if value.tzinfo is not None else value.replace(tzinfo=LOCAL_TZ)
+        if dtstart.tzinfo is None:
+            return aware.astimezone(LOCAL_TZ).replace(tzinfo=None)
+        return aware.astimezone(dtstart.tzinfo)
+
+    return in_master_zone(window_start), in_master_zone(window_end)
 
 
 def in_export_window(start: datetime, window_start: datetime, window_end: datetime) -> bool:
@@ -320,6 +321,9 @@ def expand_recurring_event(
     if not start_dt or not end_dt:
         skipped["recurring_missing_parseable_start_or_end"] += 1
         return [], skipped
+    if (start_dt.tzinfo is None) != (end_dt.tzinfo is None):
+        skipped["recurring_mixed_bound_awareness"] += 1
+        return [], skipped
     duration = end_dt - start_dt
     if duration.total_seconds() <= 0:
         skipped["recurring_invalid_duration"] += 1
@@ -329,13 +333,25 @@ def expand_recurring_event(
     rdates = parse_recurrence_values(event, "RDATE", skipped)
     uncertain_dates = bool(skipped)
     occurrence_starts: list[datetime] = []
+    retain_carry_in = event.get("source_type") == "inverse_google_calendar"
+
+    def relevant(occurrence_start: datetime) -> bool:
+        if in_export_window(occurrence_start, window_start, window_end):
+            return True
+        return (retain_carry_in
+                and comparable_dt(occurrence_start) < comparable_dt(window_start)
+                and comparable_dt(occurrence_start + duration) > comparable_dt(window_start))
     if any(isinstance(item, dict) and "rrule" in item and not clean_text(item["rrule"])
            for item in event.get("recurrence", [])):
         skipped["empty_recurrence_rule"] += 1
         uncertain_dates = True
-    if not recurrence_rules(event) and in_export_window(start_dt, window_start, window_end):
+    if not recurrence_rules(event) and relevant(start_dt):
         occurrence_starts.append(start_dt)
     bounded_start, bounded_end = rrule_window_bounds(start_dt, window_start, window_end)
+    if retain_carry_in:
+        # Look back by the occurrence length plus offset-transition slack;
+        # exact interval overlap below excludes already-ended occurrences.
+        bounded_start -= duration + timedelta(days=1)
     for rule in recurrence_rules(event):
         try:
             rule_set = rrulestr(normalize_rrule_for_dtstart(rule, start_dt), dtstart=start_dt)
@@ -343,14 +359,16 @@ def expand_recurring_event(
         except (ValueError, TypeError) as exc:
             skipped[f"rrule_parse_error:{type(exc).__name__}"] += 1
             uncertain_dates = True
-    if uncertain_dates and in_export_window(start_dt, window_start, window_end):
+    if uncertain_dates and relevant(start_dt):
         occurrence_starts.append(start_dt)
-    occurrence_starts.extend(value for value in rdates if in_export_window(value, window_start, window_end))
+    occurrence_starts.extend(value for value in rdates if relevant(value))
 
     expanded: list[dict[str, Any]] = []
     seen_occurrences: set[str] = set()
     uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
     for occurrence_start in sorted(occurrence_starts, key=comparable_dt):
+        if not relevant(occurrence_start):
+            continue
         comparable_start = comparable_dt(occurrence_start)
         occurrence_key = comparable_start.isoformat()
         if occurrence_key in seen_occurrences:
