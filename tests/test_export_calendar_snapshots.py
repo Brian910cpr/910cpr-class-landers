@@ -367,6 +367,89 @@ END:VCALENDAR
         self.assertEqual(2, skipped["suppressed_by_recurrence_override"])
 
 
+    def test_dual_active_revision_conflict_preserves_master_and_blocks_replacements(self):
+        master = """BEGIN:VEVENT
+UID:synthetic-series
+DTSTART;TZID=America/New_York:20261101T090000
+DTEND;TZID=America/New_York:20261101T100000
+RRULE:FREQ=DAILY;COUNT=2
+END:VEVENT
+"""
+        a = """BEGIN:VEVENT
+UID:synthetic-series
+RECURRENCE-ID:20261102T140000Z
+DTSTART:20261102T150000Z
+DTEND:20261102T160000Z
+TRANSP:TRANSPARENT
+END:VEVENT
+"""
+        b = a.replace("20261102T150000Z", "20261102T170000Z").replace("20261102T160000Z", "20261102T180000Z")
+        independent = """BEGIN:VEVENT
+UID:independent
+DTSTART:20261102T190000Z
+DTEND:20261102T200000Z
+END:VEVENT
+"""
+        for mode in ("inverse_blocking", "explicit_availability"):
+            for revisions in (a+b, b+a, a+b.replace("20261102T170000Z", "20261202T170000Z").replace("20261102T180000Z", "20261202T180000Z")):
+                with self.subTest(mode=mode, revisions=revisions):
+                    rows, skipped = exporter.parse_ics_events(
+                        "BEGIN:VCALENDAR\n"+master+revisions+independent+"END:VCALENDAR\n",
+                        {"calendar_source_key":"fixture", "mode":mode},
+                        datetime(2026,11,1), datetime(2026,11,4))
+                    self.assertEqual(1, skipped["conflicting_recurrence_revisions"])
+                    affected = [r for r in rows if r.get("recurrence_revision_conflict")]
+                    self.assertIn("2026-11-02T09:00:00-05:00", [r["start"] for r in affected])
+                    self.assertIn("2026-11-02T15:00:00+00:00", [r["start"] for r in affected])
+                    self.assertEqual(1, len([r for r in rows if r["event_id"] == "independent" and not r.get("recurrence_revision_conflict")]))
+                    from scripts import build_live_availability_snapshot as availability
+                    for event in affected:
+                        block = availability.normalize_event_block({"calendar_source_key":"fixture","mode":mode}, event, None, {})
+                        self.assertIsNotNone(block)
+                        self.assertEqual("blocked", block["availability_status"])
+
+    def test_identical_active_revision_is_not_conflicting(self):
+        event = """BEGIN:VEVENT
+UID:duplicate
+RECURRENCE-ID:20261102T140000Z
+DTSTART:20261102T150000Z
+DTEND:20261102T160000Z
+END:VEVENT
+"""
+        rows, skipped = exporter.parse_ics_events(
+            "BEGIN:VCALENDAR\n"+event+event+"END:VCALENDAR\n",
+            {"calendar_source_key":"fixture","mode":"explicit_availability"},
+            datetime(2026,11,1),datetime(2026,11,4))
+        self.assertEqual(1,len(rows))
+        self.assertFalse(rows[0].get("recurrence_revision_conflict",False))
+        self.assertNotIn("conflicting_recurrence_revisions",skipped)
+
+    def test_unsupported_recurrence_identity_cannot_release_master(self):
+        master = """BEGIN:VEVENT
+UID:series
+DTSTART:20261102T140000Z
+DTEND:20261102T150000Z
+RRULE:FREQ=DAILY;COUNT=2
+END:VEVENT
+"""
+        replacement = """BEGIN:VEVENT
+UID:series
+RECURRENCE-ID%s
+DTSTART:20261102T160000Z
+DTEND:20261102T170000Z
+END:VEVENT
+"""
+        for identity in (":not-a-date",";RANGE=THISANDFUTURE:20261102T140000Z"):
+            with self.subTest(identity=identity):
+                rows, skipped = exporter.parse_ics_events(
+                    "BEGIN:VCALENDAR\n"+master+(replacement % identity)+"END:VCALENDAR\n",
+                    {"calendar_source_key":"fixture","mode":"explicit_availability"},
+                    datetime(2026,11,1),datetime(2026,11,4))
+                self.assertEqual(1,skipped["unresolved_recurrence_revision_identity"])
+                self.assertEqual(3,len(rows))
+                self.assertTrue(all(r.get("recurrence_revision_conflict") for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()
 

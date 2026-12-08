@@ -360,6 +360,8 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     override_keys: set[tuple[str, str]] = set()
     cancelled_override_keys: set[tuple[str, str]] = set()
     active_override_keys: set[tuple[str, str]] = set()
+    active_revision_signatures: dict[tuple[str, str], set[str]] = {}
+    ambiguous_series: set[str] = set()
     source_id = source_key(source)
     calendar_id = calendar_id_from_source(source)
     stype = source_type(source)
@@ -384,7 +386,20 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
             # is outside the snapshot window or a cancellation has no DTSTART.
             recurrence_id = parse_ics_datetime(current.get("recurrence_id_raw", ""), current.get("recurrence_id_params"))
             uid = current.get("event_id") or current.get("raw_properties", {}).get("UID")
-            if recurrence_id and clean_text(uid) and (current.get("start") or clean_text(current.get("status")).upper() == "CANCELLED"):
+            recurrence_present = "recurrence_id_raw" in current
+            recurrence_params = current.get("recurrence_id_params", {})
+            unsupported_range = bool(recurrence_params.get("RANGE"))
+            if recurrence_present and (not recurrence_id or not clean_text(uid) or unsupported_range):
+                # No independently established precedence or range semantics.
+                # Keep known intervals as blocking evidence; don't suppress the master.
+                skipped["unresolved_recurrence_revision_identity"] += 1
+                current["recurrence_revision_conflict"] = True
+                if clean_text(uid):
+                    ambiguous_series.add(clean_text(uid))
+                if clean_text(current.get("status")).upper() == "CANCELLED":
+                    current = None
+                    continue
+            elif recurrence_id and clean_text(uid) and (current.get("start") or clean_text(current.get("status")).upper() == "CANCELLED"):
                 key = recurrence_key(uid, recurrence_id)
                 override_keys.add(key)
                 if clean_text(current.get("status")).upper() == "CANCELLED":
@@ -395,6 +410,20 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
                     current = None
                     continue
                 active_override_keys.add(key)
+                # Record all revisions before window filtering. A matching identity
+                # does not establish which divergent revision is authoritative.
+                signature_fields = {k: v for k, v in current.items()
+                                    if k not in {"recurrence_id", "recurrence_id_raw", "recurrence_id_params"}}
+                raw = dict(signature_fields.get("raw_properties", {}))
+                raw.pop("RECURRENCE-ID", None)
+                signature_fields["raw_properties"] = raw
+                signature = json.dumps(signature_fields, sort_keys=True)
+                signatures = active_revision_signatures.setdefault(key, set())
+                if signature in signatures:
+                    skipped["duplicate_explicit_event_same_uid_start"] += 1
+                    current = None
+                    continue
+                signatures.add(signature)
             start_raw = current.get("start_raw")
             start_dt = parse_ics_datetime(start_raw, current.get("start_params")) if start_raw else None
             if not start_dt:
@@ -450,7 +479,11 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         current["source_type"] = stype
         current["read_only_snapshot"] = True
 
-    conflicting_keys = cancelled_override_keys & active_override_keys
+    dual_active_conflicts = {key for key, signatures in active_revision_signatures.items() if len(signatures) > 1}
+    conflicting_keys = (cancelled_override_keys & active_override_keys) | dual_active_conflicts
+    # With conflicting active replacements, neither can prove that the master
+    # interval was released. Preserve the original occurrence too.
+    override_keys.difference_update(dual_active_conflicts)
     if conflicting_keys:
         skipped["conflicting_recurrence_revisions"] += len(conflicting_keys)
     duplicate_keys: set[tuple[str, str]] = set()
@@ -468,13 +501,16 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         if has_override:
             original_start = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
             uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
-            if recurrence_key(uid, original_start) in cancelled_override_keys:
+            if recurrence_key(uid, original_start) in conflicting_keys:
                 # Conflicting revisions cannot establish positive availability.
                 # Retain the active interval as conservative blocking evidence.
                 event["recurrence_revision_conflict"] = True
         if not has_rrule and event_start and not event_in_window(event, event_start):
             skipped["outside_export_window"] += 1
             continue
+        uid = clean_text(event.get("event_id") or event.get("raw_properties", {}).get("UID"))
+        if uid in ambiguous_series:
+            event["recurrence_revision_conflict"] = True
         event["recurrence_source"] = "overridden_instance" if has_override else ("recurring_master" if has_rrule else "explicit_event")
         event["generated_from_rrule"] = False
         event["original_uid"] = event.get("event_id") or event.get("raw_properties", {}).get("UID") or UNKNOWN
@@ -492,6 +528,10 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         if has_rrule:
             expanded, recurring_skipped = expand_recurring_event(event, window_start, window_end, duplicate_keys, override_keys)
             skipped.update(recurring_skipped)
+            for occurrence in expanded:
+                occurrence_start = datetime.fromisoformat(occurrence["start"])
+                if recurrence_key(uid, occurrence_start) in dual_active_conflicts:
+                    occurrence["recurrence_revision_conflict"] = True
             normalized_events.extend(expanded)
         else:
             normalized_events.append(event)
