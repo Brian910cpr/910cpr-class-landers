@@ -1,13 +1,24 @@
 """Merge staged seat requests into the selector feed without replacing existing offers."""
 from copy import deepcopy
 from datetime import timedelta
+from hashlib import sha256
+from hmac import compare_digest
+import json
 
 from scripts.public_registration_closures import apply_closures, overlaps_closure
 from scripts.public_seated_request_envelope import ts
 from scripts.public_seated_request_projection import project_seated_requests
 
 
-def add_seated_requests(base, demand, now, page, course_policy, venue_policy, closures):
+def same_run_binding(base, demand, page, closures):
+    """Bind inputs from a single trusted private build, never from a public feed."""
+    raw = json.dumps(
+        [page, base, demand, closures], sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    return sha256(raw).hexdigest()
+
+
+def add_seated_requests(base, demand, now, page, course_policy, venue_policy, closures, *, binding=None):
     """Return a staged replacement or None. A None result leaves the old feed intact.
 
     This helper does not decide which domains, secrets or runtime may publish.
@@ -22,12 +33,20 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
            or ts(c["endsAt"])<=ts(c["startsAt"]) for c in closures):
         return None
     staged = project_seated_requests(demand, now, page, course_policy, venue_policy)
+    baseline_time = ts(base.get("generatedAt"))
     baseline_expiry = ts(base.get("validUntil"))
-    if (staged is None or ts(staged["generatedAt"]) != ts(base.get("generatedAt"))
-        or not baseline_expiry or baseline_expiry <= now):
+    demand_time = ts(staged["generatedAt"]) if staged is not None else None
+    if not baseline_time or not demand_time or not baseline_expiry or baseline_expiry <= now:
         return None
+    if not (timedelta(0) <= now - baseline_time < timedelta(minutes=15)):
+        return None
+    if baseline_time != demand_time or binding is not None:
+        if (not isinstance(binding, str) or len(binding) != 64 or not binding.isascii()
+            or not (timedelta(0) <= baseline_time - demand_time <= timedelta(minutes=5))
+            or not compare_digest(binding, same_run_binding(base, demand, page, closures))):
+            return None
     result = deepcopy(base)
-    result["validUntil"] = min(baseline_expiry, ts(staged["generatedAt"])+timedelta(minutes=15)).isoformat()
+    result["validUntil"] = min(baseline_expiry, min(baseline_time, demand_time)+timedelta(minutes=15)).isoformat()
     dates = {}
     keys = set()
     for d in result.get("dates", []):
