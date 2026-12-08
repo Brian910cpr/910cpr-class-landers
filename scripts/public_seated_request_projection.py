@@ -1,5 +1,7 @@
 """Optional calendar projection for proven seated requests; never admits payment."""
 from zoneinfo import ZoneInfo
+from hashlib import sha256
+import json
 from scripts.public_seated_request_envelope import request_envelope, ts
 
 ZONE = ZoneInfo("America/New_York")
@@ -41,13 +43,16 @@ def project_seated_requests(demand, now, page, course_policy, venue_policy):
         occupied = (used_end - start).total_seconds() / 60
         if start.second or start.microsecond or not duration.is_integer() or not occupied.is_integer():
             return None
+        # Public rendering key only; never expose or encode the internal session UUID.
+        public_key = [page, day, time, row["course_id"], venue.removeprefix(":: ")]
+        block_id = "seated:request-" + sha256(json.dumps(public_key, separators=(",", ":")).encode("utf-8")).hexdigest()
         offers.append({
             "date":day, "startTime":time, "courseId":row["course_id"],
             "courseName":course["name"], "courseFamily":course["family"],
             "durationMinutes":int(duration), "schedulerConsumptionMinutes":int(occupied),
             "occupiedFrom":used_start.isoformat(), "occupiedUntil":used_end.isoformat(),
             "location":venue, "instructor":row["lead_instructor_name"], "offerType":"seated_class",
-            "availabilityBlockId":"seated:"+row["canonical_session_id"],
+            "availabilityBlockId":block_id,
             "publicSelectable":True, "publicVisible":True, "registrationStatus":"open",
         })
     return {"generatedAt":candidates["observedAt"],

@@ -19,6 +19,17 @@ class RequestProjectionTests(TestCase):
         self.assertNotIn("appointmentUrl",offer)
         self.assertNotIn("available_seats",offer)
 
+    def test_render_key_never_depends_on_internal_session_uuid(self):
+        payload = fixture()
+        original = project_seated_requests(payload,self.now,"/bls.html",self.courses,self.venue)["requestOnlyOffers"][0]
+        row = payload["sessions"][0]
+        old = row["canonical_session_id"]
+        row["canonical_session_id"] = row["seated_request"]["canonical_session_id"] = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        changed = project_seated_requests(payload,self.now,"/bls.html",self.courses,self.venue)["requestOnlyOffers"][0]
+        self.assertEqual(original, changed)
+        self.assertNotIn(old, str(original))
+        self.assertRegex(original["availabilityBlockId"], r"^seated:request-[0-9a-f]{64}$")
+
     def test_unverified_site_or_family_does_not_open_class(self):
         self.assertEqual(project_seated_requests(fixture(),self.now,"/bls.html",self.courses,{})["requestOnlyOffers"],[])
         self.assertIsNone(project_seated_requests(fixture(),self.now,"/courses/uscg-first-aid-cpr-aed.html",self.courses,self.venue))
