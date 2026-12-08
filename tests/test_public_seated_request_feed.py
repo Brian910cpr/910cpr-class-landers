@@ -78,3 +78,20 @@ class SeatedRequestFeedTest(TestCase):
         future=datetime(2031,1,2,17,30,tzinfo=timezone.utc)
         out=add_seated_requests(base,fixture(),future,self.page,self.course,self.venue,[])
         self.assertEqual(out["offers"],base["offers"])
+
+    def test_exact_seated_supersedes_only_an_unlinked_dynamic_choice(self):
+        base=self.baseline()
+        possible={"courseId":"123","date":"2031-01-02","startTime":"13:00","durationMinutes":60,
+                  "availabilityBlockId":"possible-1","location":":: Wilmington; Shipyard Blvd",
+                  "offerType":"dynamic_appointment"}
+        base["offers"].append(possible)
+        base["dates"][0]["startTimes"].append({"startTime":"13:00","courses":[possible]})
+        base["liveAvailabilityGuard"]["sourceBlocksUsed"].append("possible-1")
+        out=self.apply(base,[])
+        self.assertEqual(out["dates"][0]["startTimes"][0]["courses"][0]["offerType"],"seated_class")
+        self.assertNotIn("possible-1",out["liveAvailabilityGuard"]["sourceBlocksUsed"])
+        self.assertEqual(len(out["offers"]),2)
+        possible["registrationUrl"]="https://example.test/native"
+        safe=self.apply(base,[])
+        self.assertEqual(safe["dates"][0]["startTimes"][0]["courses"][0],possible)
+        self.assertEqual(len(safe["offers"]),2)
