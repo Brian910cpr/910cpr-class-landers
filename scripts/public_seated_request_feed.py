@@ -48,11 +48,9 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
     result = deepcopy(base)
     result["validUntil"] = min(baseline_expiry, min(baseline_time, demand_time)+timedelta(minutes=15)).isoformat()
     dates = {}
-    keys = set()
     for d in result.get("dates", []):
         slots = {s["startTime"]:s for s in d.get("startTimes", [])}
         dates[d["date"]] = (d, slots)
-        keys.update((d["date"], time, str(c.get("courseId")), c.get("location")) for time,s in slots.items() for c in s.get("courses",[]))
     request_expiry = min(baseline_expiry, demand_time + timedelta(minutes=5))
     for offer in staged["requestOnlyOffers"]:
         if request_expiry <= now:
@@ -60,11 +58,27 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
         offer = dict(offer, seatedRequestProof="seated-request-only.v1",
                      requestProofValidUntil=request_expiry.isoformat())
         day, time = offer["date"], offer["startTime"]
-        if ((day,time,offer["courseId"],offer["location"]) in keys or
-            overlaps_closure(offer["occupiedFrom"],offer["occupiedUntil"],closures)):
+        if overlaps_closure(offer["occupiedFrom"],offer["occupiedUntil"],closures):
             continue
         d, slots = dates.setdefault(day, ({"date":day},{}))
         slot = slots.setdefault(time, {"startTime":time,"courses":[]})
+        def is_exact(row):
+            return (str(row.get("courseId")) == offer["courseId"]
+                and row.get("date") == day and row.get("startTime") == time
+                and str(row.get("location") or "").removeprefix(":: ") == offer["location"].removeprefix(":: "))
+        duplicates = [row for row in slot["courses"] if is_exact(row)]
+        if any(row.get("offerType") != "dynamic_appointment" or
+               any(row.get(k) for k in ("registrationUrl", "appointmentUrl", "checkoutUrl", "public_direct_booking", "onlineBookable"))
+               for row in duplicates):
+            continue  # A real route or an unknown existing action is not safe to replace.
+        if duplicates:
+            old_ids = {r.get("availabilityBlockId") for r in duplicates if r.get("availabilityBlockId")}
+            if any(not r.get("availabilityBlockId") for r in duplicates):
+                continue
+            slot["courses"] = [row for row in slot["courses"] if not is_exact(row)]
+            if isinstance(result.get("offers"), list):
+                result["offers"] = [row for row in result["offers"]
+                                    if not (is_exact(row) and row.get("availabilityBlockId") in old_ids)]
         slot["courses"].append(offer)
         if isinstance(result.get("offers"), list):
             result["offers"].append(offer)
