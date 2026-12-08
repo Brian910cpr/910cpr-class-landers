@@ -10,10 +10,10 @@ from scripts.public_seated_request_envelope import ts
 from scripts.public_seated_request_projection import project_seated_requests
 
 
-def same_run_binding(base, demand, page, closures):
+def same_run_binding(base, demand, page, course_policy, venue_policy, closures):
     """Bind inputs from a single trusted private build, never from a public feed."""
     raw = json.dumps(
-        [page, base, demand, closures], sort_keys=True, separators=(",", ":"), allow_nan=False
+        [page, base, demand, course_policy, venue_policy, closures], sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
     return sha256(raw).hexdigest()
 
@@ -40,11 +40,11 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
         return None
     if not (timedelta(0) <= now - baseline_time < timedelta(minutes=15)):
         return None
-    if baseline_time != demand_time or binding is not None:
-        if (not isinstance(binding, str) or len(binding) != 64 or not binding.isascii()
-            or not (timedelta(0) <= baseline_time - demand_time <= timedelta(minutes=5))
-            or not compare_digest(binding, same_run_binding(base, demand, page, closures))):
-            return None
+    # Equal timestamps are not evidence that these independent inputs share a build.
+    if (not isinstance(binding, str) or len(binding) != 64 or not binding.isascii()
+        or not (timedelta(0) <= baseline_time - demand_time <= timedelta(minutes=5))
+        or not compare_digest(binding, same_run_binding(base, demand, page, course_policy, venue_policy, closures))):
+        return None
     result = deepcopy(base)
     result["validUntil"] = min(baseline_expiry, min(baseline_time, demand_time)+timedelta(minutes=15)).isoformat()
     dates = {}

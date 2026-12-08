@@ -21,7 +21,9 @@ class SeatedRequestFeedTest(TestCase):
                                                            "sourceBlocksUsed":[paid["availabilityBlockId"]]}}
 
     def apply(self, base, closures, demand=None):
-        return add_seated_requests(base,fixture() if demand is None else demand,self.now,self.page,self.course,self.venue,closures)
+        demand = fixture() if demand is None else demand
+        binding = same_run_binding(base, demand, self.page, self.course, self.venue, closures)
+        return add_seated_requests(base,demand,self.now,self.page,self.course,self.venue,closures,binding=binding)
 
     def test_adds_request_without_disturbing_paid_path_or_expiry(self):
         base=self.baseline()
@@ -60,7 +62,7 @@ class SeatedRequestFeedTest(TestCase):
             return add_seated_requests(base, payload, self.now, self.page, self.course, self.venue, [], binding=binding)
 
         self.assertIsNone(apply(None))
-        binding = same_run_binding(base, payload, self.page, [])
+        binding = same_run_binding(base, payload, self.page, self.course, self.venue, [])
         merged = apply(binding)
         self.assertEqual(merged["validUntil"], "2031-01-02T17:40:00+00:00")
         self.assertIn("13:00", [r["startTime"] for r in merged["dates"][0]["startTimes"]])
@@ -70,13 +72,14 @@ class SeatedRequestFeedTest(TestCase):
         self.assertIsNone(add_seated_requests(base, payload, self.now, self.page, self.course, self.venue,
                                             changed_closure, binding=binding))
         base["generatedAt"] = "2031-01-02T17:24:00Z"
-        self.assertIsNone(apply(same_run_binding(base, payload, self.page, [])))
+        self.assertIsNone(apply(same_run_binding(base, payload, self.page, self.course, self.venue, [])))
 
 
     def test_expiring_request_does_not_affect_existing_paid_seat(self):
         base=self.baseline()
         future=datetime(2031,1,2,17,30,tzinfo=timezone.utc)
-        out=add_seated_requests(base,fixture(),future,self.page,self.course,self.venue,[])
+        payload=fixture()
+        out=add_seated_requests(base,payload,future,self.page,self.course,self.venue,[],binding=same_run_binding(base,payload,self.page,self.course,self.venue,[]))
         self.assertEqual(out["offers"],base["offers"])
 
     def test_exact_seated_supersedes_only_an_unlinked_dynamic_choice(self):
@@ -95,3 +98,15 @@ class SeatedRequestFeedTest(TestCase):
         safe=self.apply(base,[])
         self.assertEqual(safe["dates"][0]["startTimes"][0]["courses"][0],possible)
         self.assertEqual(len(safe["offers"]),2)
+
+    def test_equal_clocks_still_require_policy_bound_evidence(self):
+        base, payload = self.baseline(), fixture()
+        binding = same_run_binding(base, payload, self.page, self.course, self.venue, [])
+        self.assertIsNone(add_seated_requests(base,payload,self.now,self.page,self.course,self.venue,[]))
+        self.assertIsNotNone(add_seated_requests(base,payload,self.now,self.page,self.course,self.venue,[],binding=binding))
+        changed_course = deepcopy(self.course)
+        changed_course["123"]["name"] = "Other label"
+        changed_venue = {"fixture-location":":: Wilmington; Shipyard Blvd"}
+        for courses, venues in ((changed_course,self.venue),(self.course,changed_venue)):
+            with self.subTest(courses=courses,venues=venues):
+                self.assertIsNone(add_seated_requests(base,payload,self.now,self.page,courses,venues,[],binding=binding))
