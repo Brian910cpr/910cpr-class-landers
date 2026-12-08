@@ -10,6 +10,7 @@ on:
   schedule:
     # Leave a full extra refresh opportunity inside the 15-minute public lease.
     # Guarded recovery rebuilds current commitments; publication remains serialized and validated.
+    # Current-source recovery checkpoint: do not reuse an expired publication.
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
   push:
     branches:
