@@ -22,10 +22,12 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
            or ts(c["endsAt"])<=ts(c["startsAt"]) for c in closures):
         return None
     staged = project_seated_requests(demand, now, page, course_policy, venue_policy)
-    if staged is None or ts(staged["generatedAt"]) != ts(base.get("generatedAt")) or not ts(base.get("validUntil")):
+    baseline_expiry = ts(base.get("validUntil"))
+    if (staged is None or ts(staged["generatedAt"]) != ts(base.get("generatedAt"))
+        or not baseline_expiry or baseline_expiry <= now):
         return None
     result = deepcopy(base)
-    result["validUntil"] = min(ts(base["validUntil"]), ts(staged["generatedAt"])+timedelta(minutes=15)).isoformat()
+    result["validUntil"] = min(baseline_expiry, ts(staged["generatedAt"])+timedelta(minutes=15)).isoformat()
     dates = {}
     keys = set()
     for d in result.get("dates", []):
