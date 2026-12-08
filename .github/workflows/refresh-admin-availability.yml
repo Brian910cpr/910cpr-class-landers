@@ -333,15 +333,6 @@ jobs:
           python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
-      # Optional comparison only: inherits this job's read-only permissions.
-      # Neither a public iCal nor a protected source artifact is uploaded here.
-      - name: Measure canonical BLS subscription additions
-        if: ${{ vars.LW_APPROVED_SHIPYARD_PREVIEW_ID != '' }}
-        env:
-          LW_APPROVED_SHIPYARD_PREVIEW_ID: ${{ vars.LW_APPROVED_SHIPYARD_PREVIEW_ID }}
-        run: |
-          python -B -m scripts.publish_admin_schedule
-          python -B scripts/run_canonical_bls_ical_preview.py
       - name: Calculate existing V2 and customer previews
         run: python -B -m scripts.run_layered_release_probe
       - name: Upload public-safe proof only
@@ -352,3 +343,13 @@ jobs:
           path: data/runtime/audit_previews/v2_release_probe/proof.json
           if-no-files-found: warn
           retention-days: 7
+      # Run the optional comparison after the primary proof has been calculated
+      # and uploaded. A preview failure must not erase independent evidence.
+      # Neither a public iCal nor a protected source artifact is uploaded here.
+      - name: Measure canonical BLS subscription additions
+        if: ${{ success() && vars.LW_APPROVED_SHIPYARD_PREVIEW_ID != '' }}
+        env:
+          LW_APPROVED_SHIPYARD_PREVIEW_ID: ${{ vars.LW_APPROVED_SHIPYARD_PREVIEW_ID }}
+        run: |
+          python -B -m scripts.publish_admin_schedule
+          python -B scripts/run_canonical_bls_ical_preview.py
