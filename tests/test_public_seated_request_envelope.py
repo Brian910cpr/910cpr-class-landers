@@ -65,3 +65,15 @@ class SeatedRequestEnvelopeTests(TestCase):
                 payload = fixture()
                 payload["sessions"][0]["external_course_id"] = course
                 self.assertIsNone(request_envelope(payload, self.now))
+
+    def test_native_catalog_identity_does_not_rewrite_legacy_identity(self):
+        payload = fixture()
+        row = payload["sessions"][0]
+        row["external_course_id"] = None
+        row["public_request_course_id"] = "123"
+        self.assertEqual(request_envelope(payload, self.now)["records"][0]["course_id"], "123")
+        row["external_course_id"] = "456"
+        self.assertIsNone(request_envelope(payload, self.now))
+        row["external_course_id"] = None
+        row["public_request_course_id"] = "456"
+        self.assertIsNone(request_envelope(payload, self.now))
