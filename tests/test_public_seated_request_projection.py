@@ -40,3 +40,12 @@ class RequestProjectionTests(TestCase):
         other["canonical_session_id"]=other["seated_request"]["canonical_session_id"]="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
         payload["sessions"].append(other)
         self.assertIsNone(project_seated_requests(payload,self.now,"/bls.html",self.courses,self.venue))
+
+    def test_duplicate_venue_aliases_cannot_share_render_identity(self):
+        payload = fixture()
+        other = deepcopy(payload["sessions"][0])
+        other["canonical_session_id"] = other["seated_request"]["canonical_session_id"] = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        other["location_id"] = other["seated_request"]["location_id"] = "alias-location"
+        payload["sessions"].append(other)
+        venues = dict(self.venue, **{"alias-location": ":: Wilmington; Shipyard Blvd"})
+        self.assertIsNone(project_seated_requests(payload, self.now, "/bls.html", self.courses, venues))

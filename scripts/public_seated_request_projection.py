@@ -35,7 +35,7 @@ def project_seated_requests(demand, now, page, course_policy, venue_policy):
         local_start = start.astimezone(ZONE)
         used_start, used_end = (ts(row[k]) for k in ("consumption_start_at", "consumption_end_at"))
         day, time = local_start.date().isoformat(), local_start.strftime("%H:%M")
-        key = (day, time, row["course_id"], venue)
+        key = (day, time, row["course_id"], venue.removeprefix(":: "))
         if key in seen:
             return None
         seen.add(key)
