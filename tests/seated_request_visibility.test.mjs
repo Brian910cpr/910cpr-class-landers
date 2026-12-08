@@ -28,3 +28,19 @@ test('expired, partial or closed request cannot survive generic or preview fallb
     assert.deepEqual(render(course,'2031-01-02T17:29:59Z',cap,{scheduleView:null}),[]);
   }
 });
+
+test('a fresh proof cannot expose a private, full, or different unverified slot',()=>{
+  const now='2031-01-02T17:29:59Z';
+  for(const patch of [
+    {isPrivate:true},
+    {publicVisible:false},
+    {isFull:true},
+    {registrationStatus:'full'},
+    {registrationStatus:'closed'},
+    {date:'2031-01-03'},
+    {startTime:'13:30'},
+    {availabilityBlockId:'seated:unverified'},
+  ]) {
+    assert.deepEqual(render({...course,...patch},now,null),[],JSON.stringify(patch));
+  }
+});
