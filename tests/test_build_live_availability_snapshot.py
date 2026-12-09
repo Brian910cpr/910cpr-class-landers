@@ -11,6 +11,33 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class LiveAvailabilitySnapshotTest(unittest.TestCase):
+    def test_nonexistent_spring_wall_time_is_not_valid_calendar_evidence(self):
+        for mode in ("inverse_blocking", "explicit_availability", "blocking", "occupancy"):
+            source = {"calendar_source_key": "fixture", "mode": mode}
+            for start, end in (
+                ("2026-03-08T02:00:00", "2026-03-08T02:30:00"),
+                ("2026-03-08T01:30:00", "2026-03-08T02:00:00"),
+                ("2026-03-08T02:30:00", "2026-03-08T03:30:00"),
+            ):
+                with self.subTest(mode=mode, start=start, end=end):
+                    event = {"start": start, "end": end, "summary": "TRAVEL"}
+                    self.assertEqual("nonexistent_local_time",
+                                     snapshot.event_time_validation(source, event)[2])
+                    self.assertIsNone(snapshot.normalize_event_block(source, event, None, {}))
+        # Valid aware instants crossing the transition and ordinary dates
+        # must not be rejected as nonexistent endpoints.
+        source = {"calendar_source_key": "fixture", "mode": "explicit_availability"}
+        for start, end in (
+            ("2026-03-08T06:30:00Z", "2026-03-08T07:30:00Z"),
+            ("2026-03-08T03:00:00", "2026-03-08T04:00:00"),
+            ("2026-03-09T02:00:00", "2026-03-09T03:00:00"),
+        ):
+            with self.subTest(start=start, end=end):
+                event = {"start": start, "end": end, "summary": "Availability"}
+                self.assertIsNone(snapshot.event_time_validation(source, event)[2])
+                self.assertEqual("available", snapshot.normalize_event_block(
+                    source, event, None, {})["availability_status"])
+
     def test_repeated_hour_hard_interval_cannot_disappear_as_reversed_wall_time(self):
         from scripts import block_start_time_selector as selector
         for mode in ("inverse_blocking", "explicit_availability", "blocking", "occupancy"):
