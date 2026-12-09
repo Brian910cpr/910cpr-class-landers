@@ -96,6 +96,7 @@ jobs:
         run: python -m scripts.fetch_hot_sync_snapshot
 
       - name: Fetch current canonical registration demand
+        id: fetch_demand
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -m scripts.fetch_canonical_scheduling_demand
@@ -218,9 +219,11 @@ jobs:
           PY
 
       - name: Validate reconciled public inventory before publication
+        id: validate_inventory
         run: python -m scripts.validate_public_refresh_output
 
       - name: Commit changed dashboard data
+        id: publish_snapshot
         run: |
           git config user.name "910CPR Availability Bot"
           git config user.email "actions@users.noreply.github.com"
@@ -304,6 +307,33 @@ jobs:
           fi
           git push origin HEAD:main
 
+      - name: Explain this refresh in the run summary
+        if: ${{ always() }}
+        env:
+          FETCH_OUTCOME: ${{ steps.fetch_demand.outcome }}
+          VALIDATE_OUTCOME: ${{ steps.validate_inventory.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish_snapshot.outcome }}
+          RUN_STATUS: ${{ job.status }}
+          RUNBOOK_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/.github/availability-refresh-runbook.md
+        run: |
+          {
+            printf '%s\n' '## What this job does' \
+              'Refreshes the class schedule, public time choices and calendar feeds. It does not take payments or change existing registrations.' ''
+            case "$RUN_STATUS:$FETCH_OUTCOME:$VALIDATE_OUTCOME:$PUBLISH_OUTCOME" in
+              success:*:*:success)
+                printf '%s\n' '**Refresh checks passed.** The job either committed updated files or found nothing to change. For an incident, confirm the latest schedule on the public site.' ;;
+              *:failure:*:*)
+                printf '%s\n' '**No new snapshot published.** The current registration data could not be read. Check the next refresh; escalate if the public schedule is missing or incorrect.' ;;
+              *:*:failure:*)
+                printf '%s\n' '**No new snapshot published.** Validation rejected the rebuilt schedule. Check the first error and public availability; do not bypass validation.' ;;
+              *:*:*:failure)
+                printf '%s\n' '**Publication not confirmed.** Check the commit/push step and the public schedule before calling this recovered.' ;;
+              *)
+                printf '%s\n' '**Refresh did not complete.** Check the first failed or canceled step and verify whether the public schedule is still current.' ;;
+            esac
+            printf '\n[Failure severity and what to check](%s)\n' "$RUNBOOK_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   v2-release-probe:
     concurrency:
       group: v2-release-probe-${{ github.ref_name }}
@@ -343,3 +373,12 @@ jobs:
           path: data/runtime/audit_previews/v2_release_probe/proof.json
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Explain this test in the run summary
+        if: ${{ always() }}
+        run: |
+          {
+            printf '%s\n' '## Read-only release probe' \
+              'This manually requested test checks a proposed schedule release. It does not publish or change the live schedule.' \
+              'If it fails, do not advance the proposed release until the failing check is understood. A skipped probe on a scheduled refresh is expected.'
+          } >> "$GITHUB_STEP_SUMMARY"
