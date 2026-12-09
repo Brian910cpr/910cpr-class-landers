@@ -86,6 +86,28 @@ def parse_dt(value: Any) -> datetime | None:
         return None
 
 
+def unique_wall_clock_consumption(start: datetime, end: datetime) -> bool:
+    """Prospective public HH:MM routes cannot express a DST gap or fold.
+
+    This is a publication guard, not a reinterpretation of existing sessions.
+    The selector's duration arithmetic uses naive Eastern wall-clock bounds.
+    """
+    if end <= start:
+        return False
+    offset = start.replace(tzinfo=PUBLIC_TZ, fold=0).utcoffset()
+    # Check both endpoints plus daily interior probes so even an unusually
+    # long interval cannot hide two offset changes behind equal endpoints.
+    cursor = start
+    while True:
+        first = cursor.replace(tzinfo=PUBLIC_TZ, fold=0).utcoffset()
+        second = cursor.replace(tzinfo=PUBLIC_TZ, fold=1).utcoffset()
+        if first != second or first != offset:
+            return False
+        if cursor == end:
+            return True
+        cursor = min(cursor + timedelta(days=1), end)
+
+
 def selector_reference_datetime(now: datetime | None = None) -> datetime:
     return (now or datetime.now(PUBLIC_TZ)).astimezone(PUBLIC_TZ).replace(tzinfo=None)
 
@@ -315,6 +337,8 @@ def apply_final_live_availability_guard(payload: dict[str, Any]) -> dict[str, An
             reason = "source_availability_block_missing_from_current_live_snapshot"
         elif not start or not consumption_end:
             reason = "invalid_offer_consumption_window"
+        elif not unique_wall_clock_consumption(start, consumption_end):
+            reason = "ambiguous_or_nonexistent_public_consumption_window"
         elif start < block["start"] or consumption_end > block["end"]:
             reason = "offer_consumption_window_no_longer_fits_current_live_block"
         if reason:
@@ -1061,6 +1085,12 @@ def veto_calendar_collisions(offers: list[dict[str, Any]], live_payload: Any) ->
     for offer in offers:
         start = parse_dt(f"{offer['date']}T{offer['startTime']}")
         end = start + timedelta(minutes=int(offer.get("schedulerConsumptionMinutes") or offer.get("durationMinutes") or 0))
+        if (clean_text(offer.get("offerType")) != "seated_class"
+                and not unique_wall_clock_consumption(start, end)):
+            rejected.append({**offer, "reasons": ["ambiguous_or_nonexistent_public_consumption_window"]})
+            issues.append({"date": offer["date"], "code": "AMBIGUOUS_PUBLIC_CONSUMPTION_WINDOW",
+                           "blocksSynthesis": True, "reason": "Prospective wall-clock interval cannot represent a unique elapsed duration"})
+            continue
         conflict, reason = generate_dynamic_offers.has_conflict(
             start, end, blocks, clean_text(offer.get("location")),
             {"display_name": clean_text(offer.get("instructor"))})
@@ -1340,6 +1370,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
                     "open_window_end": window_end.strftime("%H:%M"),
                 }
                 reasons: list[str] = []
+                if not unique_wall_clock_consumption(start, consumption_end):
+                    reasons.append("ambiguous_or_nonexistent_public_consumption_window")
                 if course.get("appointment_eligible") is not True or course.get("appointment_allowed") is not True:
                     reasons.append("course_not_appointment_eligible")
                 if allowed_families and course_family not in allowed_families:
