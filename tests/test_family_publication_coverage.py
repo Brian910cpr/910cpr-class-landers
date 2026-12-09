@@ -374,8 +374,8 @@ class ScheduledObservationDateTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             output = Path(folder) / 'observation.json'
             argv = ['audit', '--live', '--continuity', '--output', str(output)]
-            with patch('sys.argv', argv), patch.object(audit, 'datetime', FixedClock), \\
-                    patch.object(audit, 'urlopen', side_effect=read_fixture), \\
+            with patch('sys.argv', argv), patch.object(audit, 'datetime', FixedClock), \
+                    patch.object(audit, 'urlopen', side_effect=read_fixture), \
                     patch('sys.stdout', new_callable=io.StringIO) as stdout:
                 self.assertEqual(audit.main(), 1)
             self.assertIn('Empty family outcome unverified', stdout.getvalue())
