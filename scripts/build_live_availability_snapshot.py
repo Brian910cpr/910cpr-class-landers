@@ -183,6 +183,17 @@ def event_time_validation(source: dict[str, Any], event: dict[str, Any]) -> tupl
     # Reserve the full repeated hour at affected hard-block endpoints;
     # never turn that ambiguous clock label into affirmative availability.
     if start and end and not is_all_day_event(event):
+        # A floating wall-clock timestamp in the spring-forward gap has no
+        # physical instant. Do not infer a replacement interval.
+        def nonexistent_wall_time(value: datetime) -> bool:
+            first = value.replace(tzinfo=LOCAL_TZ, fold=0)
+            second = value.replace(tzinfo=LOCAL_TZ, fold=1)
+            return first.utcoffset() < second.utcoffset()
+
+        if nonexistent_wall_time(start) or nonexistent_wall_time(end):
+            reason = "nonexistent_local_time"
+            return start, end, reason, [reason]
+
         def repeated_hour(value: datetime) -> bool:
             first = value.replace(tzinfo=LOCAL_TZ, fold=0)
             second = value.replace(tzinfo=LOCAL_TZ, fold=1)
