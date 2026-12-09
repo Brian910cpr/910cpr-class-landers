@@ -337,7 +337,14 @@ def expand_recurring_event(
     if (start_dt.tzinfo is None) != (end_dt.tzinfo is None):
         skipped["recurring_mixed_bound_awareness"] += 1
         return [], skipped
-    duration = end_dt - start_dt
+    # RFC 5545 §3.8.5.3: timed DTEND recurrences inherit exact elapsed
+    # duration. Python same-zone subtraction/addition otherwise uses wall
+    # time and can release an hour of a fall-back-spanning commitment.
+    # Leave floating and DATE-only behavior unchanged in this narrow fix.
+    exact_timed_duration = (start_dt.tzinfo is not None
+                            and "T" in start_raw and "T" in end_raw)
+    duration = (comparable_dt(end_dt) - comparable_dt(start_dt)
+                if exact_timed_duration else end_dt - start_dt)
     if duration.total_seconds() <= 0:
         skipped["recurring_invalid_duration"] += 1
         return [], skipped
@@ -348,12 +355,20 @@ def expand_recurring_event(
     occurrence_starts: list[datetime] = []
     retain_carry_in = retains_ongoing_block(source or {"mode": event.get("source_type")}, event)
 
+    def end_for_occurrence(occurrence_start: datetime) -> datetime:
+        if not exact_timed_duration:
+            return occurrence_start + duration
+        zone = occurrence_start.tzinfo or LOCAL_TZ
+        aware_start = occurrence_start if occurrence_start.tzinfo else occurrence_start.replace(tzinfo=zone)
+        end = (aware_start.astimezone(timezone.utc) + duration).astimezone(zone)
+        return end if occurrence_start.tzinfo else end.replace(tzinfo=None)
+
     def relevant(occurrence_start: datetime) -> bool:
         if in_export_window(occurrence_start, window_start, window_end):
             return True
         return (retain_carry_in
                 and comparable_dt(occurrence_start) < comparable_dt(window_start)
-                and comparable_dt(occurrence_start + duration) > comparable_dt(window_start))
+                and comparable_dt(end_for_occurrence(occurrence_start)) > comparable_dt(window_start))
     if any(isinstance(item, dict) and "rrule" in item and not clean_text(item["rrule"])
            for item in event.get("recurrence", [])):
         skipped["empty_recurrence_rule"] += 1
@@ -402,7 +417,7 @@ def expand_recurring_event(
             if key in duplicate_keys:
                 skipped["duplicate_explicit_event_same_uid_start"] += 1
                 continue
-        occurrence_end = occurrence_start + duration
+        occurrence_end = end_for_occurrence(occurrence_start)
         occurrence = clone_event_for_occurrence(event, occurrence_start, occurrence_end, "recurring_expanded_instance")
         if conflict:
             occurrence["recurrence_revision_conflict"] = True

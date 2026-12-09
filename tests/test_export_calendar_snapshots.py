@@ -7,6 +7,32 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class ExportCalendarSnapshotsTest(unittest.TestCase):
+    def test_timed_dtend_recurrence_preserves_elapsed_duration_across_dst(self):
+        # Both masters span a clock change, while the following occurrences
+        # do not. Exact DTEND duration is not the wall-clock difference.
+        for master_day, master_end, next_day, start_iso, end_iso, poll_iso in (
+            ("20261101", "033000", "20261108", "2026-11-08T00:30:00-05:00",
+             "2026-11-08T04:30:00-05:00", "2026-11-08T04:00:00-05:00"),
+            ("20260308", "043000", "20260315", "2026-03-15T00:30:00-04:00",
+             "2026-03-15T03:30:00-04:00", "2026-03-15T03:00:00-04:00"),
+        ):
+            for recurrence in ("RRULE:FREQ=WEEKLY;COUNT=2",
+                               f"RDATE;TZID=America/New_York:{next_day}T003000"):
+                for mode in ("inverse_blocking", "explicit_availability"):
+                    with self.subTest(master_day=master_day, recurrence=recurrence, mode=mode):
+                        ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:TRAVEL\n"
+                               f"DTSTART;TZID=America/New_York:{master_day}T003000\n"
+                               f"DTEND;TZID=America/New_York:{master_day}T{master_end}\n"
+                               + recurrence + "\nEND:VEVENT\nEND:VCALENDAR\n")
+                        source = {"calendar_source_key": "fixture", "mode": mode}
+                        start, end, poll = map(datetime.fromisoformat, (start_iso, end_iso, poll_iso))
+                        rows, _ = exporter.parse_ics_events(ics, source, poll, end + timedelta(hours=2))
+                        self.assertEqual(1, len(rows))
+                        self.assertEqual(start_iso, rows[0]["start"])
+                        self.assertEqual(end_iso, rows[0]["end"])
+                        rows, _ = exporter.parse_ics_events(ics, source, end, end + timedelta(hours=2))
+                        self.assertEqual([], rows)
+
     def test_poll_after_start_keeps_inverse_block_until_exact_end(self):
         source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
         window_start = datetime.fromisoformat("2026-11-26T15:58:18+00:00")
