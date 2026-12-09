@@ -331,6 +331,43 @@ class LayeredAdapterTests(unittest.TestCase):
         for cid, family, _ in ids:
             self.assertEqual(bool(self.starts(scoped, cid)), family == 'ACLS')
 
+    def test_strict_advanced_duration_gate_preserves_occupancy_and_other_courses(self):
+        catalog = json.loads((ROOT/'data/config/course_catalog.json').read_text())['courses']
+        advanced = [row for row in catalog if row.get('family') in {'ACLS', 'PALS'}]
+        ids = {str(row['course_id']) for row in advanced}
+        courses = advanced + [dict(course_id='210549', course_family='BLS', kind='skills')]
+        window = dict(self.window, instructor_name='Synthetic Instructor', person_id='synthetic')
+        def report(busy, overrides):
+            policy = dict(self.policy, course_duration_overrides=overrides)
+            return build_shadow([window], busy, courses, policy, self.resources,
+                self.at('00:00',1), lambda w:(self.at('08:00'),self.at('18:00')),
+                lambda w,c:True, verified_demand_only=True)
+        clear = report([], {})
+        self.assertEqual(set(clear['withheld_prospective_duration_courses']), ids)
+        self.assertTrue(clear['accepted'])
+        self.assertEqual({c['course'] for c in clear['candidates']}, {'210549'})
+        self.assertIn('prospective_duration_unverified', clear['window_generation_reasons'])
+        occupied = [dict(start=self.at('12:00'), end=self.at('16:30'),
+            instructor='Synthetic Instructor', course_id='209818', kind='paid',
+            resource=self.policy['primary_resource'], location_resolution='location_resource_map',
+            source_event_id='synthetic-private', visibility='private',
+            operational_has_active_seat=True, public_direct_booking=False)]
+        anchored = report(occupied, {'209818': dict(instruction_minutes=120,
+            cleanup_minutes=0, evidence='   ')})
+        self.assertEqual(set(anchored['withheld_prospective_duration_courses']), ids)
+        self.assertEqual(anchored['normalized_occupancy'][0]['end'], self.at('16:30'))
+        self.assertEqual(anchored['normalized_occupancy'][0]['kind'], 'paid')
+        self.assertFalse(anchored['seated_offers'])
+        self.assertEqual({c['course'] for c in anchored['candidates']}, {'210549'})
+        self.assertTrue(anchored['accepted'])
+        self.assertTrue(all(c['mode']=='barnacle' and
+            (c['end'] <= self.at('12:00') or c['start'] >= self.at('16:30'))
+            for c in anchored['accepted']))
+        allowed = report([], {'209818': dict(instruction_minutes=240,
+            cleanup_minutes=30, evidence='synthetic exact profile only')})
+        self.assertEqual(set(allowed['withheld_prospective_duration_courses']), ids-{'209818'})
+        self.assertEqual(max(self.starts(allowed,'209818')), '13:30')
+
     def test_empty_day_includes_midnight_and_tight_intervals(self):
         self.assertIn('00:00',self.starts(self.report()))
         self.assertIn('23:00',self.starts(self.report()))

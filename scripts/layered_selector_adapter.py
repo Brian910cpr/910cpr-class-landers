@@ -77,20 +77,31 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         skills = course.get("blended_classroom_skills") == "blended" or course.get("kind") == "skills"
         instruction = policy["skills_instruction_minutes" if skills else "full_instruction_minutes"]
         cleanup = policy["skills_cleanup_minutes" if skills else "full_cleanup_minutes"]
-        override = policy.get("course_duration_overrides", {}).get(cid)
-        if override is not None:
-            instruction, cleanup = override['instruction_minutes'], override['cleanup_minutes']
-            if (type(instruction) is not int or instruction <= 0 or
-                    type(cleanup) is not int or cleanup < 0 or not override.get('evidence')):
-                raise ValueError('invalid evidenced course duration override: '+cid)
         family = str(course.get("course_family") or course.get("family") or "")
         semantic = str(course.get("subtype") or family).upper()
         clinical = next((f for f in ["ACLS", "PALS", "BLS"] if f in semantic.split()), family)
+        advanced = (family.strip().upper() in {"ACLS", "PALS"} or clinical.upper() in {"ACLS", "PALS"})
+        override = policy.get("course_duration_overrides", {}).get(cid)
+        valid_override = (isinstance(override, dict)
+            and type(override.get("instruction_minutes")) is int and override["instruction_minutes"] > 0
+            and type(override.get("cleanup_minutes")) is int and override["cleanup_minutes"] >= 0
+            and isinstance(override.get("evidence"), str) and bool(override["evidence"].strip()))
+        if valid_override:
+            instruction, cleanup = override["instruction_minutes"], override["cleanup_minutes"]
+        elif override is not None and not (verified_demand_only and advanced):
+            raise ValueError('invalid evidenced course duration override: '+cid)
+        # In the gated rehearsal, the generic BLS/skills duration is not
+        # authority for a new advanced course. Retain its course identity for
+        # recorded physical occupancy and repeat/Anchor calculations.
+        prospective_authorized = not (verified_demand_only and advanced) or valid_override
         fixture["courses"][cid] = dict(family=family, eligibility_family=clinical,
             kind="skills" if skills else "full", duration_minutes=instruction+cleanup,
             instruction_minutes=instruction, cleanup_minutes=cleanup,
             source_course_id=cid,
-            duration_evidence=override['evidence'] if override else "owner45+15skills/120+30full; actual occupied intervals preserved",
+            prospective_duration_authorized=prospective_authorized,
+            duration_evidence=(override["evidence"] if valid_override else
+                "owner45+15skills/120+30full; actual occupied intervals preserved"
+                if prospective_authorized else "unverified advanced prospective duration; recorded intervals only"),
             provider=course.get("provider") or course.get("brand"), locations=[primary])
     origins = {}
     brian_names = set()

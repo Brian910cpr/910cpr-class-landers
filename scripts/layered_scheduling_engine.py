@@ -247,6 +247,8 @@ def run(fixture):
         raise ValueError('invalid slot grid')
     candidates, edges, free_intervals = [], [], []
     window_generation_reasons = Counter()
+    withheld_duration_courses = sorted(key for key, meta in courses.items()
+                                      if meta.get("prospective_duration_authorized") is False)
     def candidate(course, start, instructor, location, origin):
         candidates.append({"id": "candidate-" + str(len(candidates) + 1), "course": course,
                            "family": courses[course]["family"], "start": start,
@@ -311,6 +313,9 @@ def run(fixture):
                     if edge not in edges:
                         edges.append(edge)
                     for course, meta in courses.items():
+                        if meta.get("prospective_duration_authorized") is False:
+                            window_generation_reasons["prospective_duration_unverified"] += 1
+                            continue
                         boundary_location = block["start_location" if side == "left" else "end_location"]
                         if directional:
                             # Nonnegative travel cannot rescue these impossible
@@ -355,6 +360,9 @@ def run(fixture):
                         interval["start_before"] = right
                     free_intervals.append(interval)
                     for course, meta in courses.items():
+                        if meta.get("prospective_duration_authorized") is False:
+                            window_generation_reasons["prospective_duration_unverified"] += 1
+                            continue
                         course_step = meta.get('display_step_minutes', step) if layered_windows else step
                         if course_step <= 0: raise ValueError('invalid course display step')
                         start = left
@@ -495,6 +503,7 @@ def run(fixture):
             "edges": edges, "merge_decisions": merge_decisions, "free_intervals": free_intervals, "candidates": candidates,
             "accepted": accepted, "rejected": rejected,
             "window_generation_reasons": dict(window_generation_reasons),
+            "withheld_prospective_duration_courses": withheld_duration_courses,
             "counts": {"sources": len(sources), "occupied": len(occupied),
                        "blocks": len(blocks), "candidates": len(candidates), "public_offers": len(accepted),
                        "rejected": len(rejected)},
