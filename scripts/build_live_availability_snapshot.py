@@ -177,6 +177,38 @@ def event_time_validation(source: dict[str, Any], event: dict[str, Any]) -> tupl
     raw_end = event.get("end") or event.get("end_at") or event.get("end_datetime")
     start = parse_dt(raw_start)
     end = parse_dt(raw_end)
+    # The selector consumes naive Eastern wall-clock bounds. During the
+    # fall-back hour two different physical instants have the same clock
+    # label. A hard interval may even appear reversed after normalization.
+    # Reserve the full repeated hour at affected hard-block endpoints;
+    # never turn that ambiguous clock label into affirmative availability.
+    if start and end and not is_all_day_event(event):
+        def repeated_hour(value: datetime) -> bool:
+            first = value.replace(tzinfo=LOCAL_TZ, fold=0)
+            second = value.replace(tzinfo=LOCAL_TZ, fold=1)
+            return first.utcoffset() > second.utcoffset()
+
+        start_repeated, end_repeated = repeated_hour(start), repeated_hour(end)
+        if start_repeated or end_repeated:
+            hard = (
+                source_type(source) in {"inverse_google_calendar", "blocking_calendar", "occupancy_calendar"}
+                or is_blocking_event(event) or is_confirmed_training_class(source, event)
+                or event.get("recurrence_revision_conflict") is True
+            )
+            if not hard:
+                reason = "ambiguous_repeated_hour_availability"
+                return start, end, reason, [reason]
+            # Reject physically reversed offset-aware input before widening.
+            # Floating bounds have no independent instant identity.
+            original_start = datetime.fromisoformat(clean_text(raw_start).replace("Z", "+00:00"))
+            original_end = datetime.fromisoformat(clean_text(raw_end).replace("Z", "+00:00"))
+            if original_start.tzinfo and original_end.tzinfo and original_end <= original_start:
+                reason = "invalid_time_range"
+                return start, end, reason, [reason]
+            if start_repeated:
+                start = start.replace(minute=0, second=0, microsecond=0)
+            if end_repeated:
+                end = end.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     reasons = event_policy_reason_codes(source, event, start, end)
     return start, end, reasons[0] if reasons else None, reasons
 

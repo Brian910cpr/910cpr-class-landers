@@ -11,6 +11,61 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class LiveAvailabilitySnapshotTest(unittest.TestCase):
+    def test_repeated_hour_hard_interval_cannot_disappear_as_reversed_wall_time(self):
+        from scripts import block_start_time_selector as selector
+        for mode in ("inverse_blocking", "explicit_availability", "blocking", "occupancy"):
+            with self.subTest(mode=mode):
+                source = {
+                    "calendar_source_key": "fixture", "owner_instructor_key": "fixture",
+                    "mode": mode, "default_location_key": "shipyard",
+                    "inverse_expansion_start_datetime": "2026-11-01T00:00:00",
+                    "inverse_expansion_horizon_days": 1,
+                    "inverse_expansion_min_gap_minutes": 30,
+                    "inverse_expansion_require_active_appointment_container": False,
+                }
+                # Actual elapsed interval: 01:45 EDT to 01:15 EST = 30 min.
+                ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:TRAVEL\n"
+                       "DTSTART:20261101T054500Z\nDTEND:20261101T061500Z\n"
+                       "END:VEVENT\nEND:VCALENDAR\n")
+                events, skipped = exporter.parse_ics_events(
+                    ics, source, datetime.fromisoformat("2026-11-01T00:00:00-04:00"),
+                    datetime.fromisoformat("2026-11-02T00:00:00-05:00"))
+                self.assertEqual(1, len(events))
+                people = {"people": [{"person_id": "fixture", "display_name": "Fixture Instructor"}]}
+                blocks, _, _ = snapshot.build_snapshot(
+                    {"calendar_sources": [source]}, people, {"courses": []},
+                    {"events_by_source": {"fixture": events}})
+                hard = [b for b in blocks if b["availability_status"] == "blocked"]
+                self.assertEqual(1, len(hard))
+                self.assertEqual("2026-11-01T01:00:00", hard[0]["start_datetime"])
+                self.assertEqual("2026-11-01T02:00:00", hard[0]["end_datetime"])
+                offer = {"date": "2026-11-01", "startTime": "01:00", "durationMinutes": 30,
+                         "location": hard[0]["location_name"], "instructor": "Fixture Instructor",
+                         "courseName": "Synthetic BLS"}
+                adjacent = {**offer, "startTime": "02:00"}
+                kept, rejected, _ = selector.veto_calendar_collisions(
+                    [offer, adjacent], {"availability_blocks": blocks})
+                self.assertEqual([adjacent], kept)
+                self.assertEqual(["HARD_BLOCK_COLLISION"], rejected[0]["reasons"])
+
+    def test_repeated_hour_is_not_affirmative_availability(self):
+        source = {"calendar_source_key": "fixture", "mode": "explicit_availability"}
+        for start, end in (
+            ("2026-11-01T01:00:00-04:00", "2026-11-01T01:30:00-04:00"),
+            ("2026-11-01T01:00:00-05:00", "2026-11-01T02:00:00-05:00"),
+            ("2026-11-01T01:00:00", "2026-11-01T02:00:00"),
+        ):
+            with self.subTest(start=start, end=end):
+                event = {"start": start, "end": end, "summary": "Availability"}
+                self.assertEqual("ambiguous_repeated_hour_availability",
+                                 snapshot.event_time_validation(source, event)[2])
+                self.assertIsNone(snapshot.normalize_event_block(source, event, None, {}))
+        # A clean unrelated interval remains available.
+        self.assertEqual("available", snapshot.normalize_event_block(
+            source, {"start": "2026-11-01T03:00:00-05:00",
+                     "end": "2026-11-01T04:00:00-05:00",
+                     "summary": "Availability"}, None, {})["availability_status"])
+
     def test_ongoing_block_survives_dst_poll_and_candidate_veto(self):
         from scripts import block_start_time_selector as selector
         for day, offset in (("20261101", "-05:00"), ("20260308", "-04:00")):
