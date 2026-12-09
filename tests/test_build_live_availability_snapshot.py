@@ -11,6 +11,57 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class LiveAvailabilitySnapshotTest(unittest.TestCase):
+    def test_prospective_wall_clock_offer_veto_even_inside_long_positive_window(self):
+        from unittest.mock import patch
+        from scripts import block_start_time_selector as selector
+        for day, bad_starts, good_starts in (
+            ("2026-03-08", ("01:30", "02:00", "02:30"), ("00:00", "03:00")),
+            ("2026-11-01", ("00:30", "01:00", "01:30"), ("00:00", "02:00")),
+        ):
+            for mode in ("inverse_blocking", "explicit_availability"):
+                with self.subTest(day=day, mode=mode):
+                    source = {
+                        "calendar_source_key": "fixture", "owner_instructor_key": "fixture",
+                        "mode": mode, "default_location_key": "shipyard",
+                        "inverse_expansion_start_datetime": day + "T00:00:00",
+                        "inverse_expansion_horizon_days": 1,
+                        "inverse_expansion_min_gap_minutes": 30,
+                        "inverse_expansion_require_active_appointment_container": False,
+                    }
+                    people = {"people": [{"person_id": "fixture", "display_name": "Fixture Instructor"}]}
+                    events = [] if mode == "inverse_blocking" else [
+                        {"start": day + "T00:00:00", "end": day + "T06:00:00", "summary": "Availability"}]
+                    blocks, _, _ = snapshot.build_snapshot(
+                        {"calendar_sources": [source]}, people, {"courses": []},
+                        {"events_by_source": {"fixture": events}})
+                    available = [b for b in blocks if b["availability_status"] == "available"]
+                    self.assertTrue(available)
+                    def offer(start, duration=30):
+                        finish = datetime.fromisoformat(day + "T" + start) + timedelta(minutes=duration)
+                        return {"date": day, "startTime": start, "durationMinutes": duration,
+                                "schedulerConsumptionEnd": finish.strftime("%H:%M"),
+                                "location": available[0]["location_name"],
+                                "instructor": "Fixture Instructor", "courseName": "Synthetic BLS",
+                                "courseId": "fixture", "displayDate": day, "displayStartTime": start,
+                                "availabilityBlockId": "fixture", "availabilityWindow": "00:00-06:00"}
+                    bad = [offer(t) for t in bad_starts] + [offer("00:00", 240)]
+                    good = [offer(t) for t in good_starts]
+                    # Existing commitments are not reinterpreted as prospective starts.
+                    seated = {**bad[0], "offerType": "seated_class"}
+                    kept, rejected, _ = selector.veto_calendar_collisions(
+                        bad + good + [seated], {"availability_blocks": blocks})
+                    self.assertEqual(good + [seated], kept)
+                    self.assertEqual(len(bad), len(rejected))
+                    self.assertTrue(all(r["reasons"] == ["ambiguous_or_nonexistent_public_consumption_window"]
+                                        for r in rejected))
+                    with patch.object(selector, "current_public_live_block_index", return_value={
+                        "fixture": {"start": datetime.fromisoformat(day + "T00:00:00"),
+                                    "end": datetime.fromisoformat(day + "T06:00:00")}}):
+                        guarded = selector.apply_final_live_availability_guard(
+                            {"offers": bad + good + [seated], "counts": {}})
+                    self.assertEqual(good + [seated], guarded["offers"])
+                    self.assertEqual(len(bad), len(guarded["liveAvailabilityGuard"]["suppressedStaleOrOrphanedOffers"]))
+
     def test_nonexistent_spring_wall_time_is_not_valid_calendar_evidence(self):
         for mode in ("inverse_blocking", "explicit_availability", "blocking", "occupancy"):
             source = {"calendar_source_key": "fixture", "mode": mode}
