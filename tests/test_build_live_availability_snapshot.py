@@ -11,6 +11,50 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class LiveAvailabilitySnapshotTest(unittest.TestCase):
+    def test_ongoing_block_survives_dst_poll_and_candidate_veto(self):
+        from scripts import block_start_time_selector as selector
+        for day, offset in (("20261101", "-05:00"), ("20260308", "-04:00")):
+            date = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+            for mode in ("inverse_blocking", "explicit_availability", "blocking", "occupancy"):
+                for recurrence in ("", "RRULE:FREQ=DAILY;COUNT=1\n", f"RDATE:{day}T030000\n"):
+                    with self.subTest(date=date, mode=mode, recurrence=recurrence):
+                        source = {
+                            "calendar_source_key": "fixture", "owner_instructor_key": "fixture",
+                            "mode": mode, "default_location_key": "shipyard",
+                            "inverse_expansion_start_datetime": f"{date}T00:00:00",
+                            "inverse_expansion_horizon_days": 1,
+                            "inverse_expansion_min_gap_minutes": 30,
+                            "inverse_expansion_require_active_appointment_container": False,
+                        }
+                        ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:fixture\nSUMMARY:TRAVEL\n"
+                               f"DTSTART;TZID=America/New_York:{day}T030000\n"
+                               f"DTEND;TZID=America/New_York:{day}T060000\n"
+                               + recurrence + "END:VEVENT\nEND:VCALENDAR\n")
+                        poll = datetime.fromisoformat(f"{date}T04:00:00{offset}")
+                        events, skipped = exporter.parse_ics_events(
+                            ics, source, poll, poll + timedelta(hours=8))
+                        self.assertEqual(1, len(events))
+                        self.assertEqual(0, skipped.get("outside_export_window", 0))
+                        calendar = {"calendar_sources": [source]}
+                        people = {"people": [{"person_id": "fixture", "display_name": "Fixture Instructor"}]}
+                        packet = {"events_by_source": {"fixture": events}}
+                        blocks, _, _ = snapshot.build_snapshot(calendar, people, {"courses": []}, packet)
+                        hard = [b for b in blocks if b["availability_status"] == "blocked"]
+                        self.assertEqual(1, len(hard))
+                        self.assertEqual(f"{date}T03:00:00", hard[0]["start_datetime"])
+                        self.assertEqual(f"{date}T06:00:00", hard[0]["end_datetime"])
+                        offer = {"date": date, "startTime": "04:30", "durationMinutes": 60,
+                                 "location": hard[0]["location_name"], "instructor": "Fixture Instructor",
+                                 "courseName": "Synthetic BLS"}
+                        adjacent = {**offer, "startTime": "06:00"}
+                        kept, rejected, _ = selector.veto_calendar_collisions(
+                            [offer, adjacent], {"availability_blocks": blocks})
+                        self.assertEqual([adjacent], kept)
+                        self.assertEqual(["HARD_BLOCK_COLLISION"], rejected[0]["reasons"])
+                        ended, _ = exporter.parse_ics_events(
+                            ics, source, poll + timedelta(hours=2), poll + timedelta(hours=8))
+                        self.assertEqual([], ended)
+
     def test_timed_recurrence_tombstone_is_not_a_live_interval(self) -> None:
         ics = """BEGIN:VCALENDAR
 BEGIN:VEVENT

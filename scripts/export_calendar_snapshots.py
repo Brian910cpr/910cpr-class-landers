@@ -14,6 +14,12 @@ from typing import Any, Callable
 from dateutil.rrule import rrulestr
 from zoneinfo import ZoneInfo
 
+# Use the same blocker classification as the downstream snapshot builder.
+if __package__:
+    from .build_live_availability_snapshot import is_blocking_event, is_confirmed_training_class
+else:
+    from build_live_availability_snapshot import is_blocking_event, is_confirmed_training_class
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CALENDAR_SOURCES_PATH = ROOT / "data" / "config" / "calendar_sources.json"
@@ -303,6 +309,12 @@ def clone_event_for_occurrence(event: dict[str, Any], occurrence_start: datetime
     return cloned
 
 
+def retains_ongoing_block(source: dict[str, Any], event: dict[str, Any]) -> bool:
+    return (source_type(source) in {"inverse_google_calendar", "blocking_calendar", "occupancy_calendar"}
+            or is_blocking_event(event) or is_confirmed_training_class(source, event)
+            or event.get("recurrence_revision_conflict") is True)
+
+
 def expand_recurring_event(
     event: dict[str, Any],
     window_start: datetime,
@@ -310,6 +322,7 @@ def expand_recurring_event(
     duplicate_keys: set[tuple[str, str]],
     override_keys: set[tuple[str, str]],
     conflicting_keys: set[tuple[str, str]] | None = None,
+    *, source: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], Counter]:
     skipped = Counter()
     start_raw = clean_text(event.get("start_raw"))
@@ -333,7 +346,7 @@ def expand_recurring_event(
     rdates = parse_recurrence_values(event, "RDATE", skipped)
     uncertain_dates = bool(skipped)
     occurrence_starts: list[datetime] = []
-    retain_carry_in = event.get("source_type") == "inverse_google_calendar"
+    retain_carry_in = retains_ongoing_block(source or {"mode": event.get("source_type")}, event)
 
     def relevant(occurrence_start: datetime) -> bool:
         if in_export_window(occurrence_start, window_start, window_end):
@@ -415,7 +428,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     def event_in_window(event: dict[str, Any], start_dt: datetime) -> bool:
         if in_export_window(start_dt, window_start, window_end):
             return True
-        if stype != "inverse_google_calendar" or comparable_dt(start_dt) >= comparable_dt(window_start):
+        if not retains_ongoing_block(source, event) or comparable_dt(start_dt) >= comparable_dt(window_start):
             return False
         end_raw = event.get("end_raw")
         end_dt = parse_ics_datetime(end_raw, event.get("end_params")) if end_raw else None
@@ -587,7 +600,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         event.setdefault("organizer", event.get("organizer", UNKNOWN))
         if has_rrule:
             expanded, recurring_skipped = expand_recurring_event(
-                event, window_start, window_end, duplicate_keys, override_keys, conflicting_keys
+                event, window_start, window_end, duplicate_keys, override_keys, conflicting_keys, source=source
             )
             skipped.update(recurring_skipped)
             normalized_events.extend(expanded)
