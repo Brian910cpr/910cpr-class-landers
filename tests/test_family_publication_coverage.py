@@ -345,6 +345,45 @@ class ScheduledObservationDateTests(unittest.TestCase):
                     self.assertIsNone(result['incident'])
 
 
+    def test_empty_full_horizon_is_unverified_not_confirmed_outage(self):
+        now = datetime(2026, 12, 6, 12, tzinfo=timezone.utc)
+        fresh = {'validUntil': '2026-12-06T12:10:00Z', 'counts': {'failed_windows': 0},
+                 'dates': [{'date': '2026-12-08', 'startTimes': [
+                     {'startTime': '09:30', 'courses': [
+                         {'courseId': 'fixture', 'offerType': 'dynamic_appointment'}]}]}]}
+        empty = {**fresh, 'dates': []}
+        feeds = {family: audit.summarize(empty if family in ('acls', 'pals') else fresh,
+                                          '2026-12-06', now)
+                 for family in audit.FAMILIES}
+        self.assertIsNone(audit.continuity_incident(feeds))
+        self.assertEqual(audit.unverified_empty_families(feeds), ['acls', 'pals'])
+        self.assertFalse(feeds['bls']['dayOffers'])
+        self.assertFalse(feeds['acls']['coverageAlert'])
+
+        class FixedClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now.astimezone(tz) if tz else now.replace(tzinfo=None)
+
+        def read_fixture(url, timeout):
+            payload = ({'cells': [], 'sourcePages': {}} if 'scheduling_landscape.json' in url
+                       else empty if any('/' + family + '.json' in url for family in ('acls', 'pals'))
+                       else fresh)
+            return io.BytesIO(json.dumps(payload).encode())
+
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / 'observation.json'
+            argv = ['audit', '--live', '--continuity', '--output', str(output)]
+            with patch('sys.argv', argv), patch.object(audit, 'datetime', FixedClock), \\
+                    patch.object(audit, 'urlopen', side_effect=read_fixture), \\
+                    patch('sys.stdout', new_callable=io.StringIO) as stdout:
+                self.assertEqual(audit.main(), 1)
+            self.assertIn('Empty family outcome unverified', stdout.getvalue())
+            report = json.loads(output.read_text(encoding='utf-8'))
+            self.assertEqual(report['unverifiedEmptyFamilies'], ['acls', 'pals'])
+            self.assertIsNone(report['incident'])
+            self.assertTrue(all(f['publicDiagnosticsSafe'] for f in report['families'].values()))
+
     def test_observer_entrypoint_redacts_unapproved_reasons_in_console_and_artifact(self):
         sentinel = 'PRIVATE_FIXTURE_ONLY_SENTINEL'
         day = '2026-12-06'
