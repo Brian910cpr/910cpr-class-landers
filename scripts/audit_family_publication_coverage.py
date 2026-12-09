@@ -274,11 +274,21 @@ def continuity_incident(feeds):
                     'preserve occupancy and safety rules, then verify rendered appointment choices and booking links.') if failures else None
 
 
+def unverified_empty_families(feeds):
+    """Empty horizon is neither an outage proof nor a healthy outcome.
+
+    The public feed cannot establish whether qualified instructor windows and
+    admissible routes exist. Keep this distinct from continuity incidents.
+    """
+    return sorted(family for family, feed in feeds.items()
+                  if feed['actualOffers'] == 0)
+
+
 def parse_arguments(argv=None, now=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true')
     parser.add_argument('--continuity', action='store_true',
-        help='Alert for expired dynamic inventory or absent BLS/Heartsaver appointments; never retire seated classes')
+        help='Alert for expired dynamic inventory, absent BLS/Heartsaver appointments or unverified empty families; never retire seated classes')
     parser.add_argument('--day', help='Diagnostic date; defaults to today in America/New_York')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args(argv)
@@ -299,12 +309,14 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:
         feeds = dict(pool.map(read, FAMILIES))
     incident = continuity_incident(feeds) if args.continuity else None
+    unverified_empty = unverified_empty_families(feeds) if args.continuity else []
     path = 'data/admin/scheduling_landscape.json'
     raw = (urlopen(f'https://www.910cpr.com/{path}?coverage={stamp}', timeout=30).read()
            if args.live else (ROOT / 'docs' / path).read_bytes())
     landscape = json.loads(raw)
     report = dict(observedAt=stamp, mode='live-read-only' if args.live else 'local-pinned', families=feeds,
         incident=incident,
+        unverifiedEmptyFamilies=unverified_empty,
         landscape=dict(buildId=landscape.get('buildId'), builtAt=landscape.get('builtAt'),
             publicDiagnosticsSafe=public_landscape_diagnostics_safe(landscape),
             sha256=hashlib.sha256(raw).hexdigest(),
@@ -325,6 +337,11 @@ def main():
         print('::error title=P0 public booking outage::' +
               ', '.join(f"{f['family']}: {f['reason']}" for f in incident['failures']) +
               '. Immediate recovery required; remaining seated classes do not resolve this failure.')
+    if unverified_empty:
+        print('::warning title=Empty family outcome unverified::' +
+              ', '.join(unverified_empty) +
+              '. No offers across the published horizon; requires same-generation source and route proof. '
+              'Not a confirmed outage or evidence of available instructor time.')
     unresolved_coverage = [
         f"{family}: {feed['coverageAlertScope']} (observed-day failures={feed['dayFailedWindows']})"
         for family, feed in feeds.items() if feed['coverageAlert']
@@ -352,7 +369,7 @@ def main():
         print('::error title=Public scheduling landscape privacy gate::'
               ' Public diagnostic contains restricted structure; repair publication and verify actual host.')
     return int(any(v['coverageAlert'] for v in feeds.values()) or bool(incident)
-               or bool(unsafe_families) or bool(unsafe_shipyard) or not landscape_safe)
+               or bool(unverified_empty) or bool(unsafe_families) or bool(unsafe_shipyard) or not landscape_safe)
 
 
 if __name__ == '__main__':
