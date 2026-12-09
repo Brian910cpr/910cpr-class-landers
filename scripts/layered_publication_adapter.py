@@ -343,13 +343,57 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         return {str(row[k]) for k in ("source_event_id", "external_class_id")
                 if row.get(k) is not None and str(row[k]).strip()}
     canonical_ids = set()
+    ambiguous_ids = set()
     if verified_demand_only:
+        # Publication must honor the same transitive identity boundary as
+        # the strict occupancy adapter, not just the first matching DTO.
+        links = {}
         for source in sources:
-            if source.get("strict_canonical_commitment"):
-                canonical_ids.update(source_identities(source))
+            ids = source_identities(source)
+            for identity in ids:
+                links.setdefault(identity, set()).update(ids)
+        components = {}
+        for identity in links:
+            if identity in components:
+                continue
+            component, pending = {identity}, [identity]
+            while pending:
+                for alias in links[pending.pop()] - component:
+                    component.add(alias)
+                    pending.append(alias)
+            for alias in component:
+                components[alias] = frozenset(component)
+        def component_for(source):
+            ids = source_identities(source)
+            return components[next(iter(ids))] if ids else frozenset()
+        def authority_signature(source):
+            def instant(key):
+                try:
+                    return aware(source[key]).astimezone(timezone.utc).isoformat()
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    return None
+            instructor = str(source.get("instructor") or "").strip().casefold()
+            if instructor == "brian":
+                instructor = "brian ennis"
+            return (source.get("gravity_disposition"), demand_start(source),
+                    str(source.get("course_id") or ""), instructor,
+                    instant("start"), instant("end"),
+                    bool(source.get("instructor_unassigned")),
+                    bool(source.get("normalization_issue")))
+        authoritative = {}
+        for source in sources:
+            component = component_for(source)
+            if _nonpublic_source(source):
+                nonpublic_identities.update(component)
+            if source.get("strict_canonical_commitment") and component:
+                canonical_ids.update(component)
+                authoritative.setdefault(component, set()).add(authority_signature(source))
+        for component, signatures in authoritative.items():
+            if len(signatures) > 1:
+                ambiguous_ids.update(component)
         sources = sorted(sources, key=lambda row: not row.get("strict_canonical_commitment"))
     def verified(source):
-        if not source:
+        if not source or source_identities(source).intersection(ambiguous_ids):
             return False
         if source.get("strict_canonical_commitment"):
             return source.get("gravity_disposition") == "candidate" and demand_start(source) is not None

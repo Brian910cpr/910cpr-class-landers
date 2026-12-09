@@ -180,6 +180,42 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertEqual(result['rejectedCourseStartTimes'],[{'reasons':[reason]}])
         self.assertEqual(run([row],offer,verifier)['offers'],[offer])
 
+    def test_strict_seated_publication_vetoes_conflicting_and_transitive_aliases(self):
+        from itertools import permutations
+        row = self.add(11, '12:00', '13:00', count=1, visibility='public',
+                       public_direct_booking=True, kind='paid',
+                       strict_canonical_commitment=True, gravity_disposition='candidate',
+                       external_class_id='fixture-shared')
+        offer = dict(session_id=row['source_event_id'], date='2026-10-11',
+                     startTime='12:00', courseId='210549', courseName='fixture',
+                     offerType='seated_class', instructor='Brian Ennis',
+                     registrationUrl='https://fixture.invalid/verified')
+        bridge = dict(row, source_event_id='fixture-shared', external_class_id='fixture-remote',
+                      strict_canonical_commitment=False)
+        private = dict(bridge, source_event_id='fixture-remote', external_class_id='fixture-final',
+                       visibility='unlisted')
+        hard = dict(row, source_event_id='fixture-remote', external_class_id='fixture-final',
+                    gravity_disposition='hard_only', kind='hold')
+        moved = dict(hard, gravity_disposition='candidate', kind='paid',
+                     start=self.at(11,'14:00').isoformat(),
+                     end=self.at(11,'15:00').isoformat(),
+                     instruction_start=self.at(11,'14:00').isoformat())
+        def render(rows):
+            return publish(dict(reports=[], projected_sources=rows, issues=[], counts={}),
+                self.page, self.courses, self.windows, self.now,
+                lambda *args: (None,None,None,None), lambda *args: [],
+                [offer], verified_demand_only=True, seated_route_verified=lambda *args: True)
+        self.assertEqual(render([row, dict(row)])['offers'], [offer])
+        for other, reason in ((private, 'nonpublic_occupied_not_joinable'),
+                              (hard, 'seated_demand_not_verified'),
+                              (moved, 'seated_demand_not_verified')):
+            for rows in permutations([row, bridge, other]):
+                with self.subTest(reason=reason, ordering=[r['source_event_id'] for r in rows]):
+                    result = render(rows)
+                    self.assertFalse(result['offers'])
+                    self.assertIn(reason, result['rejectionReasonCounts'])
+                    self.assertEqual(result['rejectedCourseStartTimes'], [{'reasons':[reason]}])
+
     def test_strict_publication_preserves_legal_open_choices_around_hard_only_mirror(self):
         self.windows=[]; self.coverage=[]; self.sources=[]
         self.window(11, '08:00', '18:00', next_day=False)
