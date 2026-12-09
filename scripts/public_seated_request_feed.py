@@ -88,6 +88,32 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
         g["sourceBlocksUsed"].append(offer["availabilityBlockId"])
     result["dates"] = [dict(d,startTimes=[slots[k] for k in sorted(slots)]) for _,(d,slots) in sorted(dates.items())]
     filtered,_ = apply_closures(result,closures)
+    # An admitted seated class replaces flexible starts for its course, day
+    # and venue. Preserve native/unknown routes and options at other venues.
+    def scoped_course(row, day):
+        return (day, str(row.get("courseId")),
+                str(row.get("location") or "").removeprefix(":: "))
+
+    admitted = {
+        scoped_course(row, d["date"])
+        for d in filtered["dates"] for slot in d.get("startTimes", [])
+        for row in slot.get("courses", [])
+        if row.get("seatedRequestProof") == "seated-request-only.v1"
+    }
+
+    def superseded(row, day):
+        return (scoped_course(row, day) in admitted
+                and row.get("offerType") == "dynamic_appointment"
+                and not any(row.get(k) for k in ("registrationUrl", "appointmentUrl",
+                            "checkoutUrl", "public_direct_booking", "onlineBookable")))
+
+    for d in filtered["dates"]:
+        for slot in d.get("startTimes", []):
+            slot["courses"] = [row for row in slot["courses"] if not superseded(row, d["date"])]
+        d["startTimes"] = [slot for slot in d["startTimes"] if slot["courses"]]
+    filtered["dates"] = [d for d in filtered["dates"] if d["startTimes"]]
+    if isinstance(filtered.get("offers"), list):
+        filtered["offers"] = [row for row in filtered["offers"] if not superseded(row, row.get("date"))]
     g = filtered["liveAvailabilityGuard"]
     current = {d["date"] for d in filtered["dates"]}
     blocks = {c.get("availabilityBlockId") for d in filtered["dates"] for s in d["startTimes"] for c in s["courses"]}

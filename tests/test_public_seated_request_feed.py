@@ -110,3 +110,26 @@ class SeatedRequestFeedTest(TestCase):
         for courses, venues in ((changed_course,self.venue),(self.course,changed_venue)):
             with self.subTest(courses=courses,venues=venues):
                 self.assertIsNone(add_seated_requests(base,payload,self.now,self.page,courses,venues,[],binding=binding))
+
+
+    def test_seated_suppresses_only_same_venue_unlinked_competing_starts(self):
+        base = self.baseline()
+        sibling = {"courseId":"123", "date":"2031-01-02", "startTime":"13:30",
+                   "durationMinutes":60, "offerType":"dynamic_appointment",
+                   "availabilityBlockId":"same-venue", "location":":: Wilmington; Shipyard Blvd",
+                   "occupiedFrom":"2031-01-02T18:30:00Z", "occupiedUntil":"2031-01-02T19:30:00Z"}
+        other = dict(sibling, location="Other venue", availabilityBlockId="other-venue")
+        direct = dict(sibling, registrationUrl="https://example.test/existing", availabilityBlockId="native")
+        choices = [sibling, other, direct]
+        base["offers"].extend(choices)
+        base["dates"][0]["startTimes"].append({"startTime":"13:30", "courses":choices})
+        base["liveAvailabilityGuard"]["sourceBlocksUsed"].extend(row["availabilityBlockId"] for row in choices)
+        out = self.apply(base, [])
+        self.assertEqual({r["availabilityBlockId"] for r in out["offers"] if r["startTime"] == "13:30"},
+                         {"other-venue", "native"})
+        self.assertNotIn("same-venue", out["liveAvailabilityGuard"]["sourceBlocksUsed"])
+        times = {slot["startTime"]:slot["courses"] for slot in out["dates"][0]["startTimes"]}
+        self.assertEqual({r["availabilityBlockId"] for r in times["13:30"]}, {"other-venue", "native"})
+        self.assertEqual(times["13:00"][0]["offerType"], "seated_class")
+        closed = self.apply(base, [{"startsAt":"2031-01-02T17:51:00Z", "endsAt":"2031-01-02T17:55:00Z"}])
+        self.assertIn("same-venue", {r["availabilityBlockId"] for r in closed["offers"]})
