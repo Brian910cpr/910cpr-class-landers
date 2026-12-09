@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T20:16:51.055840+00:00",
+  "generated_at": "2026-12-09T20:21:57.648162+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -203,7 +203,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "6pj6ce32ckpjab9p64o66b9kclh62bb165hjabb26hh3gc9l74rj6choc4@google.com",
+      "source_event_id": "6lh3ip1g64omab9k70qj8b9k6lh66bb16oq68b9m6lh32cj374q3ep1gck@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -251,7 +251,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "c5ijapj369hjibb560rjib9kc5gm2bb164r32b9gc4s30ob6c4q62d9k6s@google.com",
+      "source_event_id": "c8om6cj4cop38b9k74rm6b9kcdj66b9p6som6b9l6di3ge3470r68o9p64@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -419,7 +419,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "61hjgeb46ph6cb9lccq36b9k6lj3ab9p70q34bb3cor64oj471gmccb470@google.com",
+      "source_event_id": "clhjco9hckojeb9gc9hjeb9k74pj6b9pc4sj6bb46hgjgdpiccp3ac9lcg@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -467,7 +467,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "6op6copl6cpj6b9gc8rjab9k6th38bb26kp66b9h6hj3ge9m68s3acj4c8@google.com",
+      "source_event_id": "64r3eo9nccoj2b9i69gjcb9kckp32b9o71i3ebb3c8s64c1mcoqm4dj46c@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -515,7 +515,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "cgr3ic1ic8o3abb16hgjab9k6oq38b9o6op30b9mc9h30pj2cgp32p1m6g@google.com",
+      "source_event_id": "cdij6ohp68p3cb9j71gj6b9kckq6cbb164om2bb570smae9l75i62d1hco@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -563,7 +563,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "c5hj4e1ocpgj6b9pc9h68b9kccqj6bb26dijeb9p6gq3ad1kcpgm8cpp74@google.com",
+      "source_event_id": "6op32c9icopj8b9oc9j68b9kcgq36bb264p3ab9l6dh32e9h6sq34c9o68@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -827,7 +827,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "cgpjccr5c4rm6b9o69ij4b9kcli3cbb265h3gbb168oj2dhn75j3gphi70@google.com",
+      "source_event_id": "6sr38e1k6di3ab9p70sjcb9k6tj6cbb270pjabb468oj4pj5cko66dhgc4@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -6881,10 +6881,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-09T20:16:49.964722+00:00",
-      "end": "2027-03-09T20:16:49.964722+00:00",
-      "observed_at": "2026-12-09T20:16:50.986584+00:00",
-      "valid_until": "2026-12-09T20:31:50.986584+00:00",
+      "start": "2026-12-09T20:21:56.610249+00:00",
+      "end": "2027-03-09T20:21:56.610249+00:00",
+      "observed_at": "2026-12-09T20:21:57.580607+00:00",
+      "valid_until": "2026-12-09T20:36:57.580607+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
