@@ -5,10 +5,20 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  // Explicit non-public evidence overrides every public action, including an allowlisted route.
+  function restrictedPublicRow(course) {
+    const restricted = ['private','unlisted','hidden'];
+    return course.publicSelectable === false || course.publicVisible === false ||
+      course.isPrivate === true || course.isHidden === true || course.isUnlisted === true ||
+      [course.visibility, course.registrationStatus, course.registration_status, course.status]
+        .some(value => restricted.includes(String(value || '').trim().toLowerCase()));
+  }
+
   // Customer sales never fall back to an external checkout or an unverified owned route.
   // Native capabilities are a server-maintained allow-list projected by the page generator.
   function registrationAction(course, context = {}, capabilities = {}) {
     course = course || {};
+    if (restrictedPublicRow(course)) return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
     // The already-deployed skills service validates current availability again.
@@ -341,6 +351,7 @@
     return (Array.isArray(dates) ? dates : []).map(day => ({...day,
       startTimes: (day.startTimes || []).map(slot => ({...slot,
         courses: (slot.courses || []).filter(course => {
+          if (restrictedPublicRow(course)) return false;
           if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
           if (!cap && !options.skillsContextVerified) return true;
           const mode = registrationAction(course, {

@@ -77,7 +77,9 @@ test('only fresh, publisher-proven BLS preview rows offer an email request; paym
    liveAvailabilityGuard:{enabled:true,renderedDates:[keep.date],sourceBlocksUsed:['published-block']}},'/bls.html');
  const o={showSchedulePreview:true,pagePath:'/bls.html',scheduleView:proof},ctx={...o,instant:before};
  const rejected=[{...preview,publicSelectable:false},{...preview,status:'closed'},{...preview,isFull:true},
-   {...preview,isPrivate:true},{...preview,publicVisible:false},{...preview,availabilityBlockId:'unproven'},
+   {...preview,isPrivate:true},{...preview,publicVisible:false},{...preview,status:'unlisted'},
+   {...preview,isHidden:true},{...preview,visibility:'private'},{...preview,registrationStatus:'open',status:'unlisted'},
+   {...preview,availabilityBlockId:'unproven'},
    {...preview,validUntil:new Date(before).toISOString()}];
  const dates=[{date:keep.date,startTimes:[{startTime:keep.startTime,courses:[keep]},{startTime:'12:30',courses:[preview,...rejected]}]}];
  assert.equal(api.datesForPublication(dates,end,before,caps)[0].startTimes.length,1);
@@ -184,4 +186,17 @@ test('request fallback covers all family pages without promoting generic offers 
    assert.notEqual(api.registrationAction({...c,isPrivate:true},opts,caps).mode,'schedule-email-request');
    assert.notEqual(api.registrationAction(c,{...opts,pagePath:'/courses/uscg-first-aid-cpr-aed.html'},caps).mode,'schedule-email-request');
  }
+});
+
+
+test('explicit non-public evidence blocks even an allowlisted native or verified skills action',()=>{
+ const flags=[{isPrivate:true},{isHidden:true},{isUnlisted:true},{publicVisible:false},{publicSelectable:false},{visibility:'private'},{status:'unlisted'},{registrationStatus:'open',status:'hidden'}];
+ for(const flag of flags){
+  const native={...row(),...flag};request(api.registrationAction(native,{},caps));
+  const skills={...skillsRow(),...flag};request(api.registrationAction(skills,skillsContext('first-aid-cpr-aed'),caps));
+  const dates=[{date:native.date,startTimes:[{startTime:native.startTime,courses:[native]}]}];
+  assert.equal(api.datesForPublication(dates,'2030-01-01T00:00:00Z',Date.parse('2026-11-19T12:00:00Z'),caps).length,0);
+ }
+ assert.equal(api.registrationAction(row(),{},caps).mode,'native');
+ assert.equal(api.registrationAction(skillsRow(),skillsContext('first-aid-cpr-aed'),caps).mode,'skills-reservation');
 });
