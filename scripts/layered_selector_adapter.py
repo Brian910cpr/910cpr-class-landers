@@ -143,6 +143,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
     source_keys = set()
+    gravity_keys = set()
     # Local-only identity index. Do not infer provenance from engine kind.
     transition_origins = {}
     def identities(row):
@@ -182,9 +183,10 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         # Preserve real physical occupancy; source-provided travel buffers are
         # separate commitments and cannot move the paid block's actual edges.
         key = (instructor, location, start, end)
-        if key in source_keys and not busy.get("strict_canonical_commitment"):
-            continue
-        source_keys.add(key)
+        if not verified_demand_only:
+            if key in source_keys and not busy.get("strict_canonical_commitment"):
+                continue
+            source_keys.add(key)
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
@@ -208,6 +210,21 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             cid = ""
         elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
+        if verified_demand_only:
+            # Equal physical intervals do not prove equal demand. A generic
+            # blocker must not erase independently attested restricted demand.
+            # Only recover internal gravity here, never a new public seat.
+            restricted = (str(busy.get("visibility") or "").strip().casefold()
+                          in {"private", "unlisted", "internal"}
+                          or busy.get("public_direct_booking") is False)
+            has_gravity = kind in {"paid", "seated"} and cid in fixture["courses"]
+            recover_gravity = restricted and has_gravity and key not in gravity_keys
+            if (key in source_keys and not busy.get("strict_canonical_commitment")
+                    and not recover_gravity):
+                continue
+            source_keys.add(key)
+            if has_gravity:
+                gravity_keys.add(key)
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
             course=cid if cid in fixture["courses"] else None, kind=kind, headcount=count,
