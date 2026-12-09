@@ -127,6 +127,41 @@ class PagesPublicationWaitTests(unittest.TestCase):
         self.assertEqual(matching_pages_run([old, retry], SHA, REFRESH_DONE), retry)
         self.assertEqual(matching_pages_run([newer, retry], SHA, REFRESH_DONE), newer)
 
+    def test_exact_deployment_completes_after_old_wait_bound(self):
+        event = {"workflow_run": {"name": "Refresh admin availability",
+                "conclusion": "success", "updated_at": REFRESH_DONE}}
+        pending = run("2026-11-18T17:04:47Z", status="in_progress", conclusion=None)
+        ready = run("2026-11-18T17:04:47Z")
+        with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8") as handle:
+            json.dump(event, handle)
+            handle.flush()
+            with patch.dict(os.environ, {"GITHUB_EVENT_PATH": handle.name,
+                    "GITHUB_REPOSITORY": "example/repo", "GITHUB_SHA": SHA,
+                    "GITHUB_TOKEN": "test-token"}):
+                with patch("scripts.wait_for_pages_publication.read_runs",
+                           side_effect=[[pending], [pending], [ready]]) as api, \
+                     patch("scripts.wait_for_pages_publication.time.monotonic",
+                           side_effect=[0, 160, 185]), \
+                     patch("scripts.wait_for_pages_publication.time.sleep"):
+                    self.assertEqual(main(), 0)
+                self.assertEqual(api.call_count, 3)
+
+    def test_wrong_commit_still_fails_after_extended_bound(self):
+        event = {"workflow_run": {"name": "Refresh admin availability",
+                "conclusion": "success", "updated_at": REFRESH_DONE}}
+        with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8") as handle:
+            json.dump(event, handle)
+            handle.flush()
+            with patch.dict(os.environ, {"GITHUB_EVENT_PATH": handle.name,
+                    "GITHUB_REPOSITORY": "example/repo", "GITHUB_SHA": SHA,
+                    "GITHUB_TOKEN": "test-token"}):
+                with patch("scripts.wait_for_pages_publication.read_runs",
+                           return_value=[run("2026-11-18T17:04:47Z", sha="wrong")]), \
+                     patch("scripts.wait_for_pages_publication.time.monotonic",
+                           side_effect=[0, 210]), \
+                     patch("scripts.wait_for_pages_publication.time.sleep"):
+                    self.assertEqual(main(), 1)
+
     def test_absent_run_fails_closed(self):
         self.assertIsNone(matching_pages_run([], SHA, REFRESH_DONE))
 

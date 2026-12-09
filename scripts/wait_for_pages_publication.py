@@ -15,7 +15,9 @@ from urllib.request import Request, urlopen
 
 PAGES_NAME = "pages build and deployment"
 REFRESH_NAME = "Refresh admin availability"
-MAX_WAIT_SECONDS = 160
+# Allow a normal multi-minute deployment to finish within the observer job.
+# An exact SHA, successful completion and a separate live audit are still required.
+MAX_WAIT_SECONDS = 210
 
 
 def stamp(value):
