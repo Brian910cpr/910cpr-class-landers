@@ -522,7 +522,8 @@ class LayeredAdapterTests(unittest.TestCase):
     def test_strict_same_geometry_preserves_distinct_hard_effects(self):
         self.policy['automatic_travel_buffers'] = False
         second = dict(self.window, instructor_name='Synthetic Instructor',
-                      person_id='synthetic')
+                      person_id='synthetic',
+                      source_availability_window='synthetic-second-instructor-window')
         base = dict(start=self.at('12:00'), end=self.at('13:00'),
                     instructor='Brian', resource=self.policy['primary_resource'],
                     location_resolution='location_resource_map')
