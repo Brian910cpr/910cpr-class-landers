@@ -1046,6 +1046,40 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(self.payload()['offers'])
         self.assertFalse(finalize(payload,self.now)['offers'])
 
+    def test_public_clock_guard_precedes_route_lookup_in_both_modes(self):
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo("America/New_York")
+        base = self.calculation()
+        report = base["reports"][0]
+        sample = next(row for row in report["accepted"] if row["course"] == "210549")
+        cases = [
+            ("fall-first", datetime(2026,11,1,1,0,tzinfo=zone,fold=0), "2026-11-01T02:00:00-05:00", False),
+            ("fall-second", datetime(2026,11,1,1,0,tzinfo=zone,fold=1), "2026-11-01T02:00:00-05:00", False),
+            ("fall-cross", "2026-11-01T00:30:00-04:00", "2026-11-01T02:30:00-05:00", False),
+            ("spring-gap", datetime(2027,3,14,2,0,tzinfo=zone), "2027-03-14T04:00:00-04:00", False),
+            ("spring-cross", "2027-03-14T01:30:00-05:00", "2027-03-14T03:30:00-04:00", False),
+            ("fall-after", "2026-11-01T03:00:00-05:00", "2026-11-01T04:00:00-05:00", True),
+            ("spring-after", "2027-03-14T03:00:00-04:00", "2027-03-14T04:00:00-04:00", True),
+        ]
+        for strict in (False, True):
+            for label, start, end, permitted in cases:
+                with self.subTest(strict=strict, case=label):
+                    start, end = aware(start), aware(end)
+                    calc = copy.deepcopy(base)
+                    calc["reports"] = [dict(report, accepted=[dict(sample, start=start,
+                        instruction_end=end, end=end)], rejected=[])]
+                    route_calls = []
+                    def route(w, s, c):
+                        route_calls.append((s,c))
+                        return "day", "container", "https://fixture.test/enroll", None
+                    payload = publish(calc, self.page, self.courses, self.windows, self.now,
+                        route, lambda *_: [], verified_demand_only=strict)
+                    self.assertEqual(bool(route_calls), permitted)
+                    self.assertEqual(bool(payload["offers"]), permitted)
+                    if not permitted:
+                        self.assertEqual(payload["rejectionReasonCounts"].get(
+                            "unrepresentable_public_clock_interval"), 1)
+
     def test_spring_forward_lease_uses_elapsed_minutes(self):
         self.windows[0].update(start='2027-03-15T09:00:00-04:00',
                                end='2027-03-15T15:00:00-04:00')

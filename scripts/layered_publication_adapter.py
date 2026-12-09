@@ -260,6 +260,24 @@ def _advanced_session_conflict(offer, identity, sources):
     return None
 
 
+def _unique_public_clock_interval(candidate):
+    """HH:MM routes cannot identify a fold or express elapsed time across DST.
+
+    Refuse prospective routes before URL lookup or wall-clock deduplication.
+    Existing seated records retain their original identities and are not changed.
+    """
+    points = []
+    for key in ("start", "instruction_end", "end"):
+        local = aware(candidate[key])
+        instant = local.astimezone(timezone.utc)
+        if instant.astimezone(local.tzinfo).replace(tzinfo=None) != local.replace(tzinfo=None):
+            return False
+        if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
+            return False
+        points.append(local)
+    return len({point.utcoffset() for point in points}) == 1
+
+
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
             seated_offers=(), *, verified_demand_only=False, seated_route_verified=None):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
@@ -283,6 +301,9 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         for candidate in report["accepted"]:
             course = catalog[candidate["course"]]
             start, end = aware(candidate["start"]), aware(candidate["end"])
+            if not _unique_public_clock_interval(candidate):
+                rejected.append(dict(diagnostic(candidate), reasons=["unrepresentable_public_clock_interval"]))
+                continue
             window = origins[report["availability_window"]]
             day_id, container_id, url, blocker = url_for(window, start, candidate["course"])
             reasons = list(public_reasons(start, course))
