@@ -492,6 +492,19 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertEqual(len(result['normalized_occupancy']),1)
         self.assertFalse(calculate([dict(public, instructor_unassigned=True)])['seated_offers'])
 
+        # A restriction can be two alias hops away from a canonical public row.
+        bridge = dict(public, source_event_id='fixture-shared',
+                      external_class_id='fixture-next', strict_canonical_commitment=False)
+        remote = dict(mirror, source_event_id='fixture-next',
+                      external_class_id='fixture-remote', visibility='unlisted')
+        from itertools import permutations
+        for rows in permutations([public, bridge, remote]):
+            with self.subTest(alias_order=[r['source_event_id'] for r in rows]):
+                result = calculate(rows)
+                self.assertFalse(result['seated_offers'])
+                self.assertEqual(self.starts(result), {'11:00','13:00'})
+                self.assertEqual(len(result['normalized_occupancy']), 1)
+
     def test_strict_private_demand_survives_same_geometry_generic_blocker(self):
         self.policy['automatic_travel_buffers'] = False
         base = dict(start=self.at('12:00'), end=self.at('13:00'),

@@ -149,6 +149,24 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     def identities(row):
         return {str(row[key]) for key in ("source_event_id", "external_class_id")
                 if row.get(key) is not None and str(row[key]).strip()}
+    def alias_closure(rows, seeds):
+        # Identity aliases can span multiple mirror rows. Propagate restrictive
+        # evidence across the complete connected component, independent of order.
+        linked = {}
+        for row in rows:
+            ids = identities(row)
+            for ident in ids:
+                linked.setdefault(ident, set()).update(ids)
+        found = set(seeds)
+        pending = list(found)
+        while pending:
+            ident = pending.pop()
+            for alias in linked.get(ident, ()):
+                if alias not in found:
+                    found.add(alias)
+                    pending.append(alias)
+        return found
+
     canonical_ids = set()
     restricted_ids = set()
     ordered_occupancy = list(enumerate(occupancy))
@@ -159,6 +177,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             if (str(row.get("visibility") or "").strip().casefold() in {"private", "unlisted", "internal"}
                     or row.get("public_direct_booking") is False):
                 restricted_ids.update(identities(row))
+        canonical_ids = alias_closure(occupancy, canonical_ids)
+        restricted_ids = alias_closure(occupancy, restricted_ids)
         # Canonical identity wins over a public-looking exact-geometry mirror.
         # Nonidentical geometry is still conservatively retained as occupancy.
         ordered_occupancy.sort(key=lambda pair: not pair[1].get("strict_canonical_commitment"))
@@ -275,6 +295,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         for row in repeat_occupancy:
             if row.get("strict_canonical_commitment"):
                 repeat_canonical_ids.update(identities(row))
+        repeat_canonical_ids = alias_closure(
+            [*occupancy, *repeat_occupancy], repeat_canonical_ids)
         repeat_demand = []
         for row in repeat_occupancy:
             cid = str(row.get("course_id") or "")
