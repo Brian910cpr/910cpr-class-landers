@@ -1085,12 +1085,6 @@ def veto_calendar_collisions(offers: list[dict[str, Any]], live_payload: Any) ->
     for offer in offers:
         start = parse_dt(f"{offer['date']}T{offer['startTime']}")
         end = start + timedelta(minutes=int(offer.get("schedulerConsumptionMinutes") or offer.get("durationMinutes") or 0))
-        if (clean_text(offer.get("offerType")) != "seated_class"
-                and not unique_wall_clock_consumption(start, end)):
-            rejected.append({**offer, "reasons": ["ambiguous_or_nonexistent_public_consumption_window"]})
-            issues.append({"date": offer["date"], "code": "AMBIGUOUS_PUBLIC_CONSUMPTION_WINDOW",
-                           "blocksSynthesis": True, "reason": "Prospective wall-clock interval cannot represent a unique elapsed duration"})
-            continue
         conflict, reason = generate_dynamic_offers.has_conflict(
             start, end, blocks, clean_text(offer.get("location")),
             {"display_name": clean_text(offer.get("instructor"))})
@@ -1098,6 +1092,11 @@ def veto_calendar_collisions(offers: list[dict[str, Any]], live_payload: Any) ->
             rejected.append({**offer, "reasons": ["HARD_BLOCK_COLLISION"], "conflictReason": reason})
             issues.append({"date": offer["date"], "code": "HARD_BLOCK_COLLISION", "blocksSynthesis": True,
                            "reason": f"{offer['startTime']} {offer['courseName']}: public booking suppressed by an authoritative busy block"})
+        elif (clean_text(offer.get("offerType")) != "seated_class"
+                and not unique_wall_clock_consumption(start, end)):
+            rejected.append({**offer, "reasons": ["ambiguous_or_nonexistent_public_consumption_window"]})
+            issues.append({"date": offer["date"], "code": "AMBIGUOUS_PUBLIC_CONSUMPTION_WINDOW",
+                           "blocksSynthesis": True, "reason": "Prospective wall-clock interval cannot represent a unique elapsed duration"})
         else:
             kept.append(offer)
     return kept, rejected, issues
