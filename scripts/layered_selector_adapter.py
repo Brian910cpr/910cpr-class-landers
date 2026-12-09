@@ -219,8 +219,15 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                           or busy.get("public_direct_booking") is False)
             has_gravity = kind in {"paid", "seated"} and cid in fixture["courses"]
             recover_gravity = restricted and has_gravity and key not in gravity_keys
+            # A distinct hard source can carry safety effects beyond its
+            # physical interval. Never erase those effects on geometry alone.
+            retains_hard_effect = (
+                kind in {"commitment", "hold", "uncertain"}
+                and (busy.get("instructor_unassigned")
+                     or busy.get("resource_uncertain")
+                     or "adr" in str(busy.get("course_title") or "").casefold()))
             if (key in source_keys and not busy.get("strict_canonical_commitment")
-                    and not recover_gravity):
+                    and not recover_gravity and not retains_hard_effect):
                 continue
             source_keys.add(key)
             if has_gravity:

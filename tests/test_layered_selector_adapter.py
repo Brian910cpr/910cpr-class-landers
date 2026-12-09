@@ -519,6 +519,36 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertIn('08:00', self.starts(result))
         self.assertFalse(result['seated_offers'])
 
+    def test_strict_same_geometry_preserves_distinct_hard_effects(self):
+        self.policy['automatic_travel_buffers'] = False
+        second = dict(self.window, instructor_name='Synthetic Instructor',
+                      person_id='synthetic')
+        base = dict(start=self.at('12:00'), end=self.at('13:00'),
+                    instructor='Brian', resource=self.policy['primary_resource'],
+                    location_resolution='location_resource_map')
+        private = dict(base, kind='paid', course_id='210549', visibility='private',
+                       active_registration_count=1, count_available=True,
+                       source_event_id='independent-confirmed-seat')
+        hard = dict(base, kind='commitment', source_event_id='distinct-hard-source',
+                    instructor_unassigned=True, resource_uncertain=True,
+                    course_title='ADR shift')
+        for rows in ([private, hard], [hard, private]):
+            with self.subTest(order=rows[0]['source_event_id']):
+                result = build_shadow([self.window, second], rows, self.courses,
+                    self.policy, self.resources, self.at('00:00',1),
+                    lambda w:(self.at('08:00'),self.at('18:00')),
+                    lambda w,c:True, verified_demand_only=True)
+                occupancy = result['normalized_occupancy']
+                self.assertTrue(any(row['id'] == private['source_event_id']
+                    and row['kind'] == 'paid' for row in occupancy))
+                self.assertTrue(any(row['id'] == hard['source_event_id']
+                    and row['resource_uncertain'] and row['adr_shift']
+                    and row['start'] < self.at('12:00') for row in occupancy))
+                self.assertTrue(any(row['instructor'] == 'Synthetic Instructor'
+                    and row['kind'] == 'hold' and row['resource_uncertain']
+                    for row in occupancy))
+                self.assertFalse(result['seated_offers'])
+
     def test_missing_travel_fails_closed_not_no_travel_assumption(self):
         self.busy=[dict(start=self.at('09:00'),end=self.at('11:00'),instructor='Brian',
                         location='offsite',source_file='canonical_class_sessions')]
