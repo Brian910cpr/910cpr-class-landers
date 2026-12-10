@@ -1,0 +1,25 @@
+name: January 2 Renewal release check
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/jan2-renewal-release-ci.yml'
+      - 'worker/jan2-renewal-availability.mjs'
+      - 'worker/free-time-offer-worker.js'
+      - 'tests/jan2_renewal_*.test.mjs'
+      - 'scripts/build_bls_block_schedule_pilot.py'
+      - 'docs/assets/resolved-selector-availability.js'
+      - 'supabase/functions/canonical-scheduling-demand/index.ts'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run route and selector checks without service credentials
+        run: node --test tests/jan2_renewal_*.test.mjs
+      - name: Check the render template parses
+        run: python3 -m py_compile scripts/build_bls_block_schedule_pilot.py

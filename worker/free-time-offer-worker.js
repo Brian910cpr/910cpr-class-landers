@@ -1,4 +1,5 @@
 import { handleAdminApi } from "./admin-api.js";
+import { JAN2_RENEWAL_PATH, jan2RenewalAvailability } from "./jan2-renewal-availability.mjs";
 
 const DEFAULT_CONFIG = {
   creationEnabled: false,
@@ -25,6 +26,7 @@ export default {
 
 async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
+  if (url.pathname === JAN2_RENEWAL_PATH) return jan2RenewalAvailability(request, env);
   const adminResponse = await handleAdminApi(request, env, url);
   if (adminResponse) return adminResponse;
   if (request.method === "GET" && url.pathname.startsWith("/o/")) {
