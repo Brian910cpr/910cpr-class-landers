@@ -139,7 +139,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <h2 id="estimate-heading">Your estimate</h2>
     <p id="quote-summary"></p>
     <p id="estimate-message" role="status" hidden></p>
-    <p class="note" id="split-note" hidden>The split-group estimate covers separate groups of up to 12. Training everyone together with additional instructors requires a custom quote.</p>
+    <p class="note" id="split-note" hidden>This estimate covers groups of up to 12 on separate dates. Need everyone trained on the same date? Request a quote that includes an additional instructor.</p>
     <div id="estimate">
       <dl>
         <dt id="instructor-label">Instructor fee</dt><dd id="instructor"></dd>
@@ -398,7 +398,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     get('instructor').textContent = money(instructorTotal);
     get('total-label').textContent=multiple?'Split-group estimated total':'Estimated total';
     get('schedule-now').textContent=multiple?'Request dates for split groups':'Schedule Now';
-    get('calendar-help').textContent=multiple?'The estimate covers '+groups+' groups, with up to 12 per group. Prefer to train everyone together? Request a separate quote.':'Browse the BLS Group course calendar for a date and time that works for your team.';
+    get('calendar-help').textContent=multiple?'This estimate covers '+groups+' groups on separate dates, with up to '+splitGroupSize+' per group. Need everyone trained on the same date? Request a quote that includes an additional instructor.':'Browse the BLS Group course calendar for a date and time that works for your team.';
     get('supplies-label').textContent = `Cards and supplies · ${count} × ${money(pricing.supplies)}`;
     get('supplies').textContent = money(count * pricing.supplies);
     get('material-label').textContent = `${material.title} · ${count} × ${money(material.cents)}`;
@@ -414,7 +414,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       `Cards and supplies: ${count} x ${money(pricing.supplies)} = ${money(count*pricing.supplies)}`,
       `${material.title}: ${count} x ${money(material.cents)} = ${money(count*material.cents)}`,
       (multiple?'Split-group estimated total: ':'Estimated total: ')+total,'Class length: 2 to 2.5 hours. No booking or payment yet.',
-      ...(multiple?['Split-group pricing uses up to 12 people per group.','One combined class with additional instructors requires separate pricing.']:[]),
+      ...(multiple?['The estimate covers groups of up to '+splitGroupSize+' on separate dates.','For same-date training, request a quote that includes an additional instructor.']:[]),
       '910CPR will confirm staffing, location, availability and final price.',
       'Quote valid for 15 days from the date prepared.',
       'Availability shown during your visit can change as other registrations are made.',

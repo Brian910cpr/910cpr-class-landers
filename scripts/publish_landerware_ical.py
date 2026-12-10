@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "docs" / "data" / "admin_schedule.json"
@@ -50,6 +51,20 @@ def event_uid(row: dict[str, Any]) -> str:
     return f"{source}-{start}-{course}@landerware.910cpr.com"
 
 
+def ical_registration_url(value: Any) -> str | None:
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    if any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in value):
+        return None
+    try:
+        url = urlsplit(value)
+        if url.scheme != "https" or url.netloc.lower() not in {"www.910cpr.com", "910cpr.com"}:
+            return None
+        return value if url.path.startswith("/") else None
+    except ValueError:
+        return None
+
+
 def build_ical(payload: Any) -> str:
     rows = payload.get("sessions", []) if isinstance(payload, dict) else []
     generated = fmt_dt(payload.get("generated_at")) or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -86,8 +101,9 @@ def build_ical(payload: Any) -> str:
         if row.get("location_name"):
             lines.append(f"LOCATION:{ical_escape(row.get('location_name'))}")
         lines.append(f"DESCRIPTION:{ical_escape(' | '.join(description_bits))}")
-        if row.get("registration_url"):
-            lines.append(f"URL:{ical_escape(row.get('registration_url'))}")
+        registration_url = ical_registration_url(row.get("registration_url"))
+        if registration_url:
+            lines.append(f"URL:{registration_url}")
         lines.append("STATUS:CONFIRMED")
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
