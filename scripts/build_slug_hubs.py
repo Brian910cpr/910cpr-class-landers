@@ -2749,12 +2749,13 @@ def render_tab_panel(
         quote=True,
     )
     inventory_label = "Start here, more dates available" if not pediatric_blended or upcoming_sessions else "Online + Skills"
+    inquiry_only_attr = ' data-inquiry-only="true"' if pediatric_blended and not upcoming_sessions else ""
     schedule_short_label = full_schedule_short_label(page)
     escape_hatch_html = ""
     panel_sections = "\n    ".join(part for part in [" ".join(section_html), flexible_html, escape_hatch_html] if part)
 
     return f"""
-<section class="{panel_class}" id="{escape(tab['id'], quote=True)}" data-banner="{full_schedule_data}"{keep_empty_attr}>
+<section class="{panel_class}" id="{escape(tab['id'], quote=True)}" data-banner="{full_schedule_data}"{keep_empty_attr}{inquiry_only_attr}>
   <div class="slug-panel-card">
     <div class="slug-panel-head">
       <div>
@@ -3375,7 +3376,7 @@ def render_heartsaver_split_course_page(
 """
     # Never let the retired inventory scripts rehydrate this static entry point.
     inventory_scripts = "" if use_live_selector else """
-<script src="/assets/hub-ui.js?v=20260511-hash-tabs"></script>
+<script src="/assets/hub-ui.js?v=20261210-pediatric-inquiry"></script>
 <script src="/assets/live-sessions.js"></script>
 <script src="/assets/session-expiry.js"></script>
 <script src="/assets/hybrid-inventory.js"></script>""".strip()

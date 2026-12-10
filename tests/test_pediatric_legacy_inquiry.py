@@ -36,6 +36,7 @@ class PediatricLegacyInquiryTest(unittest.TestCase):
         self.assertNotIn("08:30", body)
         self.assertNotIn("Book This Class", body)
         self.assertNotIn("more dates available", body)
+        self.assertIn('data-inquiry-only="true"', body)
         self.assertEqual(body.count("mailto:brian@910cpr.com"), 1)
         self.assertIn("not%20a%20reservation", body)
 
@@ -53,6 +54,7 @@ class PediatricLegacyInquiryTest(unittest.TestCase):
             )
         self.assertEqual(inventory.call_args.args[2], [native_session])
         self.assertIn("VERIFIED INVENTORY", body)
+        self.assertNotIn("data-inquiry-only", body)
         self.assertNotIn("enrollware.com", body)
 
     def test_other_tabs_do_not_switch_to_the_pediatric_inquiry(self):
@@ -61,4 +63,5 @@ class PediatricLegacyInquiryTest(unittest.TestCase):
                 self.page, {**self.tab, "id": "hs-pediatric-ip"}, [], active=False, group_mode=False
             )
         self.assertIn("EXISTING EMPTY STATE", body)
+        self.assertNotIn("data-inquiry-only", body)
         self.assertNotIn("Online + Skills", body)
