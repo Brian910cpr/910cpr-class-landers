@@ -740,28 +740,33 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
 
     raw_current = without_retired(loaded.get("sessions_current"))
     raw_future = without_retired(loaded.get("schedule_future"))
-    sessions_current = apply_occupancy_duration_rules(
-        generate_dynamic_offers.normalize_occupancy(raw_current, "data/sessions_current.json"),
-        raw_current,
-        course_rules,
-    )
-    schedule_future = apply_occupancy_duration_rules(
-        generate_dynamic_offers.normalize_occupancy(raw_future, "docs/data/schedule_future.json"),
-        raw_future,
-        course_rules,
-    )
-    if allow_unresolved:
-        # The V1 normalizer predates durable source identities. Carry them only
-        # for the opt-in V2 path without changing the stable generic normalizer.
-        for normalized, source in [(sessions_current, raw_current),
-                                   (schedule_future, raw_future)]:
-            raw = source.get("sessions", []) if isinstance(source, dict) else []
-            for block, session in zip(normalized, [r for r in raw if isinstance(r, dict)]):
-                block.update(source_event_id=session.get("session_id") or session.get("id"),
-                    course_id=session.get("course_id"), external_class_id=session.get("session_id"),
-                    count_available=session.get("count_available") is True,
-                    active_registration_count=session.get("active_registration_count"),
-                    uncertainty_scope=session.get("uncertainty_scope", {}))
+    def normalized_source(payload, source_file):
+        if not allow_unresolved:
+            return apply_occupancy_duration_rules(
+                generate_dynamic_offers.normalize_occupancy(payload, source_file),
+                payload, course_rules)
+        # Attach source metadata before aggregation; do not infer row identity
+        # from the ordering or cardinality of a batch normalization.
+        blocks = []
+        raw = payload.get("sessions", []) if isinstance(payload, dict) else []
+        for session in raw:
+            if not isinstance(session, dict):
+                continue
+            normalized = generate_dynamic_offers.normalize_occupancy(
+                {"sessions": [session]}, source_file)
+            if len(normalized) != 1:
+                raise BlockSelectorInputError("Cannot bind normalized occupancy to its source row")
+            block = normalized[0]
+            block.update(source_event_id=session.get("session_id") or session.get("id"),
+                course_id=session.get("course_id"), external_class_id=session.get("session_id"),
+                count_available=session.get("count_available") is True,
+                active_registration_count=session.get("active_registration_count"),
+                uncertainty_scope=session.get("uncertainty_scope", {}))
+            blocks.append(block)
+        return apply_occupancy_duration_rules(blocks, payload, course_rules)
+
+    sessions_current = normalized_source(raw_current, "data/sessions_current.json")
+    schedule_future = normalized_source(raw_future, "docs/data/schedule_future.json")
     calendar_blocks = normalize_live_calendar_block_occupancy(loaded.get("live_availability_snapshot"), allow_unresolved)
     canonical = []
     for session in loaded.get("canonical_demand", {}).get("sessions", []):

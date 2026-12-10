@@ -5,6 +5,33 @@ from unittest.mock import patch
 from scripts import run_layered_release_probe as probe
 
 class ProbeTests(unittest.TestCase):
+    def test_legacy_rehearsal_occupancy_binds_each_source_before_aggregation(self):
+        from scripts import block_start_time_selector as selector
+        from scripts import generate_dynamic_offers as normalizer
+        rows = [
+            {"session_id": "fixture-a", "course_id": "a", "course_name": "Synthetic A",
+             "start_at": "2031-01-02T12:00:00Z", "end_at": "2031-01-02T13:00:00Z",
+             "count_available": True, "active_registration_count": 1},
+            {"session_id": "fixture-b", "course_id": "b", "course_name": "Synthetic B",
+             "start_at": "2031-01-02T14:00:00Z", "end_at": "2031-01-02T16:00:00Z",
+             "count_available": True, "active_registration_count": 2},
+        ]
+        loaded = {"sessions_current": {"sessions": rows},
+                  "schedule_future": {"sessions": []},
+                  "canonical_demand": {"sessions": []},
+                  "live_availability_snapshot": {"availability_blocks": []}}
+        original = normalizer.normalize_occupancy
+        def reverse_batch(payload, source):
+            return list(reversed(original(payload, source)))
+        with patch.object(normalizer, "normalize_occupancy", side_effect=reverse_batch):
+            blocks = selector.build_occupancy(loaded, {}, allow_unresolved=True)
+        self.assertEqual([(b["source_event_id"], b["course_title"],
+                           b["active_registration_count"]) for b in blocks],
+                         [("fixture-a", "Synthetic A", 1), ("fixture-b", "Synthetic B", 2)])
+        with patch.object(normalizer, "normalize_occupancy", return_value=[]):
+            with self.assertRaisesRegex(selector.BlockSelectorInputError, "source row"):
+                selector.build_occupancy(loaded, {}, allow_unresolved=True)
+
     def test_exact_canonical_heartsaver_cpr_aed_key_binding(self):
         from scripts.canonical_operational_probe import course_binding
         catalog = {"344085": {"course_key": "aha_heartsaver_cpr_aed"},
