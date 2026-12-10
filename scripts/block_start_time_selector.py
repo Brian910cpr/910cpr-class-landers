@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import html
+import os
 import re
 import ssl
 import sys
 from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -1290,6 +1291,11 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             layered_public_reasons, seated)
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
+        if page_key == "bls" and os.environ.get("LANDER_JAN2_RENEWAL_REQUEST_PREVIEW") == "true":
+            from scripts.jan2_renewal_request_publication import apply_jan2_renewal_request
+            from scripts.public_registration_closures import load_closures
+            result = apply_jan2_renewal_request(
+                result, loaded["canonical_demand"], datetime.now(timezone.utc), load_closures())
         result["horizonDays"] = 90
         result["minimumLeadHours"] = int(public_offer_policy.get("minimum_lead_hours") or 0)
         return result

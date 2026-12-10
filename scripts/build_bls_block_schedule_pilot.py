@@ -181,6 +181,8 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     "occupiedUntil": course.get("occupiedUntil"),
                     "resource": public_location_display(course.get("resource")) if course.get("resource") else None,
                     "validUntil": course.get("validUntil"),
+                    "seatedRequestProof": course.get("seatedRequestProof"),
+                    "requestProofValidUntil": course.get("requestProofValidUntil"),
                     "date": day.get("date"),
                     "startTime": slot.get("startTime"),
                 }
