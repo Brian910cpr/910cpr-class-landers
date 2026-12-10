@@ -505,6 +505,24 @@ class LayeredAdapterTests(unittest.TestCase):
                 self.assertEqual(self.starts(result), {'11:00','13:00'})
                 self.assertEqual(len(result['normalized_occupancy']), 1)
 
+        # A mirror with the same identity but different physical bounds must
+        # restrict visibility without erasing the extra occupied interval.
+        later = dict(remote, start=self.at('14:00'), end=self.at('15:00'))
+        for rows in permutations([public, bridge, later]):
+            with self.subTest(disjoint_alias_order=[r['source_event_id'] for r in rows]):
+                result = calculate(rows)
+                self.assertFalse(result['seated_offers'])
+                self.assertFalse(any(c['mode']=='existing_seated'
+                    for c in result['customer_options']))
+                occupancy = result['normalized_occupancy']
+                self.assertTrue(any(row['id'] == public['source_event_id']
+                    and row['kind'] == 'paid' for row in occupancy))
+                self.assertTrue(any(row['id'] == later['source_event_id']
+                    and row['start'] == self.at('14:00')
+                    and row['end'] == self.at('15:00')
+                    and row['kind'] == 'commitment' for row in occupancy))
+                self.assertNotIn('14:00', self.starts(result))
+
     def test_strict_private_demand_survives_same_geometry_generic_blocker(self):
         self.policy['automatic_travel_buffers'] = False
         base = dict(start=self.at('12:00'), end=self.at('13:00'),
