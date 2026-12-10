@@ -5,6 +5,25 @@ from unittest.mock import patch
 from scripts import run_layered_release_probe as probe
 
 class ProbeTests(unittest.TestCase):
+    def test_exact_canonical_heartsaver_cpr_aed_key_binding(self):
+        from scripts.canonical_operational_probe import course_binding
+        catalog = {"344085": {"course_key": "aha_heartsaver_cpr_aed"},
+                   "209809": {"course_key": "aha_heartsaver_fa_cpr_aed"}}
+        raw = {"course_key": "aha-heartsaver-cpr-aed",
+               "catalog_course_id": None, "external_course_id": "344085"}
+        self.assertEqual(course_binding(raw, catalog),
+                         ("344085", "verified_canonical_course_key"))
+        self.assertEqual(course_binding(dict(raw, external_course_id=None), catalog),
+                         ("344085", "verified_canonical_course_key"))
+        for field in ("catalog_course_id", "external_course_id"):
+            self.assertEqual(course_binding(dict(raw, **{field: "209809"}), catalog),
+                             (None, "canonical_key_conflict"))
+        self.assertEqual(course_binding(raw, {}), (None, "canonical_key_conflict"))
+        self.assertEqual(course_binding(raw, {"344085": {"course_key": "wrong"}}),
+                         (None, "canonical_key_conflict"))
+        self.assertEqual(course_binding(dict(raw, course_key="unknown"), catalog),
+                         (None, "unresolved_course"))
+
     def test_padded_repeat_candidate_audit_checks_actual_rejection_not_absence(self):
         from scripts.canonical_operational_probe import padded_repeat_candidate_audit
         def dt(day, hour):
