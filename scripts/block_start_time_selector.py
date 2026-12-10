@@ -747,7 +747,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
                 payload, course_rules)
         # Attach source metadata before aggregation; do not infer row identity
         # from the ordering or cardinality of a batch normalization.
-        blocks = []
+        bound = []
         raw = payload.get("sessions", []) if isinstance(payload, dict) else []
         for session in raw:
             if not isinstance(session, dict):
@@ -756,14 +756,18 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
                 {"sessions": [session]}, source_file)
             if len(normalized) != 1:
                 raise BlockSelectorInputError("Cannot bind normalized occupancy to its source row")
-            block = normalized[0]
+            bound.append((normalized[0], session))
+        blocks = [block for block, _ in bound]
+        # Preserve the former duration-before-metadata precedence. Each
+        # reference is already associated with its own source, not a batch index.
+        apply_occupancy_duration_rules(blocks, payload, course_rules)
+        for block, session in bound:
             block.update(source_event_id=session.get("session_id") or session.get("id"),
                 course_id=session.get("course_id"), external_class_id=session.get("session_id"),
                 count_available=session.get("count_available") is True,
                 active_registration_count=session.get("active_registration_count"),
                 uncertainty_scope=session.get("uncertainty_scope", {}))
-            blocks.append(block)
-        return apply_occupancy_duration_rules(blocks, payload, course_rules)
+        return blocks
 
     sessions_current = normalized_source(raw_current, "data/sessions_current.json")
     schedule_future = normalized_source(raw_future, "docs/data/schedule_future.json")
