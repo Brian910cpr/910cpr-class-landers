@@ -2,6 +2,8 @@ name: Seated request preview CI
 on:
   pull_request:
     paths:
+      - 'supabase/functions/canonical-scheduling-demand/index.ts'
+      - 'tests/seated_request_producer.test.mjs'
       - 'scripts/*public_seated_request*.py'
       - 'scripts/public_registration_closures.py'
       - 'tests/test_public_seated_request*.py'
@@ -23,3 +25,9 @@ jobs:
 
       - name: Test request-only visibility and expiry
         run: node --test tests/seated_request_visibility.test.mjs
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test the opt-in private canonical producer
+        run: node --test tests/seated_request_producer.test.mjs
