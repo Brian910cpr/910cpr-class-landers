@@ -151,3 +151,55 @@ class SeatedRequestFeedTest(TestCase):
         self.assertEqual(out["counts"], {"unrelated": 9, "publicSelectableDateCount": 1,
                                         "publicSelectableStartTimeCount": 2,
                                         "publicSelectableOfferCount": 2})
+
+    def test_legacy_urls_do_not_keep_extra_renewal_starts_when_seated(self):
+        base, demand = self.baseline(), fixture()
+        day = "2031-01-03"
+        course_id = "359474"
+        courses = {course_id: {"page": self.page, "family": "BLS", "name": "BLS Renewal"}}
+        row = demand["sessions"][0]
+        timing = {"start_at": day + "T13:30:00Z", "end_at": day + "T15:30:00Z",
+                  "consumption_start_at": day + "T13:30:00Z", "consumption_end_at": day + "T15:30:00Z"}
+        row.update(timing, external_course_id=None, public_request_course_id=course_id)
+        row["seated_request"].update(timing, course_id=course_id, available_seats=11)
+
+        def legacy(start, block):
+            url = "https://coastalcprtraining.enrollware.com/enroll?appointmentDayId=42&courseId=" + course_id
+            return {"courseId": course_id, "date": day, "startTime": start,
+                    "durationMinutes": 120, "offerType": "dynamic_appointment",
+                    "location": "Wilmington; Shipyard Blvd", "availabilityBlockId": block,
+                    "registrationUrl": url, "appointmentUrl": url}
+
+        unrelated = dict(legacy("13:00", "initial"), courseId="209806")
+        morning = legacy("06:00", "extra-morning")
+        exact = legacy("08:30", "old-exact")
+        afternoon = legacy("13:00", "extra-afternoon")
+        native = dict(legacy("14:30", "native"), registrationUrl="https://example.test/register")
+        unknown = dict(legacy("15:00", "unknown"), appointmentUrl="https://other.enrollware.com/enroll")
+        status_only = dict(legacy("15:30", "bookable"), onlineBookable=True)
+        rows = [morning, exact, afternoon, unrelated, native, unknown, status_only]
+        slots = {}
+        for item in rows:
+            slots.setdefault(item["startTime"], []).append(item)
+        base["dates"].append({"date": day, "startTimes":
+                              [{"startTime": time, "courses": items} for time, items in slots.items()]})
+        base["offers"].extend(rows)
+        base["liveAvailabilityGuard"]["sourceBlocksUsed"].extend(item["availabilityBlockId"] for item in rows)
+        base["liveAvailabilityGuard"]["renderedDates"].append(day)
+
+        def apply(data):
+            binding = same_run_binding(base, data, self.page, courses, self.venue, [])
+            return add_seated_requests(base, data, self.now, self.page, courses, self.venue, [], binding=binding)
+
+        out = apply(demand)
+        choices = [item for item in out["offers"] if item["date"] == day]
+        self.assertEqual({item["availabilityBlockId"] for item in choices if item["offerType"] != "seated_class"},
+                         {"initial", "native", "unknown", "bookable"})
+        seated, = [item for item in choices if item["offerType"] == "seated_class"]
+        self.assertEqual(seated["startTime"], "08:30")
+        self.assertNotIn("registrationUrl", seated)
+        self.assertEqual(out["counts"]["publicSelectableStartTimeCount"], 6)
+
+        no_proof = deepcopy(demand)
+        no_proof["sessions"][0].pop("seated_request")
+        self.assertEqual(apply(no_proof)["offers"], base["offers"])

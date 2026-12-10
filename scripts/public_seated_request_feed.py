@@ -4,10 +4,34 @@ from datetime import timedelta
 from hashlib import sha256
 from hmac import compare_digest
 import json
+from urllib.parse import urlsplit
 
 from scripts.public_registration_closures import apply_closures, overlaps_closure
 from scripts.public_seated_request_envelope import ts
 from scripts.public_seated_request_projection import project_seated_requests
+
+
+def _has_route_to_preserve(row):
+    # The current public UI turns this retired tenant's /enroll links into
+    # email requests. A legacy URL is not evidence of a direct route.
+    # Unknown URLs and explicit checkout signals still block replacement.
+    if any(row.get(k) for k in ("checkoutUrl", "public_direct_booking", "onlineBookable")):
+        return True
+    for k in ("appointmentUrl", "registrationUrl"):
+        link = row.get(k)
+        if not link:
+            continue
+        if not isinstance(link, str):
+            return True
+        try:
+            parsed = urlsplit(link)
+        except ValueError:
+            return True
+        if (parsed.scheme, parsed.netloc.lower(), parsed.path) != (
+            "https", "coastalcprtraining.enrollware.com", "/enroll"
+        ):
+            return True
+    return False
 
 
 def same_run_binding(base, demand, page, course_policy, venue_policy, closures):
@@ -68,7 +92,7 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
                 and str(row.get("location") or "").removeprefix(":: ") == offer["location"].removeprefix(":: "))
         duplicates = [row for row in slot["courses"] if is_exact(row)]
         if any(row.get("offerType") != "dynamic_appointment" or
-               any(row.get(k) for k in ("registrationUrl", "appointmentUrl", "checkoutUrl", "public_direct_booking", "onlineBookable"))
+               _has_route_to_preserve(row)
                for row in duplicates):
             continue  # A real route or an unknown existing action is not safe to replace.
         if duplicates:
@@ -104,8 +128,7 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
     def superseded(row, day):
         return (scoped_course(row, day) in admitted
                 and row.get("offerType") == "dynamic_appointment"
-                and not any(row.get(k) for k in ("registrationUrl", "appointmentUrl",
-                            "checkoutUrl", "public_direct_booking", "onlineBookable")))
+                and not _has_route_to_preserve(row))
 
     for d in filtered["dates"]:
         for slot in d.get("startTimes", []):
