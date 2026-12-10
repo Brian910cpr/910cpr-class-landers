@@ -13,6 +13,47 @@
   const JAN2_RENEWAL_BOUNDARY = Date.parse('2027-01-02T13:30:00Z');
   const JAN2_PROOF_MAX_AGE_MS = 45_000;
 
+  const JAN2_RENEWAL_STATUS_URL = 'https://schedule.910cpr.com/public/renewal-2027-01-02';
+
+  function createJan2RenewalLookup({changed, request = fetch, clock = Date.now}) {
+    let proof = null, inFlight = null, retryAfter = 0, sequence = 0;
+    return {
+      state() { return {proof, pending: inFlight !== null}; },
+      refresh(active) {
+        if (!active) {
+          if (inFlight) { ++sequence; inFlight.abort(); inFlight = null; }
+          proof = null;
+          return;
+        }
+        const instant = clock();
+        if (instant >= JAN2_RENEWAL_BOUNDARY || inFlight || instant < retryAfter) return;
+        const serial = ++sequence, abort = new AbortController();
+        inFlight = abort;
+        const timeout = setTimeout(() => abort.abort(), 5000);
+        void (async () => {
+          try {
+            const res = await request(JAN2_RENEWAL_STATUS_URL, {
+              method:'GET', credentials:'omit', cache:'no-store', redirect:'error', signal:abort.signal,
+            });
+            const payload = res.ok ? await res.json() : null;
+            if (serial !== sequence) return;
+            proof = !abort.signal.aborted && typeof payload?.available === 'boolean'
+              ? {available:payload.available, checkedAt:clock()} : null;
+          } catch (_) {
+            if (serial === sequence) proof = null;
+          } finally {
+            clearTimeout(timeout);
+            if (serial === sequence) {
+              inFlight = null;
+              retryAfter = clock() + 30_000;
+              changed();
+            }
+          }
+        })();
+      },
+    };
+  }
+
   function jan2RenewalProofIsFresh(proof, instant) {
     return proof?.available === true && Number.isFinite(proof.checkedAt) &&
       Number.isFinite(instant) && proof.checkedAt <= instant &&
@@ -464,6 +505,7 @@
     datesForPublication,
     scheduleViewProof,
     jan2RenewalDates,
+    createJan2RenewalLookup,
   };
 });
 
