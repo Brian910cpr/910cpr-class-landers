@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { JAN2_RENEWAL_PATH, jan2RenewalAvailability } from "../worker/jan2-renewal-availability.mjs";
+import { JAN2_RENEWAL_PATH, createJan2AvailabilityHandler } from "../worker/jan2-renewal-availability.mjs";
+const jan2RenewalAvailability = (request, env, options) => createJan2AvailabilityHandler(options)(request, env);
 const clock = () => Date.parse("2026-12-10T22:50:00Z");
 const env = { JAN2_RENEWAL_AVAILABILITY_ENABLED: "true", HOT_SYNC_ADMIN_KEY: "fixture-only-secret" };
 const req = (options={}, query="") => new Request("https://schedule.910cpr.com"+JAN2_RENEWAL_PATH+query,options);
@@ -64,4 +65,49 @@ test("fails closed on stale, too large and unavailable upstream results", async 
   const r=await jan2RenewalAvailability(req(),env,{clock,fetchImpl:async()=>new Response("private error", {status:500})});
   assert.equal(r.status,503);
   assert.deepEqual(await r.json(),{available:false});
+});
+
+test("bounds one burst and never caches an available answer past fresh proof", async () => {
+  let instant = clock(), calls = 0;
+  let unblock;
+  const gate = new Promise(resolve => { unblock = resolve; });
+  const supersededProof = { ...packet([row]), generated_at: new Date(instant - 55_000).toISOString() };
+  const handler = createJan2AvailabilityHandler({
+    clock: () => instant,
+    fetchImpl: async () => {
+      if (++calls === 1) {
+        await gate;
+        return Response.json(supersededProof);
+      }
+      return Response.json({ ...packet([]), generated_at: new Date(instant).toISOString() });
+    },
+  });
+  const first = handler(req(), env);
+  const burst = Array.from({ length: 19 }, () => handler(req(), env));
+  assert.equal(calls, 1);
+  for (const response of await Promise.all(burst)) {
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {available:false});
+  }
+  unblock();
+  assert.deepEqual(await (await first).json(), {available:true});
+  instant += 4999;
+  assert.deepEqual(await (await handler(req(),env)).json(), {available:true});
+  assert.equal(calls, 1);
+  instant += 1;
+  assert.deepEqual(await (await handler(req(),env)).json(), {available:false});
+  assert.equal(calls, 2);
+});
+
+test("dampens repeated upstream failures without reusing availability", async () => {
+  let instant = clock(), calls = 0;
+  const handler = createJan2AvailabilityHandler({ clock: () => instant, fetchImpl: async () => {
+    ++calls;
+    return new Response("private error", {status:503});
+  }});
+  for (let i = 0; i < 5; i++) assert.equal((await handler(req(),env)).status, 503);
+  assert.equal(calls, 1);
+  instant += 10000;
+  assert.equal((await handler(req(),env)).status, 503);
+  assert.equal(calls, 2);
 });

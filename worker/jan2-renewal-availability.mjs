@@ -46,36 +46,67 @@ function hasVerifiedSeat(row) {
     seat.available_seats > 0;
 }
 
-export async function jan2RenewalAvailability(request, env, { fetchImpl = fetch, clock = Date.now } = {}) {
-  const origin = request.headers.get("Origin");
-  const headers = {
-    "Cache-Control": "no-store",
-    "Content-Type": "application/json; charset=utf-8",
-    "Vary": "Origin",
-  };
-  if (ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
-  const respond = (available, status) => new Response(JSON.stringify({ available }), { status, headers });
-  if (origin && !ORIGINS.has(origin)) return respond(false, 403);
-  if (request.method !== "GET") return respond(false, 405);
-  if (new URL(request.url).search || env.JAN2_RENEWAL_AVAILABILITY_ENABLED !== "true") return respond(false, 404);
-  if (clock() >= START) return respond(false, 200);
-  if (!env.HOT_SYNC_ADMIN_KEY) return respond(false, 503);
+export function createJan2AvailabilityHandler({ fetchImpl = fetch, clock = Date.now } = {}) {
+  // One fixed, nonpersonal answer per isolate. Keep HTTP responses uncached.
+  const cacheMs = 10_000;
+  const freshnessMs = 60_000;
+  let cached = null;
+  let refreshing = false;
+  return async function jan2RenewalAvailability(request, env) {
+    const origin = request.headers.get("Origin");
+    const headers = {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
+      "Vary": "Origin",
+    };
+    if (ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
+    const respond = (available, status) => new Response(JSON.stringify({ available }), { status, headers });
+    if (origin && !ORIGINS.has(origin)) return respond(false, 403);
+    if (request.method !== "GET") return respond(false, 405);
+    if (new URL(request.url).search || env.JAN2_RENEWAL_AVAILABILITY_ENABLED !== "true") return respond(false, 404);
+    if (clock() >= START) return respond(false, 200);
+    if (!env.HOT_SYNC_ADMIN_KEY) return respond(false, 503);
 
-  try {
+    const instant = clock();
+    if (!cached || instant >= cached.until) {
+      // Workers cannot share a request's network I/O with a different invocation.
+      if (refreshing) return respond(false, 503);
+      refreshing = true;
+      try {
+        const proof = await loadAvailability(env);
+        cached = { ...proof, until: Math.min(clock() + cacheMs, START, proof.until) };
+      } catch {
+        // Briefly dampen repeated failures while always failing closed.
+        cached = { available: false, status: 503, until: Math.min(clock() + cacheMs, START) };
+      } finally {
+        refreshing = false;
+      }
+    }
+    const now = clock();
+    if (now >= START) return respond(false, 200);
+    if (!cached || now >= cached.until) return respond(false, 503);
+    return respond(cached.available, cached.status);
+  };
+
+  async function loadAvailability(env) {
     const upstream = await fetchImpl(UPSTREAM, {
       method: "GET", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4500),
       headers: { "Accept": "application/json", "X-Hot-Sync-Admin-Key": env.HOT_SYNC_ADMIN_KEY },
     });
-    if (!upstream.ok) return respond(false, 503);
+    if (!upstream.ok) throw new Error("unavailable");
     const packet = await readBoundedJson(upstream), now = clock();
     const generated = Date.parse(packet?.generated_at);
     if (packet?.schema_version !== "910cpr-canonical-scheduling-demand.v1" ||
         packet.seated_request_preview_profile !== "bls-renewal-shipyard-v1" ||
         !Array.isArray(packet.sessions) || !Number.isFinite(generated) ||
-        generated > now || now - generated > 60_000) return respond(false, 503);
+        generated > now || now - generated >= freshnessMs) throw new Error("invalid proof");
     const matches = packet.sessions.filter(isExact);
-    return respond(now < START && matches.length === 1 && hasVerifiedSeat(matches[0]), 200);
-  } catch {
-    return respond(false, 503);
+    return {
+      available: matches.length === 1 && hasVerifiedSeat(matches[0]),
+      status: 200,
+      until: generated + freshnessMs,
+    };
   }
 }
+
+export const jan2RenewalAvailability = createJan2AvailabilityHandler();
