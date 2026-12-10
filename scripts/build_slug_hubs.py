@@ -2666,6 +2666,17 @@ def render_tab_panel(
 """.strip()
 
     tab_appointment_seed_offers = appointment_offers_for_tab(tab, appointment_seed_offers or [])
+    pediatric_blended = tab.get("id") == "hs-pediatric-bl"
+    if pediatric_blended:
+        # The old 251545 format has no native LanderWare course mapping.
+        # Its imported appointment suggestions are not bookable availability.
+        tab_appointment_seed_offers = [
+            offer for offer in tab_appointment_seed_offers
+            if not (
+                normalize_space(offer.get("course_id")) == "251545"
+                and is_valid_appointment_seed_registration_url(offer.get("appointment_registration_url"))
+            )
+        ]
     tab_request_only_offers = request_only_offers_for_tab(tab, universal_offers or [])
     tab_future_request_blocks = future_request_blocks_for_tab(tab, universal_offers or [])
     tab_requestable_offers = requestable_offers_for_tab(page, tab, requestable_offers or [])
@@ -2707,7 +2718,21 @@ def render_tab_panel(
                 initial_visible=default_visible_count,
             )
         )
-    else:
+    if pediatric_blended and not upcoming_sessions:
+        subject = quote("Heartsaver class request")
+        body = quote(
+            "I would like to ask about Pediatric First Aid / CPR / AED Online + Skills. "
+            "I understand this is not a reservation.\n\n"
+            "Preferred dates or times:\nMy name:\n"
+        )
+        href = escape(f"mailto:brian@910cpr.com?subject={subject}&body={body}", quote=True)
+        section_html.append(
+            '<section class="slug-inventory-section slug-scheduled-section">'
+            '<div class="slug-inventory-head"><h3>Ask about Online + Skills</h3>'
+            '<p>Tell us when you are available. 910CPR will confirm a skills time by email.</p></div>'
+            f'<a class="button secondary" href="{href}">Request a class by email</a></section>'
+        )
+    elif not upcoming_sessions:
         section_html.append(render_empty_state(page, tab, group_mode=group_mode))
 
     if tab_future_request_blocks:
@@ -2723,7 +2748,7 @@ def render_tab_panel(
         ),
         quote=True,
     )
-    inventory_label = "Start here, more dates available"
+    inventory_label = "Start here, more dates available" if not pediatric_blended or upcoming_sessions else "Online + Skills"
     schedule_short_label = full_schedule_short_label(page)
     escape_hatch_html = ""
     panel_sections = "\n    ".join(part for part in [" ".join(section_html), flexible_html, escape_hatch_html] if part)
