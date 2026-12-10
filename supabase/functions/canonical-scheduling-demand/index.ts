@@ -233,6 +233,7 @@ export async function handleRequest(req: Request) {
       schema_version: "910cpr-canonical-scheduling-demand.v1",
       generated_at: new Date().toISOString(),
       active_registration_statuses: [...ACTIVE],
+      ...(seatedPreview ? { seated_request_preview_profile: seatedPreview } : {}),
       sessions: await loadDemand(range.start, range.stop, seatedPreview),
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
       retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
