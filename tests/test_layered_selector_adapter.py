@@ -358,12 +358,22 @@ class LayeredAdapterTests(unittest.TestCase):
                 self.at('00:00', 1), lambda w: (self.at('08:00'), self.at('18:00')),
                 lambda w,c: c['course_family'] == 'BLS' or w is advanced,
                 verified_demand_only=True)
-        missing = calculate([], occupied)
-        self.assertEqual(missing['accepted'], [])
+        # No intersections is the engine's explicit fail-closed contract;
+        # there is no report to inspect when all availability is absent.
+        with self.assertRaisesRegex(ValueError, 'no room/instructor intersections; no offers'):
+            calculate([], occupied)
+        # An unrelated available instructor makes the report observable without
+        # inventing an advanced instructor window. The shared room remains busy.
+        missing = calculate([basic], occupied)
+        self.assertFalse(self.starts(missing, 'synthetic-acls'))
+        self.assertFalse(self.starts(missing, 'synthetic-pals'))
         self.assertEqual(missing['seated_offers'], [])
         self.assertEqual(len(missing['normalized_occupancy']), 1)
         self.assertEqual(missing['normalized_occupancy'][0]['kind'], 'paid')
         self.assertEqual(missing['normalized_occupancy'][0]['end'], self.at('16:30'))
+        self.assertTrue(all(c['end'] <= self.at('12:00') or
+                            c['start'] >= self.at('16:30')
+                            for c in missing['accepted']))
         unrelated = calculate([basic], [])
         self.assertTrue(self.starts(unrelated, '210549'))
         self.assertFalse(self.starts(unrelated, 'synthetic-acls'))
