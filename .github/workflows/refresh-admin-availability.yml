@@ -460,6 +460,30 @@ jobs:
                       print(f"{mode} {family}: physical_pairs={pairs}; occupancy={totals}; "
                             f"audit_complete={audit.get('all_occupied_seen_by_engine') is True}; "
                             f"pre_route_accepted={safe_count(calculation.get('pre_route_accepted'))}")
+                      # Route shadow is a disjoint census of accepted candidate rows.
+                      # Only fixed status names and integer totals leave the protected run.
+                      shadow = page.get("route_shadow", {})
+                      stages = ("expired_coverage", "native_disabled", "public_policy",
+                                "container_unresolved", "legacy_route_only",
+                                "native_route_shaped_unproven", "other_route_unresolved")
+                      by_course = shadow.get("by_course")
+                      unknown = shadow.get("unknown_course_rows")
+                      if (shadow.get("basis") == "accepted_rows_before_day_collapse"
+                              and isinstance(by_course, dict)
+                              and type(unknown) is int and unknown >= 0
+                              and all(isinstance(row, dict) and set(row) == set(stages)
+                                      and all(type(row[key]) is int and row[key] >= 0 for key in stages)
+                                      for row in by_course.values())):
+                          route_counts = {key: sum(row[key] for row in by_course.values())
+                                          for key in stages}
+                          route_partition_matches = (
+                              sum(route_counts.values()) + unknown == calculation.get("pre_route_accepted"))
+                          print(f"{mode} {family}: route_shadow_totals={route_counts}; "
+                                f"unknown_course_rows={unknown}; "
+                                f"route_partition_matches={route_partition_matches}; "
+                                "route_admission_proven=False")
+                      else:
+                          print(f"{mode} {family}: route_shadow_totals=unavailable; route_admission_proven=False")
           PY
       - name: Upload public-safe proof only
         if: always()
