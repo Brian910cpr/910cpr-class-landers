@@ -331,6 +331,52 @@ class LayeredAdapterTests(unittest.TestCase):
         for cid, family, _ in ids:
             self.assertEqual(bool(self.starts(scoped, cid)), family == 'ACLS')
 
+    def test_missing_advanced_window_retains_private_occupancy(self):
+        # All windows and course durations here are synthetic. Absence of
+        # declared availability must not become a fabricated course offer.
+        courses = [dict(course_id='synthetic-acls', course_family='ACLS', kind='full'),
+                   dict(course_id='synthetic-pals', course_family='PALS', kind='full'),
+                   dict(course_id='210549', course_family='BLS', kind='skills')]
+        policy = dict(self.policy, course_duration_overrides={
+            cid: dict(instruction_minutes=240, cleanup_minutes=30,
+                      evidence='synthetic fixture only')
+            for cid in ('synthetic-acls', 'synthetic-pals')})
+        advanced = dict(self.window, instructor_name='Synthetic advanced instructor',
+                        person_id='synthetic-advanced',
+                        source_availability_window='advanced-window')
+        basic = dict(self.window, instructor_name='Synthetic basic instructor',
+                     person_id='synthetic-basic',
+                     source_availability_window='basic-window')
+        occupied = [dict(start=self.at('12:00'), end=self.at('16:30'),
+            instructor=advanced['instructor_name'], course_id='synthetic-acls',
+            kind='paid', resource=policy['primary_resource'],
+            location_resolution='location_resource_map',
+            source_event_id='synthetic-private-advanced', visibility='unlisted',
+            operational_has_active_seat=True, public_direct_booking=False)]
+        def calculate(windows, busy):
+            return build_shadow(windows, busy, courses, policy, self.resources,
+                self.at('00:00', 1), lambda w: (self.at('08:00'), self.at('18:00')),
+                lambda w,c: c['course_family'] == 'BLS' or w is advanced,
+                verified_demand_only=True)
+        missing = calculate([], occupied)
+        self.assertEqual(missing['accepted'], [])
+        self.assertEqual(missing['seated_offers'], [])
+        self.assertEqual(len(missing['normalized_occupancy']), 1)
+        self.assertEqual(missing['normalized_occupancy'][0]['kind'], 'paid')
+        self.assertEqual(missing['normalized_occupancy'][0]['end'], self.at('16:30'))
+        unrelated = calculate([basic], [])
+        self.assertTrue(self.starts(unrelated, '210549'))
+        self.assertFalse(self.starts(unrelated, 'synthetic-acls'))
+        self.assertFalse(self.starts(unrelated, 'synthetic-pals'))
+        positive = calculate([advanced], [])
+        self.assertTrue(self.starts(positive, 'synthetic-acls'))
+        self.assertTrue(self.starts(positive, 'synthetic-pals'))
+        blocked = calculate([advanced], occupied)
+        self.assertEqual(blocked['seated_offers'], [])
+        self.assertTrue(all(c['end'] <= self.at('12:00') or
+                            c['start'] >= self.at('16:30')
+                            for c in blocked['accepted']))
+
     def test_strict_advanced_duration_gate_preserves_occupancy_and_other_courses(self):
         catalog = json.loads((ROOT/'data/config/course_catalog.json').read_text())['courses']
         advanced = [row for row in catalog if row.get('family') in {'ACLS', 'PALS'}]
