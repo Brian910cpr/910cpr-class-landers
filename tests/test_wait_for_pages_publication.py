@@ -141,7 +141,7 @@ class PagesPublicationWaitTests(unittest.TestCase):
                 with patch("scripts.wait_for_pages_publication.read_runs",
                            side_effect=[[pending], [pending], [ready]]) as api, \
                      patch("scripts.wait_for_pages_publication.time.monotonic",
-                           side_effect=[0, 160, 185]), \
+                           side_effect=[0, 210, 303]), \
                      patch("scripts.wait_for_pages_publication.time.sleep"):
                     self.assertEqual(main(), 0)
                 self.assertEqual(api.call_count, 3)
@@ -158,7 +158,7 @@ class PagesPublicationWaitTests(unittest.TestCase):
                 with patch("scripts.wait_for_pages_publication.read_runs",
                            return_value=[run("2026-11-18T17:04:47Z", sha="wrong")]), \
                      patch("scripts.wait_for_pages_publication.time.monotonic",
-                           side_effect=[0, 210]), \
+                           side_effect=[0, 420]), \
                      patch("scripts.wait_for_pages_publication.time.sleep"):
                     self.assertEqual(main(), 1)
 

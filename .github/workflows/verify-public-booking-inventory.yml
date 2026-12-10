@@ -23,7 +23,7 @@ jobs:
       group: public-booking-observation-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Refresh admin availability' && 'refresh' || 'pages') || 'direct' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:

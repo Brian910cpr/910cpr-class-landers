@@ -17,7 +17,7 @@ PAGES_NAME = "pages build and deployment"
 REFRESH_NAME = "Refresh admin availability"
 # Allow a normal multi-minute deployment to finish within the observer job.
 # An exact SHA, successful completion and a separate live audit are still required.
-MAX_WAIT_SECONDS = 210
+MAX_WAIT_SECONDS = 420
 
 
 def stamp(value):
