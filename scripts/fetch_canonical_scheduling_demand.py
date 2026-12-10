@@ -24,6 +24,7 @@ DEFAULT_URL = (
 )
 SCHEMA_VERSION = "910cpr-canonical-scheduling-demand.v1"
 MAX_SOURCE_AGE = timedelta(minutes=15)
+JAN2_RENEWAL_PREVIEW = "bls-renewal-shipyard-v1"
 FORBIDDEN_KEYS = frozenset({"email", "phone", "first_name", "last_name", "name", "student_name"})
 
 
@@ -168,7 +169,7 @@ def validate_admin_key(key: str) -> str:
     return key
 
 
-def request_url(url: str) -> str:
+def request_url(url: str, *, jan2_renewal_preview: bool = False) -> str:
     parts = urllib.parse.urlsplit(url)
     if (parts.scheme != "https" or parts.hostname != "wktwgcnwdvbebcobgyey.supabase.co"
             or parts.username or parts.password or parts.fragment
@@ -177,7 +178,10 @@ def request_url(url: str) -> str:
     # Own both bounds; do not append a second '?' to an override containing a query.
     # Explicit ISO dates also avoid depending on edge-runtime locale formatting.
     start = datetime.now(ZoneInfo("America/New_York")).date()
-    query = urllib.parse.urlencode({"from": start.isoformat(), "to": (start + timedelta(days=366)).isoformat()})
+    params = {"from": start.isoformat(), "to": (start + timedelta(days=366)).isoformat()}
+    if jan2_renewal_preview:
+        params["seated_request_preview"] = JAN2_RENEWAL_PREVIEW
+    query = urllib.parse.urlencode(params)
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
@@ -206,9 +210,9 @@ def safe_http_error(exc: urllib.error.HTTPError) -> str:
     return f"HTTP {exc.code}: {message}" + (f" [response format: {kind}]" if "withheld" in message else "")
 
 
-def fetch(*, url: str, key: str, timeout: float = 30) -> dict[str, Any]:
+def fetch(*, url: str, key: str, timeout: float = 30, jan2_renewal_preview: bool = False) -> dict[str, Any]:
     request = urllib.request.Request(
-        request_url(url),
+        request_url(url, jan2_renewal_preview=jan2_renewal_preview),
         headers={
             "Accept": "application/json",
             "User-Agent": "910CPR-LanderWare-Canonical-Demand/1.0",
@@ -233,7 +237,9 @@ def run(*, now: datetime | None = None) -> int:
     try:
         if not key:
             raise RuntimeError("HOT_SYNC_ADMIN_KEY is not configured")
-        payload = validate_payload(fetch(url=url, key=key), now=observed_at)
+        opted_in = os.environ.get("LANDER_JAN2_RENEWAL_REQUEST_PREVIEW") == "true"
+        response = fetch(url=url, key=key, jan2_renewal_preview=True) if opted_in else fetch(url=url, key=key)
+        payload = validate_payload(response, now=observed_at)
         _atomic_write_json(OUTPUT, payload)
         status.update({
             "success": True,

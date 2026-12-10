@@ -4,6 +4,7 @@ on:
     paths:
       - 'supabase/functions/canonical-scheduling-demand/index.ts'
       - 'tests/seated_request_producer.test.mjs'
+      - 'scripts/fetch_canonical_scheduling_demand.py'
       - 'scripts/*public_seated_request*.py'
       - 'scripts/public_registration_closures.py'
       - 'tests/test_public_seated_request*.py'
@@ -21,7 +22,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Test isolated request projection and feed merge
-        run: python -B -m unittest tests.test_public_seated_request_envelope tests.test_public_seated_request_projection tests.test_public_seated_request_feed
+        run: python -B -m unittest tests.test_public_seated_request_envelope tests.test_public_seated_request_projection tests.test_public_seated_request_feed tests.test_public_seated_request_fetch
 
       - name: Test request-only visibility and expiry
         run: node --test tests/seated_request_visibility.test.mjs
