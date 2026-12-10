@@ -133,3 +133,21 @@ class SeatedRequestFeedTest(TestCase):
         self.assertEqual(times["13:00"][0]["offerType"], "seated_class")
         closed = self.apply(base, [{"startsAt":"2031-01-02T17:51:00Z", "endsAt":"2031-01-02T17:55:00Z"}])
         self.assertIn("same-venue", {r["availabilityBlockId"] for r in closed["offers"]})
+
+    def test_counts_match_final_seated_feed_after_sibling_prune(self):
+        base = self.baseline()
+        sibling = {"courseId": "123", "date": "2031-01-02", "startTime": "14:00",
+                   "durationMinutes": 60, "offerType": "dynamic_appointment",
+                   "availabilityBlockId": "unlinked-at-same-site",
+                   "location": ":: Wilmington; Shipyard Blvd"}
+        base["offers"].append(sibling)
+        base["dates"][0]["startTimes"].append({"startTime": "14:00", "courses": [sibling]})
+        base["liveAvailabilityGuard"]["sourceBlocksUsed"].append(sibling["availabilityBlockId"])
+        base["counts"] = {"unrelated": 9}
+        out = self.apply(base, [])
+        self.assertEqual([slot["startTime"] for slot in out["dates"][0]["startTimes"]],
+                         ["13:00", "15:45"])
+        self.assertEqual(len(out["offers"]), 2)
+        self.assertEqual(out["counts"], {"unrelated": 9, "publicSelectableDateCount": 1,
+                                        "publicSelectableStartTimeCount": 2,
+                                        "publicSelectableOfferCount": 2})

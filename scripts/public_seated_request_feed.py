@@ -119,5 +119,11 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
     blocks = {c.get("availabilityBlockId") for d in filtered["dates"] for s in d["startTimes"] for c in s["courses"]}
     g["renderedDates"] = [d for d in g["renderedDates"] if d in current]
     g["sourceBlocksUsed"] = list(dict.fromkeys(b for b in g["sourceBlocksUsed"] if b in blocks))
+    days = filtered["dates"]
+    filtered["counts"].update(
+        publicSelectableDateCount=len(days),
+        publicSelectableStartTimeCount=sum(len(day["startTimes"]) for day in days),
+        publicSelectableOfferCount=sum(len(slot["courses"]) for day in days for slot in day["startTimes"]),
+    )
     filtered["registrationClosures"] = [{k:c[k] for k in ("startsAt","endsAt")} for c in closures]
     return filtered
