@@ -11,6 +11,7 @@ on:
       - 'worker/free-time-offer-worker.js'
       - 'worker/jan2-renewal-availability.mjs'
       - 'tests/jan2_renewal_availability.test.mjs'
+      - 'tests/jan2_renewal_browser.test.mjs'
       - 'scripts/*public_seated_request*.py'
       - 'scripts/public_registration_closures.py'
       - 'tests/test_public_seated_request*.py'
@@ -40,4 +41,4 @@ jobs:
         run: node --test tests/seated_request_producer.test.mjs
 
       - name: Test the single-session availability route
-        run: node --test tests/jan2_renewal_availability.test.mjs
+        run: node --test tests/jan2_renewal_availability.test.mjs tests/jan2_renewal_browser.test.mjs

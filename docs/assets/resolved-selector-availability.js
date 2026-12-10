@@ -7,11 +7,72 @@
 
   // Customer sales never fall back to an external checkout or an unverified owned route.
   // Native capabilities are a server-maintained allow-list projected by the page generator.
+  const JAN2_RENEWAL_DAY = '2027-01-02';
+  const JAN2_RENEWAL_ID = '359474';
+  const JAN2_RENEWAL_START = '08:30';
+  const JAN2_RENEWAL_BOUNDARY = Date.parse('2027-01-02T13:30:00Z');
+  const JAN2_PROOF_MAX_AGE_MS = 45_000;
+
+  function jan2RenewalProofIsFresh(proof, instant) {
+    return proof?.available === true && Number.isFinite(proof.checkedAt) &&
+      Number.isFinite(instant) && proof.checkedAt <= instant &&
+      instant - proof.checkedAt < JAN2_PROOF_MAX_AGE_MS && instant < JAN2_RENEWAL_BOUNDARY;
+  }
+
+  function jan2RenewalDates(dates, context) {
+    if (context?.pagePath !== '/bls.html' || context.enabled !== true ||
+        context.selectedDate !== JAN2_RENEWAL_DAY || !context.courseIds?.includes(JAN2_RENEWAL_ID)) return dates;
+    const ready = jan2RenewalProofIsFresh(context.proof, context.instant);
+    let found = false;
+    const updated = dates.map(day => {
+      if (day.date !== JAN2_RENEWAL_DAY) return day;
+      found = true;
+      const slots = day.startTimes.map(slot => ({
+        ...slot, courses: slot.courses.filter(course => String(course.courseId) !== JAN2_RENEWAL_ID),
+      })).filter(slot => slot.courses.length);
+      if (ready) {
+        const renewal = {date:JAN2_RENEWAL_DAY, startTime:JAN2_RENEWAL_START, courseId:JAN2_RENEWAL_ID,
+          courseName:'AHA BLS Provider Renewal', courseFamily:'BLS', deliveryMode:'classroom',
+          durationMinutes:120, displayStartTime:'8:30 AM', location:'Wilmington; Shipyard Blvd',
+          offerType:'seated_class', jan2RenewalLiveRequest:true};
+        const index = slots.findIndex(slot => slot.startTime === JAN2_RENEWAL_START);
+        if (index !== -1) {
+          slots[index] = {...slots[index], courses:[...slots[index].courses, renewal]};
+        } else {
+          slots.push({startTime:JAN2_RENEWAL_START, displayStartTime:'8:30 AM', courses:[renewal]});
+        }
+        slots.sort((a, b) => a.startTime.localeCompare(b.startTime));
+      }
+      return {...day, startTimes:slots};
+    });
+    // Never create a different day on a stale/missing calendar response.
+    return found ? updated : dates;
+  }
+
   function registrationAction(course, context = {}, capabilities = {}) {
     course = course || {};
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
     const mariner = context.pagePath === uscgTotalPage;
+    if (course.jan2RenewalLiveRequest === true) {
+      const instant = context.instant ?? Date.now();
+      const verified = context.jan2Renewal?.enabled === true && context.pagePath === '/bls.html' &&
+        date === JAN2_RENEWAL_DAY && time === JAN2_RENEWAL_START &&
+        course.date === date && course.startTime === time && String(course.courseId) === JAN2_RENEWAL_ID &&
+        course.offerType === 'seated_class' && course.location === 'Wilmington; Shipyard Blvd' &&
+        course.durationMinutes === 120 && !course.registrationUrl && !course.appointmentUrl &&
+        jan2RenewalProofIsFresh(context.jan2Renewal.proof, instant);
+      if (!verified) return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
+      const subject = 'BLS class request: 2027-01-02 08:30';
+      const body = [
+        'I would like to request a seat in this scheduled class. I understand my seat is not reserved until 910CPR confirms.',
+        '', 'Course: AHA BLS Provider Renewal', 'Course ID: 359474', 'Date: 2027-01-02',
+        'Start: 08:30 Eastern', 'Duration: 120 minutes', 'Location: Wilmington; Shipyard Blvd', '', 'My name: '
+      ].join('\r\n');
+      return {mode:'schedule-email-request',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
+        label:'Request This Session',notice:'Scheduled class. Your seat is not reserved until 910CPR confirms.'};
+    }
+
     if (Object.hasOwn(course, 'seatedRequestProof') || Object.hasOwn(course, 'requestProofValidUntil')) {
       const now = context.instant ?? Date.now(), stop = Date.parse(course.requestProofValidUntil);
       const generated = context.scheduleView?.generatedAt;
@@ -376,6 +437,7 @@
             pagePath:options.pagePath, familyContext:options.familyContext,
             skillsContext:options.skillsContext, skillsContextVerified:options.skillsContextVerified,
             date:day.date, startTime:slot.startTime, scheduleView:options.scheduleView, scheduleViewClock, instant,
+            jan2Renewal:options.jan2Renewal,
           }, cap || {}).mode;
           return mode === 'native' || mode === 'skills-reservation' || mode === 'schedule-email-request' || mode === 'schedule-view' ||
             (options.showSchedulePreview === true && previewEligible(course, day.date, slot.startTime));
@@ -401,6 +463,7 @@
     hasSeatedPublication,
     datesForPublication,
     scheduleViewProof,
+    jan2RenewalDates,
   };
 });
 
