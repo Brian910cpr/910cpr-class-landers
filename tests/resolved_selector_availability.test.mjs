@@ -297,5 +297,5 @@ test("all published course calendars share the large session request control", (
   }
   const style = read("docs/assets/calendar-time-filters.css");
   assert.match(style, /a\.session-request-cta\[href\^="mailto:"\] \{[^}]+width: 100%;[^}]+min-height: 64px;/);
-  assert.equal(read("docs/assets/resolved-selector-availability.js").split("label:'Request This Session'").length, 3);
+  assert.equal(read("docs/assets/resolved-selector-availability.js").split("label:'Request This Session'").length, 4);
 });

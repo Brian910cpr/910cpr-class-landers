@@ -29,7 +29,7 @@ function box(data) {
   const context = {ResolvedSelectorAvailability: api, fetch: async () => ({ok: true, json: async () => data}),
     availabilityUrl: '/data/block-selector-availability/' + data.pageKey + '.json', setAvailabilityMessage() {}, renderAll() {}, console, document: {hidden: false},
     scheduleDates: [], resolvedAvailability: null, availabilityState: '',
-    nativeClassCapabilities: undefined, publicationOptions: {}, courseOptions: [], selectedCourseId: '', selectedSkillsContext: ''};
+    nativeClassCapabilities: undefined, jan2RenewalLookup: null, publicationOptions: {}, courseOptions: [], selectedCourseId: '', selectedSkillsContext: ''};
   context.availabilityReady = () => context.availabilityState === 'ready';
   vm.createContext(context);
   vm.runInContext(loader + currentDates, context);
