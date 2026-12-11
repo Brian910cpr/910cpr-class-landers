@@ -2,6 +2,8 @@ name: Seated request core
 on:
   pull_request:
     paths:
+      - 'supabase/functions/_shared/heartsaver-seated-request-preview.mjs'
+      - 'tests/heartsaver-seated-request-preview.test.mjs'
       - 'scripts/public_seated_request_*.py'
       - 'scripts/public_registration_closures.py'
       - 'tests/test_public_seated_request_*.py'
@@ -22,3 +24,7 @@ jobs:
       - run: >-
           python -B -m unittest tests.test_public_seated_request_envelope
           tests.test_public_seated_request_projection tests.test_public_seated_request_feed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/heartsaver-seated-request-preview.test.mjs
