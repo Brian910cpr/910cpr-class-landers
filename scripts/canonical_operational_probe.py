@@ -41,7 +41,11 @@ def course_binding(raw, catalog):
                 or any(value and value != cid for value in (joined, alias))):
             return None, "historical_key_conflict"
         return cid, "verified_historical_course_key"
-    if joined in catalog and (alias not in catalog or alias == joined):
+    if joined in catalog:
+        # A populated contradictory alias is not absence of evidence, even
+        # when the alias is absent from the current selector catalog.
+        if alias and alias != joined:
+            return None, "joined_catalog_conflict"
         return joined, "joined_catalog_id"
     return None, "unresolved_course"
 

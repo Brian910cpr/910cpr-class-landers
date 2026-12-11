@@ -51,6 +51,20 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(course_binding(dict(raw, course_key="unknown"), catalog),
                          (None, "unresolved_course"))
 
+    def test_joined_catalog_binding_rejects_unknown_conflicting_alias(self):
+        from scripts.canonical_operational_probe import course_binding
+        catalog = {"209806": {"course_key": "aha_bls_provider"},
+                   "359474": {"course_key": "aha_bls_provider_renewal"}}
+        raw = {"course_key": "aha-bls-provider", "catalog_course_id": "209806"}
+        for alias in (None, "", "209806"):
+            with self.subTest(alias=alias):
+                self.assertEqual(course_binding(dict(raw, external_course_id=alias), catalog),
+                                 ("209806", "joined_catalog_id"))
+        for alias in ("359474", "999999", "unrecognized"):
+            with self.subTest(alias=alias):
+                self.assertEqual(course_binding(dict(raw, external_course_id=alias), catalog),
+                                 (None, "joined_catalog_conflict"))
+
     def test_padded_repeat_candidate_audit_checks_actual_rejection_not_absence(self):
         from scripts.canonical_operational_probe import padded_repeat_candidate_audit
         def dt(day, hour):
