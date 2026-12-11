@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {execFileSync} from "node:child_process";
 import api from "../docs/assets/resolved-selector-availability.js";
 
 const generatedAt="2026-12-11T06:25:00Z", expiry="2026-12-11T06:30:00Z";
@@ -42,4 +43,29 @@ test("wrong scope, malformed lease, paid link, or missing publisher proof cannot
   const ordinary={...course};delete ordinary.requestProofValidUntil;delete ordinary.seatedRequestProof;
   assert.equal(api.hasSeatedPublication(pack(ordinary)),true);
   assert.equal(api.registrationAction(ordinary,ctx(pack(ordinary),instant),{}).mode,"schedule-email-request");
+});
+
+test("the same guarded publisher output renders and expires in the real selector",()=>{
+  const output=execFileSync("python",["-B","-c",[
+    "import json",
+    "from tests.test_public_seated_request_guarded_preview import GuardedHeartsaverPreview",
+    "fixture = GuardedHeartsaverPreview()",
+    "fixture.setUp()",
+    "admitted = fixture.apply()",
+    "fixture.snapshots[1]['busy'] = [{'start':'2031-01-02T20:15:00Z','end':'2031-01-02T20:31:00Z'}]",
+    "print(json.dumps({'admitted':admitted,'blocked':fixture.apply()}))",
+  ].join("\n")],{encoding:"utf8",timeout:5000,cwd:new URL("../",import.meta.url)});
+  const result=JSON.parse(output);
+  assert.equal(result.blocked,null);
+  const publication=result.admitted, when=Date.parse("2031-01-02T17:29:00Z");
+  const scope={pagePath,scheduleView:api.scheduleViewProof(publication,pagePath)};
+  const [day]=api.datesForPublication(publication.dates,publication.validUntil,when,{},scope);
+  assert.deepEqual(day.startTimes.map(slot=>slot.startTime),["13:00"]);
+  const choice=day.startTimes[0].courses[0];
+  const action=api.registrationAction(choice,{...scope,date:day.date,startTime:"13:00",instant:when},{});
+  assert.equal(action.mode,"schedule-email-request");
+  assert.match(decodeURIComponent(action.href),/209809[\s\S]*13:00 Eastern/);
+  assert.doesNotMatch(JSON.stringify(publication),/private-busy-info|aaaaaaaa-aaaa-/);
+  const after=Date.parse(choice.requestProofValidUntil);
+  assert.deepEqual(api.datesForPublication(publication.dates,publication.validUntil,after,{},scope),[]);
 });
