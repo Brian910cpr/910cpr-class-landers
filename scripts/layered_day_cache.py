@@ -9,7 +9,7 @@ from pathlib import Path
 import hashlib
 import json
 from scripts.layered_selector_adapter import aware, demand_start
-from scripts.layered_publication_adapter import calculate, project_sources, SCHEMA
+from scripts.layered_publication_adapter import calculate, project_sources, restrict_source_aliases, SCHEMA
 from scripts.fetch_canonical_scheduling_demand import _atomic_write_json
 
 VERSION = 'layered-day-cache.v1'
@@ -112,6 +112,10 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         ('layered_publication_adapter.py','layered_selector_adapter.py','layered_scheduling_engine.py','layered_resource_readiness.py')]])
     reports=[];issues=[];closed=[];hits=0;rebuilt=[];selected=[]
     seen_ids=set()
+    # Restriction follows exact identities even when the canonical row or an
+    # intermediate mirror lies outside the physical cache window. Hash the
+    # restricted copies so an off-window visibility change invalidates it.
+    restricted_occupancy=restrict_source_aliases(occupancy)
     for index,original in enumerate(windows):
         start,end=map(aware,interval(original))
         if strict_source_identity and end.astimezone(timezone.utc)<=start.astimezone(timezone.utc):
@@ -129,7 +133,7 @@ def cached_calculate(windows, occupancy, courses, policy, resources, now, interv
         else:
             window.setdefault('source_availability_window',str(index))
         selected.append(window)
-        rows=scoped_sources(occupancy,start,end,travel)
+        rows=scoped_sources(restricted_occupancy,start,end,travel)
         repeat_rows=repeat_scope(occupancy,start,end) if strict_source_identity else []
         proofs=[]
         for proof in coverage or []:

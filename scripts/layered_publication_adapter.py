@@ -32,15 +32,12 @@ def _nonpublic_source(source):
             {"private", "unlisted", "internal"} or source.get("public_direct_booking") is False)
 
 
-def project_sources(rows, course_metadata):
-    """Read-only durable projection. Unknown counts stay unknown; zero is explicit.
+def restrict_source_aliases(rows):
+    """Copy restrictions across exact aliases before any time/resource partition.
 
-    Fixtures use the same normalized DTO as durable-demand ingestion. This helper
-    does not reconcile source identities, infer headcounts, or write registrations.
+    This step deliberately leaves physical bounds and demand counts unchanged.
     """
     result = []
-    # Carry restriction across exact canonical aliases, never time/venue similarity.
-    # The copy retains its physical interval and strict canonical demand evidence.
     rows = list(rows)
     restricted_ids = {identity for source in rows
                       if (source.get("source_file") == "canonical_class_sessions"
@@ -66,6 +63,17 @@ def project_sources(rows, course_metadata):
             row["public_direct_booking"] = False
             if not _nonpublic_source(original):
                 row["visibility"] = "private"
+        result.append(row)
+    return result
+
+
+def project_sources(rows, course_metadata):
+    """Read-only durable projection. Unknown counts stay unknown; zero is explicit.
+
+    This helper does not infer headcounts or write registrations.
+    """
+    result = []
+    for row in restrict_source_aliases(rows):
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
         try:

@@ -61,6 +61,35 @@ class DayCacheTests(unittest.TestCase):
         changed=self.run_cache();self.assertEqual(changed['incremental_cache']['hits'],1)
         self.assertEqual(self.decisions(changed),self.decisions(f.calculation()))
 
+    def test_off_window_alias_restriction_invalidates_only_affected_cache(self):
+        from unittest.mock import patch
+        from scripts.layered_day_cache import calculate as real_calculate
+        f=self.f
+        mirror=f.add(11,'12:00','13:00',count=1,kind='paid',visibility='public',
+                     public_direct_booking=True,external_class_id='fixture-link')
+        mirror.update(source_event_id='fixture-mirror',source_file='legacy')
+        bridge=f.add(18,'12:00','13:00',count=0,external_class_id='fixture-canonical')
+        bridge.update(source_event_id='fixture-link',source_file='legacy')
+        canonical=f.add(20,'12:00','13:00',count=1,kind='paid',visibility='public',
+                        public_direct_booking=True,strict_canonical_commitment=True,
+                        gravity_disposition='candidate')
+        canonical.update(source_event_id='fixture-canonical')
+        self.run_cache()
+        self.assertEqual(self.run_cache()['incremental_cache']['hits'],2)
+        canonical.update(visibility='unlisted',public_direct_booking=False)
+        original=copy.deepcopy(f.sources)
+        with patch('scripts.layered_day_cache.calculate', wraps=real_calculate) as traced:
+            changed=self.run_cache()
+        self.assertEqual(changed['incremental_cache']['hits'],1)
+        self.assertEqual(traced.call_count,1)
+        scoped=traced.call_args.args[1]
+        self.assertEqual([row['source_event_id'] for row in scoped],['fixture-mirror'])
+        self.assertFalse(scoped[0]['public_direct_booking'])
+        self.assertEqual(scoped[0]['visibility'],'private')
+        self.assertEqual(self.decisions(changed),self.decisions(f.calculation()))
+        self.assertEqual(f.sources,original)
+        self.assertEqual(self.run_cache()['incremental_cache']['hits'],2)
+
     def test_expired_proof_cannot_be_reused(self):
         self.run_cache();self.f.now+=timedelta(hours=2)
         result=self.run_cache()
