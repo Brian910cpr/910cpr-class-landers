@@ -148,7 +148,7 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
         and demand.get("count_available") is True
         and type(count) is int and type(capacity) is int and 1 <= count < capacity
         and course_id and demand.get("external_course_id") in (None, "", course_id)
-        and demand.get("location_id") == SHIPYARD_ID and _instructor(demand)
+        and demand.get("location_id") == SHIPYARD_ID and _text(demand.get("lead_instructor_name"))
         and start and end and start.tzinfo and end.tzinfo and end > start
     ):
         return None
@@ -170,6 +170,7 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
 def resolve_canonical_demand(
     occurrences: Iterable[dict[str, Any]],
     demand_rows: Iterable[dict[str, Any]],
+    *, include_native_requests: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Attach PII-free canonical demand to schedule occurrences, failing closed.
 
@@ -179,7 +180,7 @@ def resolve_canonical_demand(
     demand_rows = list(demand_rows)
     # Derived request rows from a prior publication are never live evidence.
     source_rows = [deepcopy(row) for row in occurrences if row.get("public_request_only") is not True]
-    projected = [candidate for row in demand_rows if (candidate := _native_seated_request(row))]
+    projected = [candidate for row in demand_rows if include_native_requests and (candidate := _native_seated_request(row))]
     counts = {r["session_id"]: 0 for r in projected}
     for candidate in projected:
         counts[candidate["session_id"]] += 1
