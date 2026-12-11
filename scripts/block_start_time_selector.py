@@ -750,6 +750,14 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             continue
         start = parse_dt(session.get("consumption_start_at") or session.get("start_at"))
         end = parse_dt(session.get("consumption_end_at") or session.get("end_at"))
+        instruction_start = parse_dt(session.get("start_at"))
+        instruction_end = parse_dt(session.get("end_at"))
+        # A valid consumption window cannot erase any independently recorded
+        # instructional time. Keep the existing invalid-window handling below.
+        if (start and end and start < end and instruction_start and instruction_end
+                and instruction_start < instruction_end):
+            start = min(start, instruction_start)
+            end = max(end, instruction_end)
         if (not start or not end or end <= start) and not allow_unresolved:
             raise BlockSelectorInputError("Canonical session has an invalid occupied window")
         canonical.append({
