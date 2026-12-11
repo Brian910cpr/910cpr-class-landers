@@ -1,5 +1,7 @@
 // Opt-in test harness only; this adapter deliberately cannot target live mode.
 const API='https://api.stripe.com/v1/checkout/sessions';
+const INTENTS_API='https://api.stripe.com/v1/payment_intents';
+const TEST_INTENT=/^pi_[a-zA-Z0-9_]{1,240}$/;
 const ACCOUNT_API='https://api.stripe.com/v1/account';
 const SANDBOX=/^(sk|rk)_test_[a-zA-Z0-9]+$/;
 const TEST_SESSION=/^cs_test_[a-zA-Z0-9]+$/;
@@ -25,14 +27,18 @@ export function stripeTestModeClient(key,fetcher=fetch){
     if(result.id!==id) throw Error('stripe_test_checkout_mismatch');
     return result;
   };
+  const verifyAccount=async expected=>{
+    if(!ACCOUNT.test(expected||'')) throw Error('test_account_required');
+    const account=await request(ACCOUNT_API);
+    if(account?.object!=='account'||account?.id!==expected) throw Error('stripe_test_account_mismatch');
+    return account;
+  };
   return {
     create:(body,idempotencyKey)=>checkout(API,{method:'POST',body,idempotencyKey}),
     retrieve:id=>exact(id),
     retrieveForAccount:async (id,expected)=>{
       if(!TEST_SESSION.test(id||'')) throw Error('test_checkout_required');
-      if(!ACCOUNT.test(expected||'')) throw Error('test_account_required');
-      const account=await request(ACCOUNT_API);
-      if(account?.object!=='account'||account?.id!==expected) throw Error('stripe_test_account_mismatch');
+      const account=await verifyAccount(expected);
       // No Stripe-Account override. Both reads use the same direct-account key.
       const s=await exact(id);
       // Return only fields consumed by offer settlement, not customer details.
@@ -40,6 +46,16 @@ export function stripeTestModeClient(key,fetcher=fetch){
       return {account:account.id,session:{id:s.id,object,mode,status,payment_status,livemode,client_reference_id,
         amount_total,currency,payment_intent,metadata:{landerware_order_id:s.metadata?.landerware_order_id,
           landerware_offer_order_id:s.metadata?.landerware_offer_order_id}}};
+    },
+    retrieveIntentForAccount:async (id,expected)=>{
+      if(typeof id!=='string'||!TEST_INTENT.test(id)) throw Error('test_payment_intent_required');
+      await verifyAccount(expected);
+      const i=await request(INTENTS_API+'/'+id);
+      if(i?.id!==id||i.object!=='payment_intent'||i.livemode!==false)
+        throw Error('unexpected_stripe_test_intent_response');
+      // Exclude client_secret, customer, charge and payment method details.
+      const {object,status,livemode,amount,currency,amount_received,amount_capturable}=i;
+      return {id,object,status,livemode,amount,currency,amount_received,amount_capturable};
     },
     expire:id=>exact(id,'/expire')
   };

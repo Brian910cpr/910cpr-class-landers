@@ -7,6 +7,7 @@ import {stripeTestModeClient} from './stripe-test-mode-client.mjs';
 import {beginOfferPayment} from './offer-payment-bridge.mjs';
 import {reconcileDueHold} from './reconcile-due-hold.mjs';
 const key=process.env.LW_STRIPE_SANDBOX_KEY;
+const account=process.env.LW_STRIPE_SANDBOX_ACCOUNT;
 test('actual Stripe sandbox: exact checkout opens, recovers and expires without payment',
   {skip:!key,timeout:60000},async()=>{
     const stripe=stripeTestModeClient(key);
@@ -31,6 +32,7 @@ test('actual Stripe sandbox: exact checkout opens, recovers and expires without 
       let releaseCount=0;
       const outcome=await reconcileDueHold(order,{
         now:Date.now(),getCheckout:stripe.retrieve,expireCheckout:stripe.expire,
+        ...(account ? {getPaymentIntent:id=>stripe.retrieveIntentForAccount(id,account)} : {}),
         finalizePaid:()=>{throw Error('test_should_never_pay');},
         releaseUnpaid:async(o,checkout)=>{
           assert.equal(o.id,hold.id);
