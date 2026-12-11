@@ -1,0 +1,24 @@
+name: Seated request core
+on:
+  pull_request:
+    paths:
+      - 'scripts/public_seated_request_*.py'
+      - 'scripts/public_registration_closures.py'
+      - 'tests/test_public_seated_request_*.py'
+      - '.github/workflows/seated-request-core-ci.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: >-
+          python -B -m unittest tests.test_public_seated_request_envelope
+          tests.test_public_seated_request_projection tests.test_public_seated_request_feed
