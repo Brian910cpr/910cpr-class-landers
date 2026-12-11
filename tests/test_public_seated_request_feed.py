@@ -203,3 +203,44 @@ class SeatedRequestFeedTest(TestCase):
         no_proof = deepcopy(demand)
         no_proof["sessions"][0].pop("seated_request")
         self.assertEqual(apply(no_proof)["offers"], base["offers"])
+
+    def test_heartsaver_seated_start_replaces_later_email_option(self):
+        """Reproduce the public calendar shape without copying roster data."""
+        page = "/heartsaver.html"
+        day, course_id = "2026-12-16", "209809"
+        courses = {course_id: {"page": page, "family": "HEARTSAVER",
+                               "name": "AHA Heartsaver First Aid CPR AED"}}
+        observed, checked = "2026-12-11T04:26:00Z", datetime(2026, 12, 11, 4, 30, tzinfo=timezone.utc)
+        payload = fixture()
+        payload["generated_at"] = observed
+        row = payload["sessions"][0]
+        times = {"start_at": day + "T15:30:00Z", "end_at": day + "T17:30:00Z",
+                 "consumption_start_at": day + "T15:30:00Z",
+                 "consumption_end_at": day + "T18:00:00Z"}
+        row.update(times, external_course_id=None, public_request_course_id=course_id)
+        row["seated_request"].update(times, course_id=course_id, available_seats=11)
+        later = {"date": day, "startTime": "13:00", "courseId": course_id,
+                 "durationMinutes": 120, "offerType": "dynamic_appointment",
+                 "location": "Wilmington; Shipyard Blvd", "availabilityBlockId": "later-request"}
+        baseline = {"publicPage": "docs" + page, "generatedAt": observed,
+                    "validUntil": "2026-12-11T04:36:00Z",
+                    "dates": [{"date": day, "startTimes": [{"startTime": "13:00", "courses": [later]}]}],
+                    "offers": [later], "liveAvailabilityGuard": {"enabled": True,
+                        "renderedDates": [day], "sourceBlocksUsed": ["later-request"]}}
+
+        def merge(closures):
+            binding = same_run_binding(baseline, payload, page, courses, self.venue, closures)
+            return add_seated_requests(baseline, payload, checked, page, courses, self.venue,
+                                       closures, binding=binding)
+
+        actual = merge([])
+        offer, = actual["offers"]
+        self.assertEqual([slot["startTime"] for slot in actual["dates"][0]["startTimes"]], ["10:30"])
+        self.assertEqual((offer["startTime"], offer["durationMinutes"],
+                          offer["schedulerConsumptionMinutes"]), ("10:30", 120, 150))
+        self.assertEqual(offer["seatedRequestProof"], "seated-request-only.v1")
+        self.assertNotIn("registrationUrl", offer)
+        self.assertNotIn("appointmentUrl", offer)
+        self.assertNotIn("later-request", actual["liveAvailabilityGuard"]["sourceBlocksUsed"])
+        cleanup_closure = [{"startsAt": day + "T17:45:00Z", "endsAt": day + "T18:00:00Z"}]
+        self.assertEqual(merge(cleanup_closure)["offers"], [later])
