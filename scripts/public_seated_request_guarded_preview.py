@@ -80,3 +80,41 @@ def build_guarded_preview(base, demand, now, course_policy, venue_policy, closur
     binding = same_run_binding(base, screened, PAGE, course_policy, venue_policy, closures)
     return add_seated_requests(base, screened, now, PAGE, course_policy, venue_policy,
                                closures, binding=binding)
+
+def project_private_freebusy(reply, configured_sources, *, revision, observed_at, valid_until,
+                             covers_from, covers_until):
+    """Translate one authenticated busy-only response in memory.
+
+    Time bounds are the actual request arguments, not inferred from the
+    returned busy intervals. Do not persist input or output to Git or logs.
+    """
+    if (not isinstance(configured_sources, dict) or not 1 <= len(configured_sources) <= 10
+        or any(not isinstance(cid, str) or not cid or not isinstance(key, str) or not key
+               for cid, key in configured_sources.items())
+        or len(set(configured_sources.values())) != len(configured_sources)
+        or not isinstance(reply, dict)):
+        return None
+    calendars = reply.get("calendars")
+    if not isinstance(calendars, list) or len(calendars) != len(configured_sources):
+        return None
+    seen, projected = set(), []
+    for calendar in calendars:
+        if not isinstance(calendar, dict):
+            return None
+        cid, errors, windows = (calendar.get(k) for k in ("calendar_id", "errors", "busy"))
+        if (not isinstance(cid, str) or cid not in configured_sources or cid in seen
+            or errors not in (None, []) or not isinstance(windows, list) or len(windows) > 1000):
+            return None
+        seen.add(cid)
+        busy = []
+        for window in windows:
+            if not isinstance(window, dict):
+                return None
+            start, end = ts(window.get("start")), ts(window.get("end"))
+            if not start or not end or end <= start:
+                return None
+            busy.append({"start":window["start"],"end":window["end"]})
+        projected.append({"source_key":configured_sources[cid],"revision":revision,"complete":True,
+                          "observed_at":observed_at,"valid_until":valid_until,"covers_from":covers_from,
+                          "covers_until":covers_until,"busy":busy})
+    return sorted(projected, key=lambda item:item["source_key"])

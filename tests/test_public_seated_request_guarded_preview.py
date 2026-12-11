@@ -2,7 +2,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from unittest import TestCase
 
-from scripts.public_seated_request_guarded_preview import build_guarded_preview
+from scripts.public_seated_request_guarded_preview import build_guarded_preview, project_private_freebusy
 from tests.test_public_seated_request_envelope import fixture
 
 
@@ -60,3 +60,21 @@ class GuardedHeartsaverPreview(TestCase):
             self.assertIsNone(self.apply(snaps))
         self.scope["enabled"]=False
         self.assertIsNone(self.apply())
+
+    def test_busy_adapter_verifies_all_exact_sources_without_returning_ids(self):
+        sources={"lead-private@example.test":"lead","site-private@example.test":"site"}
+        these={"revision":"fixture-revision","observed_at":"2031-01-02T17:26:00Z",
+               "valid_until":"2031-01-02T17:31:00Z","covers_from":"2031-01-02T17:50:00Z",
+               "covers_until":"2031-01-02T20:30:00Z"}
+        records=[{"calendar_id":cid,"busy":[],"errors":None} for cid in sources]
+        good=project_private_freebusy({"calendars":records},sources,**these)
+        self.assertEqual([x["source_key"] for x in good],["lead","site"])
+        self.assertNotIn("private@example.test",str(good))
+        self.assertIsNotNone(self.apply(good))
+        for wrong in (
+            [records[0]], [records[0],records[0]],
+            [records[0],dict(records[1],errors=[{"reason":"forbidden"}])],
+            [records[0],dict(records[1],calendar_id="unknown@example.test")],
+            [records[0],dict(records[1],busy=[{"start":"bad","end":"bad"}])],
+        ):
+            self.assertIsNone(project_private_freebusy({"calendars":wrong},sources,**these))
