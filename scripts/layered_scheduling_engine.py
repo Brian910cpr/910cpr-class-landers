@@ -275,7 +275,9 @@ def run(fixture):
         # Physical blocks can cross midnight or combine adjacent occupied
         # sessions. In the verified path, gravity belongs to instructional
         # starts, not setup/cleanup dates or the span of a merged block.
-        strict_gravity = bool(layered_windows and policy.get('require_verified_seated_projection'))
+        strict_gravity = bool(layered_windows and (
+            policy.get('canonical_instruction_gravity') or
+            policy.get('require_verified_seated_projection')))
         window_days = [first_day + timedelta(days=n)
                        for n in range((last_day - first_day).days + 1)]
         def block_days(block):
@@ -486,8 +488,11 @@ def run(fixture):
     seated = []
     for busy in occupied:
         if busy['kind'] not in {'paid', 'seated'}: continue
-        if (policy.get('require_verified_seated_projection')
-                and busy.get('seated_projection_eligible') is not True):
+        # An explicit restriction is binding even when strict route admission
+        # is disabled. Internal instructional gravity cannot grant a seat.
+        if (busy.get('seated_projection_eligible') is False or
+                (policy.get('require_verified_seated_projection')
+                 and busy.get('seated_projection_eligible') is not True)):
             continue
         capacity, count = busy.get('capacity'), busy.get('headcount')
         remaining = max(0, capacity-count) if isinstance(capacity,int) and isinstance(count,int) else None

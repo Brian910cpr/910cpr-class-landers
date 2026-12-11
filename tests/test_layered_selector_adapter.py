@@ -80,6 +80,25 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertEqual(observed, {('10 21:00','free'), ('10 21:30','free'),
                                     ('10 22:00','free'), ('10 22:30','free'),
                                     ('11 01:30','barnacle')})
+        # Independent instructional gravity must not require a global change
+        # to seated admission, and an explicit restriction always wins.
+        fixture['policy'].update(require_verified_seated_projection=False,
+                                 canonical_instruction_gravity=True)
+        fixture['sources'][0].update(capacity=3, seated_projection_eligible=False)
+        separate = run(fixture)
+        self.assertEqual({(c['start'].astimezone(zone).strftime('%d %H:%M'), c['mode'])
+                          for c in separate['accepted']}, observed)
+        self.assertFalse(separate['seated_offers'])
+        self.assertFalse(any(c['mode'] == 'existing_seated'
+                             for c in separate['customer_options']))
+        self.assertEqual(separate['normalized_occupancy'][0]['kind'], 'paid')
+        # Existing legacy inputs without an explicit restriction retain their
+        # prior engine admission semantics; the publisher still guards routes.
+        del fixture['sources'][0]['seated_projection_eligible']
+        self.assertEqual(len(run(fixture)['seated_offers']), 1)
+        fixture['policy'].update(require_verified_seated_projection=True,
+                                 canonical_instruction_gravity=False)
+        self.assertFalse(run(fixture)['seated_offers'])
         occupied_start = datetime.fromisoformat(fixture['sources'][0]['start'])
         occupied_end = datetime.fromisoformat(fixture['sources'][0]['end'])
         self.assertTrue(all(c['end'] <= occupied_start or c['start'] >= occupied_end
