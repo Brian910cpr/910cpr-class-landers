@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -110,15 +111,66 @@ def _strict_occurrence_match(demand: dict[str, Any], occurrence: dict[str, Any])
         return False
     if _start(demand) is None or _start(demand) != _start(occurrence):
         return False
+    if occurrence.get("public_request_only") is True:
+        return (_native_seated_request(demand) or {}).get("session_id") == occurrence.get("session_id")
     if not _location(demand) or _location(demand) != _location(occurrence):
         return False
     demand_instructor = _instructor(demand)
     return not demand_instructor or demand_instructor == _instructor(occurrence)
 
 
+# Canonical course identities with reviewed website request intake.
+REQUEST_COURSES = {
+    "aha-bls-provider-renewal": "359474",
+    "aha-heartsaver-fa-cpr-aed": "209809",
+}
+SHIPYARD_ID = "fd44e20f-af86-4198-ab7c-fa13dad6a7fd"
+REQUEST_ZONE = ZoneInfo("America/New_York")
+
+
+def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
+    """Project a real class without granting a native payment route."""
+    canonical_id = _text(demand.get("canonical_session_id"))
+    course_key = _text(demand.get("course_key"))
+    course_id = REQUEST_COURSES.get(course_key)
+    count, capacity = demand.get("active_registration_count"), demand.get("max_students")
+    start, end = _start(demand), _instant(demand.get("end_at"))
+    if not (
+        re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", canonical_id)
+        and not _text(demand.get("external_class_id"))
+        and demand.get("source") == "manual"
+        and demand.get("registration_backend") == "landerware"
+        and demand.get("session_status") in ("scheduled", "active")
+        and demand.get("visibility") == "public"
+        and demand.get("registration_status") == "open"
+        and demand.get("workspace_projection_status") == "current"
+        and demand.get("demand_basis") == "canonical_active_registrations"
+        and demand.get("count_available") is True
+        and type(count) is int and type(capacity) is int and 1 <= count < capacity
+        and course_id and demand.get("external_course_id") in (None, "", course_id)
+        and demand.get("location_id") == SHIPYARD_ID and _text(demand.get("lead_instructor_name"))
+        and start and end and start.tzinfo and end.tzinfo and end > start
+    ):
+        return None
+    local_start, local_end = start.astimezone(REQUEST_ZONE), end.astimezone(REQUEST_ZONE)
+    key = "-".join((course_id, local_start.isoformat(), SHIPYARD_ID))
+    return {
+        "session_id": "request-" + sha256(key.encode()).hexdigest(),
+        "course_id": course_id, "course_key": course_key, "course_name": demand.get("course_name"),
+        "start_at": local_start.isoformat(), "end_at": local_end.isoformat(),
+        "location_name": "Wilmington; Shipyard Blvd",
+        "lead_instructor_name": demand["lead_instructor_name"],
+        "source": "canonical_seated_request",
+        "public_request_only": True, "visibility": "public",
+        "session_status": demand["session_status"], "registration_status": "open",
+        "public_direct_booking": True,
+    }
+
+
 def resolve_canonical_demand(
     occurrences: Iterable[dict[str, Any]],
     demand_rows: Iterable[dict[str, Any]],
+    *, include_native_requests: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Attach PII-free canonical demand to schedule occurrences, failing closed.
 
@@ -126,7 +178,19 @@ def resolve_canonical_demand(
     is accepted only when exactly one occurrence matches a durable Session.
     """
     demand_rows = list(demand_rows)
-    source_rows = [deepcopy(row) for row in occurrences]
+    # Derived request rows from a prior publication are never live evidence.
+    source_rows = [deepcopy(row) for row in occurrences if row.get("public_request_only") is not True]
+    projected = [candidate for row in demand_rows if include_native_requests and (candidate := _native_seated_request(row))]
+    counts = {r["session_id"]: 0 for r in projected}
+    for candidate in projected:
+        counts[candidate["session_id"]] += 1
+    for candidate in projected:
+        if counts[candidate["session_id"]] != 1:
+            continue
+        if any(_start(row) == _start(candidate)
+               and _course_identities(row) & _course_identities(candidate) for row in source_rows):
+            continue
+        source_rows.append(candidate)
     for demand in demand_rows:
         external_id = _text(demand.get("external_class_id"))
         native_id = re.fullmatch(r"lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", external_id)
