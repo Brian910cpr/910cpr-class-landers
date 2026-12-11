@@ -32,7 +32,8 @@ test("private demand requires ordinary authorization and exact enabled preview s
     };
     const {handleRequest}=await import(pathToFileURL(join(tmp,"edge/index.ts")).href);
     const start=new Date(Date.now()+86400000).toISOString().slice(0,10);
-    const endpoint="https://example.test/functions/v1/canonical-scheduling-demand?start="+start+"&end="+start;
+    const stop=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+    const endpoint="https://example.test/functions/v1/canonical-scheduling-demand?from="+start+"&to="+stop;
     async function check(suffix,key="fixture-admin"){
       return handleRequest(new Request(endpoint+suffix,{headers:key?{"x-hot-sync-admin-key":key}:{}}));
     }
@@ -53,7 +54,11 @@ test("private demand requires ordinary authorization and exact enabled preview s
     const on=await check("&heartsaver_request_preview=shipyard-v1");
     assert.equal(on.status,200);
     assert.equal((await on.json()).seated_request_preview_profile,"heartsaver-shipyard-v1");
-    const calls=candidates().at(-1).searchParams.get("select");
+    const params=candidates().at(-1).searchParams;
+    assert.equal(params.getAll("start_at").length,2);
+    assert.match(params.getAll("start_at")[0],new RegExp("^gte\\."+start));
+    assert.match(params.getAll("start_at")[1],new RegExp("^lt\\."+stop));
+    const calls=params.get("select");
     assert.match(calls,/max_students/);
     assert.match(calls,/class_session_id_fkey\(id,course_id,starts_at,ends_at\)/);
     assert.doesNotMatch(calls,/public_notes|email|customer_id/);
