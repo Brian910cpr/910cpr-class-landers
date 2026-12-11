@@ -100,9 +100,10 @@ test('an expired bound hold with exact terminal zero-money intent releases trans
  const payment_intent={id:'pi_ExpiredAttempt',object:'payment_intent',status:'canceled',
   livemode:false,amount:7500,currency:'usd',amount_received:0,amount_capturable:0};
  const proof={id:'cs_test_second2',status:'expired',payment_status:'unpaid',payment_intent,
+   checkout_payment_intent_id:payment_intent.id,metadata:{landerware_order_id:uuid(2),landerware_offer_order_id:uuid(2)},
    mode:'payment',livemode:false,client_reference_id:uuid(2),amount_total:7500,currency:'usd'};
  for (const changes of [{status:'processing'},{amount_received:1},{amount_capturable:1},
-  {amount:1},{currency:'cad'},{livemode:true},{id:'invalid'},{amount_received:'0'}]) {
+  {amount:1},{currency:'cad'},{livemode:true},{id:'invalid'},{id:'pi_DifferentValidIntent'},{amount_received:'0'}]) {
   assert.equal(await release({...proof,payment_intent:{...payment_intent,...changes}}),false);
  }
  assert.equal(await release(proof),true);

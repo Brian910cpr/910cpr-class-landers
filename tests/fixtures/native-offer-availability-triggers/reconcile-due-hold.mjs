@@ -43,7 +43,7 @@ export async function reconcileDueHold(order, { now, getCheckout, expireCheckout
         intent.livemode !== order.livemode) return 'reconcile';
     if (intent.status !== 'canceled' || intent.amount_received !== 0 || intent.amount_capturable !== 0) return 'wait';
     // Pass only the minimal private settlement evidence, not the full Stripe object.
-    const proof = { ...checkout, payment_intent: {
+    const proof = { ...checkout, checkout_payment_intent_id:intentId, payment_intent: {
       id:intent.id, object:intent.object, status:intent.status, livemode:intent.livemode,
       amount:intent.amount, currency:intent.currency, amount_received:0, amount_capturable:0,
     }};

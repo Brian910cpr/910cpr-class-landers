@@ -66,7 +66,7 @@ const terminalIntent = Object.freeze({id:'pi_ExpiredAttempt',object:'payment_int
 test('expired unpaid checkout releases only after its exact terminal intent is verified',async()=>{
  const f=fixture([{...expired,payment_intent:terminalIntent.id}]);
  f.getPaymentIntent=async id=>{assert.equal(id,terminalIntent.id);f.trace.push('get-intent');return {...terminalIntent,client_secret:'do-not-pass'}};
- f.releaseUnpaid=async (_,proof)=>{f.trace.push('release');assert.deepEqual(proof.payment_intent,terminalIntent);return true};
+ f.releaseUnpaid=async (_,proof)=>{f.trace.push('release');assert.deepEqual(proof.payment_intent,terminalIntent);assert.equal(proof.checkout_payment_intent_id,terminalIntent.id);return true};
  assert.equal(await reconcileDueHold(hold,f),'released');
  assert.deepEqual(f.trace,['get','get-intent','release']);
 });

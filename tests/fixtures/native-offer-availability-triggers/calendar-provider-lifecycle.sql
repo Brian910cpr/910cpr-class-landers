@@ -85,20 +85,10 @@ begin
     end if;
     if pg_catalog.jsonb_typeof(p_provider->'payment_intent') is distinct from 'null' then
       if pg_catalog.jsonb_typeof(p_provider->'payment_intent') is distinct from 'object'
-        or coalesce(p_provider #>> '{payment_intent,id}','') !~ '^pi_[A-Za-z0-9_]{1,240} p_provider is not null then
-    return false;
-  end if;
-  update lw_offer_events.offer_hold set state='unpaid_released' where id=p_hold;
-  return true;
-end;
-$$;
-revoke all on function lw_offer_events.begin_offer_checkout(uuid),
-  lw_offer_events.bind_offer_checkout(uuid,text), lw_offer_events.release_expired_offer_hold(uuid,jsonb)
-  from public, anon, authenticated;
-grant execute on function lw_offer_events.begin_offer_checkout(uuid),
-  lw_offer_events.bind_offer_checkout(uuid,text), lw_offer_events.release_expired_offer_hold(uuid,jsonb)
-  to service_role;
-
+        or coalesce(p_provider #>> '{payment_intent,id}','') !~ '^pi_[A-Za-z0-9_]{1,240}$'
+        or p_provider #>> '{payment_intent,id}' is distinct from p_provider->>'checkout_payment_intent_id'
+        or p_provider #>> '{metadata,landerware_order_id}' is distinct from h.id::text
+        or p_provider #>> '{metadata,landerware_offer_order_id}' is distinct from h.id::text
         or p_provider #>> '{payment_intent,object}' is distinct from 'payment_intent'
         or p_provider #>> '{payment_intent,status}' is distinct from 'canceled'
         or p_provider #> '{payment_intent,amount}' is distinct from pg_catalog.to_jsonb(h.final_cents)
