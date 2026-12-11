@@ -277,3 +277,58 @@ class SeatedRequestFeedTest(TestCase):
         self.assertNotIn("later-request", actual["liveAvailabilityGuard"]["sourceBlocksUsed"])
         cleanup_closure = [{"startsAt": day + "T17:45:00Z", "endsAt": day + "T18:00:00Z"}]
         self.assertEqual(merge(cleanup_closure)["offers"], [later])
+
+    def test_compact_nested_exact_route_is_preserved(self):
+        for extra in ({"registrationUrl": "https://example.test/direct"},
+                      {"offerType": "unknown"},
+                      {"onlineBookable": True}):
+            with self.subTest(extra=extra):
+                base = self.baseline()
+                del base["offers"]
+                possible = {"courseId": "123", "durationMinutes": 60,
+                            "availabilityBlockId": "compact-exact",
+                            "location": ":: Wilmington; Shipyard Blvd",
+                            "offerType": "dynamic_appointment", **extra}
+                base["dates"][0]["startTimes"].append(
+                    {"startTime": "13:00", "courses": [possible]})
+                base["liveAvailabilityGuard"]["sourceBlocksUsed"].append("compact-exact")
+                out = self.apply(base, [])
+                self.assertNotIn("offers", out)
+                self.assertEqual(out["dates"][0]["startTimes"][0]["courses"], [possible])
+
+    def test_compact_nested_unlinked_exact_is_replaced(self):
+        base = self.baseline()
+        del base["offers"]
+        possible = {"courseId": "123", "durationMinutes": 60,
+                    "availabilityBlockId": "compact-exact",
+                    "location": ":: Wilmington; Shipyard Blvd",
+                    "offerType": "dynamic_appointment"}
+        base["dates"][0]["startTimes"].append(
+            {"startTime": "13:00", "courses": [possible]})
+        out = self.apply(base, [])
+        self.assertNotIn("offers", out)
+        request, = out["dates"][0]["startTimes"][0]["courses"]
+        self.assertEqual(request["offerType"], "seated_class")
+
+    def test_contradictory_nested_identity_leaves_baseline_intact(self):
+        for extra in ({"date": "2031-01-03"}, {"startTime": "13:30"}):
+            base = self.baseline()
+            base["dates"][0]["startTimes"][0]["courses"][0].update(extra)
+            saved = deepcopy(base)
+            self.assertIsNone(self.apply(base, []))
+            self.assertEqual(base, saved)
+
+    def test_exact_flat_route_blocks_nested_replacement(self):
+        base = self.baseline()
+        possible = {"courseId": "123", "date": "2031-01-02",
+                    "startTime": "13:00", "durationMinutes": 60,
+                    "availabilityBlockId": "same-exact",
+                    "location": ":: Wilmington; Shipyard Blvd",
+                    "offerType": "dynamic_appointment"}
+        base["dates"][0]["startTimes"].append(
+            {"startTime": "13:00", "courses": [possible]})
+        direct = dict(possible, registrationUrl="https://example.test/direct")
+        base["offers"].append(direct)
+        out = self.apply(base, [])
+        self.assertIn(direct, out["offers"])
+        self.assertEqual(out["dates"][0]["startTimes"][0]["courses"], [possible])

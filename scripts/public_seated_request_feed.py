@@ -65,6 +65,14 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
     if any("seatedRequestProof" in row or "requestProofValidUntil" in row
            for row in baseline_rows):
         return None
+    # Compact public rows inherit their date/time from the parent. Explicit
+    # contradictory identities cannot safely be reconciled by this adapter.
+    for parent_day in base.get("dates", []):
+        for parent_slot in parent_day.get("startTimes", []):
+            for row in parent_slot.get("courses", []):
+                if (("date" in row and row["date"] != parent_day["date"])
+                    or ("startTime" in row and row["startTime"] != parent_slot["startTime"])):
+                    return None
     staged = project_seated_requests(demand, now, page, course_policy, venue_policy)
     baseline_time = ts(base.get("generatedAt"))
     baseline_expiry = ts(base.get("validUntil"))
@@ -98,20 +106,22 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
             continue
         d, slots = dates.setdefault(day, ({"date":day},{}))
         slot = slots.setdefault(time, {"startTime":time,"courses":[]})
-        def is_exact(row):
+        def is_exact(row, *, nested=False):
             return (str(row.get("courseId")) == offer["courseId"]
-                and row.get("date") == day and row.get("startTime") == time
+                and row.get("date", day if nested else None) == day
+                and row.get("startTime", time if nested else None) == time
                 and str(row.get("location") or "").removeprefix(":: ") == offer["location"].removeprefix(":: "))
-        duplicates = [row for row in slot["courses"] if is_exact(row)]
+        duplicates = [row for row in slot["courses"] if is_exact(row, nested=True)]
+        flat_duplicates = [row for row in result.get("offers", []) if is_exact(row)]
         if any(row.get("offerType") != "dynamic_appointment" or
                _has_route_to_preserve(row)
-               for row in duplicates):
+               for row in duplicates + flat_duplicates):
             continue  # A real route or an unknown existing action is not safe to replace.
         if duplicates:
             old_ids = {r.get("availabilityBlockId") for r in duplicates if r.get("availabilityBlockId")}
             if any(not r.get("availabilityBlockId") for r in duplicates):
                 continue
-            slot["courses"] = [row for row in slot["courses"] if not is_exact(row)]
+            slot["courses"] = [row for row in slot["courses"] if not is_exact(row, nested=True)]
             if isinstance(result.get("offers"), list):
                 result["offers"] = [row for row in result["offers"]
                                     if not (is_exact(row) and row.get("availabilityBlockId") in old_ids)]
