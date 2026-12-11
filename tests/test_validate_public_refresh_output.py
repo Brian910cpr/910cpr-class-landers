@@ -41,8 +41,10 @@ class ValidatePublicRefreshOutputTests(unittest.TestCase):
                        liveAvailabilityGuard=dict(enabled=True, renderedDates=[day], sourceBlocksUsed=[block]))
         with patch.object(validator, "load_json", return_value=payload):
             self.assertEqual(1, validator.validate_selector("bls", set(), {sid: request})["offers"])
+            with patch.object(validator, "request_publication_proofs", return_value={sid: request}):
+                self.assertEqual(1, validator.validate_selector("bls", set())["offers"])
             with self.assertRaisesRegex(ValueError, "stale seated session"):
-                validator.validate_selector("bls", set())
+                validator.validate_selector("bls", set(), {})
             with self.assertRaisesRegex(ValueError, "failed exact source proof"):
                 validator.validate_selector("heartsaver", set(), {sid: request})
             for field, wrong in [("registrationUrl", "https://example.invalid"), ("startTime", "13:30")]:
