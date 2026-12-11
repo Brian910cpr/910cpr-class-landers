@@ -95,6 +95,13 @@ def validate_selector_lease(payload: dict, page_key: str) -> None:
         require(expiry > datetime.now(timezone.utc), f"{page_key}: expired publication")
 
 
+def request_publication_proofs(root: Path, rows: list[dict], demand: dict | None = None) -> dict[str, dict]:
+    demand = demand if demand is not None else load_publication_demand(root)
+    with_requests, _ = resolve_canonical_demand(rows, demand["sessions"], include_native_requests=True)
+    return {row["session_id"]: row for row in with_requests
+            if row.get("public_request_only") is True and row.get("count_available") is True}
+
+
 def validate_selector(page_key: str, public_session_ids: set[str],
                       seated_requests: dict[str, dict] | None = None) -> dict[str, int]:
     path = SELECTOR_DIR / f"{page_key}.json"
@@ -139,6 +146,8 @@ def validate_selector(page_key: str, public_session_ids: set[str],
                         session_id = block_id.removeprefix("seated:").strip()
                     require(session_id, f"{page_key}: seated offer lacks session identity")
                     registration_url = course.get("registrationUrl") or course.get("appointmentUrl")
+                    if seated_requests is None and session_id.startswith("request-"):
+                        seated_requests = request_publication_proofs(ROOT, session_rows(load_json(SCHEDULE_PATH)))
                     if request := (seated_requests or {}).get(session_id):
                         expected_page = {"359474": "bls", "209809": "heartsaver"}.get(request["course_id"])
                         start = datetime.fromisoformat(request["start_at"])
@@ -298,9 +307,7 @@ def main() -> int:
     validate_public_demand(rows, demand)
     validate_non_session_publication(ROOT, demand)
 
-    with_requests, _ = resolve_canonical_demand(rows, demand["sessions"], include_native_requests=True)
-    seated_requests = {row["session_id"]: row for row in with_requests
-                       if row.get("public_request_only") is True and row.get("count_available") is True}
+    seated_requests = request_publication_proofs(ROOT, rows, demand)
     results = {page_key: validate_selector(page_key, public_session_ids, seated_requests)
                for page_key in REQUIRED_SELECTORS}
     print(f"Validated public sessions: {len(public_session_ids)}")
