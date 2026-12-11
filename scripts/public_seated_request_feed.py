@@ -56,6 +56,15 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
     if any(not isinstance(c, dict) or not ts(c.get("startsAt")) or not ts(c.get("endsAt"))
            or ts(c["endsAt"])<=ts(c["startsAt"]) for c in closures):
         return None
+    # A derived request feed is not a trusted, unmodified baseline. Never
+    # allow a previous proof marker to authorize pruning fresh choices.
+    baseline_rows = [row for day in base.get("dates", [])
+                     for slot in day.get("startTimes", [])
+                     for row in slot.get("courses", [])]
+    baseline_rows.extend(base.get("offers", []))
+    if any("seatedRequestProof" in row or "requestProofValidUntil" in row
+           for row in baseline_rows):
+        return None
     staged = project_seated_requests(demand, now, page, course_policy, venue_policy)
     baseline_time = ts(base.get("generatedAt"))
     baseline_expiry = ts(base.get("validUntil"))
@@ -75,8 +84,11 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
     for d in result.get("dates", []):
         slots = {s["startTime"]:s for s in d.get("startTimes", [])}
         dates[d["date"]] = (d, slots)
-    request_expiry = min(baseline_expiry, demand_time + timedelta(minutes=5))
     for offer in staged["requestOnlyOffers"]:
+        # Recover the exact instant from the canonical occupied end and
+        # consumption duration, not an ambiguous local wall-clock label.
+        class_start = ts(offer["occupiedUntil"]) - timedelta(minutes=offer["schedulerConsumptionMinutes"])
+        request_expiry = min(baseline_expiry, demand_time + timedelta(minutes=5), class_start)
         if request_expiry <= now:
             continue
         offer = dict(offer, seatedRequestProof="seated-request-only.v1",

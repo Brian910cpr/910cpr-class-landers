@@ -82,6 +82,39 @@ class SeatedRequestFeedTest(TestCase):
         out=add_seated_requests(base,payload,future,self.page,self.course,self.venue,[],binding=same_run_binding(base,payload,self.page,self.course,self.venue,[]))
         self.assertEqual(out["offers"],base["offers"])
 
+    def test_request_expiry_never_outlives_exact_class_start(self):
+        payload = fixture()
+        row = payload["sessions"][0]
+        timing = {"start_at": "2031-01-02T17:29:30Z",
+                  "end_at": "2031-01-02T19:29:30Z",
+                  "consumption_start_at": "2031-01-02T17:20:00Z",
+                  "consumption_end_at": "2031-01-02T19:59:30Z"}
+        # The selector only accepts minute-aligned starts. A class starting
+        # at 17:29 is still in the future at the earlier observation.
+        timing = {k: v.replace(":30Z", ":00Z") for k, v in timing.items()}
+        row.update(timing)
+        row["seated_request"].update(timing)
+        self.now = datetime(2031, 1, 2, 17, 28, tzinfo=timezone.utc)
+        out = self.apply(self.baseline(), [], payload)
+        request, = [r for r in out["offers"] if r.get("seatedRequestProof")]
+        self.assertEqual(request["requestProofValidUntil"], "2031-01-02T17:29:00+00:00")
+
+    def test_refuses_derived_baseline_in_either_representation(self):
+        base = self.baseline()
+        derived = self.apply(base, [])
+        self.assertIsNone(self.apply(derived, []))
+        payload = fixture()
+        payload["sessions"][0].pop("seated_request")
+        for representation in ("offers", "dates"):
+            tainted = deepcopy(base)
+            row = dict(base["offers"][0], seatedRequestProof="seated-request-only.v1",
+                       requestProofValidUntil="2031-01-02T17:26:00Z")
+            if representation == "offers":
+                tainted["offers"] = [row]
+            else:
+                tainted["dates"][0]["startTimes"][0]["courses"] = [row]
+            self.assertIsNone(self.apply(tainted, [], payload))
+
     def test_exact_seated_supersedes_only_an_unlinked_dynamic_choice(self):
         base=self.baseline()
         possible={"courseId":"123","date":"2031-01-02","startTime":"13:00","durationMinutes":60,
