@@ -1,3 +1,4 @@
+import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
@@ -73,4 +74,25 @@ test("both recurring public publishers inherit the opt-in and HTML references th
     assert.match(workflow, /^  LANDER_JAN2_RENEWAL_LIVE_CHECK: \$\{\{ vars\.LANDER_JAN2_RENEWAL_LIVE_CHECK \|\| 'false' \}\}$/m);
   }
   assert.match(py, /resolved-selector-availability\.js\?v=20261210-renewal-proof1/);
+});
+
+test("unverified Renewal alternates are not advertised in the calendar label or timeline", () => {
+  const fn = vm.runInNewContext(pick("    function jan2RenewalCalendarSlots", "    function renderDates")
+    .replaceAll("{{","{").replaceAll("}}","}") + "\njan2RenewalCalendarSlots;");
+  const renewal = { courseId:"359474" };
+  const other = { courseId:"209806" };
+  const verified = { courseId:"359474", jan2RenewalLiveRequest:true };
+  const day = {date:"2027-01-02",startTimes:[
+    {startTime:"06:00",courses:[renewal]},
+    {startTime:"08:30",courses:[verified]},
+    {startTime:"13:00",courses:[renewal,other]},
+  ]};
+  assert.equal(fn(day,false),day.startTimes);
+  assert.equal(fn({...day,date:"2027-01-03"},true),day.startTimes);
+  assert.deepEqual(JSON.parse(JSON.stringify(fn(day,true))),[
+    {startTime:"08:30",courses:[verified]},
+    {startTime:"13:00",courses:[other]},
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(fn({...day,startTimes:day.startTimes.slice(0,1)},true))),[]);
+  assert.match(py, /jan2RenewalCalendarSlots\(available, checkJan2\)\.forEach/);
 });

@@ -2273,6 +2273,13 @@ def render_html(payload: dict[str, Any]) -> str:
       }}
     }}
 
+    function jan2RenewalCalendarSlots(day, enabled) {{
+      if (!enabled || day.date !== '2027-01-02') return day.startTimes;
+      return day.startTimes.map(slot => ({{...slot, courses:slot.courses.filter(course =>
+        String(course.courseId) !== '359474' || course.jan2RenewalLiveRequest === true)}}))
+        .filter(slot => slot.courses.length);
+    }}
+
     function renderDates() {{
       const host = byId('date-list');
       host.innerHTML = '';
@@ -2365,7 +2372,8 @@ def render_html(payload: dict[str, Any]) -> str:
             const barnacleLabels = [];
             const optionLabels = [];
             let hasSeated = false;
-            available.startTimes.forEach(slot => {{
+            const checkJan2 = jan2LiveEnabled && dateKey === '2027-01-02' && activeCourseIds().has('359474');
+            jan2RenewalCalendarSlots(available, checkJan2).forEach(slot => {{
               slot.courses.forEach(course => {{
                 // Read the current options before marking each time.
                 const role = String(course.schedule_role || course.scheduleRole || '').toLowerCase();
@@ -2402,7 +2410,7 @@ def render_html(payload: dict[str, Any]) -> str:
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : '', checkJan2 && !scheduledLabels.includes('8:30 AM') ? 'Select to check the BLS Renewal class' : ''].filter(Boolean).join('; ');
             button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {{
