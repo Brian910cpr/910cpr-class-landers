@@ -21,8 +21,8 @@ if str(ROOT) not in sys.path:
 
 from scripts import generate_dynamic_offers
 from scripts.anchor_state import anchor_promotion_reason
-from scripts.apply_anchor_policy import sessions_with_canonical_demand, resolve_selector_payload
-from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand
+from scripts.apply_anchor_policy import resolve_selector_payload
+from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand, resolve_canonical_demand
 from scripts.build_seed_appointment_url_preview import (
     active_containers,
     build_registration_url,
@@ -1204,8 +1204,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
     }
     # Candidate consolidation and final daily_anchor_stack_v1 must read the same
     # canonical demand snapshot. Legacy seat snapshots cannot create anchors here.
-    loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
-        loaded["schedule_future"].get("sessions", [])
+    loaded["schedule_future"]["sessions"], _demand_audit = resolve_canonical_demand(
+        loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"]["sessions"],
     )
     course_rules = course_rules_by_id(read_required_json(COURSE_RULES_PATH))
     course_catalog = courses_by_id(loaded["course_catalog"])
@@ -1220,6 +1220,11 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
     from scripts.layered_publication_adapter import active as layered_active
     occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy))
+    # Request views add no second copy of canonical occupancy.
+    loaded["schedule_future"]["sessions"], _ = resolve_canonical_demand(
+        loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"]["sessions"],
+        include_native_requests=True,
+    )
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
     reference_now = selector_reference_datetime()
     anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
