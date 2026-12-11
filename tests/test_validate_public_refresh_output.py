@@ -25,6 +25,36 @@ class ValidatePublicRefreshOutputTests(unittest.TestCase):
             validUntil=lease,dates=[dict(date=course['date'],startTimes=[dict(startTime='10:00',courses=[course])])],
             counts=dict(publicSelectableDateCount=1,publicSelectableStartTimeCount=1,publicSelectableOfferCount=1))
 
+
+    def test_request_only_seated_class_requires_exact_current_match(self):
+        from tests.test_native_seated_requests import monday, project
+        request, = project([], [monday()])[0]
+        sid = request["session_id"]
+        block = f"seated:{sid}"
+        day = "2026-12-14"
+        course = dict(courseId="359474", courseName="AHA BLS Provider Renewal",
+                      startTime="11:00", date=day, durationMinutes=120,
+                      location="Wilmington; Shipyard Blvd", instructor="Brian Ennis",
+                      availabilityBlockId=block, offerType="seated_class")
+        payload = self.native_payload()
+        payload.update(dates=[dict(date=day, startTimes=[dict(startTime="11:00", courses=[course])])],
+                       liveAvailabilityGuard=dict(enabled=True, renderedDates=[day], sourceBlocksUsed=[block]))
+        with patch.object(validator, "load_json", return_value=payload):
+            self.assertEqual(1, validator.validate_selector("bls", set(), {sid: request})["offers"])
+            with self.assertRaisesRegex(ValueError, "stale seated session"):
+                validator.validate_selector("bls", set())
+            with self.assertRaisesRegex(ValueError, "failed exact source proof"):
+                validator.validate_selector("heartsaver", set(), {sid: request})
+            for field, wrong in [("registrationUrl", "https://example.invalid"), ("startTime", "13:30")]:
+                with self.subTest(field=field):
+                    course[field] = wrong
+                    with self.assertRaisesRegex(ValueError, "failed exact source proof"):
+                        validator.validate_selector("bls", set(), {sid: request})
+                    if field == "startTime":
+                        course[field] = "11:00"
+                    else:
+                        course.pop(field)
+
     def test_native_skills_publish_without_enrollware_container(self):
         for key in ['heartsaver','arc','hsi']:
             with self.subTest(key=key), patch.object(validator,'load_json',return_value=self.native_payload()):
