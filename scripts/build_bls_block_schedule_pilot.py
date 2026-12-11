@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -1682,7 +1683,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261210-renewal-proof1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -1707,6 +1708,23 @@ def render_html(payload: dict[str, Any]) -> str:
     let selectedDate = '';
     let selectedStart = '';
     let mobileMonthIndex = 0;
+    const jan2LiveEnabled = {json.dumps(public_page_path == "/bls.html" and os.environ.get("LANDER_JAN2_RENEWAL_LIVE_CHECK") == "true")};
+    const jan2RenewalLookup = jan2LiveEnabled ? ResolvedSelectorAvailability.createJan2RenewalLookup({{
+      changed: () => {{
+        if (!jan2RenewalScope()) return;
+        if (selectedCourseId === '359474' && jan2RenewalLookup.state().proof?.available) selectedStart = '08:30';
+        renderAll();
+      }},
+    }}) : null;
+
+    function jan2RenewalScope() {{
+      return jan2LiveEnabled && selectedDate === '2027-01-02' && activeCourseIds().has('359474');
+    }}
+
+    function jan2RenewalContext() {{
+      return {{enabled:jan2RenewalScope(), selectedDate, courseIds:[...activeCourseIds()],
+        proof:jan2RenewalLookup?.state().proof || null}};
+    }}
 
     function byId(id) {{
       return document.getElementById(id);
@@ -1963,6 +1981,7 @@ def render_html(payload: dict[str, Any]) -> str:
       const contexts = selected?.fullWidth === true ? (selected.skillsContexts || []) : [];
       const skillsContext = contexts.length === 1 ? contexts[0].key : selectedSkillsContext;
       return {{...publicationOptions, skillsContext,
+        jan2Renewal:jan2RenewalLookup ? jan2RenewalContext() : null,
         scheduleView:ResolvedSelectorAvailability.scheduleViewProof(resolvedAvailability, publicationOptions.pagePath),
         skillsContextVerified:contexts.some(item => item.key === skillsContext)}};
     }}
@@ -1970,8 +1989,11 @@ def render_html(payload: dict[str, Any]) -> str:
     function currentPublicationDates() {{
       const options = currentPublicationOptions();
       const source = options.skillsContextVerified ? (resolvedAvailability?.dates || scheduleDates) : scheduleDates;
+      const instant = Date.now();
+      const safeSource = jan2RenewalLookup ? ResolvedSelectorAvailability.jan2RenewalDates(source,
+        {{...options.jan2Renewal, pagePath:options.pagePath, instant}}) : source;
       return ResolvedSelectorAvailability.datesForPublication(
-        source, resolvedAvailability?.validUntil, Date.now(), nativeClassCapabilities, options
+        safeSource, resolvedAvailability?.validUntil, instant, nativeClassCapabilities, options
       );
     }}
 
@@ -2024,6 +2046,10 @@ def render_html(payload: dict[str, Any]) -> str:
       const days = filteredDates();
       const now = businessNow();
       const selectableDays = days.filter(day => isSelectableDate(day, now));
+      if (jan2RenewalScope() && !selectableDays.some(day => day.date === selectedDate)) {{
+        selectedStart = '';
+        return days;
+      }}
       if (!days.length) {{
         selectedDate = '';
         selectedStart = '';
@@ -2247,6 +2273,13 @@ def render_html(payload: dict[str, Any]) -> str:
       }}
     }}
 
+    function jan2RenewalCalendarSlots(day, enabled) {{
+      if (!enabled || day.date !== '2027-01-02') return day.startTimes;
+      return day.startTimes.map(slot => ({{...slot, courses:slot.courses.filter(course =>
+        String(course.courseId) !== '359474' || course.jan2RenewalLiveRequest === true)}}))
+        .filter(slot => slot.courses.length);
+    }}
+
     function renderDates() {{
       const host = byId('date-list');
       host.innerHTML = '';
@@ -2339,7 +2372,8 @@ def render_html(payload: dict[str, Any]) -> str:
             const barnacleLabels = [];
             const optionLabels = [];
             let hasSeated = false;
-            available.startTimes.forEach(slot => {{
+            const checkJan2 = jan2LiveEnabled && dateKey === '2027-01-02' && activeCourseIds().has('359474');
+            jan2RenewalCalendarSlots(available, checkJan2).forEach(slot => {{
               slot.courses.forEach(course => {{
                 // Read the current options before marking each time.
                 const role = String(course.schedule_role || course.scheduleRole || '').toLowerCase();
@@ -2376,7 +2410,7 @@ def render_html(payload: dict[str, Any]) -> str:
             button.setAttribute('aria-disabled', String(disabled));
             const scheduledLabels = [...new Set(seatedLabels)];
             const additionalLabels = [...new Set([...optionLabels, ...anchorLabels, ...barnacleLabels])];
-            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : ''].filter(Boolean).join('; ');
+            const activityText = [scheduledLabels.length ? 'Scheduled class at ' + scheduledLabels.join(', ') : '', additionalLabels.length ? (showSchedulePreview ? 'possible times at ' : 'additional options at ') + additionalLabels.join(', ') : '', checkJan2 && !scheduledLabels.includes('8:30 AM') ? 'Select to check the BLS Renewal class' : ''].filter(Boolean).join('; ');
             button.setAttribute('aria-label', available.displayDate + '. ' + activityText + '. ' + (disabled ? 'not bookable; past date or no future ' + scheduleTimezone + ' start times.' : (showSchedulePreview && !scheduledLabels.length ? 'View possible times.' : 'Available.')));
             button.setAttribute('aria-pressed', String(available.date === selectedDate));
             button.addEventListener('click', () => {{
@@ -2411,7 +2445,12 @@ def render_html(payload: dict[str, Any]) -> str:
       }}
       const day = filteredDates().find(item => item.date === selectedDate);
       if (!day || !day.startTimes.length) {{
-        host.innerHTML = '<div class="empty">No matching times are currently available.</div>';
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.setAttribute('role','status');
+        empty.textContent = jan2RenewalScope() && jan2RenewalLookup?.state().pending
+          ? 'Checking the January 2 BLS Renewal class…' : 'No matching times are currently available.';
+        host.appendChild(empty);
         return;
       }}
       const groups = new Map();
@@ -2534,6 +2573,7 @@ def render_html(payload: dict[str, Any]) -> str:
 
     function renderAll() {{
       syncCourseSelection();
+      jan2RenewalLookup?.refresh(availabilityReady() && jan2RenewalScope());
       if (!availabilityReady()) {{
         renderCourseOptions();
         renderAvailabilityPlaceholder();
