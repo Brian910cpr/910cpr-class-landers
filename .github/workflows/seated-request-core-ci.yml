@@ -2,6 +2,8 @@ name: Seated request core
 on:
   pull_request:
     paths:
+      - 'docs/assets/resolved-selector-availability.js'
+      - 'tests/heartsaver-seated-request-renderer.test.mjs'
       - 'supabase/functions/canonical-scheduling-demand/index.ts'
       - 'tests/heartsaver-seated-request-edge.test.mjs'
       - 'supabase/functions/_shared/heartsaver-seated-request-preview.mjs'
@@ -30,4 +32,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/heartsaver-seated-request-preview.test.mjs tests/heartsaver-seated-request-edge.test.mjs
+      - run: node --test tests/heartsaver-seated-request-preview.test.mjs tests/heartsaver-seated-request-edge.test.mjs tests/heartsaver-seated-request-renderer.test.mjs
