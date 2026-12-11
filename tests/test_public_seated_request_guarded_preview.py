@@ -78,3 +78,14 @@ class GuardedHeartsaverPreview(TestCase):
             [records[0],dict(records[1],busy=[{"start":"bad","end":"bad"}])],
         ):
             self.assertIsNone(project_private_freebusy({"calendars":wrong},sources,**these))
+
+    def test_operator_rehearsal_reports_only_public_date_time_and_mode(self):
+        from scripts.preview_heartsaver_request_readback import summarize
+        inputs={"checked_at":self.now.isoformat(),"baseline":self.base,"demand":self.payload,
+                "course_policy":self.policy,"venue_policy":self.venue,"closures":[],
+                "scope":dict(self.scope,required_source_keys=list(self.scope["required_source_keys"])),
+                "observations":{self.session:self.snapshots}}
+        self.assertEqual(summarize(inputs),{"status":"preview_only","matching_requests":[
+            {"date":"2031-01-02","start":"13:00","mode":"email_request"}]})
+        inputs["observations"]={}
+        self.assertEqual(summarize(inputs),{"status":"preserved_baseline","matching_requests":[]})
