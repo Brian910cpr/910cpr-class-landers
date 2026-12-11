@@ -2,6 +2,18 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {localDate, localMidnight, demandRange} from '../_shared/scheduling-clock.ts';
 export {localDate, localMidnight, demandRange} from '../_shared/scheduling-clock.ts';
 import {registrationProof} from '../_shared/external-roster-proof.ts';
+import {projectHeartsaverSeatedRequest} from '../_shared/heartsaver-seated-request-preview.mjs';
+
+type HeartsaverPreviewScope = {enabled: true; courseUuid: string; locationUuid: string};
+function heartsaverPreviewScope(query: URLSearchParams): HeartsaverPreviewScope | null {
+  const selected = query.getAll("heartsaver_request_preview");
+  if (selected.length !== 1 || selected[0] !== "shipyard-v1" ||
+      Deno.env.get("HEARTSAVER_SEATED_REQUEST_PREVIEW_ENABLED") !== "true") return null;
+  const courseUuid = Deno.env.get("HEARTSAVER_SEATED_REQUEST_COURSE_UUID") || "";
+  const locationUuid = Deno.env.get("HEARTSAVER_SEATED_REQUEST_LOCATION_UUID") || "";
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  return uuid.test(courseUuid) && uuid.test(locationUuid) ? { enabled: true, courseUuid, locationUuid } : null;
+}
 
 // Registration lifecycle state active represents a real occupied seat.
 const ACTIVE = new Set(["registered", "confirmed", "completed", "active"]);
@@ -37,8 +49,8 @@ async function authorized(req: Request) {
   return result.ok;
 }
 
-export function projectDemand(row: any) {
-  const proof = registrationProof(row);
+export function projectDemand(row: any, preview: HeartsaverPreviewScope | null = null, now = new Date()) {
+  const proof = registrationProof(row, now);
   const countAvailable = proof.count_available;
   const registrations = countAvailable ? row.registrations : [];
   const workspaces = row.landerware_sessions || [];
@@ -46,7 +58,7 @@ export function projectDemand(row: any) {
   const workspaceStatus = !workspaces.length ? "missing" : !workspace
     || Date.parse(workspace.starts_at) !== Date.parse(row.start_at)
     || Date.parse(workspace.ends_at) !== Date.parse(row.end_at) ? "stale" : "current";
-  return {
+  const demand = {
     canonical_session_id: row.id,
     external_class_id: row.external_class_id || null,
     external_course_id: row.external_course_id || null,
@@ -74,17 +86,25 @@ export function projectDemand(row: any) {
     ...proof,
     demand_basis: countAvailable ? "canonical_active_registrations" : "unknown",
   };
+  return preview ? { ...demand, ...projectHeartsaverSeatedRequest(row, demand, preview, now.getTime()) } : demand;
 }
 
-export async function loadDemand(start: string, stop: string) {
+export async function loadDemand(start: string, stop: string, preview: HeartsaverPreviewScope | null = null, now = new Date()) {
   const { url, key } = serviceConfig();
   const select = [
     "id", "external_class_id", "external_course_id", "registration_backend", "external_reconciliation", "external_session_evidence", "source", "status", "start_at", "end_at", "location_id", "lead_instructor_id",
     "consumption_start_at", "consumption_end_at", "source_location_label", "source_instructor_label", "visibility", "registration_status",
-    "courses!class_sessions_course_id_fkey(course_key,name)",
-    "locations!class_sessions_location_id_fkey(name)",
+    ...(preview ? [
+      "course_id", "record_scope", "max_students",
+      "courses!class_sessions_course_id_fkey(course_key,name,enrollware_course_id)",
+      "locations!class_sessions_location_id_fkey(name,location_key,scheduling_status)",
+      "landerware_sessions!landerware_sessions_class_session_id_fkey(id,course_id,starts_at,ends_at)",
+    ] : [
+      "courses!class_sessions_course_id_fkey(course_key,name)",
+      "locations!class_sessions_location_id_fkey(name)",
+      "landerware_sessions!landerware_sessions_class_session_id_fkey(id,starts_at,ends_at)",
+    ]),
     "people!class_sessions_lead_instructor_id_fkey(display_name)",
-    "landerware_sessions!landerware_sessions_class_session_id_fkey(id,starts_at,ends_at)",
     "registrations!registrations_class_session_id_fkey(status,external_registration_id,registration_source)",
   ].join(",");
   const params = new URLSearchParams({
@@ -100,7 +120,7 @@ export async function loadDemand(start: string, stop: string) {
     });
     const body = await result.json();
     if (!result.ok || !Array.isArray(body)) throw new Error(`Database request failed (${result.status})`);
-    sessions.push(...body.map(projectDemand));
+    sessions.push(...body.map((row: any) => projectDemand(row, preview, now)));
     if (body.length < 500) return sessions;
   }
 }
@@ -159,12 +179,16 @@ export async function handleRequest(req: Request) {
   if (req.method !== "GET") return response(origin, { error: "Method not allowed" }, 405);
   try {
     if (!(await authorized(req))) return response(origin, { error: "Unauthorized" }, 401);
-    const range = demandRange(new URL(req.url).searchParams);
+    const query = new URL(req.url).searchParams;
+    const now = new Date();
+    const range = demandRange(query);
+    const preview = heartsaverPreviewScope(query);
     return response(origin, {
       schema_version: "910cpr-canonical-scheduling-demand.v1",
-      generated_at: new Date().toISOString(),
+      generated_at: now.toISOString(),
       active_registration_statuses: [...ACTIVE],
-      sessions: await loadDemand(range.start, range.stop),
+      ...(preview ? { seated_request_preview_profile: "heartsaver-shipyard-v1" } : {}),
+      sessions: await loadDemand(range.start, range.stop, preview, now),
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
       retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
         // On an optional-source failure, retain legacy occupancy instead of guessing.

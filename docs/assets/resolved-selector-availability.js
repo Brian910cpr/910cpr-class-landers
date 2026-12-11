@@ -5,6 +5,16 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  const markedRequest = course => Object.hasOwn(course, 'seatedRequestProof') ||
+    Object.hasOwn(course, 'requestProofValidUntil');
+
+  function requestLeaseFresh(course, generated, instant) {
+    const expiry = Date.parse(course.requestProofValidUntil);
+    return course.seatedRequestProof === 'seated-request-only.v1' &&
+      Number.isFinite(generated) && Number.isFinite(instant) && Number.isFinite(expiry) &&
+      generated <= instant && instant < expiry && expiry <= generated + 5 * 60000;
+  }
+
   // Customer sales never fall back to an external checkout or an unverified owned route.
   // Native capabilities are a server-maintained allow-list projected by the page generator.
   function registrationAction(course, context = {}, capabilities = {}) {
@@ -12,6 +22,15 @@
     const date = context.date || course.date || '';
     const time = context.startTime || course.startTime || '';
     const mariner = context.pagePath === uscgTotalPage;
+    if (markedRequest(course)) {
+      const now = context.instant ?? Date.now();
+      if (context.pagePath !== '/heartsaver.html' || context.scheduleView?.pagePath !== '/heartsaver.html' ||
+          String(course.courseId) !== '209809' || course.offerType !== 'seated_class' ||
+          course.registrationUrl || course.appointmentUrl || !(context.scheduleView?.validUntil > now) ||
+          !requestLeaseFresh(course, context.scheduleView?.generatedAt, now)) {
+        return {mode:'unavailable',href:'/classes/',label:'Browse bookable classes',notice:''};
+      }
+    }
     // The already-deployed skills service validates current availability again.
     const skillsByPage = {
       '/heartsaver.html': ['heartsaver', ['cpr-aed', 'first-aid-cpr-aed']],
@@ -237,6 +256,8 @@
   function publicationNeedsRefresh(data, now = Date.now()) {
     const generated = Date.parse(data?.generatedAt);
     if (!Number.isFinite(generated) || generated > now || now - generated >= 45 * 60 * 1000) return true;
+    if (data.dates.some(day => day.startTimes?.some(slot => slot.courses?.some(course =>
+          markedRequest(course) && !requestLeaseFresh(course, generated, now))))) return true;
     const dynamic = data.dates.some(day => day.startTimes?.some(slot =>
       slot.courses?.some(course => course.offerType !== 'seated_class')));
     const expires = Date.parse(data.validUntil);
@@ -245,7 +266,7 @@
 
   function hasSeatedPublication(data) {
     return Boolean(data?.dates?.some(day => day.startTimes?.some(slot =>
-      slot.courses?.some(course => course.offerType === 'seated_class'))));
+      slot.courses?.some(course => course.offerType === 'seated_class' && !markedRequest(course)))));
   }
 
   async function fetchCurrentPublication(versioned, {latest = false, request = fetch,
@@ -354,6 +375,10 @@
       startTimes: (day.startTimes || []).map(slot => ({...slot,
         courses: (slot.courses || []).filter(course => {
           if (course.offerType !== 'seated_class' && (!live(validUntil) || (course.validUntil && !live(course.validUntil)))) return false;
+          if (markedRequest(course)) {
+            return registrationAction(course, {pagePath:options.pagePath, date:day.date,
+              startTime:slot.startTime, instant, scheduleView:options.scheduleView}, {}).mode === 'schedule-email-request';
+          }
           if (!cap && !options.skillsContextVerified) return true;
           const mode = registrationAction(course, {
             pagePath:options.pagePath, familyContext:options.familyContext,
