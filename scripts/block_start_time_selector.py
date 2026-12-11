@@ -1020,7 +1020,8 @@ def seated_class_selector_offers(
                               parse_dt(session.get("consumption_end_at")) or end)
         scheduler_minutes = int((consumption_end - start).total_seconds() // 60)
         registration_url = clean_text(session.get("registration_url"))
-        if not registration_url:
+        request_only = session.get("public_request_only") is True
+        if not registration_url and not request_only:
             continue
         offers.append({
             "date": start.date().isoformat(),
@@ -1032,7 +1033,7 @@ def seated_class_selector_offers(
             "courseFamily": clean_text(course.get("course_family") or course.get("family") or session.get("mapped_family") or ""),
             "certifyingBody": clean_text(course.get("brand") or course.get("provider") or session.get("certifying_body") or UNKNOWN),
             "deliveryMode": clean_text(course.get("blended_classroom_skills") or course.get("delivery_type") or session.get("delivery_mode") or UNKNOWN),
-            "durationMinutes": int(rule.get("duration_minutes") or max(1, int((end - start).total_seconds() // 60))),
+            "durationMinutes": int((end - start).total_seconds() // 60) if request_only else int(rule.get("duration_minutes") or max(1, int((end - start).total_seconds() // 60))),
             "setupBufferMinutes": int(rule.get("setup_buffer_minutes") or 0),
             "cleanupBufferMinutes": int(rule.get("cleanup_buffer_minutes") or 0),
             "schedulerConsumptionMinutes": scheduler_minutes,
