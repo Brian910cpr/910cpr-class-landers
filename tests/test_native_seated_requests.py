@@ -1,5 +1,8 @@
 import unittest
 from scripts.canonical_scheduling_demand import resolve_canonical_demand, SHIPYARD_ID
+from functools import partial
+
+project = partial(resolve_canonical_demand, include_native_requests=True)
 from scripts.anchor_state import promote_seated_sessions
 
 
@@ -18,7 +21,8 @@ class NativeSeatedRequests(unittest.TestCase):
     def test_monday_public_seats_create_repeatable_request_without_payment_or_raw_id(self):
         for key, cid in [("aha-bls-provider-renewal", "359474"), ("aha-heartsaver-fa-cpr-aed", "209809")]:
             request = monday(key)
-            rows, audit = resolve_canonical_demand([], [request])
+            self.assertEqual([], resolve_canonical_demand([], [request])[0])
+            rows, audit = project([], [request])
             row, = rows
             self.assertEqual(cid, row["course_id"])
             self.assertEqual("2026-12-14T11:00:00-05:00", row["start_at"])
@@ -27,10 +31,10 @@ class NativeSeatedRequests(unittest.TestCase):
             self.assertTrue(row["public_request_only"])
             self.assertEqual("matched", audit[0]["result"])
             self.assertEqual(1, len(promote_seated_sessions(rows)))
-            self.assertEqual(rows, resolve_canonical_demand(rows, [request])[0])
+            self.assertEqual(rows, project(rows, [request])[0])
 
     def test_ineligible_rows_and_stale_cached_request_are_never_published(self):
-        prior, _ = resolve_canonical_demand([], [monday()])
+        prior, _ = project([], [monday()])
         for override in [
             {"visibility": "private"}, {"visibility": "unlisted"},
             {"registration_status": "closed"}, {"session_status": "canceled"},
@@ -40,9 +44,9 @@ class NativeSeatedRequests(unittest.TestCase):
             {"external_course_id": "209806"}, {"registration_backend": "enrollware"},
         ]:
             with self.subTest(override=override):
-                self.assertEqual([], resolve_canonical_demand(prior, [monday(**override)])[0])
-        self.assertEqual([], resolve_canonical_demand(prior, [])[0])
+                self.assertEqual([], project(prior, [monday(**override)])[0])
+        self.assertEqual([], project(prior, [])[0])
 
     def test_ambiguous_duplicate_is_not_projected(self):
-        self.assertEqual([], resolve_canonical_demand([], [monday(), monday(
+        self.assertEqual([], project([], [monday(), monday(
             canonical_session_id="00a5ab16-0e55-44ce-9711-a8e184621bdb")])[0])
