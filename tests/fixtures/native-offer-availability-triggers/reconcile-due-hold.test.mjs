@@ -60,3 +60,23 @@ test('hold remains protected when provider closure lacks explicit no-payment-int
   assert.deepEqual(crossed.trace,['get','expire','get'],'A contradictory terminal read cannot release the hold');
  }
 });
+
+const terminalIntent = Object.freeze({id:'pi_ExpiredAttempt',object:'payment_intent',status:'canceled',
+  livemode:false,amount:hold.amount,currency:hold.currency,amount_received:0,amount_capturable:0});
+test('expired unpaid checkout releases only after its exact terminal intent is verified',async()=>{
+ const f=fixture([{...expired,payment_intent:terminalIntent.id}]);
+ f.getPaymentIntent=async id=>{assert.equal(id,terminalIntent.id);f.trace.push('get-intent');return {...terminalIntent,client_secret:'do-not-pass'}};
+ f.releaseUnpaid=async (_,proof)=>{f.trace.push('release');assert.deepEqual(proof.payment_intent,terminalIntent);return true};
+ assert.equal(await reconcileDueHold(hold,f),'released');
+ assert.deepEqual(f.trace,['get','get-intent','release']);
+});
+test('missing, mismatched, processing, or funded intent evidence cannot release',async()=>{
+ for (const [delta,answer] of [[{id:'pi_Other'},'reconcile'],[{livemode:true},'reconcile'],
+  [{amount:1},'reconcile'],[{currency:'cad'},'reconcile'],[{status:'processing'},'wait'],
+  [{amount_received:1},'wait'],[{amount_capturable:1},'wait'],[{amount_received:undefined},'wait']]) {
+  const f=fixture([{...expired,payment_intent:terminalIntent.id}]);
+  f.getPaymentIntent=async()=>{f.trace.push('get-intent');return {...terminalIntent,...delta}};
+  assert.equal(await reconcileDueHold(hold,f),answer);
+  assert.deepEqual(f.trace,['get','get-intent']);
+ }
+});

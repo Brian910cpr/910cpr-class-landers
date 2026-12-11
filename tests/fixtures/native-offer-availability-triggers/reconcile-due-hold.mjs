@@ -2,7 +2,7 @@
 // Adapter supplies an exclusive, durable worker claim with a fencing token,
 // Stripe account context and transactional compare-and-set finalization/release.
 // Payment webhook uses the same order lock; releaseUnpaid must recheck local paid evidence.
-export async function reconcileDueHold(order, { now, getCheckout, expireCheckout, finalizePaid, releaseUnpaid }) {
+export async function reconcileDueHold(order, { now, getCheckout, expireCheckout, getPaymentIntent, finalizePaid, releaseUnpaid }) {
   if (!order?.claimToken || !order.checkoutId || !Number.isSafeInteger(order.amount) ||
       order.amount <= 0 || typeof order.currency !== 'string' || typeof order.livemode !== 'boolean' ||
       typeof order.id !== 'string' || !order.id ||
@@ -28,8 +28,26 @@ export async function reconcileDueHold(order, { now, getCheckout, expireCheckout
       typeof checkout.payment_intent === 'string' && checkout.payment_intent) {
     return await finalizePaid(order, checkout) ? 'finalized' : 'retry';
   }
-  if (checkout.status === 'expired' && checkout.payment_status === 'unpaid' && checkout.payment_intent === null) {
-    return await releaseUnpaid(order, checkout) ? 'released' : 'retry';
+  if (checkout.status === 'expired' && checkout.payment_status === 'unpaid') {
+    if (checkout.payment_intent === null) return await releaseUnpaid(order, checkout) ? 'released' : 'retry';
+    // A failed checkout can still retain a PaymentIntent. Only terminal
+    // cancellation with neither collected nor capturable money permits release.
+    // The optional reader must use the same authenticated Stripe account/mode.
+    const intentId = checkout.payment_intent;
+    if (typeof getPaymentIntent !== 'function' || typeof intentId !== 'string' ||
+        !/^pi_[A-Za-z0-9_]{1,240}$/.test(intentId)) return 'wait';
+    let intent;
+    try { intent = await getPaymentIntent(intentId); } catch { return 'retry'; }
+    if (intent?.id !== intentId || intent.object !== 'payment_intent' ||
+        intent.amount !== order.amount || intent.currency !== order.currency ||
+        intent.livemode !== order.livemode) return 'reconcile';
+    if (intent.status !== 'canceled' || intent.amount_received !== 0 || intent.amount_capturable !== 0) return 'wait';
+    // Pass only the minimal private settlement evidence, not the full Stripe object.
+    const proof = { ...checkout, payment_intent: {
+      id:intent.id, object:intent.object, status:intent.status, livemode:intent.livemode,
+      amount:intent.amount, currency:intent.currency, amount_received:0, amount_capturable:0,
+    }};
+    return await releaseUnpaid(order, proof) ? 'released' : 'retry';
   }
   return 'wait';
 }

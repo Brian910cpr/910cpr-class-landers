@@ -93,4 +93,21 @@ test('expiry distinguishes never started, ambiguous creation, and exact unpaid c
  assert.equal((await db.query('select count(*)::int n from public.class_sessions')).rows[0].n,0);
 });
 
+test('an expired bound hold with exact terminal zero-money intent releases transactionally',async () => {
+ const release=async p=>(await db.query('select lw_offer_events.release_expired_offer_hold($1,$2) ok',[uuid(2),p])).rows[0].ok;
+ const bound=(await db.query('select lw_offer_events.bind_offer_checkout($1,$2) ok',[uuid(2),'cs_test_second2'])).rows[0].ok;
+ assert.equal(bound,false,'late binding is durable but not returned to the browser');
+ const payment_intent={id:'pi_ExpiredAttempt',object:'payment_intent',status:'canceled',
+  livemode:false,amount:7500,currency:'usd',amount_received:0,amount_capturable:0};
+ const proof={id:'cs_test_second2',status:'expired',payment_status:'unpaid',payment_intent,
+   mode:'payment',livemode:false,client_reference_id:uuid(2),amount_total:7500,currency:'usd'};
+ for (const changes of [{status:'processing'},{amount_received:1},{amount_capturable:1},
+  {amount:1},{currency:'cad'},{livemode:true},{id:'invalid'},{amount_received:'0'}]) {
+  assert.equal(await release({...proof,payment_intent:{...payment_intent,...changes}}),false);
+ }
+ assert.equal(await release(proof),true);
+ assert.equal(await release(proof),false,'a replay cannot re-release');
+ assert.equal((await db.query('select count(*)::int n from public.class_sessions')).rows[0].n,0);
+});
+
 test.after(()=>db.close());
