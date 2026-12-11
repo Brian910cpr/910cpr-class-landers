@@ -58,6 +58,10 @@ on:
 permissions:
   contents: write
 
+# Keep the site release toggle consistent across both automated publishers.
+env:
+  LANDER_JAN2_RENEWAL_LIVE_CHECK: ${{ vars.LANDER_JAN2_RENEWAL_LIVE_CHECK || 'false' }}
+
 jobs:
   refresh:
     concurrency:

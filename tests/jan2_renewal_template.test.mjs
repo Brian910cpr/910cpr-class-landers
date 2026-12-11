@@ -66,3 +66,11 @@ assert.deepEqual(JSON.parse(JSON.stringify(scenario.paints.at(-1).options.map(x=
 scenario.go("2027-01-03");
 assert.deepEqual(JSON.parse(JSON.stringify(scenario.paints.at(-1).options.map(x=>x.time))),["13:00"]);
 console.log("Selected-date code from the Python template + draft asset: correct 8:30 CTA, no pending wrong times, other date/course unchanged.");
+
+test("both recurring public publishers inherit the opt-in and HTML references the changed asset", async () => {
+  for (const job of ["refresh-admin-availability.yml","refresh-public-site.yml"]) {
+    const workflow = await readFile(new URL("../.github/workflows/" + job, import.meta.url), "utf8");
+    assert.match(workflow, /^  LANDER_JAN2_RENEWAL_LIVE_CHECK: \$\{\{ vars\.LANDER_JAN2_RENEWAL_LIVE_CHECK \|\| 'false' \}\}$/m);
+  }
+  assert.match(py, /resolved-selector-availability\.js\?v=20261210-renewal-proof1/);
+});
