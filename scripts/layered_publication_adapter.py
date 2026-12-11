@@ -573,18 +573,33 @@ def finalize(payload, now=None):
     now=aware(now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     result=deepcopy(payload)
     original=result.get("offers", [])
+    def deadline(value):
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone.utc) if parsed.utcoffset() is not None else None
+        except (ValueError, TypeError, OverflowError):
+            return None
+
     kept=[]
     for offer in original:
         if offer.get("offerType")=="seated_class":
             kept.append(offer)
-        elif offer.get("validUntil") and aware(offer["validUntil"]) > now:
+            continue
+        expires = deadline(offer.get("validUntil"))
+        if expires is not None and expires > now:
             kept.append(offer)
         else:
             result.setdefault("rejectedCourseStartTimes", []).append(dict(offer,reasons=["expired_or_missing_scoped_lease"]))
-    result["validUntil"] = max((o["validUntil"] for o in kept if o.get("offerType")!="seated_class"),default=now.isoformat())
     result["anchor_policy"] = dict(mode=SCHEMA,finalized=True)
     from scripts.public_registration_closures import apply_closures
     result = apply_closures(_rebuild_dates(result,kept))[0]
+    # The aggregate is a freshness hint, not permission to extend any offer.
+    # Compute it from surviving scoped leases as UTC instants.
+    expirations = (deadline(o.get("validUntil")) for o in result.get("offers", [])
+                   if o.get("offerType") != "seated_class")
+    result["validUntil"] = max((v for v in expirations if v is not None), default=now).isoformat()
     # Redact after the closure filter, which may add rejected seated rows.
     result["rejectedCourseStartTimes"] = public_rejection_diagnostics(
         result.get("rejectedCourseStartTimes", []))

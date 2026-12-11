@@ -1063,6 +1063,29 @@ class LayeredPublicationTests(unittest.TestCase):
         self.policy['mode']='shadow'
         with self.assertRaisesRegex(ValueError,'explicit'):self.calculation()
 
+    def test_finalizer_isolates_invalid_scoped_leases_and_compares_instants(self):
+        now = aware("2026-10-05T16:00:00Z")
+        payload = self.payload()
+        sample = payload["offers"][0]
+        deadlines = ["2026-10-05T16:05:00Z", "2026-10-05T12:10:00-04:00",
+                     "invalid", 123, True, "2026-10-05T16:30:00",
+                     None, "", "2026-10-05T16:00:00Z", "2026-10-05T15:59:59Z"]
+        rows = [dict(sample, date="2026-10-11", startTime=f"{8+i:02d}:00",
+                     offerType="dynamic_appointment", validUntil=value)
+                for i, value in enumerate(deadlines)]
+        seated = dict(sample, date="2026-10-11", startTime="18:00",
+                      offerType="seated_class", validUntil=None)
+        payload["offers"] = rows + [seated]
+        before = copy.deepcopy(payload)
+        result = finalize(payload, now)
+        self.assertEqual(payload, before)
+        self.assertEqual([o["startTime"] for o in result["offers"]],
+                         ["08:00", "09:00", "18:00"])
+        self.assertEqual(result["validUntil"], "2026-10-05T16:10:00+00:00")
+        self.assertEqual(len(result["dates"][0]["startTimes"]), 3)
+        self.assertEqual(result["counts"]["publicSelectableOfferCount"], 3)
+        self.assertGreaterEqual(len(result["rejectedCourseStartTimes"]), 8)
+
     def test_fall_back_lease_survives_repeated_hour_then_expires(self):
         self.windows[0].update(start='2026-11-03T09:00:00-05:00',
                                end='2026-11-03T15:00:00-05:00')
