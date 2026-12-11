@@ -63,6 +63,7 @@ export function projectDemand(row: any) {
     visibility: row.visibility,
     registration_backend: row.registration_backend,
     registration_status: row.registration_status,
+    max_students: row.max_students ?? null,
     workspace_projection_status: workspaceStatus,
     workspace_session_id: workspace?.id || null,
     canonical_recorded_registration_count: Array.isArray(row.registrations)
@@ -80,7 +81,7 @@ export async function loadDemand(start: string, stop: string) {
   const { url, key } = serviceConfig();
   const select = [
     "id", "external_class_id", "external_course_id", "registration_backend", "external_reconciliation", "external_session_evidence", "source", "status", "start_at", "end_at", "location_id", "lead_instructor_id",
-    "consumption_start_at", "consumption_end_at", "source_location_label", "source_instructor_label", "visibility", "registration_status",
+    "consumption_start_at", "consumption_end_at", "source_location_label", "source_instructor_label", "visibility", "registration_status", "max_students",
     "courses!class_sessions_course_id_fkey(course_key,name)",
     "locations!class_sessions_location_id_fkey(name)",
     "people!class_sessions_lead_instructor_id_fkey(display_name)",
