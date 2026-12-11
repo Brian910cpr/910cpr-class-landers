@@ -11,7 +11,7 @@ const proof={sessionId:session.id,revision:session.revision,workspaceExact:true,
 privacyBasis:"verified_regular_company_location",explicitlyPrivate:false,onsiteAtClient:false,
 courseKey:session.courseKey,locationKey:session.locationKey,instructorId:session.instructorId,startsAt,endsAt,
 observedAt:"2030-01-02T12:59:30Z",locationOwnedActive:true,roomVerified:true,instructorEligible:true,noOverlap:true,
-authorityCurrent:true,seatCountVerified:true,activeSeats:1,capacity:2};
+authorityCurrent:true,authorityRevision:"fixture-schedule-revision",seatCountVerified:true,activeSeats:1,capacity:2};
 const fixture=(row=session,reviews=proof,writeResult=true)=>{
  const log=[];
  return {log,clock:()=>at,withLockedSession:async (id,run)=>{
@@ -28,6 +28,7 @@ test("only visibility and a separate request-only grant change under the exact r
  assert.deepEqual(await applyReviewedPromotion(input,f),{status:"request_open"});
  assert.deepEqual(f.log,[["lock",session.id],"read","proof",{
   id:session.id,revision:session.revision,expectVisibility:"private",expectRegistrationStatus:"closed",
+  expectAuthorityRevision:proof.authorityRevision,expectSeatCount:1,expectCapacity:2,expectStartsAt:startsAt,
   changes:{visibility:"public"},requestGrant:{channel:"email_only",nativeCheckout:false},audit:{eventType:"public_request_reviewed",requestedRoute:"email_only"},
  }]);
 });
@@ -48,4 +49,22 @@ test("already open and full do not write",async()=>{
   assert.notEqual((await applyReviewedPromotion(input,f)).status,"request_open");
   assert.deepEqual(f.log,[["lock",session.id],"read","proof"]);
  }
+});
+
+test("seat and source changes independently fence a stale class revision",async()=>{
+ for(const field of ["expectSeatCount","expectAuthorityRevision"]){
+  const opts={clock:()=>at,withLockedSession:async (_,run)=>run({
+   readSession:async()=>session,readTrustedReview:async()=>proof,
+   compareAndSet:async predicate=>{
+    const current={expectSeatCount:1,expectAuthorityRevision:proof.authorityRevision,
+      [field]:field==="expectSeatCount"?2:"new-schedule-revision"};
+    return predicate.expectSeatCount===current.expectSeatCount &&
+      predicate.expectAuthorityRevision===current.expectAuthorityRevision;
+   },
+  })};
+  assert.equal((await applyReviewedPromotion(input,opts)).status,"revision_changed");
+ }
+ const noVersion=fixture(session,{...proof,authorityRevision:undefined});
+ assert.equal((await applyReviewedPromotion(input,noVersion)).status,"authority_revision_missing");
+ assert.deepEqual(noVersion.log,[["lock",session.id],"read","proof"]);
 });

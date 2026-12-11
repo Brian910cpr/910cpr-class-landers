@@ -18,3 +18,9 @@ checkout eligibility separate. A successful request is not a confirmation or
 payment. Only explicitly selected public information belongs in output; do not
 publish notes, proof, student data, contact details or private calendar
 intervals. This fixture does not alter intake, any customer or existing route.
+
+The write adapter must compare the exact roster count, capacity, class start and
+schedule/authority revision, not just the class row timestamp. Some enrollment
+writers do not mutate the class row. If any of these proofs no longer match,
+abort rather than opening the date. The paid registration flag stays closed;
+an independent email-request grant accompanies the visibility change.
