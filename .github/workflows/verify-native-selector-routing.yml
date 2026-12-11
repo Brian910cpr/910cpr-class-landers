@@ -32,9 +32,13 @@ jobs:
           # the PR's Python publisher code in THIS checkout (module ROOT parity).
           # This checkout is disposable, has read-only permissions, and never pushes.
           git fetch --no-tags --depth=1 origin main
-          git restore --source=FETCH_HEAD --worktree -- docs data
+          replay_source_sha=$(git rev-parse --verify FETCH_HEAD)
+          printf 'Replay source revision: %s\n' "$replay_source_sha"
+          git restore --source="$replay_source_sha" --worktree -- docs data
           python -B - <<'PY'
           import hashlib
+          import json
+          from datetime import datetime, timezone
           from pathlib import Path
           from scripts import refresh_public_class_artifacts, verify_replayed_public_privacy
 
@@ -47,6 +51,26 @@ jobs:
                   str(path): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in sources if path.exists()
               }
+
+          # Report only source shape, digest and validated timestamps; no row data.
+          # Diagnostics must not alter the existing authoritative freshness gate.
+          for path in sources:
+              if not path.exists():
+                  print("Replay source:", path, "absent")
+                  continue
+              try:
+                  payload = json.loads(path.read_text(encoding="utf-8"))
+                  generated = datetime.fromisoformat(str(payload["build"]["generated_at"]))
+                  if generated.tzinfo is None:
+                      raise ValueError("naive timestamp")
+                  rows = payload.get("sessions")
+                  row_count = len(rows) if isinstance(rows, list) else "unavailable"
+                  age_minutes = (datetime.now(timezone.utc) - generated).total_seconds() / 60
+                  print("Replay source:", path, "generated UTC:",
+                        generated.astimezone(timezone.utc).isoformat(),
+                        "age minutes:", round(age_minutes, 2), "rows:", row_count)
+              except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+                  print("Replay source:", path, "metadata unavailable")
 
           before = source_fingerprints()
           if "docs/data/schedule_future.json" not in before:
