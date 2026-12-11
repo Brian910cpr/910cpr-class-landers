@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from scripts import generate_dynamic_offers
 from scripts.anchor_state import anchor_promotion_reason
-from scripts.apply_anchor_policy import sessions_with_canonical_demand, resolve_selector_payload
+from scripts.apply_anchor_policy import apply_demand_projection, sessions_with_canonical_demand, resolve_selector_payload
 from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand
 from scripts.build_seed_appointment_url_preview import (
     active_containers,
@@ -174,13 +174,21 @@ def live_snapshot_block_id(window: dict[str, Any], index: int) -> str:
     return clean_text(window.get("source_event_id") or window.get("source_availability_window") or f"live_availability_snapshot[{index}]")
 
 
-def selected_public_page_live_windows(live_payload: dict[str, Any], location_resource_map: Any) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def selected_public_page_live_windows(live_payload: dict[str, Any], location_resource_map: Any, *, strict_source_identity=False) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     raw_blocks = generate_dynamic_offers.availability_windows(live_payload)
     selected: list[dict[str, Any]] = []
     suppressed: list[dict[str, Any]] = []
     approved_inverse_used: list[dict[str, Any]] = []
+    seen_source_ids = set()
     for index, window in enumerate(raw_blocks, start=1):
         if not generate_dynamic_offers.valid_available_window(window):
+            # In restricted proof, malformed eligible source rows are missing
+            # evidence, not a smaller denominator. Ordinary publication is unchanged.
+            if (strict_source_identity and window.get("availability_status") == "available"
+                    and window.get("source_type") in {"google_calendar", "inverse_google_calendar"}
+                    and (window.get("inverse_generated") is not True or clean_text(window.get("source_calendar_id"))
+                         in APPROVED_INVERSE_AVAILABILITY_SOURCE_CALENDAR_IDS)):
+                raise BlockSelectorInputError("Invalid eligible raw availability window bounds")
             continue
         block_id = live_snapshot_block_id(window, index)
         if window.get('source_type') not in {'google_calendar', 'inverse_google_calendar'}:
@@ -208,6 +216,12 @@ def selected_public_page_live_windows(live_payload: dict[str, Any], location_res
                 "sourceCalendarId": source_calendar_id,
                 "reason": "approved_inverse_generated_availability_source",
             })
+        if strict_source_identity:
+            source_id = clean_text(window.get("source_event_id") or window.get("source_availability_window"))
+            if not source_id or source_id in seen_source_ids:
+                raise BlockSelectorInputError("Missing or duplicate eligible availability source identity")
+            seen_source_ids.add(source_id)
+            block_id = source_id
         normalized = generate_dynamic_offers.normalize_live_availability_window(window, index, location_resource_map)
         normalized["source_availability_window"] = block_id
         normalized["approved_inverse_generated"] = inverse_generated
@@ -714,35 +728,49 @@ def native_occupied_lower_bound(session: dict[str, Any]) -> bool:
             and type(count) is int and count > 0)
 
 
-def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False) -> list[dict[str, Any]]:
+def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, Any]], allow_unresolved: bool = False,
+                    *, canonical_operational_probe=False, operational_policy=None) -> list[dict[str, Any]]:
     location_resource_map = loaded.get("location_resource_map")
-    raw_current = loaded.get("sessions_current")
-    if isinstance(raw_current, dict):
-        live_rows, _ = exclude_retired_session_sources(
-            raw_current.get("sessions", []), loaded.get("canonical_demand", {}))
-        raw_current = dict(raw_current, sessions=live_rows)
-    sessions_current = apply_occupancy_duration_rules(
-        generate_dynamic_offers.normalize_occupancy(raw_current, "data/sessions_current.json"),
-        raw_current,
-        course_rules,
-    )
-    schedule_future = apply_occupancy_duration_rules(
-        generate_dynamic_offers.normalize_occupancy(loaded.get("schedule_future"), "docs/data/schedule_future.json"),
-        loaded.get("schedule_future"),
-        course_rules,
-    )
-    if allow_unresolved:
-        # The V1 normalizer predates durable source identities. Carry them only
-        # for the opt-in V2 path without changing the stable generic normalizer.
-        for normalized, source in [(sessions_current, raw_current),
-                                   (schedule_future, loaded.get("schedule_future"))]:
-            raw = source.get("sessions", []) if isinstance(source, dict) else []
-            for block, session in zip(normalized, [r for r in raw if isinstance(r, dict)]):
-                block.update(source_event_id=session.get("session_id") or session.get("id"),
-                    course_id=session.get("course_id"), external_class_id=session.get("session_id"),
-                    count_available=session.get("count_available") is True,
-                    active_registration_count=session.get("active_registration_count"),
-                    uncertainty_scope=session.get("uncertainty_scope", {}))
+    def without_retired(snapshot):
+        if not isinstance(snapshot, dict):
+            return snapshot
+        rows, _ = exclude_retired_session_sources(
+            snapshot.get("sessions", []), loaded.get("canonical_demand", {}))
+        return dict(snapshot, sessions=rows)
+
+    raw_current = without_retired(loaded.get("sessions_current"))
+    raw_future = without_retired(loaded.get("schedule_future"))
+    def normalized_source(payload, source_file):
+        if not allow_unresolved:
+            return apply_occupancy_duration_rules(
+                generate_dynamic_offers.normalize_occupancy(payload, source_file),
+                payload, course_rules)
+        # Attach source metadata before aggregation; do not infer row identity
+        # from the ordering or cardinality of a batch normalization.
+        bound = []
+        raw = payload.get("sessions", []) if isinstance(payload, dict) else []
+        for session in raw:
+            if not isinstance(session, dict):
+                continue
+            normalized = generate_dynamic_offers.normalize_occupancy(
+                {"sessions": [session]}, source_file)
+            if len(normalized) != 1:
+                raise BlockSelectorInputError("Cannot bind normalized occupancy to its source row")
+            bound.append((normalized[0], session))
+        blocks = [block for block, _ in bound]
+        # Preserve the former duration-before-metadata precedence. Each
+        # reference is already associated with its own source, not a batch index.
+        apply_occupancy_duration_rules(blocks, payload, course_rules)
+        for block, session in bound:
+            block.update(source_event_id=session.get("session_id") or session.get("id"),
+                course_id=session.get("course_id"), external_class_id=session.get("session_id"),
+                count_available=session.get("count_available") is True,
+                active_registration_count=session.get("active_registration_count"),
+                uncertainty_scope=session.get("uncertainty_scope", {}))
+        return blocks
+
+    sessions_current = normalized_source(raw_current, "data/sessions_current.json")
+    schedule_future = normalized_source(raw_future, "docs/data/schedule_future.json")
     calendar_blocks = normalize_live_calendar_block_occupancy(loaded.get("live_availability_snapshot"), allow_unresolved)
     canonical = []
     for session in loaded.get("canonical_demand", {}).get("sessions", []):
@@ -766,16 +794,27 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "instructor": session.get("lead_instructor_name") or UNKNOWN,
             "course_title": session.get("course_name") or "Canonical class",
             "source_file": "canonical_class_sessions",
-            "visibility": session.get("visibility"),
             "source_event_id": session.get("canonical_session_id"),
             "external_class_id": session.get("external_class_id"),
             "course_id": session.get("course_id") or session.get("external_course_id"),
             "uncertainty_scope": session.get("uncertainty_scope", {}),
             "instructor_unassigned": not session.get("lead_instructor_name"),
+            "visibility": session.get("visibility"),
             "count_available": session.get("count_available") is True,
             "active_registration_count": session.get("active_registration_count"),
             "native_occupied_lower_bound": native_occupied_lower_bound(session),
         })
+    if canonical_operational_probe:
+        from scripts.canonical_operational_probe import bind_commitment
+        people = [p for p in loaded["people_catalog"]["people"] if isinstance(p, dict)]
+        raw = {session["canonical_session_id"]: session
+               for session in loaded["canonical_demand"]["sessions"]}
+        if len(raw) != len(loaded["canonical_demand"]["sessions"]):
+            raise BlockSelectorInputError("Duplicate canonical session identity in operational rehearsal")
+        catalog = courses_by_id(loaded["course_catalog"])
+        canonical = [bind_commitment(row, raw[row["source_event_id"]], people, catalog,
+                                     operational_policy, has_required_cert)
+                     for row in canonical]
     occupancy = sessions_current + schedule_future + calendar_blocks + canonical
     for block in occupancy:
         canonical, resource, normalized = generate_dynamic_offers.normalize_location_resource(
@@ -1181,7 +1220,71 @@ def contextual_course(course_id, option, catalog, rules):
     return {**course, "schedule_page_option": option}
 
 
-def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
+def route_shadow_counts(calculation, courses, windows, reference_now, url_for, public_reasons):
+    """Read-only disposition of accepted rows; route shape never means admission.
+
+    Count rows, not unique geometries. Only selected public course IDs and
+    fixed status names leave this function. Never pass its result to publish.
+    """
+    catalog = {str(c["course_id"]): c for c in courses}
+    origins = {str(w.get("source_availability_window", i)): w for i, w in enumerate(windows)}
+    stages = ("expired_coverage", "native_disabled", "public_policy", "container_unresolved",
+              "legacy_route_only", "native_route_shaped_unproven", "other_route_unresolved")
+    totals = {cid: dict.fromkeys(stages, 0) for cid in catalog}
+    unknown_course_rows = 0
+    policy_vocabulary = ("course_id_disabled_by_public_offer_policy", "course_id_not_enabled_by_public_offer_policy",
+        "course_family_disabled_by_public_offer_policy", "course_family_not_enabled_by_public_offer_policy",
+        "start_minute_not_allowed_by_public_offer_policy", "outside_public_dynamic_hours",
+        "starts_before_current_time", "inside_minimum_lead_time", "outside_maximum_days_out",
+        "native_reservation_not_configured", "course_not_appointment_eligible", "family_not_allowed",
+        "location_not_allowed", "other")
+    policy_counts = {cid: dict.fromkeys(policy_vocabulary, 0) for cid in catalog}
+    from scripts.layered_selector_adapter import aware
+    for report in calculation["reports"]:
+        window = origins[str(report["availability_window"])]
+        for candidate in report["accepted"]:
+            cid = candidate["course"]
+            if cid not in catalog:
+                unknown_course_rows += 1
+                continue
+            course = catalog[cid]
+            start = aware(candidate["start"])
+            reasons = list(public_reasons(start, course))
+            families = set(window.get("allowed_course_families", []))
+            if families and (course.get("course_family") or course.get("family")) not in families:
+                reasons.append("family_not_allowed")
+            if window.get("public_location_allowed") is False:
+                reasons.append("location_not_allowed")
+            for reason in {r if r in policy_vocabulary else "other" for r in reasons}:
+                policy_counts[cid][reason] += 1
+            if aware(report["valid_until"]) <= aware(reference_now):
+                stage = "expired_coverage"
+            elif "native_reservation_not_configured" in reasons:
+                stage = "native_disabled"
+            elif reasons:
+                stage = "public_policy"
+            else:
+                _, _, url, blocker = url_for(window, start, cid)
+                if blocker:
+                    stage = "container_unresolved"
+                elif not url:
+                    stage = "other_route_unresolved"
+                elif cid == "509474":
+                    stage = "native_route_shaped_unproven"
+                else:
+                    # find_url only constructs legacy container URLs otherwise.
+                    stage = "legacy_route_only"
+            totals[cid][stage] += 1
+    return {"basis": "accepted_rows_before_day_collapse", "by_course": totals,
+            "unknown_course_rows": unknown_course_rows,
+            "policy_reason_candidate_counts": policy_counts}
+
+
+def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None, operational_route_shadow=False, transition_witness=None) -> dict[str, Any]:
+    if transition_witness is not None and not canonical_operational_probe:
+        raise BlockSelectorInputError('Transition witness requires the nonpublishing operational rehearsal')
+    if operational_route_shadow and not canonical_operational_probe:
+        raise BlockSelectorInputError("Route shadow requires the nonpublishing operational rehearsal")
     page_key = normalize_key(page_config.get("page_key"))
     if not page_key:
         raise BlockSelectorInputError("Block schedule page config is missing page_key")
@@ -1190,37 +1293,131 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
         raise BlockSelectorInputError(f"Block schedule page {page_key} has no allowed course IDs")
 
     live_availability_snapshot = require_current_live_availability_snapshot()
-    consolidation_groups = course_consolidation_groups(load_block_schedule_page_configs())
     loaded = {
         "live_availability_snapshot": live_availability_snapshot,
         "location_resource_map": read_required_json(LOCATION_RESOURCE_MAP_PATH),
         "course_catalog": read_required_json(COURSE_CATALOG_PATH),
         "people_catalog": read_required_json(PEOPLE_CATALOG_PATH),
-        "appointment_containers": read_required_json(APPOINTMENT_CONTAINERS_PATH),
         "sessions_current": read_required_json(SESSIONS_CURRENT_PATH),
         "schedule_future": read_required_json(SCHEDULE_FUTURE_PATH),
         "canonical_demand": load_publication_demand(ROOT),
     }
     # Candidate consolidation and final daily_anchor_stack_v1 must read the same
     # canonical demand snapshot. Legacy seat snapshots cannot create anchors here.
-    loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
-        loaded["schedule_future"].get("sessions", [])
-    )
+    if canonical_operational_probe:
+        loaded["schedule_future"]["sessions"], _demand_audit = apply_demand_projection(
+            loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"])
+    else:
+        loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
+            loaded["schedule_future"].get("sessions", []))
     course_rules = course_rules_by_id(read_required_json(COURSE_RULES_PATH))
     course_catalog = courses_by_id(loaded["course_catalog"])
     people = people_lookup(loaded["people_catalog"])
     public_location_policy = read_required_json(PUBLIC_LOCATION_POLICY_PATH)
     public_offer_policy = read_required_json(PUBLIC_OFFER_POLICY_PATH)
-    containers = active_containers(loaded["appointment_containers"])
-    if not containers:
-        raise BlockSelectorInputError(f"{APPOINTMENT_CONTAINERS_PATH} has no active appointment containers")
-    windows, availability_stats = selected_public_page_live_windows(live_availability_snapshot, loaded["location_resource_map"])
+    if not canonical_operational_probe:
+        loaded["appointment_containers"] = read_required_json(APPOINTMENT_CONTAINERS_PATH)
+        containers = active_containers(loaded["appointment_containers"])
+        if not containers:
+            raise BlockSelectorInputError(f"{APPOINTMENT_CONTAINERS_PATH} has no active appointment containers")
+    windows, availability_stats = selected_public_page_live_windows(live_availability_snapshot, loaded["location_resource_map"],
+        strict_source_identity=canonical_operational_probe)
     layered_policy_path = ROOT / "data" / "config" / "layered_scheduling_policy.json"
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
     from scripts.layered_publication_adapter import active as layered_active
-    occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy))
+    if canonical_operational_probe and not layered_active(layered_policy):
+        raise BlockSelectorInputError("Canonical rehearsal requires V2; never fall through to publication")
+    occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy),
+                                canonical_operational_probe=canonical_operational_probe, operational_policy=layered_policy)
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
-    reference_now = selector_reference_datetime()
+    reference_now = (selector_reference_datetime() if probe_reference_time is None
+                     else selector_reference_datetime(probe_reference_time))
+    selected_courses: list[dict[str, Any]] = []
+    config_course_options = {
+        clean_text(option.get("course_id")): option
+        for option in page_config.get("course_options", [])
+        if isinstance(option, dict) and clean_text(option.get("course_id"))
+    }
+    for course_id in allowed_course_ids:
+        if course_id not in course_rules:
+            raise BlockSelectorInputError(f"Block schedule page {page_key} course {course_id} is missing from {COURSE_RULES_PATH}")
+        if course_id not in course_catalog:
+            raise BlockSelectorInputError(f"Block schedule page {page_key} course {course_id} is missing from {COURSE_CATALOG_PATH}")
+        selected_courses.append(contextual_course(course_id,
+            config_course_options.get(course_id, {}), course_catalog, course_rules))
+
+    # V2 remains opt-in. Room hours alone never establish calendar coverage.
+    if layered_active(layered_policy):
+        from scripts.layered_publication_adapter import publish
+        from scripts.layered_day_cache import cached_calculate, selector_horizon
+        venue_aliases = {str(value).casefold().strip()
+            for venue in loaded["location_resource_map"].get("locations", [])
+            if any(resource.get("resource_name") == layered_policy["primary_resource"]
+                   for resource in venue.get("internal_resources", []))
+            for value in [venue.get("canonical_public_location"), *venue.get("aliases", [])] if value}
+        coverage = [dict(proof, location=layered_policy["primary_resource"])
+            if str(proof.get("location") or "").casefold().strip() in venue_aliases else dict(proof)
+            for proof in live_availability_snapshot.get("layered_commitment_coverage", [])]
+        windows = [dict(w, public_location_allowed=public_location_allowed(
+            clean_text(w.get("location_name")), public_location_policy)) for w in windows]
+        effective_layered_policy = dict(layered_policy,
+            lead_minutes=int(public_offer_policy.get("minimum_lead_hours") or 0) * 60)
+        calculation = cached_calculate(windows, occupancy, selected_courses, effective_layered_policy,
+            loaded["location_resource_map"], reference_now, window_datetimes,
+            lambda window, course: bool(people.get(normalize_key(window.get("person_id")))
+                and has_required_cert(people[normalize_key(window.get("person_id"))], course)),
+            coverage, layered_policy.get("travel_minutes", {}),
+            cache_dir=ROOT / ('data/runtime/operational_probe_cache' if canonical_operational_probe
+                            else 'data/runtime/layered_day_cache') / page_key,
+            horizon_days=90, strict_source_identity=canonical_operational_probe,
+            transition_witness=transition_witness)
+        windows = calculation.pop('selected_windows')
+        def layered_public_reasons(start, course):
+            reasons = public_policy_reasons(start, str(course["course_id"]),
+                str(course.get("course_family") or course.get("family") or ""),
+                public_offer_policy, set(allowed_course_ids), reference_now=reference_now)
+            reasons.extend(native_reservation_reasons(course))
+            if course.get("appointment_eligible") is not True or course.get("appointment_allowed") is not True:
+                reasons.append("course_not_appointment_eligible")
+            return reasons
+        if canonical_operational_probe:
+            from scripts.canonical_operational_probe import hard_block_audit
+            result = publish(calculation, page_config, selected_courses, windows, reference_now,
+                lambda *_: (None, None, None, "operational_rehearsal_no_routes"), lambda *_: (), (),
+                verified_demand_only=True)
+            if operational_route_shadow:
+                # Diagnostic only: use the same local route construction and policy,
+                # but never admit a route or serialize a URL into the proof.
+                shadow_containers = active_containers(read_required_json(APPOINTMENT_CONTAINERS_PATH))
+                result["operationalRouteShadow"] = route_shadow_counts(
+                    calculation, selected_courses, windows, reference_now,
+                    lambda window, start, cid: find_url(window, start, cid, shadow_containers,
+                        loaded["location_resource_map"]), layered_public_reasons)
+            result["canonicalOperationalAudit"] = hard_block_audit(loaded["canonical_demand"]["sessions"],
+                calculation["projected_sources"], calculation["reports"], set(allowed_course_ids),
+                selected=windows, closed=calculation["closed_windows"],
+                primary_resource=effective_layered_policy["primary_resource"],
+                horizon=selector_horizon(reference_now, 90), repeat_courses=selected_courses,
+                repeat_scope=effective_layered_policy.get("full_class_consolidation_scope", "family"))
+            if result.get("offers"):
+                raise BlockSelectorInputError("Operational rehearsal must not produce offers")
+        else:
+            # Route admission is intentionally outside the canonical occupancy rehearsal.
+            seated = seated_class_selector_offers(
+                schedule_future_payload=loaded.get("schedule_future"), selected_courses=selected_courses,
+                selected_course_ids=set(allowed_course_ids), course_rules=course_rules,
+                minimum_enrollment=0) if page_config.get("include_seated_classes", True) else []
+            result = publish(calculation, page_config, selected_courses, windows, reference_now,
+                lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
+                layered_public_reasons, seated)
+        result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
+            "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
+        result["horizonDays"] = 90
+        result["minimumLeadHours"] = int(public_offer_policy.get("minimum_lead_hours") or 0)
+        return result
+
+    # V1-only consolidation is not an input to the V2 calculation.
+    consolidation_groups = course_consolidation_groups(load_block_schedule_page_configs())
     anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
     same_day_anchors = seated_family_anchors(
         schedule_future_payload=loaded.get("schedule_future"),
@@ -1242,65 +1439,6 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
         minimum_enrollment=max(1, int(page_config.get("shared_cooldown_minimum_enrollment") or 1)),
         location_resource_map=loaded["location_resource_map"],
     ) if shared_cooldown_days > 0 else []
-
-    selected_courses: list[dict[str, Any]] = []
-    config_course_options = {
-        clean_text(option.get("course_id")): option
-        for option in page_config.get("course_options", [])
-        if isinstance(option, dict) and clean_text(option.get("course_id"))
-    }
-    for course_id in allowed_course_ids:
-        if course_id not in course_rules:
-            raise BlockSelectorInputError(f"Block schedule page {page_key} course {course_id} is missing from {COURSE_RULES_PATH}")
-        if course_id not in course_catalog:
-            raise BlockSelectorInputError(f"Block schedule page {page_key} course {course_id} is missing from {COURSE_CATALOG_PATH}")
-        selected_courses.append(contextual_course(course_id,
-            config_course_options.get(course_id, {}), course_catalog, course_rules))
-
-    # V2 remains opt-in. Room hours alone never establish calendar coverage.
-    if layered_active(layered_policy):
-        from scripts.layered_publication_adapter import publish
-        from scripts.layered_day_cache import cached_calculate
-        venue_aliases = {str(value).casefold().strip()
-            for venue in loaded["location_resource_map"].get("locations", [])
-            if any(resource.get("resource_name") == layered_policy["primary_resource"]
-                   for resource in venue.get("internal_resources", []))
-            for value in [venue.get("canonical_public_location"), *venue.get("aliases", [])] if value}
-        coverage = [dict(proof, location=layered_policy["primary_resource"])
-            if str(proof.get("location") or "").casefold().strip() in venue_aliases else dict(proof)
-            for proof in live_availability_snapshot.get("layered_commitment_coverage", [])]
-        windows = [dict(w, public_location_allowed=public_location_allowed(
-            clean_text(w.get("location_name")), public_location_policy)) for w in windows]
-        effective_layered_policy = dict(layered_policy,
-            lead_minutes=int(public_offer_policy.get("minimum_lead_hours") or 0) * 60)
-        calculation = cached_calculate(windows, occupancy, selected_courses, effective_layered_policy,
-            loaded["location_resource_map"], reference_now, window_datetimes,
-            lambda window, course: bool(people.get(normalize_key(window.get("person_id")))
-                and has_required_cert(people[normalize_key(window.get("person_id"))], course)),
-            coverage, layered_policy.get("travel_minutes", {}),
-            cache_dir=ROOT / 'data/runtime/layered_day_cache' / page_key,
-            horizon_days=90)
-        windows = calculation.pop('selected_windows')
-        seated = seated_class_selector_offers(
-            schedule_future_payload=loaded.get("schedule_future"), selected_courses=selected_courses,
-            selected_course_ids=set(allowed_course_ids), course_rules=course_rules,
-            minimum_enrollment=0) if page_config.get("include_seated_classes", True) else []
-        def layered_public_reasons(start, course):
-            reasons = public_policy_reasons(start, str(course["course_id"]),
-                str(course.get("course_family") or course.get("family") or ""),
-                public_offer_policy, set(allowed_course_ids), reference_now=reference_now)
-            reasons.extend(native_reservation_reasons(course))
-            if course.get("appointment_eligible") is not True or course.get("appointment_allowed") is not True:
-                reasons.append("course_not_appointment_eligible")
-            return reasons
-        result = publish(calculation, page_config, selected_courses, windows, reference_now,
-            lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
-            layered_public_reasons, seated)
-        result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
-            "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
-        result["horizonDays"] = 90
-        result["minimumLeadHours"] = int(public_offer_policy.get("minimum_lead_hours") or 0)
-        return result
 
     rejections: list[dict[str, Any]] = []
     rejection_counts_by_date: dict[str, Counter[str]] = defaultdict(Counter)

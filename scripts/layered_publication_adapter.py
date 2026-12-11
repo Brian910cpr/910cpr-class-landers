@@ -7,8 +7,8 @@ missing bounds close the affected resource horizon. Existing records are immutab
 from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
-from scripts.layered_selector_adapter import aware, build_shadow
-from scripts.layered_scheduling_engine import encode as encode_value
+from scripts.layered_selector_adapter import aware, build_shadow, demand_start
+from scripts.layered_scheduling_engine import encode as encode_value, MissingDirectionalTravel
 import json
 
 
@@ -22,35 +22,63 @@ def active(policy):
     return policy.get("mode") == "active_local_v2"
 
 
-def _private(source):
-    return str(source.get("visibility") or "").strip().lower() in {"private", "internal"}
-
-
-def _identities(source):
+def _source_identities(source):
     return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
             if value is not None and str(value).strip()}
+
+
+def _nonpublic_source(source):
+    return (str(source.get("visibility") or "").strip().casefold() in
+            {"private", "unlisted", "internal"} or source.get("public_direct_booking") is False)
+
+
+def restrict_source_aliases(rows):
+    """Copy restrictions across exact aliases before any time/resource partition.
+
+    This step deliberately leaves physical bounds and demand counts unchanged.
+    """
+    result = []
+    rows = list(rows)
+    restricted_ids = {identity for source in rows
+                      if (source.get("source_file") == "canonical_class_sessions"
+                          or source.get("strict_canonical_commitment"))
+                      and _nonpublic_source(source)
+                      for identity in _source_identities(source)}
+    # Resolve exact aliases before partitioning by instructor or room. A
+    # mirror chain can otherwise lose the canonical restriction at its far end.
+    links = {}
+    for source in rows:
+        ids = _source_identities(source)
+        for identity in ids:
+            links.setdefault(identity, set()).update(ids)
+    pending = list(restricted_ids)
+    while pending:
+        for alias in links.get(pending.pop(), ()):
+            if alias not in restricted_ids:
+                restricted_ids.add(alias)
+                pending.append(alias)
+    for original in rows:
+        row = deepcopy(original)
+        if _source_identities(row) & restricted_ids:
+            row["public_direct_booking"] = False
+            if not _nonpublic_source(original):
+                row["visibility"] = "private"
+        result.append(row)
+    return result
 
 
 def project_sources(rows, course_metadata):
     """Read-only durable projection. Unknown counts stay unknown; zero is explicit.
 
-    Fixtures use the same normalized DTO as durable-demand ingestion. This helper
-    does not reconcile source identities, infer headcounts, or write registrations.
+    This helper does not infer headcounts or write registrations.
     """
     result = []
-    # Reconcile privacy only by exact canonical IDs/aliases. Do not infer
-    # that another appointment is private from a similar time or location.
-    private_ids = {ident for row in rows
-                   if row.get("source_file") == "canonical_class_sessions" and _private(row)
-                   for ident in _identities(row)}
-    for original in rows:
-        row = deepcopy(original)
-        if _identities(row) & private_ids:
-            row["visibility"] = "private"
+    for row in restrict_source_aliases(rows):
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
         try:
-            if row.get("start") and (not row.get("end") or aware(row["end"]) <= aware(row["start"])):
+            if (not row.get("strict_canonical_commitment") and row.get("start")
+                    and (not row.get("end") or aware(row["end"]) <= aware(row["start"]))):
                 meta = course_metadata.get(cid, {})
                 minutes = row.get("duration_minutes") or meta.get("scheduler_consumption_minutes") or meta.get("duration_minutes")
                 if isinstance(minutes, (int, float)) and minutes > 0:
@@ -68,13 +96,16 @@ def project_sources(rows, course_metadata):
 
 
 def calculate(windows, occupancy, courses, policy, resources, now, interval,
-              qualified, coverage, travel_minutes=None):
+              qualified, coverage, travel_minutes=None, *, strict_source_identity=False, repeat_occupancy=(),
+              transition_witness=None):
     """Partition normalization errors by window, retaining all relevant occupancy.
 
     A bad source cannot be removed to manufacture free space. Unknown offsite
     travel for the selected instructor closes that window; other instructors can
     remain eligible if they do not share the uncertain resource.
     """
+    if transition_witness is not None and not strict_source_identity:
+        raise ValueError("transition witness requires strict rehearsal")
     if not active(policy):
         raise ValueError("V2 requires explicit active_local_v2 configuration")
     # Leases measure elapsed time, not Eastern wall time. During the fall-back
@@ -85,7 +116,12 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
     projected.sort(key=lambda row: row.get("source_file") != "canonical_class_sessions")
     known_rooms = {r["resource_name"] for location in resources.get("locations", [])
                    for r in location.get("internal_resources", [])}
-    reports, issues = [], []
+    reports, issues, closed_windows = [], [], []
+    def close(window, reason, start=None, end=None):
+        if strict_source_identity:
+            closed_windows.append(dict(window_id=window.get("source_availability_window"),
+                person_id=window.get("person_id"), instructor=window.get("instructor_name"),
+                resource=policy["primary_resource"], start=start, end=end, reason=reason))
     for index, window in enumerate(windows):
         try:
             ws, we = map(aware, interval(window))
@@ -94,6 +130,7 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
         except (ValueError, TypeError, KeyError) as error:
             issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
                 resource=policy["primary_resource"], window_id=window.get("source_availability_window")))
+            close(window, "invalid_resource_window")
             continue
         name = str(window.get("instructor_name") or "").casefold().strip()
         room = policy["primary_resource"]
@@ -115,8 +152,16 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                 start, end = aware(source["start"]), aware(source["end"])
                 if end <= start:
                     raise ValueError("unresolved duration")
-                # Keep known intervals outside the window: travel and block edges
-                # may affect the boundary even without literal overlap.
+                # The restricted probe can test the older conservative horizon
+                # candidate without changing the ordinary publication path.
+                # This is a hypothesis, not a verified travel duration.
+                if strict_source_identity and policy.get("probe_scope_distant_travel") is True:
+                    durations = [v for v in (travel_minutes or {}).values()
+                                 if type(v) in (int, float) and v >= 0]
+                    horizon = timedelta(minutes=max(48 * 60, 24 * 60 + max(durations, default=0)))
+                    if (end.astimezone(timezone.utc) < ws.astimezone(timezone.utc) - horizon
+                            or start.astimezone(timezone.utc) > we.astimezone(timezone.utc) + horizon):
+                        continue
                 relevant.append(source)
             except (KeyError, TypeError, ValueError):
                 scope = source.get("uncertainty_scope", {})
@@ -158,12 +203,14 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                 continue  # Invalid evidence cannot open a window.
         if invalid:
             issues.extend(invalid)
+            close(window, "unresolved_occupied_bounds", ws, we)
             continue
         try:
             report = build_shadow([window], relevant, courses, policy, resources, now,
                 interval, qualified, lead_minutes=policy.get("lead_minutes", 1440),
                 travel_minutes=travel_minutes, commitment_coverage=fresh,
-                shared_room_edges=True)
+                shared_room_edges=True, verified_demand_only=strict_source_identity,
+                repeat_occupancy=project_sources(repeat_occupancy, metadata) if strict_source_identity else ())
             report["adapter_mode"] = "active_local_v2"
             report["availability_window"] = window.get("source_availability_window", str(index))
             # Coverage lease must survive both publication and browser rendering.
@@ -172,12 +219,27 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             report["valid_until"] = min((aware(p["valid_until"]).astimezone(timezone.utc) for p in matched), default=now)
             reports.append(report)
         except ValueError as error:
-            issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
+            if transition_witness is not None and isinstance(error, MissingDirectionalTravel):
+                transition_witness(window, error)
+            message = str(error)
+            issues.append(dict(reason=message, instructor=window.get("instructor_name"),
                 resource=room, start=ws.isoformat(), end=we.isoformat()))
-    return dict(schema=SCHEMA, reports=reports, issues=issues, projected_sources=projected,
+            missing_route = message.startswith(("missing directional travel rule: ",
+                                                "missing directional travel assumption: "))
+            close(window, "missing_directional_travel_rule" if missing_route
+                  else "calculation_error", ws, we)
+    result = dict(schema=SCHEMA, reports=reports, issues=issues, projected_sources=projected,
         counts=dict(input_sources=len(occupancy), normalized_sources=len(projected),
                     input_windows=len(windows), evaluated_windows=len(reports),
                     failed_windows=len(windows)-len(reports), uncertainty_issues=len(issues)))
+    if strict_source_identity:
+        result["closed_windows"] = closed_windows
+    return result
+
+
+def _identities(source):
+    return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
+            if value is not None and str(value).strip()}
 
 
 def _advanced_session_conflict(offer, identity, sources):
@@ -219,14 +281,33 @@ def _advanced_session_conflict(offer, identity, sources):
     return None
 
 
+def _unique_public_clock_interval(candidate):
+    """HH:MM routes cannot identify a fold or express elapsed time across DST.
+
+    Refuse prospective routes before URL lookup or wall-clock deduplication.
+    Existing seated records retain their original identities and are not changed.
+    """
+    points = []
+    for key in ("start", "instruction_end", "end"):
+        local = aware(candidate[key])
+        instant = local.astimezone(timezone.utc)
+        if instant.astimezone(local.tzinfo).replace(tzinfo=None) != local.replace(tzinfo=None):
+            return False
+        if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
+            return False
+        points.append(local)
+    return len({point.utcoffset() for point in points}) == 1
+
+
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
-            seated_offers=()):
+            seated_offers=(), *, verified_demand_only=False, seated_route_verified=None):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
     from scripts.apply_anchor_policy import _rebuild_dates
     now = aware(now).astimezone(timezone.utc)
     catalog = {str(c["course_id"]): c for c in courses}
     origins = {str(w.get("source_availability_window", i)): w for i, w in enumerate(windows)}
     accepted, rejected = [], []
+    window_generation_reasons = Counter()
     def diagnostic(candidate):
         row = encode(candidate)
         start = aware(candidate["start"])
@@ -236,10 +317,14 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             courseName=course.get("clean_course_name") or course.get("short_title") or candidate["course"])
         return row
     for report in calculation["reports"]:
+        window_generation_reasons.update(report.get("window_generation_reasons", {}))
         rejected.extend(diagnostic(candidate) for candidate in report["rejected"])
         for candidate in report["accepted"]:
             course = catalog[candidate["course"]]
             start, end = aware(candidate["start"]), aware(candidate["end"])
+            if not _unique_public_clock_interval(candidate):
+                rejected.append(dict(diagnostic(candidate), reasons=["unrepresentable_public_clock_interval"]))
+                continue
             window = origins[report["availability_window"]]
             day_id, container_id, url, blocker = url_for(window, start, candidate["course"])
             reasons = list(public_reasons(start, course))
@@ -273,22 +358,138 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # Never retire a source record. Confirmed-zero booking choices are retired
     # only from this projection; their occupied interval remains in calculation.
     counts = {}
-    private_ids = {identity for source in calculation["projected_sources"] if _private(source)
-                   for identity in _identities(source)}
-    for source in calculation["projected_sources"]:
-        for identity in [source.get("source_event_id"), source.get("external_class_id")]:
-            if identity is not None and str(identity) not in counts:
-                counts[str(identity)] = source
+    nonpublic_identities = set()
+    sources = calculation["projected_sources"]
+    def source_identities(row):
+        return {str(row[k]) for k in ("source_event_id", "external_class_id")
+                if row.get(k) is not None and str(row[k]).strip()}
+    canonical_ids = set()
+    ambiguous_ids = set()
+    if verified_demand_only:
+        # Publication must honor the same transitive identity boundary as
+        # the strict occupancy adapter, not just the first matching DTO.
+        links = {}
+        for source in sources:
+            ids = source_identities(source)
+            for identity in ids:
+                links.setdefault(identity, set()).update(ids)
+        components = {}
+        for identity in links:
+            if identity in components:
+                continue
+            component, pending = {identity}, [identity]
+            while pending:
+                for alias in links[pending.pop()] - component:
+                    component.add(alias)
+                    pending.append(alias)
+            for alias in component:
+                components[alias] = frozenset(component)
+        def component_for(source):
+            ids = source_identities(source)
+            return components[next(iter(ids))] if ids else frozenset()
+        def authority_signature(source):
+            def instant(key):
+                try:
+                    return aware(source[key]).astimezone(timezone.utc).isoformat()
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    return None
+            instructor = str(source.get("instructor") or "").strip().casefold()
+            if instructor == "brian":
+                instructor = "brian ennis"
+            return (source.get("gravity_disposition"), demand_start(source),
+                    str(source.get("course_id") or ""), instructor,
+                    instant("start"), instant("end"),
+                    bool(source.get("instructor_unassigned")),
+                    bool(source.get("normalization_issue")))
+        authoritative = {}
+        for source in sources:
+            component = component_for(source)
+            if _nonpublic_source(source):
+                nonpublic_identities.update(component)
+            if source.get("strict_canonical_commitment") and component:
+                canonical_ids.update(component)
+                authoritative.setdefault(component, set()).add(authority_signature(source))
+        for component, signatures in authoritative.items():
+            if len(signatures) > 1:
+                ambiguous_ids.update(component)
+        sources = sorted(sources, key=lambda row: not row.get("strict_canonical_commitment"))
+    def verified(source):
+        if not source or source_identities(source).intersection(ambiguous_ids):
+            return False
+        if source.get("strict_canonical_commitment"):
+            return source.get("gravity_disposition") == "candidate" and demand_start(source) is not None
+        if source_identities(source).intersection(canonical_ids):
+            return False
+        count = source.get("active_registration_count")
+        return (source.get("operational_has_active_seat") is True or
+                (source.get("count_available") is True and type(count) is int and count > 0))
+    def matched_source(offer):
+        identity = (offer.get("session_id") or offer.get("sourceSessionId")
+                    or offer.get("sourceAvailabilityBlock", {}).get("sessionId"))
+        return counts.get(str(identity))
+    for source in sources:
+        # Multiple canonical/legacy representations can share an external
+        # container ID. First-match lookup is useful for seat evidence, but
+        # must never let a public-looking mirror hide a later private source.
+        identities = [source.get("source_event_id"), source.get("external_class_id")]
+        restricted = str(source.get("visibility") or "").strip().casefold() in {
+            "private", "unlisted", "internal"}
+        for identity in identities:
+            if identity is not None:
+                key = str(identity)
+                if key not in counts:
+                    counts[key] = source
+                if restricted or source.get("public_direct_booking") is False:
+                    nonpublic_identities.add(key)
     advanced_issues = set()
     for original in seated_offers:
-        identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
-        source = counts.get(identity)
-        if _private(original) or identity in private_ids:
-            rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
+        identity = (original.get("session_id") or original.get("sourceSessionId")
+                    or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
+        source = counts.get(str(identity))
+        # An explicitly nonpublic canonical session can occupy an instructor
+        # without ever becoming a joinable public legacy booking choice.
+        # The most restrictive visibility wins across every identity match,
+        # not merely the first source DTO selected for seat lookup.
+        visibility = {str(v).strip().casefold() for v in (
+            original.get("visibility"), (source or {}).get("visibility"))}
+        if (visibility.intersection({"private", "unlisted", "internal"})
+                or str(identity) in nonpublic_identities):
+            rejected.append(dict(original, reasons=["nonpublic_occupied_not_joinable"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
+        elif verified_demand_only:
+            # The restricted rehearsal has no hosted route authority by default.
+            # A paid operational interval is not itself public admission.
+            reason = None
+            if not verified(source):
+                reason = "seated_demand_not_verified"
+            elif (str(source.get("visibility") or "").strip().casefold() != "public"
+                    or source.get("public_direct_booking") is not True):
+                reason = "seated_public_joinability_not_verified"
+            else:
+                try:
+                    start = aware(demand_start(source))
+                    exact = (str(original.get("courseId")) == str(source.get("course_id"))
+                             and original.get("date") == start.date().isoformat()
+                             and original.get("startTime") == start.strftime("%H:%M")
+                             and bool(original.get("instructor"))
+                             and str(original["instructor"]).strip().casefold() ==
+                                 str(source.get("instructor") or "").strip().casefold()
+                             and not source.get("instructor_unassigned"))
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    exact = False
+                if not exact:
+                    reason = "seated_source_geometry_mismatch"
+                elif (not original.get("registrationUrl") or seated_route_verified is None
+                      or seated_route_verified(source, original) is not True):
+                    reason = "seated_hosted_route_not_verified"
+            if reason:
+                # An unverified listing may itself describe a private session.
+                rejected.append(dict(reasons=[reason]))
+            else:
+                accepted.append(deepcopy(original))
         else:
-            conflict = _advanced_session_conflict(original, identity, calculation["projected_sources"])
+            conflict = _advanced_session_conflict(original, str(identity), calculation["projected_sources"])
             if conflict == "advanced_overlap_with_verified_seat":
                 rejected.append(dict(original, reasons=[conflict]))
                 continue
@@ -298,21 +499,30 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # Every retained existing class is that exact course's day anchor,
     # including when its roster count is unknown. Consolidate across separate
     # Google availability gaps without suppressing different course formats.
-    day_anchors = {(o['date'], str(o['courseId'])) for o in accepted
-                   if o.get('offerType') == 'seated_class'}
     def instructor_key(name):
         key = str(name or '').strip().casefold()
         return 'brian ennis' if key == 'brian' else key
-    # Public/unknown course occupancy still preserves existing anchor policy.
-    # A verified private commitment has already blocked its actual interval.
+    def course_day(offer):
+        key = (offer['date'], str(offer['courseId']))
+        return key + (instructor_key(offer.get('instructor')),) if verified_demand_only else key
+    day_anchors = {course_day(o) for o in accepted
+                   if o.get('offerType') == 'seated_class' and
+                   (not verified_demand_only or (o.get('instructor') and verified(matched_source(o))))}
+    # Class occupancy comes from every program, not just the page's selected
+    # courses. A second calendar gap does not reset an instructor's anchored day.
     anchored_days = set()
     for source in calculation['projected_sources']:
-        if (not _private(source) and source.get('course_id') and source.get('start') and source.get('end') and
+        if ((verified(source) and source.get('instructor') and not source.get('instructor_unassigned')
+                if verified_demand_only else (source.get('course_id') and not _nonpublic_source(source)))
+                and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
-            anchored_days.add((aware(source['start']).date().isoformat(),
-                               instructor_key(source.get('instructor'))))
+            identity_start = demand_start(source) if verified_demand_only else aware(source['start'])
+            if identity_start is not None:
+                anchored_days.add((aware(identity_start).date().isoformat(),
+                                   instructor_key(source.get('instructor'))))
     for offer in accepted:
-        if offer.get('offerType') == 'seated_class':
+        if offer.get('offerType') == 'seated_class' and (not verified_demand_only or
+                (offer.get('instructor') and verified(matched_source(offer)))):
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
     retained = []
     for offer in accepted:
@@ -322,7 +532,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         # A retained skills seat occupies its actual interval; it does not consume
         # the whole day's eligible skills edges. Calculation already checks each
         # candidate's 45-minute instruction plus 15-minute cleanup and conflicts.
-        if offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
+        if offer.get('offerType') != 'seated_class' and course_day(offer) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
                 (offer['date'], instructor_key(offer.get('instructor'))) in anchored_days or
@@ -341,6 +551,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         whole_block_presented_as_class=False, availability_source_used="explicit_layered_coverage",
         availability_fallback_used=False, horizonDays=0, minimumLeadHours=0,
         rejectedCourseStartTimes=rejected, rejectionReasonCounts=dict(Counter(reason for row in rejected for reason in row.get("reasons",[]))),
+        windowGenerationReasonCounts=dict(window_generation_reasons),
         reconciliationIssues=[*calculation["issues"], *(
             dict(date=day, reason="multiple_verified_advanced_seats") for day in sorted(advanced_issues))],
         layeredDiagnostics=encode(calculation),
@@ -360,9 +571,20 @@ PUBLIC_REJECTION_DIAGNOSTIC_FIELDS = frozenset({
 
 
 def public_rejection_diagnostics(rows):
-    return [{key: value for key, value in row.items()
-             if key in PUBLIC_REJECTION_DIAGNOSTIC_FIELDS}
-            for row in rows if isinstance(row, dict)]
+    safe = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        reasons = row.get("reasons") or []
+        # A private occupied appointment must not be discoverable through the
+        # rejection diagnostic's otherwise useful course/date/start fields.
+        # Keep only its aggregate reason; source geometry remains internal.
+        if "nonpublic_occupied_not_joinable" in reasons:
+            safe.append({"reasons": ["nonpublic_occupied_not_joinable"]})
+        else:
+            safe.append({key: value for key, value in row.items()
+                         if key in PUBLIC_REJECTION_DIAGNOSTIC_FIELDS})
+    return safe
 
 
 def finalize(payload, now=None):
@@ -372,18 +594,33 @@ def finalize(payload, now=None):
     now=aware(now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     result=deepcopy(payload)
     original=result.get("offers", [])
+    def deadline(value):
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone.utc) if parsed.utcoffset() is not None else None
+        except (ValueError, TypeError, OverflowError):
+            return None
+
     kept=[]
     for offer in original:
         if offer.get("offerType")=="seated_class":
             kept.append(offer)
-        elif offer.get("validUntil") and aware(offer["validUntil"]) > now:
+            continue
+        expires = deadline(offer.get("validUntil"))
+        if expires is not None and expires > now:
             kept.append(offer)
         else:
             result.setdefault("rejectedCourseStartTimes", []).append(dict(offer,reasons=["expired_or_missing_scoped_lease"]))
-    result["validUntil"] = max((o["validUntil"] for o in kept if o.get("offerType")!="seated_class"),default=now.isoformat())
     result["anchor_policy"] = dict(mode=SCHEMA,finalized=True)
     from scripts.public_registration_closures import apply_closures
     result = apply_closures(_rebuild_dates(result,kept))[0]
+    # The aggregate is a freshness hint, not permission to extend any offer.
+    # Compute it from surviving scoped leases as UTC instants.
+    expirations = (deadline(o.get("validUntil")) for o in result.get("offers", [])
+                   if o.get("offerType") != "seated_class")
+    result["validUntil"] = max((v for v in expirations if v is not None), default=now).isoformat()
     # Redact after the closure filter, which may add rejected seated rows.
     result["rejectedCourseStartTimes"] = public_rejection_diagnostics(
         result.get("rejectedCourseStartTimes", []))

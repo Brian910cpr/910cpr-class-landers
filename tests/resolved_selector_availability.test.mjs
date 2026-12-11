@@ -242,28 +242,58 @@ test("no results stay empty; clear restores the original family projection witho
   assert.equal(JSON.stringify(week), original);
 });
 
-test("BLS and ACLS real artifacts are only narrowed, preserving course IDs and registration URLs", () => {
-  for (const key of ["bls", "acls"]) {
-    const source = payload(key);
-    const original = JSON.stringify(source);
-    const ids = new Set(source.dates.flatMap(day => day.startTimes.flatMap(slot => slot.courses.map(course => String(course.courseId)))));
-    assert.ok(ids.size > 0, key);
-    for (const id of ids) {
-      const family = shared.filterDatesByCourse(source.dates, id);
-      for (const query of phraseCases.map(([phrase]) => phrase).concat("can't Tuesday evening", "")) {
-        const filtered = applyTiming(family, query);
-        for (const day of filtered) {
-          const originalDay = family.find(item => item.date === day.date);
-          for (const slot of day.startTimes) {
-            assert.ok(originalDay.startTimes.includes(slot), `${key}: slot must be an existing object`);
-            assert.ok(slot.courses.every(course => String(course.courseId) === id), `${key}: course context preserved`);
-          }
+// Generated inventory is a moving input. Exercise the positive narrowing
+// invariant on a fixed fixture, then check the same invariant on the actual
+// artifact (including a legitimately empty snapshot). Hosted inventory
+// observation remains a separate release check.
+function assertNarrowing(source, key) {
+  const original = JSON.stringify(source);
+  const ids = new Set(source.dates.flatMap(day => day.startTimes.flatMap(slot => slot.courses.map(course => String(course.courseId)))));
+  for (const id of ids) {
+    const family = shared.filterDatesByCourse(source.dates, id);
+    for (const day of family) {
+      const sourceDay = source.dates.find(item => item.date === day.date);
+      for (const slot of day.startTimes) {
+        const sourceSlot = sourceDay.startTimes.find(item => item.startTime === slot.startTime);
+        assert.deepEqual(slot.courses, sourceSlot.courses.filter(course => String(course.courseId) === id));
+      }
+    }
+    for (const query of phraseCases.map(([phrase]) => phrase).concat("can't Tuesday evening", "")) {
+      const filtered = applyTiming(family, query);
+      for (const day of filtered) {
+        const originalDay = family.find(item => item.date === day.date);
+        for (const slot of day.startTimes) {
+          assert.ok(originalDay.startTimes.includes(slot), key + ": slot must be an existing object");
+          assert.ok(slot.courses.every(course => String(course.courseId) === id), key + ": course context preserved");
         }
       }
-      assert.deepEqual(applyTiming(family), family);
     }
-    assert.equal(JSON.stringify(source), original);
+    assert.deepEqual(applyTiming(family), family);
   }
+  assert.equal(JSON.stringify(source), original);
+}
+
+test("BLS and ACLS fixed nonempty fixtures preserve IDs and registration URLs", () => {
+  for (const [key, ids] of Object.entries({bls: ["209806", "359474"], acls: ["209818", "fixture-acls-other"]})) {
+    const course = (id, suffix) => ({courseId: id, registrationUrl: "https://example.invalid/" + suffix});
+    const source = {dates: [{date: referenceDate, startTimes: [
+      {startTime: "09:00", courses: [course(ids[0], "a"), course(ids[1], "b")]},
+      {startTime: "19:00", courses: [course(ids[0], "c")]},
+    ]}]};
+    assertNarrowing(source, key);
+    const family = shared.filterDatesByCourse(source.dates, ids[0]);
+    const filtered = applyTiming(family, "after 6pm");
+    assert.deepEqual(starts(filtered), ["19:00"]);
+    assert.deepEqual(filtered[0].startTimes[0].courses, [course(ids[0], "c")]);
+  }
+});
+
+test("BLS and ACLS generated artifacts are only narrowed, even if empty", () => {
+  for (const key of ["bls", "acls"]) assertNarrowing(payload(key), key);
+  const empty = {dates: []};
+  assertNarrowing(empty, "empty");
+  assert.deepEqual(shared.filterDatesByCourse(empty.dates, "209818"), []);
+  assert.deepEqual(applyTiming(empty.dates, "after 6pm"), []);
 });
 
 test('an expired pinned BLS feed reloads a newer lease without making stale rows selectable', async () => {

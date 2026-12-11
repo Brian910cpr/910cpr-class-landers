@@ -7,6 +7,10 @@ on:
         description: Read current sources and validate V2 without publication
         type: boolean
         default: false
+      staged_canonical_probe:
+        description: Use isolated canonical rehearsal endpoint (V2 probe only)
+        type: boolean
+        default: false
   schedule:
     # Leave a full extra refresh opportunity inside the 15-minute public lease.
     # Guarded recovery rebuilds current commitments; publication remains serialized and validated.
@@ -15,6 +19,7 @@ on:
   push:
     branches:
       - main
+      - supervisor/p0-canonical-operational-seam-20261128
     paths:
       - '.github/workflows/refresh-admin-availability.yml'
       - 'scripts/build_sessions_current.py'
@@ -30,13 +35,22 @@ on:
       - 'scripts/publish_scheduling_landscape.py'
       - 'scripts/publish_admin_reference_data.py'
       - 'scripts/block_start_time_selector.py'
+      - 'scripts/canonical_operational_probe.py'
+      - 'tests/test_canonical_scheduling_demand.py'
       - 'scripts/layered_publication_adapter.py'
+      - 'scripts/layered_scheduling_engine.py'
+      - 'scripts/layered_selector_adapter.py'
+      - 'tests/test_layered_selector_adapter.py'
+      - 'tests/test_class_registration_routing.py'
       - 'scripts/layered_day_cache.py'
       - 'scripts/build_bls_block_schedule_pilot.py'
       - 'scripts/anchor_state.py'
       - 'scripts/apply_anchor_seat_overrides.py'
       - 'scripts/apply_anchor_policy.py'
       - 'scripts/fetch_canonical_scheduling_demand.py'
+      - 'scripts/run_layered_release_probe.py'
+      - 'scripts/audit_family_publication_coverage.py'
+      - 'tests/test_family_publication_coverage.py'
       - 'scripts/canonical_scheduling_demand.py'
       - 'scripts/ensure_dashboard_refresh_controls.py'
       - 'scripts/validate_public_refresh_output.py'
@@ -63,7 +77,7 @@ jobs:
     concurrency:
       group: schedule-publish-main
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && !inputs.v2_release_probe
+    if: github.ref == 'refs/heads/main' && !inputs.v2_release_probe && !inputs.staged_canonical_probe
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -308,12 +322,16 @@ jobs:
     concurrency:
       group: v2-release-probe-${{ github.ref_name }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' && inputs.v2_release_probe
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.v2_release_probe) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/supervisor/p0-canonical-operational-seam-20261128')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -324,22 +342,161 @@ jobs:
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -B -m scripts.fetch_hot_sync_snapshot
-      - name: Read current canonical registrations
-        env:
-          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
-        run: python -B -m scripts.fetch_canonical_scheduling_demand
-      - name: Refresh schedule and calendar inputs
+      - name: Read current calendar and build commitment evidence
         run: |
-          python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
-      - name: Calculate existing V2 and customer previews
-        run: python -B -m scripts.run_layered_release_probe
+      - name: Freeze protected coverage and selector reference
+        # Observations stamped after the reference fail closed as future evidence.
+        # Preserve microseconds even if the calendar build finishes in this second.
+        run: python -c 'from datetime import datetime, timezone; print("PROBE_REFERENCE=" + datetime.now(timezone.utc).isoformat())' >> "$GITHUB_ENV"
+      - name: Verify staged endpoint rejects unauthorized requests
+        if: inputs.staged_canonical_probe || github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          url='https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/canonical-scheduling-demand-probe'
+          for mode in anonymous invalid; do
+            args=()
+            if [[ "$mode" == invalid ]]; then args=(-H 'x-hot-sync-admin-key: invalid-rehearsal-key'); fi
+            code=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "${args[@]}" "$url")
+            if [[ "$code" != 401 && "$code" != 403 ]]; then echo "Authorization negative control failed ($mode): HTTP $code"; exit 1; fi
+            echo "Authorization negative control passed ($mode): HTTP $code"
+          done
+      - name: Read current canonical registrations with verified bounds
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: |
+          if [[ "${{ inputs.staged_canonical_probe }}" == "true" || "${{ github.event_name }}" == "push" ]]; then
+            python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE" --staged-probe
+          else
+            python -B -m scripts.fetch_canonical_scheduling_demand --coverage-reference "$PROBE_REFERENCE"
+          fi
+      - name: Build seated schedule from the bounded canonical fetch
+        run: python -B -m scripts.build_schedule_future
+      - name: Compare ordinary and strict V2 without publication
+        run: python -B -m scripts.run_layered_release_probe --paired --compare-scoped-travel --compare-shipyard-aliases --coverage-reference "$PROBE_REFERENCE"
+      - name: Summarize protected proof without exposing schedules
+        run: |
+          python -B - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("data/runtime/audit_previews/v2_release_probe")
+          families = ("bls", "acls", "pals", "heartsaver", "arc", "hsi", "family_cpr", "uscg_first_aid_cpr_aed")
+          print("Diagnostic rehearsal only: not published and not a checkout test.")
+          for mode in ("ordinary", "operational", "scoped_travel", "original_shipyard_alias"):
+              payload = json.loads((root / f"{mode}.json").read_text(encoding="utf-8"))
+              if mode != "ordinary":
+                  census = payload.get("transition_joint_census", {})
+                  allowed = (
+                      {"resource_free", "bookend", "final_candidate", "other"},
+                      {"paid", "seated", "planted", "hold", "commitment", "uncertain", "bookend", "other"},
+                      {"before", "after", "other"},
+                      {"window_owner", "other_owner", "unknown"},
+                      {"canonical_anchor", "canonical_hard_only", "noncanonical", "unresolved_origin"},
+                      {"explicit_instructor_time_only", "mapped_venue", "physical_label_unresolved", "physical_location_missing", "unresolved_geometry"},
+                      {"original", "unassigned_copy", "unresolved_copy"},
+                  )
+                  safe_categories = {}
+                  for key, value in census.get("category_window_counts", {}).items():
+                      parts = key.split("/")
+                      if len(parts) == len(allowed) and all(part in group for part, group in zip(parts, allowed)) and type(value) is int and value >= 0:
+                          safe_categories[key] = value
+                  totals = {key: census[key] for key in ("distinct_windows", "multi_category_windows", "matched_closed_windows", "closed_without_witness", "witness_without_closure") if type(census.get(key)) is int and census[key] >= 0}
+                  print(f"{mode}: joint closure witness totals={totals}; categories={safe_categories}")
+              for family in families:
+                  page = payload["pages"][family]
+                  counts = [page.get(key) for key in ("evaluated_windows", "reconciliation_issue_count", "rendered_choice_count")]
+                  safe = [value if type(value) is int and value >= 0 else "unavailable" for value in counts]
+                  print(f"{mode} {family}: evaluated={safe[0]}, reconciliation issues={safe[1]}, rendered choices={safe[2]}")
+                  if mode != "ordinary":
+                      audit = page.get("operational", {})
+                      coverage = audit.get("effective_window_coverage", {})
+                      calculation = page.get("calculation", {})
+                      # Fixed keys and scalar values only; never print raw schedules or identities.
+                      keys = ("expected_pairs", "verified_pairs", "missing_effective_block_pairs",
+                              "unsafe_free_or_offer_pairs", "closed_pairs",
+                              "unresolved_applicability_pairs", "unrelated_pairs")
+                      def safe_count(value):
+                          return value if type(value) is int and value >= 0 else "unavailable"
+                      pairs = {key: safe_count(coverage.get(key)) for key in keys}
+                      totals = {key: safe_count(audit.get(key)) for key in (
+                          "positive_source_rows", "positive_hard_rows",
+                          "positive_seen_in_evaluated_windows", "occupied_without_evaluated_window",
+                          "pending_only_source_rows", "pending_only_seen_in_evaluated_windows")}
+                      partition_keys = ("engine_observed", "evaluated_overlap_not_observed",
+                                        "closed_overlap_only", "temporally_disjoint")
+                      partitions = {}
+                      for field in ("occupied_window_coverage", "pending_window_coverage",
+                                    "missing_gravity_window_coverage"):
+                          values = audit.get(field)
+                          if not isinstance(values, dict):
+                              values = {}
+                          partitions[field] = {key: safe_count(values.get(key)) for key in partition_keys}
+                      horizon_partitions = {}
+                      for field in ("missing_occupied_horizon_coverage", "missing_pending_horizon_coverage",
+                                    "missing_gravity_horizon_coverage"):
+                          values = audit.get(field)
+                          if not isinstance(values, dict):
+                              values = {}
+                          horizon_partitions[field] = {key: safe_count(values.get(key)) for key in (
+                              "before_horizon", "after_horizon", "intersects_horizon")}
+                      print(f"{mode} {family}: missing_horizon_partitions={horizon_partitions}")
+                      gravity_keys = ("contradictory_consumption_bounds",
+                                      "stale_external_hard_only",
+                                      "unverified_external_hard_only",
+                                      "unresolved_course",
+                                      "unresolved_lead",
+                                      "unassigned_no_verified_default",
+                                      "hard_only",
+                                      "outside_evaluated_course_scope",
+                                      "gravity_observed",
+                                      "candidate_not_evaluated")
+                      gravity = audit.get("gravity_dispositions")
+                      gravity_counts = {key: safe_count(gravity.get(key)) for key in gravity_keys} if isinstance(gravity, dict) else None
+                      print(f"{mode} {family}: gravity_dispositions={gravity_counts}; "
+                            f"gravity_partition_verified={audit.get('gravity_partition_verified') is True}")
+                      print(f"{mode} {family}: window_partitions={partitions}; "
+                            f"global_projection_verified={audit.get('global_hard_projection_verified') is True}; "
+                            "release_passed=False (nonpublishing diagnostic)")
+                      print(f"{mode} {family}: physical_pairs={pairs}; occupancy={totals}; "
+                            f"audit_complete={audit.get('all_occupied_seen_by_engine') is True}; "
+                            f"pre_route_accepted={safe_count(calculation.get('pre_route_accepted'))}")
+                      # Route shadow is a disjoint census of accepted candidate rows.
+                      # Only fixed status names and integer totals leave the protected run.
+                      shadow = page.get("route_shadow", {})
+                      stages = ("expired_coverage", "native_disabled", "public_policy",
+                                "container_unresolved", "legacy_route_only",
+                                "native_route_shaped_unproven", "other_route_unresolved")
+                      by_course = shadow.get("by_course")
+                      unknown = shadow.get("unknown_course_rows")
+                      if (shadow.get("basis") == "accepted_rows_before_day_collapse"
+                              and isinstance(by_course, dict)
+                              and type(unknown) is int and unknown >= 0
+                              and all(isinstance(row, dict) and set(row) == set(stages)
+                                      and all(type(row[key]) is int and row[key] >= 0 for key in stages)
+                                      for row in by_course.values())):
+                          route_counts = {key: sum(row[key] for row in by_course.values())
+                                          for key in stages}
+                          route_partition_matches = (
+                              sum(route_counts.values()) + unknown == calculation.get("pre_route_accepted"))
+                          print(f"{mode} {family}: route_shadow_totals={route_counts}; "
+                                f"unknown_course_rows={unknown}; "
+                                f"route_partition_matches={route_partition_matches}; "
+                                "route_admission_proven=False")
+                      else:
+                          print(f"{mode} {family}: route_shadow_totals=unavailable; route_admission_proven=False")
+          PY
       - name: Upload public-safe proof only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v2-release-probe-${{ github.run_id }}
-          path: data/runtime/audit_previews/v2_release_probe/proof.json
+          path: |
+            data/runtime/audit_previews/v2_release_probe/ordinary.json
+            data/runtime/audit_previews/v2_release_probe/operational.json
+            data/runtime/audit_previews/v2_release_probe/scoped_travel.json
+            data/runtime/audit_previews/v2_release_probe/original_shipyard_alias.json
+            data/runtime/audit_previews/v2_release_probe/paired.json
           if-no-files-found: warn
           retention-days: 7

@@ -9,7 +9,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -22,6 +22,7 @@ DEFAULT_URL = (
     "https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/"
     "canonical-scheduling-demand"
 )
+STAGED_PROBE_URL = DEFAULT_URL + "-probe"
 SCHEMA_VERSION = "910cpr-canonical-scheduling-demand.v1"
 MAX_SOURCE_AGE = timedelta(minutes=15)
 FORBIDDEN_KEYS = frozenset({"email", "phone", "first_name", "last_name", "name", "student_name"})
@@ -108,6 +109,19 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
         if key in retired_keys or key in active_keys:
             raise ValueError("Conflicting LanderWare session retirement")
         retired_keys.add(key)
+
+    def clear_unproven_gravity(row):
+        # Only the canonical LanderWare lifecycle can independently attest
+        # an occupied seat when the roster count is zero or unknown. Other
+        # backends (including manual and unrecognized values) need positive
+        # validated roster evidence for current gravity. Preserve the recorded
+        # relationship and its physical interval regardless.
+        if row.get("registration_backend") != "landerware":
+            if row.get("operational_commitment_state") == "attested_active":
+                row["operational_commitment_state"] = "unverified_external_hard_only"
+            if row.get("operational_has_active_seat") is True:
+                row["operational_has_active_seat"] = False
+
     # Recheck external source time at consumption as well as endpoint fetch.
     # A fresh database response must not extend an almost-expired roster proof
     # through a long build or a later pass over the same runtime snapshot.
@@ -117,9 +131,12 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
             raise ValueError(f"sessions[{index}] is missing canonical_session_id")
         count = row.get("active_registration_count")
         if count is None and row.get("count_available") is False and row.get("demand_basis") == "unknown":
+            clear_unproven_gravity(row)
             continue
         if not isinstance(count, int) or isinstance(count, bool) or count < 0 or row.get("count_available") is False:
             raise ValueError(f"sessions[{index}].active_registration_count must be a non-negative integer")
+        if count == 0:
+            clear_unproven_gravity(row)
         if row.get("freshness_minutes") is not None:
             try:
                 minutes = row["freshness_minutes"]
@@ -132,6 +149,11 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
             if not current_source:
                 row.update(active_registration_count=None, count_available=False,
                            demand_basis="unknown", demand_status="stale_reconciliation")
+                # The current-time recheck must also expire external-only
+                # Anchor evidence, not just its public seat count. Preserve
+                # the recorded relationship and full physical hard block.
+                # Native lifecycle commitments do not depend on this watermark.
+                clear_unproven_gravity(row)
     return payload
 
 
@@ -168,16 +190,59 @@ def validate_admin_key(key: str) -> str:
     return key
 
 
-def request_url(url: str) -> str:
+def protected_scan_dates(reference: datetime) -> tuple[date, date]:
+    """90 local calendar days, with at least 24 elapsed hours on both sides."""
+    if reference.tzinfo is None or reference.utcoffset() is None:
+        raise ValueError("Coverage reference must include a timezone")
+    zone = ZoneInfo("America/New_York")
+    first = reference.astimezone(zone).date()
+    last_exclusive = first + timedelta(days=90)
+    first_utc = datetime.combine(first, time.min, zone).astimezone(timezone.utc)
+    last_utc = datetime.combine(last_exclusive, time.min, zone).astimezone(timezone.utc)
+    start = (first_utc - timedelta(hours=24)).astimezone(zone).date()
+    end = (last_utc + timedelta(hours=24)).astimezone(zone)
+    stop = end.date() + timedelta(days=int(end.time() != time.min))
+    return start, stop
+
+
+def validate_scan_coverage(payload: dict[str, Any], dates: tuple[date, date]) -> None:
+    coverage = payload.get("scan_coverage")
+    if not isinstance(coverage, dict) or coverage.get("pagination") != "exact_count_verified":
+        raise ValueError("Missing verified canonical scan coverage")
+    zone = ZoneInfo("America/New_York")
+    start, stop = (datetime.combine(day, time.min, zone).astimezone(timezone.utc) for day in dates)
+    try:
+        actual_start = _parse_instant(coverage.get("start_at"))
+        actual_stop = _parse_instant(coverage.get("stop_at_exclusive"))
+    except (ValueError, TypeError):
+        raise ValueError("Invalid canonical scan coverage bounds") from None
+    if (actual_start, actual_stop) != (start, stop):
+        raise ValueError("Canonical scan coverage does not match requested bounds")
+    rows = payload["sessions"]
+    count = coverage.get("session_count")
+    if type(count) is not int or count != len(rows):
+        raise ValueError("Canonical scan coverage count mismatch")
+    ids = [row.get("canonical_session_id") for row in rows]
+    if any(not isinstance(identity, str) or not identity.strip() or identity != identity.strip()
+           for identity in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Canonical scan coverage identity mismatch")
+
+
+def request_url(url: str, *, dates: tuple[date, date] | None = None, staged_probe: bool = False) -> str:
     parts = urllib.parse.urlsplit(url)
+    approved_path = urllib.parse.urlsplit(STAGED_PROBE_URL if staged_probe else DEFAULT_URL).path
+    if staged_probe and dates is None:
+        raise ValueError("Staged endpoint requires bounded protected coverage")
     if (parts.scheme != "https" or parts.hostname != "wktwgcnwdvbebcobgyey.supabase.co"
             or parts.username or parts.password or parts.fragment
-            or parts.path != "/functions/v1/canonical-scheduling-demand" or parts.port not in (None, 443)):
+            or parts.path != approved_path or parts.port not in (None, 443)):
         raise ValueError("Canonical demand URL must be the approved HTTPS endpoint")
     # Own both bounds; do not append a second '?' to an override containing a query.
     # Explicit ISO dates also avoid depending on edge-runtime locale formatting.
-    start = datetime.now(ZoneInfo("America/New_York")).date()
-    query = urllib.parse.urlencode({"from": start.isoformat(), "to": (start + timedelta(days=366)).isoformat()})
+    if dates is None:
+        start = datetime.now(ZoneInfo("America/New_York")).date()
+        dates = (start, start + timedelta(days=366))
+    query = urllib.parse.urlencode({"from": dates[0].isoformat(), "to": dates[1].isoformat()})
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
@@ -206,34 +271,47 @@ def safe_http_error(exc: urllib.error.HTTPError) -> str:
     return f"HTTP {exc.code}: {message}" + (f" [response format: {kind}]" if "withheld" in message else "")
 
 
-def fetch(*, url: str, key: str, timeout: float = 30) -> dict[str, Any]:
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    # The admin key must never follow a redirect to another target.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch(*, url: str, key: str, timeout: float = 30, dates: tuple[date, date] | None = None, staged_probe: bool = False) -> dict[str, Any]:
     request = urllib.request.Request(
-        request_url(url),
+        request_url(url, dates=dates, staged_probe=staged_probe),
         headers={
             "Accept": "application/json",
             "User-Agent": "910CPR-LanderWare-Canonical-Demand/1.0",
             "X-Hot-Sync-Admin-Key": validate_admin_key(key),
         },
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
-def run(*, now: datetime | None = None) -> int:
+def run(*, now: datetime | None = None, coverage_reference: datetime | None = None, staged_probe: bool = False) -> int:
     key = str(os.environ.get("HOT_SYNC_ADMIN_KEY") or "")
-    url = str(os.environ.get("CANONICAL_SCHEDULING_DEMAND_URL") or DEFAULT_URL).strip()
+    url = STAGED_PROBE_URL if staged_probe else str(os.environ.get("CANONICAL_SCHEDULING_DEMAND_URL") or DEFAULT_URL).strip()
     observed_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     status: dict[str, Any] = {
         "schema_version": "910cpr-canonical-demand-fetch-status.v1",
         "observed_at": observed_at.isoformat(),
-        "source_url": DEFAULT_URL,
+        "source_url": STAGED_PROBE_URL if staged_probe else DEFAULT_URL,
         "success": False,
         "snapshot_preserved": OUTPUT.exists(),
     }
     try:
         if not key:
             raise RuntimeError("HOT_SYNC_ADMIN_KEY is not configured")
-        payload = validate_payload(fetch(url=url, key=key), now=observed_at)
+        if staged_probe and coverage_reference is None:
+            raise ValueError("Staged endpoint requires bounded protected coverage")
+        if coverage_reference is None:
+            payload = validate_payload(fetch(url=url, key=key), now=observed_at)
+        else:
+            dates = protected_scan_dates(coverage_reference)
+            payload = validate_payload(fetch(url=url, key=key, dates=dates, staged_probe=staged_probe), now=observed_at)
+            validate_scan_coverage(payload, dates)
         _atomic_write_json(OUTPUT, payload)
         status.update({
             "success": True,
@@ -258,8 +336,11 @@ def run(*, now: datetime | None = None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch the PII-free canonical scheduling demand projection.")
-    parser.parse_args()
-    return run()
+    parser.add_argument("--coverage-reference", type=_parse_instant,
+                        help="Explicit shared reference instant for the bounded protected scan; requires verified bounds")
+    parser.add_argument("--staged-probe", action="store_true", help="Use the isolated protected rehearsal endpoint only")
+    args = parser.parse_args()
+    return run(coverage_reference=args.coverage_reference, staged_probe=args.staged_probe)
 
 
 if __name__ == "__main__":

@@ -68,6 +68,19 @@ def instructor_course_eligible(fixture, instructor, course, layered=False):
     return course in fixture['capabilities'].get(instructor, [])
 
 
+class MissingDirectionalTravel(ValueError):
+    """Internal failure witness; ordinary exception message remains unchanged."""
+    def __init__(self, a, b, phase, source, side):
+        super().__init__("missing directional travel assumption: " + a + "->" + b)
+        self.phase = phase
+        self.side = side
+        self.source_ids = tuple(source.get("source_ids", (source.get("id"),)))
+        self.source_kind = source.get("kind", "bookend")
+        self.instructor = source.get("instructor")
+        self.from_location = a
+        self.to_location = b
+
+
 def run(fixture):
     fixture, layered_windows = intersect_resource_layers(fixture)
     courses = fixture["courses"]
@@ -83,12 +96,12 @@ def run(fixture):
         raise ValueError("ADR lead must not be negative")
     if cleanup < 0 or any(value < 0 for value in travel.values()):
         raise ValueError("cleanup and travel must be nonnegative")
-    def transition(a, b):
+    def transition(a, b, phase, source, side):
         if a == b or not use_travel:
             return cleanup
         key = a + "->" + b
         if key not in travel:
-            raise ValueError("missing directional travel assumption: " + key)
+            raise MissingDirectionalTravel(a, b, phase, source, side)
         return cleanup + travel[key]
 
     # Durable facts are explicit inputs, never removed merely because a refresh omits them.
@@ -144,7 +157,7 @@ def run(fixture):
             start -= minutes(adr_lead)
             zone = ZoneInfo(source.get('timezone', 'America/New_York'))
             local_end = end.astimezone(zone)
-            if stamp(source['start']).astimezone(zone).date() != local_end.date():
+            if stamp(source["start"]).astimezone(zone).date() != local_end.date():
                 end = max(end, datetime.combine(local_end.date(), time(9), zone))
                 duration_source = 'ADR_approved_holdover_until_09:00'
         occupied.append({**source, "start": start, "end": end, "raw_end": raw_end,
@@ -186,10 +199,22 @@ def run(fixture):
                 or (policy.get('location_capacity_one', False) and busy['location'] == location
                     and (busy.get('kind') != 'uncertain' or busy.get('resource_uncertain', False))))
 
-    def buffers(busy, instructor, location):
+    def buffers(busy, instructor, location, phase):
         if busy['instructor'] != instructor:
             return cleanup, cleanup  # Shared room; another instructor's commute is not ours.
-        return transition(location, busy['location']), transition(busy['location'], location)
+        return (transition(location, busy['location'], phase, busy, 'before'),
+                transition(busy['location'], location, phase, busy, 'after'))
+
+    directional = policy.get('directional_travel_on_relevant_side', False)
+
+    def relevant_buffers(busy, instructor, location, start, end, phase):
+        if not directional or busy['instructor'] != instructor:
+            return buffers(busy, instructor, location, phase)
+        # An occupied interval's side outside the window cannot expose any
+        # free time inside it. Do not require a route on that side.
+        before = transition(location, busy['location'], phase, busy, 'before') if start < busy['start'] else 0
+        after = transition(busy['location'], location, phase, busy, 'after') if busy['end'] < end else 0
+        return before, after
 
     # Calculate resource free time first, independently of course selection or gravity.
     resource_availability = []
@@ -201,7 +226,7 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, window['instructor'], window['location']):
                 continue
-            before, after = buffers(busy, window['instructor'], window['location'])
+            before, after = relevant_buffers(busy, window['instructor'], window['location'], ws, we, 'resource_free')
             left, right = busy['start'] - minutes(before), busy['end'] + minutes(after)
             if left < we and right > ws:
                 blockers.append({'source_id': busy['id'], 'start': left, 'end': right,
@@ -221,6 +246,9 @@ def run(fixture):
     if grid is not None and (not isinstance(grid, int) or grid <= 0 or 60 % grid):
         raise ValueError('invalid slot grid')
     candidates, edges, free_intervals = [], [], []
+    window_generation_reasons = Counter()
+    withheld_duration_courses = sorted(key for key, meta in courses.items()
+                                      if meta.get("prospective_duration_authorized") is False)
     def candidate(course, start, instructor, location, origin):
         candidates.append({"id": "candidate-" + str(len(candidates) + 1), "course": course,
                            "family": courses[course]["family"], "start": start,
@@ -238,16 +266,47 @@ def run(fixture):
         if we <= ws:
             raise ValueError("availability must be a positive interval")
         instructor, location = window["instructor"], window["location"]
-        local_zone = datetime.fromisoformat(window["start"].replace("Z", "+00:00")).tzinfo
+        # Layer intersections normalize instants to UTC; cohort dates must use
+        # the configured business calendar rather than the normalized offset.
+        local_zone = (ZoneInfo(policy["business_timezone"]) if policy.get("business_timezone")
+                      else datetime.fromisoformat(window["start"].replace("Z", "+00:00")).tzinfo)
         first_day = ws.astimezone(local_zone).date()
         last_day = (we - timedelta(microseconds=1)).astimezone(local_zone).date()
+        # Physical blocks can cross midnight or combine adjacent occupied
+        # sessions. In the verified path, gravity belongs to instructional
+        # starts, not setup/cleanup dates or the span of a merged block.
+        strict_gravity = bool(layered_windows and (
+            policy.get('canonical_instruction_gravity') or
+            policy.get('require_verified_seated_projection')))
+        window_days = [first_day + timedelta(days=n)
+                       for n in range((last_day - first_day).days + 1)]
+        def block_days(block):
+            if strict_gravity:
+                return {stamp(sources[source_id]["instruction_start"]).astimezone(local_zone).date()
+                        for source_id in block["source_ids"]
+                        if sources[source_id].get("instruction_start")}
+            return {day for day in window_days
+                    if block["start"].astimezone(local_zone).date() <= day
+                    <= (block["end"] - timedelta(microseconds=1)).astimezone(local_zone).date()}
+        days_by_block = {block["id"]: block_days(block) for block in blocks}
         relevant = [b for b in blocks if (b["instructor"] == instructor or (policy.get("shared_room_edges")
-                        and b["start_location"] == location and b["end_location"] == location))
-                    and b["start"].astimezone(local_zone).date() <= last_day
-                    and (b["end"] - timedelta(microseconds=1)).astimezone(local_zone).date() >= first_day
-                    and (not layered_windows or policy.get('shared_room_edges')
+                        and b["start_location"] == location and b["end_location"] == location
+                        and b["start"] <= we and b["end"] >= ws))
+                    and days_by_block[b["id"]].intersection(window_days)
+                    and (strict_gravity or not layered_windows or policy.get('shared_room_edges')
                          or (b['start'] < we and b['end'] > ws))]
+        # Scope starts without clipping physical occupancy or requiring a
+        # course to finish before midnight. A clear day retains its grid.
+        scoped_days = bool(layered_windows and relevant and (strict_gravity or first_day != last_day))
+        gravity_days = {day for block in relevant for day in days_by_block[block["id"]]
+                        if day in window_days}
         if relevant:
+            # Record the generation decision separately from rejected starts.
+            # A physically free interval on an anchored instructor's day does
+            # not enter the ordinary free-grid scan; no fictitious candidates.
+            if (any(b['instructor'] == instructor for b in relevant)
+                    and resource_availability[index]['free']):
+                window_generation_reasons['anchored_day_requires_attached_offer'] += 1
             for block in relevant:
                 for side in ("left", "right"):
                     edge = {"id": block["id"] + "-" + side, "block_id": block["id"],
@@ -256,26 +315,65 @@ def run(fixture):
                     if edge not in edges:
                         edges.append(edge)
                     for course, meta in courses.items():
+                        if meta.get("prospective_duration_authorized") is False:
+                            window_generation_reasons["prospective_duration_unverified"] += 1
+                            continue
                         boundary_location = block["start_location" if side == "left" else "end_location"]
-                        gap = transition(location, boundary_location) if side == "left" else transition(boundary_location, location)
+                        if directional:
+                            # Nonnegative travel cannot rescue these impossible
+                            # edges. Avoid requiring a route for them.
+                            if side == "left" and edge["time"] - minutes(meta["duration_minutes"]) < ws:
+                                continue
+                            if side == "right" and edge["time"] + minutes(meta["duration_minutes"]) > we:
+                                continue
+                        gap = (cleanup if directional and block["instructor"] != instructor
+                               else transition(location, boundary_location, "bookend", block, side) if side == "left"
+                               else transition(boundary_location, location, "bookend", block, side))
                         start = edge["time"] - minutes(gap + meta["duration_minutes"]) if side == "left" else edge["time"] + minutes(gap)
+                        if directional and not (ws <= start and start + minutes(meta["duration_minutes"]) <= we):
+                            continue
+                        if scoped_days and start.astimezone(local_zone).date() not in (
+                                days_by_block[block["id"]] if strict_gravity else gravity_days):
+                            continue
                         candidate(course, start, instructor, location,
                                   {"mode": "barnacle", "edge_id": edge["id"], "source_ids": edge["source_ids"]})
-        else:
+        if not relevant or scoped_days:
             intervals = resource_availability[index]['free']
             for a, b in intervals:
-                step = 60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30
-                free_intervals.append({"start": a, "end": b, "step_minutes": step, "instructor": instructor, "location": location})
-                for course, meta in courses.items():
-                    course_step = meta.get('display_step_minutes', step) if layered_windows else step
-                    if course_step <= 0: raise ValueError('invalid course display step')
-                    start = a
-                    if grid:
-                        remainder = start.timestamp() % (grid * 60)
-                        if remainder: start += timedelta(seconds=grid * 60 - remainder)
-                    while start + minutes(meta["duration_minutes"]) <= b:
-                        candidate(course, start, instructor, location, {"mode": "free", "source_ids": []})
-                        start += minutes(course_step)
+                # Explicit V2 grid governs clear qualified windows; retain legacy lab cadence.
+                step = grid if layered_windows and grid is not None else (
+                    60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30)
+                if scoped_days:
+                    start_spans = []
+                    for day in window_days:
+                        if day in gravity_days:
+                            continue
+                        day_start = datetime.combine(day, time.min, local_zone).astimezone(timezone.utc)
+                        next_day = datetime.combine(day + timedelta(days=1), time.min, local_zone).astimezone(timezone.utc)
+                        left, right = max(a, day_start), min(b, next_day)
+                        if left < right:
+                            start_spans.append((left, right))
+                else:
+                    start_spans = [(a, b)]
+                for left, right in start_spans:
+                    interval = {"start": left, "end": b, "step_minutes": step,
+                                "instructor": instructor, "location": location}
+                    if scoped_days:
+                        interval["start_before"] = right
+                    free_intervals.append(interval)
+                    for course, meta in courses.items():
+                        if meta.get("prospective_duration_authorized") is False:
+                            window_generation_reasons["prospective_duration_unverified"] += 1
+                            continue
+                        course_step = meta.get('display_step_minutes', step) if layered_windows else step
+                        if course_step <= 0: raise ValueError('invalid course display step')
+                        start = left
+                        if grid:
+                            remainder = start.timestamp() % (grid * 60)
+                            if remainder: start += timedelta(seconds=grid * 60 - remainder)
+                        while start < right and start + minutes(meta["duration_minutes"]) <= b:
+                            candidate(course, start, instructor, location, {"mode": "free", "source_ids": []})
+                            start += minutes(course_step)
     unique = {}
     for c in candidates:
         key = (c["course"], c["start"], c["instructor"], c["location"])
@@ -293,7 +391,17 @@ def run(fixture):
         raise ValueError('invalid full class consolidation scope')
     def consolidation_identity(course_id):
         return course_id if consolidation_scope == 'course' else courses[course_id]['family']
+    repeat_minutes = policy.get('full_course_repeat_gap_minutes', 0)
+    if type(repeat_minutes) is not int or repeat_minutes < 0:
+        raise ValueError('invalid full-course repeat gap')
+    paid_full_starts = {}
     zone = ZoneInfo(policy['business_timezone']) if policy.get('business_timezone') else datetime.fromisoformat(fixture['availability'][0]['start'].replace('Z', '+00:00')).tzinfo
+    if repeat_minutes:
+        for demand in fixture.get('repeat_demand', []):
+            cid = demand['course']
+            if courses.get(cid, {}).get('kind') != 'full':
+                raise ValueError('repeat demand requires a known full course')
+            paid_full_starts.setdefault((demand['instructor'], consolidation_identity(cid)), set()).add(stamp(demand['start']))
     for busy in occupied:
         meta = courses.get(busy.get('course'), {})
         if meta.get('kind') != 'full': continue
@@ -302,8 +410,10 @@ def run(fixture):
             if busy.get('kind') == 'planted' and busy.get('headcount') is None:
                 uncertain_family_groups.add((busy['instructor'], busy['start'].astimezone(zone).date().isoformat(), consolidation_identity(busy['course'])))
             continue
-        group = (busy['instructor'], busy['start'].astimezone(zone).date().isoformat(), consolidation_identity(busy['course']))
-        seating_positions.setdefault(group, {}).setdefault((busy['start'], busy['location']), []).append(busy['id'])
+        instruction = stamp(busy["instruction_start"]) if busy.get("instruction_start") else busy["start"]
+        group = (busy['instructor'], instruction.astimezone(zone).date().isoformat(), consolidation_identity(busy['course']))
+        seating_positions.setdefault(group, {}).setdefault((instruction, busy['location']), []).append(busy['id'])
+        paid_full_starts.setdefault((busy['instructor'], consolidation_identity(busy['course'])), set()).add(instruction)
     for group, positions in seating_positions.items(): family_counts[group] = len(positions)
     for c in sorted(candidates, key=lambda x: (x["start"], x["course"])):
         reasons = []
@@ -311,7 +421,20 @@ def run(fixture):
         if (c["mode"] == "barnacle" and meta["kind"] == "skills"
                 and meta["duration_minutes"] > policy.get("short_skills_edge_max_minutes", 60)):
             reasons.append("short_skills_duration_exceeds_limit")
-        if not instructor_course_eligible(fixture, c["instructor"], c["course"], bool(layered_windows)):
+        window_capabilities = fixture.get("window_capabilities")
+        if layered_windows and window_capabilities is not None:
+            # One and the same declared instructor window must support the
+            # complete interval AND the course. Do not union qualifications
+            # across different dates or disjoint/overlapping windows.
+            eligible = any(w["instructor"] == c["instructor"]
+                           and w["location"] == c["location"]
+                           and stamp(w["start"]) <= c["start"]
+                           and c["end"] <= stamp(w["end"])
+                           and c["course"] in window_capabilities.get(w["instructor_source_id"], ())
+                           for w in layered_windows)
+        else:
+            eligible = instructor_course_eligible(fixture, c["instructor"], c["course"], bool(layered_windows))
+        if not eligible:
             reasons.append("instructor_not_qualified")
         if c["location"] not in meta.get("locations", [c["location"]]):
             reasons.append("course_location_not_allowed")
@@ -326,9 +449,21 @@ def run(fixture):
         for busy in occupied:
             if not affects(busy, c['instructor'], c['location']):
                 continue
-            before, after = buffers(busy, c['instructor'], c['location'])
-            if interval_conflict(c["start"], c["end"], busy["start"], busy["end"],
-                                 before, after):
+            if directional:
+                # Physical overlap is already a conflict; only an actually
+                # preceding or following interval requires a transition.
+                if c["end"] <= busy["start"]:
+                    before, _ = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"], "final_candidate")
+                    conflict = c["end"] + minutes(before) > busy["start"]
+                elif c["start"] >= busy["end"]:
+                    _, after = relevant_buffers(busy, c['instructor'], c['location'], c["start"], c["end"], "final_candidate")
+                    conflict = c["start"] < busy["end"] + minutes(after)
+                else:
+                    conflict = True
+            else:
+                before, after = buffers(busy, c['instructor'], c['location'], 'final_candidate')
+                conflict = interval_conflict(c["start"], c["end"], busy["start"], busy["end"], before, after)
+            if conflict:
                 reasons.append("conflict_or_transition:" + busy["id"])
                 if busy['kind'] == 'uncertain':
                     reasons.append('commitment_coverage_unknown:' + busy['id'])
@@ -337,6 +472,12 @@ def run(fixture):
         key = (c["instructor"], day, consolidation_identity(c['course']))
         if meta["kind"] == "full" and family_counts[key] >= policy.get("paid_full_positions_per_family_day", 1):
             reasons.append("full_course_already_paid_seated" if consolidation_scope == 'course' else "full_family_already_paid_seated")
+        # The owner rule is elapsed time, not a calendar-day boundary. Only
+        # confirmed full-course demand counts; hypothetical offers do not.
+        if meta["kind"] == "full" and repeat_minutes and any(
+                abs(c["start"] - start) < minutes(repeat_minutes)
+                for start in paid_full_starts.get((c["instructor"], consolidation_identity(c["course"])), ())):
+            reasons.append("full_course_repeat_gap")
         if meta["kind"] == "full" and policy.get("reject_unknown_full_family_count") and key in uncertain_family_groups:
             reasons.append("full_course_count_unknown" if consolidation_scope == 'course' else "full_family_count_unknown")
         c["reasons"] = reasons
@@ -347,10 +488,16 @@ def run(fixture):
     seated = []
     for busy in occupied:
         if busy['kind'] not in {'paid', 'seated'}: continue
+        # An explicit restriction is binding even when strict route admission
+        # is disabled. Internal instructional gravity cannot grant a seat.
+        if (busy.get('seated_projection_eligible') is False or
+                (policy.get('require_verified_seated_projection')
+                 and busy.get('seated_projection_eligible') is not True)):
+            continue
         capacity, count = busy.get('capacity'), busy.get('headcount')
         remaining = max(0, capacity-count) if isinstance(capacity,int) and isinstance(count,int) else None
         if remaining == 0: continue
-        seated.append(dict(source_id=busy['id'], course=busy.get('course'), start=busy['start'],
+        seated.append(dict(source_id=busy['id'], course=busy.get('course'), start=stamp(busy["instruction_start"]) if busy.get("instruction_start") else busy['start'],
             end=busy['raw_end'] if busy['raw_end']>busy['start'] else busy['end'],
             occupied_end=busy['end'], instructor=busy['instructor'], location=busy['location'],
             remaining_seats=remaining, seats_status='known' if remaining is not None else 'unknown', mode='existing_seated'))
@@ -360,6 +507,8 @@ def run(fixture):
             "ignored_sources": ignored, "normalized_occupancy": occupied, "blocks": blocks,
             "edges": edges, "merge_decisions": merge_decisions, "free_intervals": free_intervals, "candidates": candidates,
             "accepted": accepted, "rejected": rejected,
+            "window_generation_reasons": dict(window_generation_reasons),
+            "withheld_prospective_duration_courses": withheld_duration_courses,
             "counts": {"sources": len(sources), "occupied": len(occupied),
                        "blocks": len(blocks), "candidates": len(candidates), "public_offers": len(accepted),
                        "rejected": len(rejected)},
