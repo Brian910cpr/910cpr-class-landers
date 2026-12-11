@@ -1,4 +1,5 @@
 """Merge staged seat requests into the selector feed without replacing existing offers."""
+from collections import Counter
 from copy import deepcopy
 from datetime import timedelta
 from hashlib import sha256
@@ -32,6 +33,29 @@ def _has_route_to_preserve(row):
         ):
             return True
     return False
+
+
+def _mirror_key(row, day, time):
+    # Parent date/time are authoritative for compact rows. Block identity is
+    # part of the key: same-slot choices can consume different resources.
+    return (day, time, str(row.get("courseId")),
+            str(row.get("location") or "").removeprefix(":: "),
+            str(row.get("availabilityBlockId") or ""),
+            str(row.get("resource") or ""),
+            str(row.get("occupiedFrom") or ""),
+            str(row.get("occupiedUntil") or ""))
+
+
+def _nested_rows(feed):
+    return [(row, day["date"], slot["startTime"])
+            for day in feed.get("dates", [])
+            for slot in day.get("startTimes", [])
+            for row in slot.get("courses", [])]
+
+
+def _flat_rows(feed):
+    return [(row, row.get("date"), row.get("startTime"))
+            for row in feed.get("offers", [])]
 
 
 def same_run_binding(base, demand, page, course_policy, venue_policy, closures):
@@ -73,6 +97,16 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
                 if (("date" in row and row["date"] != parent_day["date"])
                     or ("startTime" in row and row["startTime"] != parent_slot["startTime"])):
                     return None
+    # Some feeds are compact-only. When both representations exist, require
+    # an unambiguous multiset of physical identities before any substitution.
+    # A mismatch leaves the baseline untouched rather than guessing which
+    # representation is authoritative.
+    if "offers" in base:
+        if not isinstance(base["offers"], list):
+            return None
+        if Counter(_mirror_key(*item) for item in _nested_rows(base)) != Counter(
+                _mirror_key(*item) for item in _flat_rows(base)):
+            return None
     staged = project_seated_requests(demand, now, page, course_policy, venue_policy)
     baseline_time = ts(base.get("generatedAt"))
     baseline_expiry = ts(base.get("validUntil"))
@@ -147,18 +181,30 @@ def add_seated_requests(base, demand, now, page, course_policy, venue_policy, cl
         if row.get("seatedRequestProof") == "seated-request-only.v1"
     }
 
-    def superseded(row, day):
+    # Route protection must be symmetric across mirrors, even for a different
+    # start on the same day. Never remove one representation of a real route.
+    protected = {_mirror_key(row, day, time)
+                 for row, day, time in _nested_rows(filtered) + _flat_rows(filtered)
+                 if row.get("offerType") != "dynamic_appointment" or _has_route_to_preserve(row)}
+
+    def superseded(row, day, time):
         return (scoped_course(row, day) in admitted
-                and row.get("offerType") == "dynamic_appointment"
-                and not _has_route_to_preserve(row))
+                and _mirror_key(row, day, time) not in protected)
 
     for d in filtered["dates"]:
         for slot in d.get("startTimes", []):
-            slot["courses"] = [row for row in slot["courses"] if not superseded(row, d["date"])]
+            slot["courses"] = [row for row in slot["courses"]
+                               if not superseded(row, d["date"], slot["startTime"])]
         d["startTimes"] = [slot for slot in d["startTimes"] if slot["courses"]]
     filtered["dates"] = [d for d in filtered["dates"] if d["startTimes"]]
     if isinstance(filtered.get("offers"), list):
-        filtered["offers"] = [row for row in filtered["offers"] if not superseded(row, row.get("date"))]
+        filtered["offers"] = [row for row in filtered["offers"]
+                              if not superseded(row, row.get("date"), row.get("startTime"))]
+        # The shared closure guard can leave an extra flat sibling. Refuse
+        # this staged output until the two public representations agree.
+        if Counter(_mirror_key(*item) for item in _nested_rows(filtered)) != Counter(
+                _mirror_key(*item) for item in _flat_rows(filtered)):
+            return None
     g = filtered["liveAvailabilityGuard"]
     current = {d["date"] for d in filtered["dates"]}
     blocks = {c.get("availabilityBlockId") for d in filtered["dates"] for s in d["startTimes"] for c in s["courses"]}

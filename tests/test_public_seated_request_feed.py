@@ -332,3 +332,54 @@ class SeatedRequestFeedTest(TestCase):
         out = self.apply(base, [])
         self.assertIn(direct, out["offers"])
         self.assertEqual(out["dates"][0]["startTimes"][0]["courses"], [possible])
+
+    def test_rejects_mismatched_mirror_physical_identity(self):
+        for field, different in (("availabilityBlockId", "different-block"),
+                                 ("resource", "different-room"),
+                                 ("occupiedUntil", "2031-01-02T21:00:00Z")):
+            with self.subTest(field=field):
+                base = self.baseline()
+                row = {"courseId": "123", "date": "2031-01-02", "startTime": "13:00",
+                       "durationMinutes": 60, "availabilityBlockId": "matching",
+                       "location": "Wilmington; Shipyard Blvd", "offerType": "dynamic_appointment"}
+                base["dates"][0]["startTimes"].append({"startTime": "13:00", "courses": [row]})
+                base["offers"].append(dict(row, **{field: different}))
+                saved = deepcopy(base)
+                self.assertIsNone(self.apply(base, []))
+                self.assertEqual(base, saved)
+
+    def test_rejects_extra_flat_mirror(self):
+        base = self.baseline()
+        base["offers"].append(deepcopy(base["offers"][0]))
+        self.assertIsNone(self.apply(base, []))
+
+    def test_sibling_route_preserved_in_both_representations(self):
+        for protected_side in ("nested", "flat"):
+            with self.subTest(protected_side=protected_side):
+                base = self.baseline()
+                row = {"courseId": "123", "date": "2031-01-02", "startTime": "13:30",
+                       "durationMinutes": 60, "availabilityBlockId": "protected-sibling",
+                       "location": "Wilmington; Shipyard Blvd", "offerType": "dynamic_appointment"}
+                direct = dict(row, registrationUrl="https://example.test/direct")
+                base["dates"][0]["startTimes"].append({"startTime": "13:30",
+                    "courses": [direct if protected_side == "nested" else row]})
+                base["offers"].append(direct if protected_side == "flat" else row)
+                out = self.apply(base, [])
+                self.assertIn("protected-sibling", {r["availabilityBlockId"] for r in out["offers"]})
+                self.assertIn("protected-sibling", {r["availabilityBlockId"] for d in out["dates"]
+                    for s in d["startTimes"] for r in s["courses"]})
+                self.assertTrue(any(r.get("seatedRequestProof") for r in out["offers"]))
+
+    def test_rejects_shared_closure_flat_nested_divergence(self):
+        base = self.baseline()
+        row = {"courseId": "321", "date": "2031-01-02", "startTime": "15:45",
+               "durationMinutes": 60, "availabilityBlockId": "longer",
+               "location": "Wilmington; Shipyard Blvd", "offerType": "seated_class",
+               "registrationUrl": "https://example.test/other",
+               "occupiedUntil": "2031-01-02T23:00:00Z"}
+        base["dates"][0]["startTimes"][0]["courses"].append(row)
+        base["offers"].append(row)
+        saved = deepcopy(base)
+        self.assertIsNone(self.apply(base, [{"startsAt": "2031-01-02T22:00:00Z",
+                                           "endsAt": "2031-01-02T22:15:00Z"}]))
+        self.assertEqual(base, saved)
