@@ -26,6 +26,7 @@ jobs:
       - run: >-
           python -B -m unittest tests.test_public_seated_request_envelope
           tests.test_public_seated_request_projection tests.test_public_seated_request_feed
+          tests.test_public_seated_request_guarded_preview
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
