@@ -47,6 +47,19 @@ def project_sources(rows, course_metadata):
                           or source.get("strict_canonical_commitment"))
                       and _nonpublic_source(source)
                       for identity in _source_identities(source)}
+    # Resolve exact aliases before partitioning by instructor or room. A
+    # mirror chain can otherwise lose the canonical restriction at its far end.
+    links = {}
+    for source in rows:
+        ids = _source_identities(source)
+        for identity in ids:
+            links.setdefault(identity, set()).update(ids)
+    pending = list(restricted_ids)
+    while pending:
+        for alias in links.get(pending.pop(), ()):
+            if alias not in restricted_ids:
+                restricted_ids.add(alias)
+                pending.append(alias)
     for original in rows:
         row = deepcopy(original)
         if _source_identities(row) & restricted_ids:

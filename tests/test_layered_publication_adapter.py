@@ -668,6 +668,28 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertEqual((source["start"], source["end"], source["active_registration_count"]),
                                  (original["start"], original["end"], original["active_registration_count"]))
 
+    def test_transitive_canonical_privacy_before_window_partition(self):
+        from itertools import permutations
+        canonical = dict(source_file="canonical_class_sessions",
+                         source_event_id="canonical", external_class_id="alias-a",
+                         visibility="unlisted", strict_canonical_commitment=True,
+                         gravity_disposition="candidate", count_available=True,
+                         active_registration_count=1)
+        bridge = dict(source_file="calendar", source_event_id="alias-a",
+                      external_class_id="alias-b", visibility="public",
+                      public_direct_booking=True)
+        tail = dict(bridge, source_event_id="alias-b", external_class_id="alias-c")
+        unrelated = dict(bridge, source_event_id="other", external_class_id="other-2")
+        for order in permutations([canonical, bridge, tail, unrelated]):
+            before = copy.deepcopy(order)
+            projected = project_sources(order, {})
+            self.assertEqual(order, before)
+            by_id = {row["source_event_id"]: row for row in projected}
+            for identity in ("canonical", "alias-a", "alias-b"):
+                self.assertIs(by_id[identity]["public_direct_booking"], False)
+            self.assertIs(by_id["other"]["public_direct_booking"], True)
+            self.assertEqual(by_id["canonical"]["gravity_disposition"], "candidate")
+
     def test_positive_count_changes_keep_occupied_edges_and_zero_does_not_free_room(self):
         row=self.add(11,'12:00','13:00',count=1)
         before=self.starts('329495');row['active_registration_count']=2
