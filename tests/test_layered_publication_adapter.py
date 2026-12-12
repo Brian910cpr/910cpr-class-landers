@@ -391,6 +391,27 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertEqual(any(row['offerType'] == 'seated_class'
                     for row in result['offers']), not restricted and override.get('active_registration_count') != 0)
 
+    def test_distinct_regular_bls_bookend_requires_real_attached_edge(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        for visibility in ('public', 'private', 'unlisted'):
+            with self.subTest(visibility=visibility):
+                self.sources = []
+                # Instruction 11:30–13:30, then 30 minutes cleanup.
+                row = self.add(11, '11:30', '14:00', '209806', count=1,
+                               visibility=visibility)
+                payload = self.payload()
+                offers = [o for o in payload['offers'] if o['date'] == '2026-10-11']
+                renewals = [o for o in offers if o['courseId'] == '359474']
+                self.assertIn('14:00', {o['startTime'] for o in renewals})
+                self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
+                                    row['source_event_id'] in o['sourceSessionIds']
+                                    for o in renewals))
+                self.assertFalse(any(o['courseId'] == '209806' for o in offers))
+                if visibility != 'public':
+                    self.assertNotIn(row['source_event_id'],
+                                     json.dumps(public_selector_availability_payload(payload)))
+
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
                            clean_course_name='Fixture distinct Heartsaver format')
