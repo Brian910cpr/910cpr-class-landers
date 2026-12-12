@@ -148,6 +148,57 @@ jobs:
           except Exception:
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
+      - name: Compare same-input selector behavior with pre-change seated projection
+        run: |
+          git fetch --no-tags --depth=1 origin 9701c5236cb01390fc8276c675820039d5e3c447
+          git show 9701c5236cb01390fc8276c675820039d5e3c447:scripts/block_start_time_selector.py > "$RUNNER_TEMP/pre-change-selector.py"
+          python - <<'PY'
+          import ast, json, os
+          from collections import Counter
+          from pathlib import Path
+          from unittest.mock import patch
+          import scripts.block_start_time_selector as selector
+
+          def key(row):
+              return tuple(str(row.get(k) or '') for k in (
+                  'date', 'startTime', 'courseId', 'instructor', 'location',
+                  'offerType', 'scheduleRole', 'registrationUrl', 'availabilityBlockId',
+              ))
+
+          try:
+              # Only the changed function is substituted; all other code and
+              # read-only input snapshots remain identical for both builds.
+              tree = ast.parse((Path(os.environ['RUNNER_TEMP']) / 'pre-change-selector.py').read_text())
+              definition = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                                and n.name == 'seated_class_selector_offers')
+              namespace = dict(vars(selector))
+              exec(compile(ast.Module(body=[definition], type_ignores=[]),
+                           'pre-change-selector.py', 'exec'), namespace)
+              baseline = namespace['seated_class_selector_offers']
+              instant = selector.selector_reference_datetime()
+              for family, config in sorted(selector.load_block_schedule_page_configs().items()):
+                  with patch.object(selector, 'selector_reference_datetime', return_value=instant):
+                      with patch.object(selector, 'seated_class_selector_offers', baseline):
+                          before = selector.build_block_schedule_page(config)
+                      after = selector.build_block_schedule_page(config)
+                  old = Counter(map(key, before['offers']))
+                  new = Counter(map(key, after['offers']))
+                  removed, added = old - new, new - old
+                  if family not in ('acls', 'pals'):
+                      if removed or added:
+                          raise ValueError('Unrelated selector changed')
+                  else:
+                      if any(k[5] != 'seated_class' or k[2] not in
+                             {'241108', '209818', '209805', '251496'} for k in removed):
+                          raise ValueError('Non-target or calculated offer removed')
+                      if any(k[5] == 'seated_class' for k in added):
+                          raise ValueError('Unexpected new seated offer')
+                  print(json.dumps(dict(family=family, before=sum(old.values()),
+                      after=sum(new.values()), removed=sum(removed.values()),
+                      added=sum(added.values()))))
+          except Exception:
+              raise SystemExit('Same-input selector comparison failed; no source rows logged') from None
+          PY
       - name: Verify generated advanced customer actions without native capabilities
         run: |
           node <<'JS'
