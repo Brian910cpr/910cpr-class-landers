@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T10:56:48.503266+00:00",
+  "generated_at": "2026-12-12T11:01:47.875028+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -22,7 +22,7 @@
         "display_name": "Brian Ennis"
       }
     ],
-    "blocks_generated": 238,
+    "blocks_generated": 237,
     "blocks_blocked": 11,
     "dns_markers_found": 0,
     "blocked_reason_counts": {
@@ -36,38 +36,14 @@
       "inverse_google_calendar": 1
     },
     "availability_status_counts": {
-      "blocked": 86,
+      "blocked": 85,
       "available": 152
     },
     "inverse_generated_availability_blocks": 152,
-    "inverse_blocking_event_blocks": 86,
+    "inverse_blocking_event_blocks": 85,
     "confirmed_training_class_blocks": 0
   },
   "availability_blocks": [
-    {
-      "instructor_name": "Brian Ennis",
-      "person_id": "instructor_24057895173",
-      "start_datetime": "2026-12-11T18:00:00",
-      "end_datetime": "2026-12-12T06:00:00",
-      "date": "2026-12-11",
-      "end_date": "2026-12-12",
-      "start_time": "18:00",
-      "end_time": "06:00",
-      "availability_status": "blocked",
-      "availability_location_mode": "instructor_time_only",
-      "source_location": "Riegelwood\\, NC 28456",
-      "location_name": "Riegelwood\\, NC 28456",
-      "allowed_course_families": [],
-      "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "74s30p9g60smab9p64q36b9k64pj4b9o70ojabb26csm2o9o60qmad9g64@google.com",
-      "summary": "Shift: ADR",
-      "source_type": "inverse_google_calendar",
-      "reasons": [
-        "read_only_preview",
-        "local_calendar_snapshot",
-        "inverse_calendar_blocking_event"
-      ]
-    },
     {
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
@@ -2111,11 +2087,11 @@
     {
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
-      "start_datetime": "2026-12-12T06:00:00",
+      "start_datetime": "2026-12-12T06:15:00",
       "end_datetime": "2026-12-13T00:00:00",
       "date": "2026-12-12",
       "end_date": "2026-12-13",
-      "start_time": "06:00",
+      "start_time": "06:15",
       "end_time": "00:00",
       "availability_status": "available",
       "availability_location_mode": "instructor_time_only",
@@ -6793,11 +6769,11 @@
       "instructor_name": "Brian Ennis",
       "person_id": "instructor_24057895173",
       "start_datetime": "2027-03-12T00:00:00",
-      "end_datetime": "2027-03-12T06:00:00",
+      "end_datetime": "2027-03-12T06:15:00",
       "date": "2027-03-12",
       "end_date": "2027-03-12",
       "start_time": "00:00",
-      "end_time": "06:00",
+      "end_time": "06:15",
       "availability_status": "available",
       "availability_location_mode": "instructor_time_only",
       "source_location": "UNKNOWN",
@@ -6826,10 +6802,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-12T10:56:47.570694+00:00",
-      "end": "2027-03-12T10:56:47.570694+00:00",
-      "observed_at": "2026-12-12T10:56:48.405897+00:00",
-      "valid_until": "2026-12-12T11:11:48.405897+00:00",
+      "start": "2026-12-12T11:01:46.948882+00:00",
+      "end": "2027-03-12T11:01:46.948882+00:00",
+      "observed_at": "2026-12-12T11:01:47.804678+00:00",
+      "valid_until": "2026-12-12T11:16:47.804678+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
