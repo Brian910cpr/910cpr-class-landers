@@ -1004,6 +1004,16 @@ def seated_class_selector_offers(
         course_id = clean_text(session.get("course_id"))
         if course_id not in selected_course_ids or not public_direct_bookable_session(session):
             continue
+        # ACLS/PALS legacy alternatives can share an instructor block. When
+        # reconciliation explicitly found no operational class, a legacy URL
+        # alone does not establish a scheduled class. The dynamic-offer path
+        # remains available for a separately verified instructor window.
+        if (
+            course_id in {"241108", "209818", "209805", "251496"}
+            and clean_text(session.get("demand_status")) == "missing_canonical_session"
+            and not clean_text(session.get("canonical_session_id"))
+        ):
+            continue
         # The Dockmaster never mistakes a blank passenger count for an empty
         # vessel. Enrollment thresholds govern new-offer consolidation; they
         # cannot erase an existing committed class from the public manifest.
