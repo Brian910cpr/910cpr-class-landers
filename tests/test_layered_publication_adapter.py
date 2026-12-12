@@ -307,7 +307,7 @@ class LayeredPublicationTests(unittest.TestCase):
         row['duration_minutes']=60
         self.assertEqual(self.starts('329495'),{'11:00','13:00'})
 
-    def test_overnight_full_offer_preserves_next_date_end_and_free_day_thinning(self):
+    def test_overnight_full_offer_preserves_next_date_end_and_clear_day_grid(self):
         self.add(11,'20:00','21:30','359474')
         self.windows[0]['end']=self.at(12,'06:00').isoformat()
         self.coverage[0]['end']=self.windows[0]['end']
@@ -315,7 +315,8 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(full['occupiedUntil'].startswith('2026-10-12T00:00'))
         self.sources=[]
         self.assertIn('00:00',self.starts('210549'))
-        self.assertNotIn('00:30',self.starts('210549'))
+        self.assertIn('00:30',self.starts('210549'))
+        self.assertIn('23:30',self.starts('210549'))
         self.windows=[];self.coverage=[];self.window(11,'03:00','05:00',next_day=False)
         self.assertEqual(self.starts('210549'),{'03:00','03:30','04:00'})
 
@@ -489,6 +490,64 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn('attached_to_session_id', shown)
         self.assertNotIn('session_id', shown)
         self.assertEqual(raw, before)
+
+    def test_grid_comparator_preserves_published_rows_and_route_guards(self):
+        # Hour-aligned, wide fixture: the 60-minute comparator models the
+        # historical clear-window cadence, not an exact historical checkout.
+        self.windows=[]; self.coverage=[]
+        for day in (11, 13, 14):
+            self.window(day, '08:00', '18:00', next_day=False)
+        public=self.add(13,'12:00','14:00','359474',count=1,
+                        visibility='public')
+        private=self.add(14,'12:00','14:30','209809',count=1,
+                         visibility='private', external_class_id='PRIVATE-FIXTURE-ALIAS')
+        seated=[dict(session_id=public['source_event_id'],date='2026-10-13',
+                     startTime='12:00',courseId='359474',offerType='seated_class',
+                     instructor='Brian Ennis',registrationUrl='https://fixture.test/existing'),
+                dict(session_id=private['external_class_id'],date='2026-10-14',
+                     startTime='12:00',courseId='209809',offerType='seated_class',
+                     instructor='Brian Ennis',registrationUrl='https://fixture.test/PRIVATE-FIXTURE-ALIAS')]
+        def route(window, start, cid):
+            if start.day == 11 and cid == '329495':
+                return None,None,None,'no_matching_appointment_container'
+            return ('fixture-day','fixture-container',
+                    f'https://fixture.test/enroll?courseId={cid}&startTime={start:%H:%M}',None)
+        def render(grid):
+            self.policy['slot_minutes']=grid
+            payload=publish(self.calculation(),self.page,self.courses,self.windows,self.now,
+                            route,lambda *args:[],seated)
+            feed=public_selector_availability_payload(payload)
+            rows={(o['date'],o['startTime'],o['courseId'],o.get('instructor'),o['offerType']):o
+                  for o in payload['offers']}
+            return payload,feed,rows
+        old,old_feed,before=render(60)
+        new,new_feed,after=render(30)
+        self.assertTrue(before)
+        self.assertTrue(set(before).issubset(after))
+        for key in before:
+            self.assertEqual(before[key],after[key])
+        extra=set(after)-set(before)
+        self.assertTrue(extra)
+        for key in extra:
+            row=after[key]
+            self.assertEqual(row['scheduleRole'],'open_day')
+            self.assertTrue(row['startTime'].endswith(':30'))
+            self.assertTrue(row['registrationUrl'])
+        for key,row in after.items():
+            if row['date']=='2026-10-14':
+                self.assertNotEqual(row['offerType'],'seated_class')
+                start=aware(row['date']+'T'+row['startTime']+':00-04:00')
+                end=aware(row['occupiedUntil'])
+                self.assertTrue(end<=self.at(14,'12:00') or start>=self.at(14,'14:30'))
+            self.assertFalse(row['date']=='2026-10-11' and row['courseId']=='329495')
+        self.assertEqual({k for k in before if k[0]=='2026-10-13'},
+                         {k for k in after if k[0]=='2026-10-13'})
+        for feed in (old_feed,new_feed):
+            self.assertNotIn('PRIVATE-FIXTURE-ALIAS',json.dumps(feed))
+            self.assertTrue(feed['dates'])
+        for payload in (old,new):
+            self.assertIn('missing_owned_appointment_url',payload['rejectionReasonCounts'])
+            self.assertIn('private_occupancy_not_public_anchor',payload['rejectionReasonCounts'])
 
     def test_source_records_not_mutated_and_explicit_activation_required(self):
         self.add(11,'12:00','13:00',count=1)
