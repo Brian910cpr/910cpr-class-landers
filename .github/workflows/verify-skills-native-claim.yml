@@ -127,15 +127,20 @@ jobs:
           from scripts.canonical_scheduling_demand import load_publication_demand, _native_seated_request
           from scripts.validate_public_refresh_output import request_publication_proofs, session_rows, validate_selector
 
+          stage = 'load-publication-inputs'
           try:
               root = Path.cwd()
               now = datetime.now(ZoneInfo("America/New_York"))
               rows = session_rows(json.loads((root/'docs/data/schedule_future.json').read_text()))
               ids = {str(row['session_id']) for row in rows if row.get('session_id')}
               demand = load_publication_demand(root)
+              stage = 'derive-request-proofs'
               requests = request_publication_proofs(root, rows, demand)
+              stage = 'render-bls-selector'
               run_page('bls')
+              stage = 'validate-bls-selector'
               validate_selector('bls', ids, requests)
+              stage = 'compare-canonical-seats'
               payload = json.loads((root/'docs/data/block-selector-availability/bls.json').read_text())
               rows = [(day['date'], slot['startTime'], course) for day in payload['dates']
                       for slot in day['startTimes'] for course in slot['courses']]
@@ -150,18 +155,21 @@ jobs:
                       expected.add((start.date().isoformat(), start.strftime('%H:%M'),
                                     candidate['course_id'], candidate['lead_instructor_name'].strip().casefold()))
               if not expected:
+                  stage = 'no-eligible-same-day-canonical-rows'
                   raise ValueError('No seated in-person BLS fixture remains today')
               seated = {(day, time, str(course.get('courseId')), str(course.get('instructor', '')).strip().casefold())
                         for day, time, course in rows if course.get('offerType') == 'seated_class'}
               if not expected.issubset(seated):
+                  stage = 'missing-exact-seated-option'
                   raise ValueError('A real seated in-person BLS class is missing')
               for day, _, _, instructor in expected:
                   if any(d == day and str(c.get('courseId')) in regular
                          and c.get('offerType') == 'dynamic_appointment'
                          and str(c.get('instructor', '')).strip().casefold() == instructor
                          for d, _, c in rows):
+                      stage = 'competing-regular-family-option'
                       raise ValueError('Competing regular-family start survived')
               print('Verified same-day seated BLS classes:', len(expected))
           except Exception:
-              raise SystemExit('Read-only BLS preview did not prove same-day seated publication') from None
+              raise SystemExit(f'Read-only BLS preview failed at: {stage}') from None
           PY
