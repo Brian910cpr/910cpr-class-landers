@@ -63,6 +63,8 @@ def project_sources(rows, course_metadata):
         if row.get("count_available") is not True or not isinstance(count, int) or isinstance(count, bool) or count < 0:
             row["count_available"] = False
             row["active_registration_count"] = None
+        # Do not grant verified operational demand using the legacy default.
+        row["explicit_canonical_provenance"] = original.get("source_file") == "canonical_class_sessions"
         row.setdefault("source_file", "canonical_class_sessions")
         result.append(row)
     return result

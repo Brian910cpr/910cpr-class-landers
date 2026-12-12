@@ -128,16 +128,30 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
-        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal"}
-                and kind in {"paid", "seated", "planted"}):
-            kind = "commitment"
-            cid = ""  # Not public course inventory; keep the same occupied interval.
-        if isinstance(count, int) and count > 0 and kind == "planted":
+        restricted = (str(busy.get("visibility") or "").strip().lower()
+                      in {"private", "internal", "unlisted"}
+                      or busy.get("public_direct_booking") is False)
+        if restricted and kind in {"paid", "seated", "planted", "commitment"}:
+            # A restricted commitment can have real demand without being joinable.
+            # Require explicit canonical provenance, identity and assigned instructor.
+            verified = (busy.get("explicit_canonical_provenance") is True
+                        and bool(str(busy.get("source_event_id") or "").strip())
+                        and bool(busy.get("instructor"))
+                        and not busy.get("instructor_unassigned")
+                        and not busy.get("normalization_issue")
+                        and ((busy.get("count_available") is True and type(count) is int and count > 0)
+                             or (busy.get("count_available") is not True
+                                 and busy.get("native_occupied_lower_bound") is True)))
+            kind = "paid" if verified else "commitment"
+            if not verified:
+                cid = ""
+        elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
             course=cid if cid in fixture["courses"] else None, kind=kind, headcount=count,
             evidence=busy.get("source_file"),
+            seated_projection_eligible=not restricted,
             resource_uncertain=busy.get("resource_uncertain", False),
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))

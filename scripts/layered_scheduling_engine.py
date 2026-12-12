@@ -346,7 +346,7 @@ def run(fixture):
             accepted.append(c)
     seated = []
     for busy in occupied:
-        if busy['kind'] not in {'paid', 'seated'}: continue
+        if busy['kind'] not in {'paid', 'seated'} or busy.get('seated_projection_eligible') is False: continue
         capacity, count = busy.get('capacity'), busy.get('headcount')
         remaining = max(0, capacity-count) if isinstance(capacity,int) and isinstance(count,int) else None
         if remaining == 0: continue

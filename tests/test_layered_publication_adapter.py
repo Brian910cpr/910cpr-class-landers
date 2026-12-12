@@ -208,7 +208,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o['date']=='2026-10-12' for o in payload['offers']))
         self.assertIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
 
-    def test_private_occupied_interval_keeps_same_course_available_elsewhere(self):
+    def test_private_occupied_interval_creates_nonjoinable_operational_anchor(self):
         self.windows=[]; self.coverage=[]
         self.window(11, '08:00', '18:00', next_day=False)
         self.window(11, '20:00', '00:00')
@@ -220,10 +220,38 @@ class LayeredPublicationTests(unittest.TestCase):
         stale_seated=dict(session_id='exact-private-alias', date='2026-10-11', startTime='12:00',
                           courseId='209809', offerType='seated_class', instructor='Brian Ennis')
         day=[o for o in self.payload([stale_seated])['offers'] if o['courseId']=='209809']
-        self.assertTrue(any(o['startTime']<'12:00' for o in day))
-        self.assertTrue(any(o['startTime']>='20:00' for o in day))
-        self.assertFalse(any(o['offerType']=='seated_class' for o in day))
-        self.assertFalse(any('12:00'<=o['startTime']<'14:30' for o in day))
+        self.assertFalse(day)  # Same full course is anchored, but not publicly joinable.
+        report = self.calculation()['reports'][0]
+        self.assertTrue(any(row['source_event_id'] == 'exact-private-alias'
+                            for row in self.calculation()['projected_sources']))
+        self.assertTrue(any(self.sources[0]['source_event_id'] in b['source_ids']
+                            for b in report['blocks']))
+        self.assertFalse(any(o['source_id'] == self.sources[0]['source_event_id']
+                             for o in report['seated_offers']))
+        different = [o for o in self.payload([stale_seated])['offers']
+                     if o['courseId'] == '210549' and o['scheduleRole'] == 'barnacle']
+        self.assertTrue(any(o['startTime'] in {'11:00','14:30'} for o in different))
+        public = public_selector_availability_payload(self.payload([stale_seated]))
+        self.assertNotIn(self.sources[0]['source_event_id'], json.dumps(public))
+        self.assertNotIn('exact-private-alias', json.dumps(public))
+
+    def test_restricted_gravity_requires_explicit_positive_canonical_demand(self):
+        for visibility in ('private', 'internal', 'unlisted'):
+            for count, provenance, expected in ((1, True, True), (0, True, False),
+                                               (None, True, False), (1, False, False)):
+                with self.subTest(visibility=visibility, count=count, provenance=provenance):
+                    self.sources = []
+                    row = self.add(11, '12:00', '13:00', count=count, visibility=visibility)
+                    if not provenance:
+                        del row['source_file']
+                    for replay in range(2):
+                        report = self.calculation()['reports'][0]
+                        self.assertTrue(any(x['id'] == row['source_event_id']
+                                            for x in report['normalized_occupancy']))
+                        self.assertEqual(any(row['source_event_id'] in b['source_ids']
+                                             for b in report['blocks']), expected)
+                        self.assertFalse(any(x['source_id'] == row['source_event_id']
+                                             for x in report['seated_offers']))
 
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
