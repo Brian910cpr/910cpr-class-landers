@@ -266,6 +266,8 @@ jobs:
           PY
 
       - name: Compare independent revisions on identical read-only inputs
+        env:
+          PROOF_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eu
           umask 077
@@ -278,7 +280,9 @@ jobs:
           trap cleanup EXIT
           git fetch --no-tags --depth=1 origin fe7bd6566f26cff5e8def15110db6d36555814b0
           git worktree add --detach "$tmp/base" FETCH_HEAD
-          git worktree add --detach "$tmp/head" HEAD
+          git fetch --no-tags --depth=1 origin "$PROOF_HEAD"
+          git worktree add --detach "$tmp/head" FETCH_HEAD
+          test "$(git -C "$tmp/head" rev-parse HEAD)" = "$PROOF_HEAD"
           for rev in base head; do
             rsync -a --delete --exclude='layered_day_cache/' data/ "$tmp/$rev/data/"
             rsync -a --delete docs/data/ "$tmp/$rev/docs/data/"
