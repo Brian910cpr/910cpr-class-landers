@@ -38,6 +38,42 @@ def demand(**overrides):
 
 
 class CanonicalSchedulingDemandTests(unittest.TestCase):
+    def test_native_seated_provider_uses_request_only_publication(self):
+        source = demand(
+            canonical_session_id="12345678-0000-4000-8000-000000000001",
+            external_course_id=None,
+            course_key="aha-bls-provider",
+            source="manual",
+            registration_backend="landerware",
+            session_status="scheduled",
+            visibility="public",
+            registration_status="open",
+            workspace_projection_status="current",
+            count_available=True,
+            max_students=12,
+            location_id="fd44e20f-af86-4198-ab7c-fa13dad6a7fd",
+        )
+        rows, _ = resolve_canonical_demand([], [source], include_native_requests=True)
+        self.assertEqual(1, len(rows))
+        row = rows[0]
+        self.assertEqual("209806", row["course_id"])
+        self.assertTrue(row["public_request_only"])
+        self.assertNotIn("registration_url", row)
+        for fields in (
+            {"visibility": "private"},
+            {"registration_status": "closed"},
+            {"active_registration_count": 0},
+            {"active_registration_count": 12},
+            {"count_available": False},
+            {"workspace_projection_status": "stale"},
+            {"location_id": "different-venue"},
+        ):
+            with self.subTest(fields=fields):
+                rows, _ = resolve_canonical_demand(
+                    [], [dict(source, **fields)], include_native_requests=True
+                )
+                self.assertEqual([], rows)
+
     def test_sep_14_regression_matches_without_inventing_class_id(self):
         sessions, audit = resolve_canonical_demand([occurrence()], [demand()])
         self.assertEqual("durable-sep-14-bls-renewal", sessions[0]["canonical_session_id"])

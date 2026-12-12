@@ -7,6 +7,7 @@ missing bounds close the affected resource horizon. Existing records are immutab
 from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo
 from scripts.layered_selector_adapter import aware, build_shadow
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
@@ -314,6 +315,29 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for offer in accepted:
         if offer.get('offerType') == 'seated_class':
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
+    # A verified in-person BLS Provider or Renewal seat anchors both regular
+    # BLS options. The protected canonical feed may omit a legacy course ID.
+    regular_bls_ids = frozenset(("209806", "359474"))
+    regular_bls_keys = frozenset(("aha-bls-provider", "aha-bls-provider-renewal"))
+    eastern = ZoneInfo("America/New_York")
+    seated_regular_bls = {
+        (aware(source["start"]).astimezone(eastern).date().isoformat(),
+         instructor_key(source["instructor"]))
+        for source in calculation["projected_sources"]
+        if source.get("source_file") == "canonical_class_sessions"
+        and (source.get("course_key") in regular_bls_keys
+             or str(source.get("course_id")) in regular_bls_ids)
+        and str(source.get("visibility", "")).casefold() == "public"
+        and not _private(source)
+        and not source.get("instructor_unassigned")
+        and instructor_key(source.get("instructor"))
+        and source.get("count_available") is True
+        and type(source.get("active_registration_count")) is int
+        and source["active_registration_count"] > 0
+        and source.get("start") and source.get("end")
+        and not source.get("normalization_issue")
+        and aware(source["end"]) > aware(source["start"])
+    }
     retained = []
     for offer in accepted:
         course = catalog.get(str(offer['courseId']), {})
@@ -322,7 +346,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         # A retained skills seat occupies its actual interval; it does not consume
         # the whole day's eligible skills edges. Calculation already checks each
         # candidate's 45-minute instruction plus 15-minute cleanup and conflicts.
-        if offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
+        if (offer.get("offerType") == "dynamic_appointment"
+                and str(offer["courseId"]) in regular_bls_ids
+                and (offer["date"], instructor_key(offer.get("instructor"))) in seated_regular_bls
+                and not skills_edge):
+            rejected.append(dict(offer, reasons=["existing_regular_bls_family_anchor"]))
+        elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
                 (offer['date'], instructor_key(offer.get('instructor'))) in anchored_days or

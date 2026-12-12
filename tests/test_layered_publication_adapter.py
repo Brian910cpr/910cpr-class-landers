@@ -286,6 +286,42 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(payload['offers'])
         self.assertIn('missing_owned_appointment_url',payload['rejectionReasonCounts'])
 
+    def test_regular_bls_family_anchor_uses_canonical_key_without_legacy_id(self):
+        candidate = dict(course='359474', start=self.at(11, '14:30'),
+            end=self.at(11, '17:00'), instruction_end=self.at(11, '16:30'),
+            duration_minutes=150, instructor='Brian Ennis', location='Shipyard',
+            mode='barnacle', source_ids=[], edge_ids=[])
+        source = dict(course_id='', course_key='aha-bls-provider',
+            source_file='canonical_class_sessions', start=self.at(11, '10:00'),
+            end=self.at(11, '12:00'), instructor='Brian Ennis',
+            visibility='public', count_available=True, active_registration_count=1)
+        seated = dict(courseId='209806', courseName='Existing BLS Provider',
+            date='2026-10-11', startTime='10:00', offerType='seated_class',
+            instructor='Brian Ennis')
+        for override, expected_block in (
+            ({}, True),
+            ({'visibility': 'private'}, False),
+            ({'count_available': False}, False),
+            ({'active_registration_count': 0}, False),
+            ({'source_file': 'legacy_projection'}, False),
+            ({'instructor': 'Michelle'}, False),
+            ({'course_key': 'aha-heartsaver-fa-cpr-aed'}, False),
+        ):
+            with self.subTest(override=override):
+                calculation = dict(reports=[dict(accepted=[candidate],
+                    rejected=[], availability_window='one',
+                    valid_until=self.now + timedelta(days=2))],
+                    projected_sources=[dict(source, **override)], issues=[], counts={})
+                result = publish(calculation, self.page, self.courses,
+                    [dict(source_availability_window='one', location_name='Shipyard')],
+                    self.now, lambda *args: ('fixture-day', 'fixture-room',
+                        'https://example.test/request', None), lambda *args: [],
+                    seated_offers=[seated])
+                self.assertEqual(any(row['offerType'] == 'dynamic_appointment'
+                    for row in result['offers']), not expected_block)
+                self.assertTrue(any(row['offerType'] == 'seated_class'
+                    for row in result['offers']))
+
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
                            clean_course_name='Fixture distinct Heartsaver format')
