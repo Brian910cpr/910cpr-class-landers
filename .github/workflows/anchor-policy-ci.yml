@@ -114,3 +114,98 @@ jobs:
         run: |
           npm ci --prefix tests/reconciliation
           node --test tests/reconciliation/reconcile.test.mjs
+
+  occupancy-publication-preview:
+    # Use the existing read-only source access; no deployment or activation.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'supervisor/regular-occupancy-visibility-20261212'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt openpyxl python-dateutil tzdata certifi==2025.10.5
+      - name: Refresh read-only publication inputs
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: |
+          python -B -m scripts.build_sessions_current --source enrollware_ical
+          python -B -m scripts.fetch_hot_sync_snapshot
+          python -B -m scripts.fetch_canonical_scheduling_demand
+          python -B -m scripts.build_schedule_future
+          python -B -m scripts.apply_anchor_seat_overrides
+          python -B -m scripts.publish_admin_schedule
+          python -B -m scripts.export_calendar_snapshots
+          python -B -m scripts.build_live_availability_snapshot
+          python -B -m scripts.publish_admin_availability
+      - name: Validate all configured selector previews
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.block_start_time_selector import load_block_schedule_page_configs
+          from scripts.build_bls_block_schedule_pilot import run_page
+          from scripts.validate_public_refresh_output import (
+              REQUIRED_SELECTORS, explicit_advanced_orphans, request_publication_proofs,
+              session_rows, validate_selector,
+          )
+          try:
+              rows = session_rows(json.loads(Path('docs/data/schedule_future.json').read_text()))
+              if not rows:
+                  raise ValueError('Missing current schedule')
+              ids = {str(s.get('session_id') or s.get('sessionId') or s.get('id')) for s in rows}
+              orphans = explicit_advanced_orphans(rows)
+              requests = request_publication_proofs(Path.cwd(), rows)
+              print('Explicit unmatched advanced source rows:', len(orphans))
+              for key in sorted(load_block_schedule_page_configs()):
+                  run_page(key)
+                  feed = json.loads(Path(f'docs/data/block-selector-availability/{key}.json').read_text())
+                  offers = [c for day in feed['dates'] for slot in day['startTimes'] for c in slot['courses']]
+                  if key in REQUIRED_SELECTORS:
+                      validate_selector(key, ids, requests, orphans)
+                  print(json.dumps(dict(family=key, offers=len(offers),
+                      seated=sum(c.get('offerType') == 'seated_class' for c in offers),
+                      calculated=sum(c.get('offerType') != 'seated_class' for c in offers),
+                      generatedAt=feed.get('generatedAt'), validUntil=feed.get('validUntil'))))
+          except Exception:
+              raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
+          PY
+      - name: Compare exact adapter against unchanged current-source inputs
+        run: |
+          git fetch --no-tags --depth=1 origin 1622767b1b5e05e5dc686b6c96674d2659cb4cd1
+          git show FETCH_HEAD:scripts/layered_publication_adapter.py > "$RUNNER_TEMP/baseline-publication.py"
+          python - <<'PY'
+          import json, os, types
+          from collections import Counter
+          from pathlib import Path
+          from unittest.mock import patch
+          import scripts.layered_publication_adapter as adapter
+          import scripts.block_start_time_selector as selector
+          def key(row):
+              return tuple(str(row.get(k) or '') for k in (
+                  'date','startTime','courseId','instructor','offerType','scheduleRole',
+                  'registrationUrl','availabilityBlockId'))
+          try:
+              baseline = types.ModuleType('baseline_publication')
+              exec(compile((Path(os.environ['RUNNER_TEMP'])/'baseline-publication.py').read_text(),
+                           'baseline-publication.py','exec'), baseline.__dict__)
+              instant = selector.selector_reference_datetime()
+              for family, config in sorted(selector.load_block_schedule_page_configs().items()):
+                  with patch.object(selector,'selector_reference_datetime',return_value=instant):
+                      with patch.object(adapter,'publish',baseline.publish):
+                          before = selector.build_block_schedule_page(config)
+                      after = selector.build_block_schedule_page(config)
+                  old, new = Counter(map(key,before['offers'])), Counter(map(key,after['offers']))
+                  removed, added = old-new, new-old
+                  if any(k[4]=='seated_class' for k in added):
+                      raise ValueError('Unexpected seated publication')
+                  print(json.dumps(dict(family=family,before=sum(old.values()),
+                      after=sum(new.values()),removed=sum(removed.values()),
+                      added=sum(added.values()),
+                      removedSeated=sum(v for k,v in removed.items() if k[4]=='seated_class'),
+                      addedDynamic=sum(v for k,v in added.items() if k[4]!='seated_class'))))
+          except Exception:
+              raise SystemExit('Occupancy comparison failed; no source rows logged') from None
+          PY
