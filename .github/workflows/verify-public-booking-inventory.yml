@@ -14,14 +14,16 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: public-booking-observation
-  cancel-in-progress: false
 jobs:
   observe:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Keep periodic direct probes independent of refresh waits and deployment events.
+    # Skip unsuccessful upstream runs before they enter an observation queue.
+    concurrency:
+      group: public-booking-observation-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Refresh admin availability' && 'refresh' || 'pages') || 'direct' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
