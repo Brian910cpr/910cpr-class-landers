@@ -16,6 +16,27 @@ def aware(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
+def verified_canonical_demand(source):
+    """Positive canonical demand is independent of public joinability.
+
+    A normalized explicit-false provenance flag takes precedence over a
+    legacy default source_file. Raw, explicitly sourced DTOs are also valid.
+    """
+    provenance = source.get("explicit_canonical_provenance",
+                            source.get("source_file") == "canonical_class_sessions")
+    count = source.get("active_registration_count")
+    return bool(provenance is True
+                and source.get("source_file") == "canonical_class_sessions"
+                and str(source.get("source_event_id") or "").strip()
+                and str(source.get("instructor") or "").strip()
+                and not source.get("instructor_unassigned")
+                and not source.get("normalization_issue")
+                and ((source.get("count_available") is True and type(count) is int and count > 0)
+                     or (source.get("count_available") is not True
+                         and source.get("native_occupied_lower_bound") is True
+                         and count is None)))
+
+
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
                  shared_room_edges=False):
@@ -134,14 +155,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         if restricted and kind in {"paid", "seated", "planted", "commitment"}:
             # A restricted commitment can have real demand without being joinable.
             # Require explicit canonical provenance, identity and assigned instructor.
-            verified = (busy.get("explicit_canonical_provenance") is True
-                        and bool(str(busy.get("source_event_id") or "").strip())
-                        and bool(busy.get("instructor"))
-                        and not busy.get("instructor_unassigned")
-                        and not busy.get("normalization_issue")
-                        and ((busy.get("count_available") is True and type(count) is int and count > 0)
-                             or (busy.get("count_available") is not True
-                                 and busy.get("native_occupied_lower_bound") is True)))
+            verified = verified_canonical_demand(busy)
             kind = "paid" if verified else "commitment"
             if not verified:
                 cid = ""

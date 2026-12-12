@@ -8,7 +8,7 @@ from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
-from scripts.layered_selector_adapter import aware, build_shadow
+from scripts.layered_selector_adapter import aware, build_shadow, verified_canonical_demand
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
 
@@ -331,15 +331,9 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         (aware(source["start"]).astimezone(eastern).date().isoformat(),
          instructor_key(source["instructor"]))
         for source in calculation["projected_sources"]
-        if source.get("source_file") == "canonical_class_sessions"
+        if verified_canonical_demand(source)
         and (source.get("course_key") in regular_bls_keys
              or str(source.get("course_id")) in regular_bls_ids)
-        and _identities(source)
-        and not source.get("instructor_unassigned")
-        and instructor_key(source.get("instructor"))
-        and source.get("count_available") is True
-        and type(source.get("active_registration_count")) is int
-        and source["active_registration_count"] > 0
         and source.get("start") and source.get("end")
         and not source.get("normalization_issue")
         and aware(source["end"]) > aware(source["start"])
