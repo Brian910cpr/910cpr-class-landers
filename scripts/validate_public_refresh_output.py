@@ -102,8 +102,26 @@ def request_publication_proofs(root: Path, rows: list[dict], demand: dict | None
             if row.get("public_request_only") is True and row.get("count_available") is True}
 
 
+def explicit_advanced_orphans(rows: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """Only uniquely reconciled legacy alternatives with explicit orphan status.
+
+    This does not change unknown occupancy or infer zero enrollment.
+    """
+    by_identity: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in rows:
+        sid = str(row.get("session_id") or "").strip()
+        cid = str(row.get("course_id") or "").strip()
+        if sid and cid in {"241108", "209818", "209805", "251496"}:
+            by_identity.setdefault((sid, cid), []).append(row)
+    return {key for key, matches in by_identity.items()
+            if len(matches) == 1
+            and str(matches[0].get("demand_status") or "").strip() == "missing_canonical_session"
+            and not str(matches[0].get("canonical_session_id") or "").strip()}
+
+
 def validate_selector(page_key: str, public_session_ids: set[str],
-                      seated_requests: dict[str, dict] | None = None) -> dict[str, int]:
+                      seated_requests: dict[str, dict] | None = None,
+                      advanced_orphans: set[tuple[str, str]] | None = None) -> dict[str, int]:
     path = SELECTOR_DIR / f"{page_key}.json"
     payload = load_json(path)
     require(payload.get("schemaVersion") == "selector-resolved-availability.v1", f"{page_key}: invalid schema")
@@ -145,6 +163,9 @@ def validate_selector(page_key: str, public_session_ids: set[str],
                     if not session_id and block_id.startswith("seated:"):
                         session_id = block_id.removeprefix("seated:").strip()
                     require(session_id, f"{page_key}: seated offer lacks session identity")
+                    if page_key in {"acls", "pals"}:
+                        require((session_id, str(course.get("courseId") or "").strip()) not in (advanced_orphans or set()),
+                                f"{page_key}: explicit advanced orphan cannot be a seated offer")
                     registration_url = course.get("registrationUrl") or course.get("appointmentUrl")
                     if seated_requests is None and session_id.startswith("request-"):
                         seated_requests = request_publication_proofs(ROOT, session_rows(load_json(SCHEDULE_PATH)))
@@ -308,7 +329,8 @@ def main() -> int:
     validate_non_session_publication(ROOT, demand)
 
     seated_requests = request_publication_proofs(ROOT, rows, demand)
-    results = {page_key: validate_selector(page_key, public_session_ids, seated_requests)
+    advanced_orphans = explicit_advanced_orphans(rows)
+    results = {page_key: validate_selector(page_key, public_session_ids, seated_requests, advanced_orphans)
                for page_key in REQUIRED_SELECTORS}
     print(f"Validated public sessions: {len(public_session_ids)}")
     print(f"Validated admin sessions: {len(admin_ids)}")
