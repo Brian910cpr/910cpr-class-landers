@@ -170,7 +170,7 @@ def validate_selector(page_key: str, public_session_ids: set[str],
                     if seated_requests is None and session_id.startswith("request-"):
                         seated_requests = request_publication_proofs(ROOT, session_rows(load_json(SCHEDULE_PATH)))
                     if request := (seated_requests or {}).get(session_id):
-                        expected_page = {"359474": "bls", "209809": "heartsaver"}.get(request["course_id"])
+                        expected_page = {"209806": "bls", "359474": "bls", "209809": "heartsaver"}.get(request["course_id"])
                         start = datetime.fromisoformat(request["start_at"])
                         end = datetime.fromisoformat(request["end_at"])
                         guard = payload.get("liveAvailabilityGuard") or {}

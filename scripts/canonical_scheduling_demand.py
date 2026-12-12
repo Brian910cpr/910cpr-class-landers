@@ -121,6 +121,7 @@ def _strict_occurrence_match(demand: dict[str, Any], occurrence: dict[str, Any])
 
 # Canonical course identities with reviewed website request intake.
 REQUEST_COURSES = {
+    "aha-bls-provider": "209806",
     "aha-bls-provider-renewal": "359474",
     "aha-heartsaver-fa-cpr-aed": "209809",
 }

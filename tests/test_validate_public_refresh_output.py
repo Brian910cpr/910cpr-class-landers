@@ -57,6 +57,25 @@ class ValidatePublicRefreshOutputTests(unittest.TestCase):
                     else:
                         course.pop(field)
 
+    def test_bls_provider_seated_request_is_valid_only_on_its_family(self):
+        from tests.test_native_seated_requests import monday, project
+        request, = project([], [monday(course_key="aha-bls-provider", external_course_id=None)])[0]
+        sid = request["session_id"]
+        self.assertEqual("209806", request["course_id"])
+        block = f"seated:{sid}"
+        day = "2026-12-14"
+        course = dict(courseId="209806", courseName="AHA BLS Provider",
+                      startTime="11:00", date=day, durationMinutes=120,
+                      location=request["location_name"], instructor=request["lead_instructor_name"],
+                      availabilityBlockId=block, offerType="seated_class")
+        payload = self.native_payload()
+        payload.update(dates=[dict(date=day, startTimes=[dict(startTime="11:00", courses=[course])])],
+                       liveAvailabilityGuard=dict(enabled=True, renderedDates=[day], sourceBlocksUsed=[block]))
+        with patch.object(validator, "load_json", return_value=payload):
+            self.assertEqual(1, validator.validate_selector("bls", set(), {sid: request})["offers"])
+            with self.assertRaisesRegex(ValueError, "failed exact source proof"):
+                validator.validate_selector("heartsaver", set(), {sid: request})
+
     def test_native_skills_publish_without_enrollware_container(self):
         for key in ['heartsaver','arc','hsi']:
             with self.subTest(key=key), patch.object(validator,'load_json',return_value=self.native_payload()):

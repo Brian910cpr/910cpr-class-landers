@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-11T19:46:14.363437-05:00`
+- Generated at: `2026-12-12T03:56:12.751184-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `154`
-- Public sessions created: `154`
+- iCal events read: `153`
+- Public sessions created: `153`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `132`
+- Registration unavailable sessions marked not direct-bookable: `131`
 - Unmapped sessions: `3`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14047880` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-09-13T08:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14123264` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-09-14T09:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `13974728` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-14T11:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14083303` | enrollware_registration_closed | AHA ACLS HeartCode | 2026-09-14T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,6 +72,7 @@ They remain separate registration-signal/audit inputs only.
 | `14184954` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-12T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14133024` | enrollware_registration_closed | AHA BLS HeartCode® | 2026-10-12T12:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14135047` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-12T17:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14677627` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-13T11:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
