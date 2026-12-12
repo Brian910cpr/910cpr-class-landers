@@ -206,6 +206,61 @@ jobs:
                       added=sum(added.values()),
                       removedSeated=sum(v for k,v in removed.items() if k[4]=='seated_class'),
                       addedDynamic=sum(v for k,v in added.items() if k[4]!='seated_class'))))
+                  # Inspect actual calculation stages without printing source rows,
+                  # IDs, names, dates, URLs or arbitrary rejection strings.
+                  diag = after['layeredDiagnostics']
+                  projected = diag['projected_sources']
+                  def identity(row):
+                      return str(row.get('source_event_id') or '')
+                  def restricted(row):
+                      return str(row.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                  canonical = [r for r in projected if r.get('source_file') == 'canonical_class_sessions']
+                  def state(r):
+                      n = r.get('active_registration_count')
+                      if r.get('count_available') is True and type(n) is int:
+                          return 'positive' if n > 0 else 'zero'
+                      return 'lower_bound' if r.get('native_occupied_lower_bound') is True else 'unknown'
+                  census = Counter(('restricted' if restricted(r) else 'other') + '/' + state(r) for r in canonical)
+                  private_positive = {identity(r) for r in canonical if restricted(r) and state(r) in {'positive','lower_bound'} and identity(r)}
+                  blocks = set()
+                  hard = set()
+                  for report in diag['reports']:
+                      hard.update(str(r.get('id') or '') for r in report.get('normalized_occupancy', []))
+                      blocks.update(str(i) for b in report.get('blocks', []) for i in b.get('source_ids', []))
+                  safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
+                      'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
+                      'full_course_already_paid_seated','full_family_already_paid_seated',
+                      'full_course_count_unknown','full_family_count_unknown',
+                      'short_skills_duration_exceeds_limit','course_location_not_allowed',
+                      'course_not_appointment_eligible','course_family_not_allowed_by_availability',
+                      'location_not_allowed_by_public_policy','missing_owned_appointment_url',
+                      'expired_coverage_proof','anchored_day_requires_attached_offer',
+                      'existing_course_day_anchor','existing_regular_bls_family_anchor',
+                      'expired_or_missing_scoped_lease'}
+                  def reason_counts(rows):
+                      counts = Counter()
+                      for r in rows:
+                          for reason in r.get('reasons', []):
+                              code = str(reason).split(':', 1)[0]
+                              counts[code if code in safe else 'other'] += 1
+                      return dict(counts)
+                  summary = dict(family=family, aggregateStageCensus=dict(census),
+                      restrictedPositiveUnique=len(private_positive),
+                      restrictedPositiveInHardIntervals=len(private_positive & hard),
+                      restrictedPositiveInOperationalBlocks=len(private_positive & blocks),
+                      evaluatedWindows=len(diag['reports']))
+                  if family in {'acls','pals'}:
+                      def two_pm(row):
+                          return adapter.aware(row['start']).strftime('%H:%M') == '14:00'
+                      candidates = [r for report in diag['reports'] for r in report.get('candidates', []) if two_pm(r)]
+                      accepted = [r for report in diag['reports'] for r in report.get('accepted', []) if two_pm(r)]
+                      rejected = [r for report in diag['reports'] for r in report.get('rejected', []) if two_pm(r)]
+                      final_rejected = [r for r in after.get('rejectedCourseStartTimes', []) if r.get('startTime') == '14:00']
+                      summary.update(twoPmCandidates=len(candidates), twoPmEngineAccepted=len(accepted),
+                          twoPmEngineRejected=len(rejected), twoPmEngineReasons=reason_counts(rejected),
+                          twoPmPublisherReasons=reason_counts(final_rejected),
+                          twoPmPublished=sum(r.get('startTime') == '14:00' for r in after['offers']))
+                  print(json.dumps(summary, sort_keys=True))
           except Exception:
               raise SystemExit('Occupancy comparison failed; no source rows logged') from None
           PY
