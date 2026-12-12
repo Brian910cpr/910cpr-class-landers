@@ -148,3 +148,37 @@ jobs:
           except Exception:
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
+      - name: Verify generated advanced customer actions without native capabilities
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const api = require('./docs/assets/resolved-selector-availability.js');
+          function requireSafe(ok) {
+            if (!ok) throw new Error('Advanced publication action proof failed');
+          }
+          for (const family of ['acls', 'pals']) {
+            const feed = JSON.parse(fs.readFileSync('docs/data/block-selector-availability/' + family + '.json', 'utf8'));
+            const pagePath = '/' + family + '.html';
+            const instant = Date.parse(feed.generatedAt);
+            const scheduleView = api.scheduleViewProof(feed, pagePath);
+            requireSafe(scheduleView && Number.isFinite(instant));
+            const options = {pagePath, scheduleView};
+            const offered = feed.dates.flatMap(d => d.startTimes.flatMap(s => s.courses));
+            const visible = api.datesForPublication(feed.dates, feed.validUntil, instant, {}, options)
+              .flatMap(d => d.startTimes.flatMap(s => s.courses));
+            requireSafe(offered.length === visible.length);
+            let requests = 0;
+            for (const course of visible) {
+              const context = {...options, instant, date:course.date, startTime:course.startTime};
+              const action = api.registrationAction(course, context, {});
+              requireSafe(action.mode === 'schedule-email-request' && action.href.startsWith('mailto:'));
+              requireSafe(/not (?:reserved|a confirmed reservation)/i.test(action.notice + ' ' + decodeURIComponent(action.href)));
+              for (const invalid of [{isPrivate:true}, {publicSelectable:false}, {availabilityBlockId:'unproven-fixture'}]) {
+                const denied = api.registrationAction({...course, ...invalid}, context, {});
+                requireSafe(denied.mode !== 'schedule-email-request' && denied.mode !== 'native');
+              }
+              requests++;
+            }
+            console.log(JSON.stringify({family, generated:offered.length, visible:visible.length, guardedRequests:requests, nativeActions:0}));
+          }
+          JS
