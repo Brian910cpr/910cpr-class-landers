@@ -172,7 +172,7 @@ jobs:
           except Exception:
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
-      - name: Compare exact adapter against unchanged current-source inputs
+      - name: Compare publication adapter only (not engine revisions)
         run: |
           git fetch --no-tags --depth=1 origin 1622767b1b5e05e5dc686b6c96674d2659cb4cd1
           git show FETCH_HEAD:scripts/layered_publication_adapter.py > "$RUNNER_TEMP/baseline-publication.py"
@@ -263,4 +263,86 @@ jobs:
                   print(json.dumps(summary, sort_keys=True))
           except Exception:
               raise SystemExit('Occupancy comparison failed; no source rows logged') from None
+          PY
+
+      - name: Compare independent revisions on identical read-only inputs
+        run: |
+          set -eu
+          umask 077
+          tmp="$(mktemp -d)"
+          cleanup() {
+            git worktree remove --force "$tmp/base" >/dev/null 2>&1 || true
+            git worktree remove --force "$tmp/head" >/dev/null 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          git fetch --no-tags --depth=1 origin fe7bd6566f26cff5e8def15110db6d36555814b0
+          git worktree add --detach "$tmp/base" FETCH_HEAD
+          git worktree add --detach "$tmp/head" HEAD
+          for rev in base head; do
+            rsync -a --delete --exclude='layered_day_cache/' data/ "$tmp/$rev/data/"
+            rsync -a --delete docs/data/ "$tmp/$rev/docs/data/"
+            rm -rf "$tmp/$rev/data/runtime/layered_day_cache"
+          done
+          export PROOF_REFERENCE="$(python -c 'from scripts.block_start_time_selector import selector_reference_datetime; print(selector_reference_datetime().isoformat())')"
+          cat > "$tmp/compare.py" <<'PY'
+          import json, os, sys
+          from datetime import datetime
+          from pathlib import Path
+          from unittest.mock import patch
+          import scripts.block_start_time_selector as selector
+          try:
+              instant = datetime.fromisoformat(os.environ['PROOF_REFERENCE'])
+              result = {}
+              with patch.object(selector, 'selector_reference_datetime', return_value=instant):
+                  for family, config in sorted(selector.load_block_schedule_page_configs().items()):
+                      page = selector.build_block_schedule_page(config)
+                      keys = [tuple(str(r.get(k) or '') for k in (
+                          'date','startTime','courseId','instructor','offerType','scheduleRole',
+                          'registrationUrl','availabilityBlockId')) for r in page['offers']]
+                      d = page['layeredDiagnostics']
+                      projected = d['projected_sources']
+                      restricted = {str(r.get('source_event_id') or '') for r in projected
+                          if (str(r.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                              or r.get('public_direct_booking') is False)
+                          and r.get('source_file') == 'canonical_class_sessions'
+                          and ((r.get('count_available') is True and type(r.get('active_registration_count')) is int
+                                and r['active_registration_count'] > 0)
+                               or r.get('native_occupied_lower_bound') is True)
+                          and r.get('source_event_id')}
+                      hard = {str(r.get('id') or '') for report in d['reports']
+                              for r in report.get('normalized_occupancy', [])}
+                      blocks = {str(i) for report in d['reports'] for b in report.get('blocks', [])
+                                for i in b.get('source_ids', [])}
+                      result[family] = dict(keys=keys, restricted=len(restricted),
+                          hard=len(restricted & hard), blocks=len(restricted & blocks))
+              Path(sys.argv[1]).write_text(json.dumps(result))
+          except Exception:
+              raise SystemExit('Independent revision calculation failed; source rows withheld') from None
+          PY
+          for rev in base head; do
+            (cd "$tmp/$rev" && PYTHONPATH="$PWD" python -B "$tmp/compare.py" "$tmp/$rev.json") >"$tmp/$rev.log" 2>&1 || { echo "Independent revision calculation failed: $rev"; exit 1; }
+          done
+          python - "$tmp" <<'PY'
+          import json, sys
+          from collections import Counter
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          try:
+              before, after = (json.loads((p/f'{rev}.json').read_text()) for rev in ('base','head'))
+              if before.keys() != after.keys():
+                  raise ValueError('Selector coverage differs')
+              for family in sorted(before):
+                  a, b = before[family], after[family]
+                  old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
+                  added, removed = new-old, old-new
+                  print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
+                      added=sum(added.values()), removed=sum(removed.values()),
+                      addedSeated=sum(v for k,v in added.items() if k[4]=='seated_class'),
+                      removedSeated=sum(v for k,v in removed.items() if k[4]=='seated_class'),
+                      beforeRestricted=a['restricted'], afterRestricted=b['restricted'],
+                      beforeHard=a['hard'], afterHard=b['hard'],
+                      beforeBlocks=a['blocks'], afterBlocks=b['blocks'])))
+          except Exception:
+              raise SystemExit('Independent comparison failed; source rows withheld') from None
           PY
