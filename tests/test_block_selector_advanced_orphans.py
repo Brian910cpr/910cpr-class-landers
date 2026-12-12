@@ -48,6 +48,22 @@ class AdvancedSeatedOffersTest(unittest.TestCase):
         self.assertEqual((result[0]["date"], result[0]["startTime"]), ("2026-12-17", "14:00"))
         self.assertEqual(result[0]["registrationUrl"], "")
 
+    def test_reconciled_unknown_count_with_legacy_metadata_survives_orphan_filter(self):
+        # Preserve a real canonical identity even when its seat count is
+        # unknown. The shared public action resolver, not this DTO, controls
+        # admission to registration or a request-only action.
+        actual = source(
+            "209818", "external_reconciliation_required",
+            canonical_session_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            count_available=False,
+        )
+        orphan = source("241108", "missing_canonical_session")
+        result = visible(actual, orphan)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["courseId"], "209818")
+        self.assertEqual(result[0]["offerType"], "seated_class")
+        self.assertEqual(result[0]["registrationUrl"], actual["registration_url"])
+
     def test_unrelated_bls_source_is_unchanged(self):
         self.assertEqual(len(visible(source("359474", "missing_canonical_session"))), 1)
 
