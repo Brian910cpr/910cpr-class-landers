@@ -294,13 +294,17 @@ class LayeredPublicationTests(unittest.TestCase):
         source = dict(course_id='', course_key='aha-bls-provider',
             source_file='canonical_class_sessions', start=self.at(11, '10:00'),
             end=self.at(11, '12:00'), instructor='Brian Ennis',
-            visibility='public', count_available=True, active_registration_count=1)
-        seated = dict(courseId='209806', courseName='Existing BLS Provider',
+            visibility='public', count_available=True, active_registration_count=1,
+            source_event_id='fixture-regular-anchor')
+        seated = dict(session_id='fixture-regular-anchor', courseId='209806', courseName='Existing BLS Provider',
             date='2026-10-11', startTime='10:00', offerType='seated_class',
             instructor='Brian Ennis')
         for override, expected_block in (
             ({}, True),
-            ({'visibility': 'private'}, False),
+            ({'visibility': 'private'}, True),
+            ({'visibility': 'unlisted'}, True),
+            ({'visibility': 'internal'}, True),
+            ({'source_event_id': None}, False),
             ({'count_available': False}, False),
             ({'active_registration_count': 0}, False),
             ({'source_file': 'legacy_projection'}, False),
@@ -319,8 +323,11 @@ class LayeredPublicationTests(unittest.TestCase):
                     seated_offers=[seated])
                 self.assertEqual(any(row['offerType'] == 'dynamic_appointment'
                     for row in result['offers']), not expected_block)
-                self.assertTrue(any(row['offerType'] == 'seated_class'
-                    for row in result['offers']))
+                restricted = override.get('visibility') in {'private', 'unlisted', 'internal'}
+                # A stale matching seated projection must not expose a restricted commitment.
+                # An explicitly empty canonical row is also not a seated choice.
+                self.assertEqual(any(row['offerType'] == 'seated_class'
+                    for row in result['offers']), not restricted and override.get('active_registration_count') != 0)
 
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',

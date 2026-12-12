@@ -24,7 +24,7 @@ def active(policy):
 
 
 def _private(source):
-    return str(source.get("visibility") or "").strip().lower() in {"private", "internal"}
+    return str(source.get("visibility") or "").strip().lower() in {"private", "internal", "unlisted"}
 
 
 def _identities(source):
@@ -316,7 +316,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         if offer.get('offerType') == 'seated_class':
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
     # A verified in-person BLS Provider or Renewal seat anchors both regular
-    # BLS options. The protected canonical feed may omit a legacy course ID.
+    # BLS options. Operational demand is independent of public eligibility.
+    # The protected canonical feed may omit a legacy course ID.
     regular_bls_ids = frozenset(("209806", "359474"))
     regular_bls_keys = frozenset(("aha-bls-provider", "aha-bls-provider-renewal"))
     eastern = ZoneInfo("America/New_York")
@@ -327,8 +328,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         if source.get("source_file") == "canonical_class_sessions"
         and (source.get("course_key") in regular_bls_keys
              or str(source.get("course_id")) in regular_bls_ids)
-        and str(source.get("visibility", "")).casefold() == "public"
-        and not _private(source)
+        and _identities(source)
         and not source.get("instructor_unassigned")
         and instructor_key(source.get("instructor"))
         and source.get("count_available") is True
