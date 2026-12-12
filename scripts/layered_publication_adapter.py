@@ -23,7 +23,7 @@ def active(policy):
 
 
 def _private(source):
-    return str(source.get("visibility") or "").strip().lower() in {"private", "internal"}
+    return str(source.get("visibility") or "").strip().lower() in {"private", "internal", "unlisted"}
 
 
 def _identities(source):
