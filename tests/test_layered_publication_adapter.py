@@ -253,6 +253,36 @@ class LayeredPublicationTests(unittest.TestCase):
                         self.assertFalse(any(x['source_id'] == row['source_event_id']
                                              for x in report['seated_offers']))
 
+    def test_direct_booking_denial_rejects_exact_stale_alias(self):
+        row = self.add(11, '12:00', '14:30', '209809', count=1,
+                       visibility='public', public_direct_booking=False,
+                       external_class_id='fixture-denied-alias')
+        self.sources.append(dict(row, source_file='legacy_projection',
+                                 source_event_id='fixture-denied-alias',
+                                 visibility='public', public_direct_booking=True))
+        stale = dict(session_id='fixture-denied-alias', date='2026-10-11',
+                     startTime='12:00', courseId='209809', offerType='seated_class',
+                     instructor='Brian Ennis',
+                     registrationUrl='https://fixture.test/fixture-denied-alias')
+        payload = self.payload([stale])
+        self.assertFalse(any(o['offerType'] == 'seated_class' for o in payload['offers']))
+        self.assertIn('private_occupancy_not_public_anchor', payload['rejectionReasonCounts'])
+        report = self.calculation()['reports'][0]
+        self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
+        self.assertNotIn('fixture-denied-alias', json.dumps(public_selector_availability_payload(payload)))
+
+    def test_explicit_provenance_precedes_defaulted_same_geometry_mirror(self):
+        row = self.add(11, '12:00', '14:30', '209809', count=1, visibility='private')
+        mirror = dict(row, source_event_id='fixture-missing-provenance')
+        del mirror['source_file']
+        for sources in ([mirror, row], [row, mirror]):
+            self.sources = sources
+            result = self.calculation()
+            self.assertTrue(result['projected_sources'][0]['explicit_canonical_provenance'])
+            report = result['reports'][0]
+            self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
+            self.assertFalse(any(mirror['source_event_id'] in b['source_ids'] for b in report['blocks']))
+
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
         self.sources.append(dict(source_event_id='offsite',start=self.at(11,'09:00').isoformat(),

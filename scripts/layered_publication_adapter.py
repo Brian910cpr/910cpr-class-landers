@@ -24,7 +24,8 @@ def active(policy):
 
 
 def _private(source):
-    return str(source.get("visibility") or "").strip().lower() in {"private", "internal", "unlisted"}
+    return (str(source.get("visibility") or "").strip().lower() in {"private", "internal", "unlisted"}
+            or source.get("public_direct_booking") is False)
 
 
 def _identities(source):
@@ -85,7 +86,10 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
     now = aware(now).astimezone(timezone.utc)
     metadata = {str(c["course_id"]): c for c in courses}
     projected = project_sources(occupancy, metadata)
-    projected.sort(key=lambda row: row.get("source_file") != "canonical_class_sessions")
+    projected.sort(key=lambda row: (
+        row.get("explicit_canonical_provenance") is not True,
+        row.get("source_file") != "canonical_class_sessions",
+    ))
     known_rooms = {r["resource_name"] for location in resources.get("locations", [])
                    for r in location.get("internal_resources", [])}
     reports, issues = [], []
