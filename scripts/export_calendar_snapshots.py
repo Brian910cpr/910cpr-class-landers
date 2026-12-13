@@ -44,10 +44,10 @@ def read_json(path: Path) -> tuple[Any | None, str | None]:
         return None, "missing"
     try:
         return json.loads(path.read_text(encoding="utf-8")), None
-    except json.JSONDecodeError as exc:
-        return None, f"invalid_json: {exc}"
-    except OSError as exc:
-        return None, f"read_error: {exc}"
+    except (json.JSONDecodeError, UnicodeError):
+        return None, "invalid_json"
+    except OSError:
+        return None, "read_error"
 
 
 def clean_text(value: Any) -> str:
@@ -81,17 +81,9 @@ def calendar_id_from_source(source: dict[str, Any]) -> str:
 
 
 def redacted_url(value: str | None) -> str:
-    if not value:
-        return UNKNOWN
-    text = str(value)
-    if len(text) <= 32:
-        return text
-    parsed = urllib.parse.urlparse(text)
-    if parsed.scheme and parsed.netloc:
-        safe_prefix = f"{parsed.scheme}://{parsed.netloc}"
-        suffix = text[-18:]
-        return f"{safe_prefix}/...{suffix}"
-    return f"{text[:12]}...{text[-12:]}"
+    # Never retain any part of a calendar URL (including credentials, host,
+    # short values or tokens at either end). Only presence is diagnostic.
+    return "configured" if value else UNKNOWN
 
 
 def get_dotted_value(payload: Any, dotted_key: str) -> Any:

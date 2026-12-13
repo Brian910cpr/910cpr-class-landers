@@ -11,6 +11,21 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class ExportCalendarSnapshotsTest(unittest.TestCase):
+    def test_calendar_url_diagnostics_disclose_presence_only(self):
+        for value in ("short-secret", "https://user:password@example.invalid/secret-token",
+                      "https://example.invalid/long-private-token-at-end", "opaque-secret-token"):
+            with self.subTest(value=value):
+                self.assertEqual(exporter.redacted_url(value), "configured")
+        self.assertEqual(exporter.redacted_url(None), exporter.UNKNOWN)
+
+    def test_config_read_errors_disclose_category_only(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "synthetic-secret-path.json"
+            path.write_bytes(b"\xff")
+            self.assertEqual(exporter.read_json(path), (None, "invalid_json"))
+            with patch.object(Path, "read_text", side_effect=OSError("synthetic-secret-detail")):
+                self.assertEqual(exporter.read_json(path), (None, "read_error"))
+
     def test_invalid_response_cannot_be_mistaken_for_empty_calendar(self):
         start = datetime.fromisoformat("2026-12-13T10:00:00+00:00")
         end = start + timedelta(days=7)
