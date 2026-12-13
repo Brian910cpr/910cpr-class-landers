@@ -140,16 +140,10 @@ class BoundaryTests(unittest.TestCase):
             base[:-1]+b',"number":NaN}',
             base[:-1]+b',"number":Infinity}',
             base[:-1]+b',"number":1e999}',
-            b'\\xff', b'{"fixture":', base+b'{}',
+            b'\xff', b'{"fixture":', base+b'{}',
         ):
             with self.subTest(value=value[:12]):
-                with self.assertRaisesRegex(ValueError, '^public selector boundary: invalid_wire_json
-        self.assertEqual(findings(None), ('geometry','issues','schema','sources'))
-
-
-if __name__ == '__main__':
-    unittest.main()
-):
+                with self.assertRaisesRegex(ValueError, '^public selector boundary: invalid_wire_json$'):
                     parse_public_selector(value)
 
     def test_non_object(self):
