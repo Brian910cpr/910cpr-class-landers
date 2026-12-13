@@ -24,6 +24,11 @@ jobs:
           node --version
           python tests/test_reconciliation_observer_workflow.py -v
 
+      - name: Test calendar response integrity
+        run: |
+          python -m pip install python-dateutil==2.9.0.post0
+          python -m unittest tests.test_export_calendar_snapshots tests.test_layered_calendar_coverage
+
       - name: Validate publication tree boundary
         run: |
           python -m unittest tests.test_public_tree_gate

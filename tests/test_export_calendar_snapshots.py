@@ -7,6 +7,29 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class ExportCalendarSnapshotsTest(unittest.TestCase):
+    def test_invalid_response_cannot_be_mistaken_for_empty_calendar(self):
+        start = datetime.fromisoformat("2026-12-13T10:00:00+00:00")
+        end = start + timedelta(days=7)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        for text in ("", "<html>Sign in</html>", "BEGIN:VCALENDAR\n",
+                     "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR",
+                     "BEGIN:VCALENDAR\nEND:VEVENT\nEND:VCALENDAR",
+                     "BEGIN:VCALENDAR\nEND:VCALENDAR\n<html>error</html>",
+                     "BEGIN:VCALENDAR\nBEGIN:VCALENDAR\nEND:VCALENDAR\nEND:VCALENDAR"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                exporter.parse_ics_events(text, source, start, end)
+
+    def test_valid_empty_and_case_insensitive_component_markers(self):
+        start = datetime.fromisoformat("2026-12-13T10:00:00+00:00")
+        end = start + timedelta(days=7)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        self.assertEqual(exporter.parse_ics_events(
+            "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n", source, start, end), ([], {}))
+        rows, _ = exporter.parse_ics_events(
+            "begin:vcalendar\nbegin:vevent\nUID:test\nDTSTART:20261214T120000Z\nDTEND:20261214T130000Z\nend:vevent\nend:vcalendar",
+            source, start, end)
+        self.assertEqual([r["event_id"] for r in rows], ["test"])
+
     def test_poll_after_start_keeps_inverse_block_until_exact_end(self):
         source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
         window_start = datetime.fromisoformat("2026-11-26T15:58:18+00:00")

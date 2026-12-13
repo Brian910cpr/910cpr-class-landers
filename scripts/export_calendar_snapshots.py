@@ -347,8 +347,42 @@ def expand_recurring_event(
     return expanded, skipped
 
 
+def validated_ics_lines(ics_text: str) -> list[str]:
+    """Reject incomplete or non-calendar responses before treating zero events as evidence."""
+    lines = [line for line in unfold_ics_lines(ics_text.lstrip("\ufeff")) if line.strip()]
+    stack: list[str] = []
+    closed = False
+    normalized = []
+    for line in lines:
+        upper = line.upper()
+        if upper.startswith("BEGIN:"):
+            name = upper[6:]
+            if not re.fullmatch(r"[A-Z0-9-]+", name):
+                raise ValueError("invalid calendar component")
+            if not stack:
+                if closed or name != "VCALENDAR":
+                    raise ValueError("invalid calendar envelope")
+            elif name == "VCALENDAR" or (name == "VEVENT" and stack != ["VCALENDAR"]):
+                raise ValueError("invalid nested calendar component")
+            stack.append(name)
+            normalized.append(upper)
+        elif upper.startswith("END:"):
+            if not stack or stack[-1] != upper[4:]:
+                raise ValueError("unbalanced calendar component")
+            stack.pop()
+            closed = not stack
+            normalized.append(upper)
+        else:
+            if not stack or ":" not in line:
+                raise ValueError("invalid calendar content")
+            normalized.append(line)
+    if not closed or stack:
+        raise ValueError("incomplete calendar response")
+    return normalized
+
+
 def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: datetime, window_end: datetime) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    lines = unfold_ics_lines(ics_text)
+    lines = validated_ics_lines(ics_text)
     parsed_events: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     skipped = Counter()
