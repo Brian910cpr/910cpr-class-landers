@@ -302,14 +302,20 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             if conflict == "multiple_verified_advanced_seats":
                 advanced_issues.add(original["date"])
             accepted.append(deepcopy(original))
-    # Every retained existing class is that exact course's day anchor,
-    # including when its roster count is unknown. Consolidate across separate
-    # Google availability gaps without suppressing different course formats.
-    day_anchors = {(o['date'], str(o['courseId'])) for o in accepted
-                   if o.get('offerType') == 'seated_class'}
     def instructor_key(name):
         key = str(name or '').strip().casefold()
         return 'brian ennis' if key == 'brian' else key
+    # Exact-course consolidation is based on verified operational demand,
+    # not a retained public row. Scope it to the source instructor, including
+    # restricted sessions, without changing shared-resource conflict checks.
+    day_anchors = set()
+    for source in calculation["projected_sources"]:
+        if (verified_canonical_demand(source) and source.get("course_id")
+                and source.get("start") and source.get("end")
+                and aware(source["end"]) > aware(source["start"])):
+            day_anchors.add((aware(source["start"]).date().isoformat(),
+                             instructor_key(source["instructor"]),
+                             str(source["course_id"])))
     # Public/unknown course occupancy still preserves existing anchor policy.
     # A verified private commitment has already blocked its actual interval.
     anchored_days = set()
@@ -372,7 +378,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                     (offer["date"], instructor_key(offer.get("instructor")))])
                 and not skills_edge):
             rejected.append(dict(offer, reasons=["existing_regular_bls_family_anchor"]))
-        elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
+        elif offer.get('offerType') != 'seated_class' and (offer['date'], instructor_key(offer.get('instructor')), str(offer['courseId'])) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
                 (offer['date'], instructor_key(offer.get('instructor'))) in anchored_days or
