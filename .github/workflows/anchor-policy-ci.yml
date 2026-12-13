@@ -183,6 +183,59 @@ jobs:
           from unittest.mock import patch
           import scripts.layered_publication_adapter as adapter
           import scripts.block_start_time_selector as selector
+          def failed_clauses(row):
+              provenance = row.get('explicit_canonical_provenance',
+                                   row.get('source_file') == 'canonical_class_sessions')
+              count = row.get('active_registration_count')
+              checks = {
+                  'explicit_provenance': provenance is True,
+                  'canonical_source': row.get('source_file') == 'canonical_class_sessions',
+                  'identity': bool(str(row.get('source_event_id') or '').strip()),
+                  'instructor': bool(str(row.get('instructor') or '').strip()),
+                  'assignment': not row.get('instructor_unassigned'),
+                  'normalization': not row.get('normalization_issue'),
+                  'count_evidence': ((row.get('count_available') is True and type(count) is int and count > 0)
+                                     or (row.get('count_available') is not True
+                                         and row.get('native_occupied_lower_bound') is True and count is None)),
+              }
+              return tuple(key for key, passed in checks.items() if not passed)
+
+
+          def census(rows, incumbent):
+              """Count clause failures for restricted positive/lower-bound projected rows only.
+
+              Duplicated identities are not counted twice; contradictory duplicates are
+              reported separately, not resolved. Output contains fixed labels and integers.
+              """
+              groups = {}
+              missing = Counter()
+              for row in rows:
+                  restricted = (str(row.get('visibility') or '').strip().lower() in
+                                {'private', 'internal', 'unlisted'} or row.get('public_direct_booking') is False)
+                  count = row.get('active_registration_count')
+                  positive = row.get('count_available') is True and type(count) is int and count > 0
+                  lower = (row.get('count_available') is not True and
+                           row.get('native_occupied_lower_bound') is True and count is None)
+                  if not restricted or not (positive or lower):
+                      continue
+                  failed = failed_clauses(row)
+                  if incumbent(row) != (not failed):
+                      raise ValueError('predicate drift: update diagnostic before use')
+                  identity = str(row.get('source_event_id') or '').strip()
+                  if not identity:
+                      missing['+'.join(failed)] += 1
+                      continue
+                  groups.setdefault(identity, set()).add(failed)
+              output = Counter()
+              for variants in groups.values():
+                  if len(variants) != 1:
+                      output['conflicting_duplicate_identity'] += 1
+                  else:
+                      failed = next(iter(variants))
+                      output['+'.join(failed) if failed else 'verified'] += 1
+              return {'unique_identities': len(groups), 'dispositions': dict(output),
+                      'missing_identity_rows': dict(missing)}
+
           def key(row):
               return tuple(str(row.get(k) or '') for k in (
                   'date','startTime','courseId','instructor','offerType','scheduleRole',
@@ -221,7 +274,7 @@ jobs:
                       if r.get('count_available') is True and type(n) is int:
                           return 'positive' if n > 0 else 'zero'
                       return 'lower_bound' if r.get('native_occupied_lower_bound') is True else 'unknown'
-                  census = Counter(('restricted' if restricted(r) else 'other') + '/' + state(r) for r in canonical)
+                  stage_census = Counter(('restricted' if restricted(r) else 'other') + '/' + state(r) for r in canonical)
                   private_positive = {identity(r) for r in canonical if restricted(r) and state(r) in {'positive','lower_bound'} and identity(r)}
                   blocks = set()
                   hard = set()
@@ -266,9 +319,10 @@ jobs:
                               code = str(reason).split(':', 1)[0]
                               counts[code if code in safe else 'other'] += 1
                       return dict(counts)
-                  summary = dict(family=family, aggregateStageCensus=dict(census),
+                  summary = dict(family=family, aggregateStageCensus=dict(stage_census),
                       restrictedPositiveUnique=len(private_positive),
                       restrictedPositiveDisposition=dict(dispositions),
+                      restrictedDemandPredicate=census(projected, adapter.verified_canonical_demand),
                       restrictedPositiveInHardIntervals=len(private_positive & hard),
                       restrictedPositiveInOperationalBlocks=len(private_positive & blocks),
                       evaluatedWindows=len(diag['reports']))
