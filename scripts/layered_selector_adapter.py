@@ -16,6 +16,16 @@ def aware(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
+def confirmed_empty_canonical(source):
+    """Explicit canonical zero cannot create gravity; retain the hard interval."""
+    return (source.get("explicit_canonical_provenance",
+                       source.get("source_file") == "canonical_class_sessions") is True
+            and source.get("source_file") == "canonical_class_sessions"
+            and source.get("count_available") is True
+            and type(source.get("active_registration_count")) is int
+            and source["active_registration_count"] == 0)
+
+
 def verified_canonical_demand(source):
     """Positive canonical demand is independent of public joinability.
 
@@ -152,7 +162,11 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         restricted = (str(busy.get("visibility") or "").strip().lower()
                       in {"private", "internal", "unlisted"}
                       or busy.get("public_direct_booking") is False)
-        if restricted and kind in {"paid", "seated", "planted", "commitment"}:
+        if confirmed_empty_canonical(busy) and kind in {"paid", "seated", "planted", "commitment"}:
+            # Zero is not an anchor, even if a stale source labels it paid.
+            # Do not remove the physical reservation or its transition buffers.
+            kind, cid = "commitment", ""
+        elif restricted and kind in {"paid", "seated", "planted", "commitment"}:
             # A restricted commitment can have real demand without being joinable.
             # Require explicit canonical provenance, identity and assigned instructor.
             verified = verified_canonical_demand(busy)

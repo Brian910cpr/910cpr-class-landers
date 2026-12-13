@@ -8,7 +8,7 @@ from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
-from scripts.layered_selector_adapter import aware, build_shadow, verified_canonical_demand
+from scripts.layered_selector_adapter import aware, build_shadow, verified_canonical_demand, confirmed_empty_canonical
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
 
@@ -314,7 +314,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # A verified private commitment has already blocked its actual interval.
     anchored_days = set()
     for source in calculation['projected_sources']:
-        if (not _private(source) and source.get('course_id') and source.get('start') and source.get('end') and
+        if (not _private(source) and not confirmed_empty_canonical(source) and source.get('course_id') and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
             anchored_days.add((aware(source['start']).date().isoformat(),
                                instructor_key(source.get('instructor'))))

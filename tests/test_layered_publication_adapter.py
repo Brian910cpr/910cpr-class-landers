@@ -130,7 +130,15 @@ class LayeredPublicationTests(unittest.TestCase):
             courseId='210549',courseName='existing',offerType='seated_class')
         row['active_registration_count']=0
         self.assertFalse(any(o.get('offerType')=='seated_class' for o in self.payload([seated])['offers']))
-        self.assertEqual(self.starts('329495'),before)
+        # Explicit zero retains the interval but must not force every course to its edges.
+        zero = self.payload()
+        starts = self.starts('329495')
+        self.assertIn('08:00', starts)
+        self.assertNotIn('12:00', starts)
+        self.assertTrue(before < starts)
+        report = zero['layeredDiagnostics']['reports'][0]
+        self.assertTrue(any(o['id'] == row['source_event_id'] for o in report['normalized_occupancy']))
+        self.assertFalse(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
         row['count_available']=False
         self.assertTrue(any(o.get('offerType')=='seated_class' for o in self.payload([seated])['offers']))
         self.assertIsNone(self.calculation()['projected_sources'][0]['active_registration_count'])
@@ -408,6 +416,25 @@ class LayeredPublicationTests(unittest.TestCase):
                                     row['source_event_id'] in o['sourceSessionIds']
                                     for o in renewals))
                 self.assertFalse(any(o['courseId'] == '209806' for o in offers))
+                if visibility != 'public':
+                    self.assertNotIn(row['source_event_id'],
+                                     json.dumps(public_selector_availability_payload(payload)))
+
+    def test_initial_bookend_before_verified_renewal(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        for visibility in ('public', 'private', 'unlisted'):
+            with self.subTest(visibility=visibility):
+                self.sources = []
+                row = self.add(11, '12:00', '14:30', '359474', count=1,
+                               visibility=visibility)
+                payload = self.payload()
+                initial = [o for o in payload['offers']
+                           if o['date'] == '2026-10-11' and o['courseId'] == '209806']
+                self.assertIn('09:30', {o['startTime'] for o in initial})
+                self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
+                                    row['source_event_id'] in o['sourceSessionIds']
+                                    for o in initial))
                 if visibility != 'public':
                     self.assertNotIn(row['source_event_id'],
                                      json.dumps(public_selector_availability_payload(payload)))
