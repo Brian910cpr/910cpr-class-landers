@@ -422,9 +422,17 @@ PUBLIC_REJECTION_DIAGNOSTIC_FIELDS = frozenset({
 
 
 def public_rejection_diagnostics(rows):
-    return [{key: value for key, value in row.items()
-             if key in PUBLIC_REJECTION_DIAGNOSTIC_FIELDS}
-            for row in rows if isinstance(row, dict)]
+    diagnostics = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if "private_occupancy_not_public_anchor" in row.get("reasons", []):
+            # Explicitly nonpublic seated records must not disclose their geometry.
+            diagnostics.append({"reasons": ["private_occupancy_not_public_anchor"]})
+        else:
+            diagnostics.append({key: value for key, value in row.items()
+                                if key in PUBLIC_REJECTION_DIAGNOSTIC_FIELDS})
+    return diagnostics
 
 
 def finalize(payload, now=None):

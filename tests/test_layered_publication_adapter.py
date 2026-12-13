@@ -242,6 +242,9 @@ class LayeredPublicationTests(unittest.TestCase):
         public = public_selector_availability_payload(self.payload([stale_seated]))
         self.assertNotIn(self.sources[0]['source_event_id'], json.dumps(public))
         self.assertNotIn('exact-private-alias', json.dumps(public))
+        rejected = [r for r in self.payload([stale_seated])['rejectedCourseStartTimes']
+                    if 'private_occupancy_not_public_anchor' in r.get('reasons', [])]
+        self.assertEqual(rejected, [{'reasons': ['private_occupancy_not_public_anchor']}])
 
     def test_restricted_key_only_anchor_keeps_gravity_across_split_windows(self):
         self.windows=[]; self.coverage=[]
@@ -301,6 +304,9 @@ class LayeredPublicationTests(unittest.TestCase):
         payload = self.payload([stale])
         self.assertFalse(any(o['offerType'] == 'seated_class' for o in payload['offers']))
         self.assertIn('private_occupancy_not_public_anchor', payload['rejectionReasonCounts'])
+        rejected = [r for r in payload['rejectedCourseStartTimes']
+                    if 'private_occupancy_not_public_anchor' in r.get('reasons', [])]
+        self.assertEqual(rejected, [{'reasons': ['private_occupancy_not_public_anchor']}])
         report = self.calculation()['reports'][0]
         self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
         self.assertNotIn('fixture-denied-alias', json.dumps(public_selector_availability_payload(payload)))
