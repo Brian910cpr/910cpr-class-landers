@@ -283,5 +283,7 @@ jobs:
             exit 1
           }
 
+          python -m scripts.public_tree_gate $publishCommit
+          if ($LASTEXITCODE -ne 0) { throw 'Publication tree validation failed.' }
           git push origin HEAD:main
           if ($LASTEXITCODE -ne 0) { throw "git push failed with exit code $LASTEXITCODE" }

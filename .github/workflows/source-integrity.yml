@@ -23,3 +23,8 @@ jobs:
         run: |
           node --version
           python tests/test_reconciliation_observer_workflow.py -v
+
+      - name: Validate publication tree boundary
+        run: |
+          python -m unittest tests.test_public_tree_gate
+          python -m scripts.public_tree_gate HEAD

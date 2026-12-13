@@ -45,4 +45,5 @@ jobs:
             exit 0
           fi
           git commit -m "Retire expired public class pages"
+          python -m scripts.public_tree_gate HEAD
           git push origin HEAD:main

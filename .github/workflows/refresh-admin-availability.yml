@@ -237,13 +237,8 @@ jobs:
           subprocess.run(['git', 'add', '--', *paths], check=True)
           PY
           git add \
-            data/runtime/calendar_snapshots \
             data/audit/enrollware_ical_import_summary.json \
             data/audit/enrollware_ical_import_report.md \
-            data/audit/calendar_snapshot_export_summary.json \
-            data/audit/calendar_snapshot_export_report.md \
-            data/audit/live_availability_snapshot_preview.json \
-            data/audit/live_availability_snapshot_report.md \
             docs/data/schedule_future.json \
             docs/data/admin_schedule.json \
             docs/data/landerware.ics \
@@ -302,6 +297,7 @@ jobs:
             echo "Remote main changed in a conflicting way. Refusing to overwrite newer schedule data."
             exit 1
           fi
+          python -m scripts.public_tree_gate HEAD
           git push origin HEAD:main
 
   v2-release-probe:
