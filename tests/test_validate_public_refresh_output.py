@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import unittest
 import copy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import urlencode
 from scripts import validate_public_refresh_output as validator
@@ -25,6 +28,32 @@ class ValidatePublicRefreshOutputTests(unittest.TestCase):
             validUntil=lease,dates=[dict(date=course['date'],startTimes=[dict(startTime='10:00',courses=[course])])],
             counts=dict(publicSelectableDateCount=1,publicSelectableStartTimeCount=1,publicSelectableOfferCount=1))
 
+
+    def test_all_family_wire_boundary_in_publication_loader(self):
+        from scripts.public_selector_boundary import BoundaryTests
+        valid = BoundaryTests().base()
+        with TemporaryDirectory() as directory, patch.object(validator, 'SELECTOR_DIR', Path(directory)):
+            for key in validator.PUBLIC_BOUNDARY_SELECTORS:
+                (Path(directory) / f'{key}.json').write_text(json.dumps(valid), encoding='utf-8')
+            self.assertEqual(set(validator.load_public_selectors()), set(validator.PUBLIC_BOUNDARY_SELECTORS))
+            for key in validator.PUBLIC_BOUNDARY_SELECTORS:
+                path = Path(directory) / f'{key}.json'
+                with self.subTest(family=key):
+                    invalid = dict(valid, dates=[{'nested': [{'sourceSessionIds': ['fixture']}]}])
+                    path.write_text(json.dumps(invalid), encoding='utf-8')
+                    with self.assertRaisesRegex(ValueError, 'internal_field'):
+                        validator.load_public_selectors()
+                    path.write_text('{"dates":[], '+json.dumps(valid)[1:], encoding='utf-8')
+                    with self.assertRaisesRegex(ValueError, 'invalid_wire_json'):
+                        validator.load_public_selectors()
+                    path.unlink()
+                    with self.assertRaises(FileNotFoundError):
+                        validator.load_public_selectors()
+                    path.write_text(json.dumps(valid), encoding='utf-8')
+
+    def test_semantic_validation_accepts_already_checked_object_without_reread(self):
+        with patch.object(validator, 'load_json', side_effect=AssertionError('unexpected reread')):
+            self.assertEqual(validator.validate_selector('heartsaver', set(), payload=self.native_payload())['offers'], 1)
 
     def test_request_only_seated_class_requires_exact_current_match(self):
         from tests.test_native_seated_requests import monday, project

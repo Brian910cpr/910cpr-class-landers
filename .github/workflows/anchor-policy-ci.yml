@@ -149,7 +149,7 @@ jobs:
           from pathlib import Path
           from scripts.block_start_time_selector import load_block_schedule_page_configs
           from scripts.build_bls_block_schedule_pilot import run_page
-          from scripts.public_selector_boundary import require_public_boundary
+          from scripts.public_selector_boundary import parse_public_selector
           from scripts.validate_public_refresh_output import (
               REQUIRED_SELECTORS, explicit_advanced_orphans, request_publication_proofs,
               session_rows, validate_selector,
@@ -164,12 +164,11 @@ jobs:
               print('Explicit unmatched advanced source rows:', len(orphans))
               for key in sorted(load_block_schedule_page_configs()):
                   run_page(key)
-                  feed = json.loads(Path(f'docs/data/block-selector-availability/{key}.json').read_text())
-                  require_public_boundary(feed)
+                  feed = parse_public_selector(Path(f'docs/data/block-selector-availability/{key}.json').read_bytes())
                   print(f'{key}: final-byte boundary passed')
                   offers = [c for day in feed['dates'] for slot in day['startTimes'] for c in slot['courses']]
                   if key in REQUIRED_SELECTORS:
-                      validate_selector(key, ids, requests, orphans)
+                      validate_selector(key, ids, requests, orphans, payload=feed)
                   print(json.dumps(dict(family=key, offers=len(offers),
                       seated=sum(c.get('offerType') == 'seated_class' for c in offers),
                       calculated=sum(c.get('offerType') != 'seated_class' for c in offers),

@@ -1,4 +1,6 @@
 """Final-byte selector validation; no publication side effects."""
+import json
+import math
 import re
 import unittest
 
@@ -61,6 +63,35 @@ def require_public_boundary(payload):
         raise ValueError('public selector boundary: ' + ','.join(problems))
 
 
+def parse_public_selector(raw: bytes):
+    """Strict UTF-8 and JSON, then structural privacy on the same parsed value."""
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('duplicate_key')
+            result[key] = value
+        return result
+
+    def finite_float(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError('nonfinite_number')
+        return value
+
+    def reject_constant(token):
+        raise ValueError('nonfinite_number')
+
+    try:
+        payload = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_keys,
+                             parse_float=finite_float, parse_constant=reject_constant)
+    except (ValueError, RecursionError, OverflowError):
+        # JSON decoder exceptions may include source values; never echo them.
+        raise ValueError('public selector boundary: invalid_wire_json') from None
+    require_public_boundary(payload)
+    return payload
+
+
 class BoundaryTests(unittest.TestCase):
     def base(self):
         return {'schemaVersion':'selector-resolved-availability.v1', 'layeredLandscape':{'schemaVersion':'public-layered-landscape.v1','occupiedBlocks':[], 'sources':[{'role':'anchor','start':'2030-01-01T11:30','end':'2030-01-01T13:30','courseId':'fixture','resource':None,'countAvailable':True,'registeredCount':1}]},'reconciliationIssues':[], 'dates':[]}
@@ -99,6 +130,27 @@ class BoundaryTests(unittest.TestCase):
         p = self.base(); p['dates'] = [{'studentName':'fixture-sensitive-value'}]
         with self.assertRaisesRegex(ValueError, '^public selector boundary: internal_field$'):
             require_public_boundary(p)
+
+    def test_strict_wire(self):
+        base = json.dumps(self.base()).encode('utf-8')
+        self.assertEqual(parse_public_selector(base), self.base())
+        for value in (
+            b'{"dates":[{"studentName":"fixture"}],'+base[1:],
+            b'{"da\\u0074es":[{"studentName":"fixture"}],'+base[1:],
+            base[:-1]+b',"number":NaN}',
+            base[:-1]+b',"number":Infinity}',
+            base[:-1]+b',"number":1e999}',
+            b'\\xff', b'{"fixture":', base+b'{}',
+        ):
+            with self.subTest(value=value[:12]):
+                with self.assertRaisesRegex(ValueError, '^public selector boundary: invalid_wire_json
+        self.assertEqual(findings(None), ('geometry','issues','schema','sources'))
+
+
+if __name__ == '__main__':
+    unittest.main()
+):
+                    parse_public_selector(value)
 
     def test_non_object(self):
         self.assertEqual(findings(None), ('geometry','issues','schema','sources'))
