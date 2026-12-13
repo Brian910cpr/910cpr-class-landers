@@ -73,6 +73,27 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
                 self.assertEqual(snapshot["event_count"], 0)
                 self.assertEqual(snapshot["events"], [])
 
+    def test_cli_rejects_missing_or_empty_source_config_without_reusing_snapshot(self):
+        for raw in (None, "{", "{}", '{"calendar_sources": []}'):
+            with self.subTest(raw=raw), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                config = root / "sources.json"
+                if raw is not None:
+                    config.write_text(raw, encoding="utf-8")
+                snapshots = root / "snapshots"
+                snapshots.mkdir()
+                stale = snapshots / "old.json"
+                stale.write_text('{"export_status":"ok"}', encoding="utf-8")
+                audit = root / "audit"
+                with patch.multiple(exporter, CALENDAR_SOURCES_PATH=config,
+                                    PEOPLE_CATALOG_PATH=root / "people.json",
+                                    PRIVATE_CALENDAR_SECRETS_PATH=root / "secrets.json",
+                                    RUNTIME_SNAPSHOT_DIR=snapshots, AUDIT_DIR=audit,
+                                    SUMMARY_PATH=audit / "summary.json", REPORT_PATH=audit / "report.md"):
+                    self.assertEqual(exporter.main(), 1)
+                self.assertEqual(json.loads((audit / "summary.json").read_text())["calendar_sources_found"], 0)
+                self.assertEqual(stale.read_text(), '{"export_status":"ok"}')
+
     def test_poll_after_start_keeps_inverse_block_until_exact_end(self):
         source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
         window_start = datetime.fromisoformat("2026-11-26T15:58:18+00:00")

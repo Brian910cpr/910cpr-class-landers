@@ -683,6 +683,11 @@ def main() -> int:
     print(f"- {REPORT_PATH}")
     for item in summary["sources"]:
         print(f"- {item['snapshot_path']}")
+    # No configured source is not evidence of an empty calendar. Stop the CLI
+    # pipeline instead of consuming stale snapshots from a previous run.
+    if not summary["calendar_sources_found"]:
+        print("Calendar source configuration unavailable; refusing availability rebuild.")
+        return 1
     return 0
 
 
