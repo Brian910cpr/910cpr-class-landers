@@ -21,7 +21,8 @@ jobs:
   observe:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Allow the bounded deployment wait and independent read-only host probe.
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +37,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/wait_for_pages_publication.py
       - name: Check all public families and BLS/Heartsaver continuity
+        # An unsuccessful correlation must remain a failed workflow, but it
+        # must not suppress evidence of what the customer actually sees.
+        if: ${{ !cancelled() }}
         run: python scripts/audit_family_publication_coverage.py --live --continuity --output public-booking-observation.json
       - name: Preserve timestamped public evidence
         if: always()
