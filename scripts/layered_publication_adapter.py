@@ -316,12 +316,18 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             day_anchors.add((aware(source["start"]).date().isoformat(),
                              instructor_key(source["instructor"]),
                              str(source["course_id"])))
-    # Public/unknown course occupancy still preserves existing anchor policy.
-    # A verified private commitment has already blocked its actual interval.
+    # Verified demand creates instructor-specific gravity even when the
+    # session is restricted or has no legacy course ID. A split availability
+    # window cannot reset a real Anchor. Keep the existing conservative
+    # public-unknown gate pending its separate source/coverage validation.
     anchored_days = set()
     for source in calculation['projected_sources']:
-        if (not _private(source) and not confirmed_empty_canonical(source) and source.get('course_id') and source.get('start') and source.get('end') and
-                not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
+        verified = verified_canonical_demand(source)
+        legacy_guard = (not _private(source) and not confirmed_empty_canonical(source)
+                        and source.get('course_id'))
+        if ((verified or legacy_guard) and source.get('start') and source.get('end')
+                and not source.get('normalization_issue')
+                and aware(source['end']) > aware(source['start'])):
             anchored_days.add((aware(source['start']).date().isoformat(),
                                instructor_key(source.get('instructor'))))
     for offer in accepted:

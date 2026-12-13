@@ -243,6 +243,32 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn(self.sources[0]['source_event_id'], json.dumps(public))
         self.assertNotIn('exact-private-alias', json.dumps(public))
 
+    def test_restricted_key_only_anchor_keeps_gravity_across_split_windows(self):
+        self.windows=[]; self.coverage=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.window(11, '20:00', '00:00')
+        self.window(11, '20:00', '00:00', name='Michelle')
+        self.window(12)
+        for visibility in ('private', 'unlisted'):
+            for count in (1, 0, None):
+                with self.subTest(visibility=visibility, count=count):
+                    self.sources=[]
+                    row=self.add(11, '12:00', '14:30', '', count=count,
+                                 visibility=visibility, course_key='fixture-key-only')
+                    payload=self.payload()
+                    day=[o for o in payload['offers'] if o['date']=='2026-10-11']
+                    late=[o for o in day if o['startTime'] >= '20:00'
+                          and o['scheduleRole']=='open_day']
+                    self.assertEqual(any(o['instructor']=='Brian Ennis' for o in late),
+                                     count != 1)
+                    self.assertTrue(any(o['instructor']=='Michelle' for o in late))
+                    self.assertTrue(any(o['date']=='2026-10-12' for o in payload['offers']))
+                    self.assertTrue(any(x['id']==row['source_event_id']
+                                        for x in payload['layeredDiagnostics']['reports'][0]['normalized_occupancy']))
+                    self.assertFalse(any(o['offerType']=='seated_class' for o in day))
+                    self.assertNotIn(row['source_event_id'],
+                                     json.dumps(public_selector_availability_payload(payload)))
+
     def test_restricted_gravity_requires_explicit_positive_canonical_demand(self):
         for visibility in ('private', 'internal', 'unlisted'):
             for count, provenance, expected in ((1, True, True), (0, True, False),
