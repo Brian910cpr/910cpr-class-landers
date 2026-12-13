@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 from scripts.canonical_scheduling_demand import load_publication_demand, resolve_canonical_demand
+from scripts.public_selector_boundary import require_public_boundary
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ CURRENT_SESSIONS_PATH = ROOT / "data" / "sessions_current.json"
 ADMIN_SCHEDULE_PATH = ROOT / "docs" / "data" / "admin_schedule.json"
 SELECTOR_DIR = ROOT / "docs" / "data" / "block-selector-availability"
 REQUIRED_SELECTORS = ("bls", "heartsaver", "acls", "pals")
+PUBLIC_BOUNDARY_SELECTORS = REQUIRED_SELECTORS + ("arc", "hsi", "uscg_first_aid_cpr_aed", "family_cpr")
 
 
 def load_json(path: Path) -> Any:
@@ -330,6 +332,10 @@ def main() -> int:
 
     seated_requests = request_publication_proofs(ROOT, rows, demand)
     advanced_orphans = explicit_advanced_orphans(rows)
+    # Inspect the serialized output of every configured public family before publication.
+    # Keep the existing four full semantic validators and their individual fixtures intact.
+    for page_key in PUBLIC_BOUNDARY_SELECTORS:
+        require_public_boundary(load_json(SELECTOR_DIR / f"{page_key}.json"))
     results = {page_key: validate_selector(page_key, public_session_ids, seated_requests, advanced_orphans)
                for page_key in REQUIRED_SELECTORS}
     print(f"Validated public sessions: {len(public_session_ids)}")
