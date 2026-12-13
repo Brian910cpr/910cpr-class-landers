@@ -216,6 +216,25 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o['date']=='2026-10-12' for o in payload['offers']))
         self.assertIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
 
+    def test_verified_source_assignment_prevents_retained_seat_wildcard(self):
+        self.windows=[]; self.coverage=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.window(11, '20:00', '00:00')
+        self.window(11, '20:00', '00:00', name='Michelle')
+        row=self.add(11, '12:00', '14:30', '209809', count=1)
+        seated=dict(session_id=row['source_event_id'], date='2026-10-11',
+                    startTime='12:00', courseId='209809', offerType='seated_class')
+        for projected_instructor in (None, 'Michelle', 'Brian Ennis'):
+            with self.subTest(projected_instructor=projected_instructor):
+                payload=self.payload([dict(seated, instructor=projected_instructor)])
+                late=[o for o in payload['offers'] if o['date']=='2026-10-11'
+                      and o['startTime'] >= '20:00' and o['scheduleRole']=='open_day']
+                self.assertFalse(any(o['instructor']=='Brian Ennis' for o in late))
+                self.assertTrue(any(o['instructor']=='Michelle' for o in late))
+                self.assertTrue(any(o['offerType']=='seated_class' for o in payload['offers']))
+                self.assertTrue(any(row['source_event_id'] in b['source_ids']
+                                    for b in payload['layeredDiagnostics']['reports'][0]['blocks']))
+
     def test_private_occupied_interval_creates_nonjoinable_operational_anchor(self):
         self.windows=[]; self.coverage=[]
         self.window(11, '08:00', '18:00', next_day=False)

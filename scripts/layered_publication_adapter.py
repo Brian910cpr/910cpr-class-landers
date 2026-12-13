@@ -332,6 +332,14 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                                instructor_key(source.get('instructor'))))
     for offer in accepted:
         if offer.get('offerType') == 'seated_class':
+            identity = str(offer.get("session_id") or offer.get("sourceSessionId")
+                           or offer.get("sourceAvailabilityBlock", {}).get("sessionId"))
+            source = counts.get(identity)
+            # Verified canonical assignment takes precedence over a stale or
+            # omitted instructor on a retained public projection. Its day
+            # gravity is already recorded above; never introduce a wildcard.
+            if source and verified_canonical_demand(source):
+                continue
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
     # A verified regular BLS seat anchors its exact course. A distinct regular
     # course can attach to its proven edge; detached offers remain suppressed.
