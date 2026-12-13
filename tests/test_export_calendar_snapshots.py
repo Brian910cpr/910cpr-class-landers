@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import unittest
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from scripts import export_calendar_snapshots as exporter
 
@@ -29,6 +33,45 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
             "begin:vcalendar\nbegin:vevent\nUID:test\nDTSTART:20261214T120000Z\nDTEND:20261214T130000Z\nend:vevent\nend:vcalendar",
             source, start, end)
         self.assertEqual([r["event_id"] for r in rows], ["test"])
+
+    def test_export_distinguishes_failed_and_empty_sources(self):
+        # Exercise the real export boundary, not only the parser. A valid empty
+        # source and a failed source both have zero rows, but differ in trust.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "sources.json"
+            config.write_text(json.dumps({"calendar_sources": [
+                {"calendar_source_key": "fixture_failed", "mode": "inverse_blocking",
+                 "calendar_id": "failed@example.invalid"},
+                {"calendar_source_key": "fixture_empty", "mode": "inverse_blocking",
+                 "calendar_id": "empty@example.invalid"},
+            ]}), encoding="utf-8")
+            audit = root / "audit"
+            snapshots = root / "snapshots"
+            summary_path = audit / "summary.json"
+            report_path = audit / "report.md"
+
+            def fetch(url):
+                if "failed" in url:
+                    return "<html>synthetic error</html>"
+                return "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n"
+
+            with patch.multiple(exporter, CALENDAR_SOURCES_PATH=config,
+                                PEOPLE_CATALOG_PATH=root / "people.json",
+                                PRIVATE_CALENDAR_SECRETS_PATH=root / "secrets.json",
+                                RUNTIME_SNAPSHOT_DIR=snapshots, AUDIT_DIR=audit,
+                                SUMMARY_PATH=summary_path, REPORT_PATH=report_path):
+                summary = exporter.export_calendar_snapshots(fetcher=fetch)
+            by_id = {row["calendar_source_id"]: row for row in summary["sources"]}
+            self.assertEqual(by_id["fixture_failed"]["export_status"], "failed")
+            self.assertEqual(by_id["fixture_empty"]["export_status"], "ok")
+            self.assertEqual(summary["total_events_exported"], 0)
+            self.assertEqual(json.loads(summary_path.read_text(encoding="utf-8")), summary)
+            for name, status in (("fixture_failed", "failed"), ("fixture_empty", "ok")):
+                snapshot = json.loads((snapshots / (name + ".json")).read_text(encoding="utf-8"))
+                self.assertEqual(snapshot["export_status"], status)
+                self.assertEqual(snapshot["event_count"], 0)
+                self.assertEqual(snapshot["events"], [])
 
     def test_poll_after_start_keeps_inverse_block_until_exact_end(self):
         source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
