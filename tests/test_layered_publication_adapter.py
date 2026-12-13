@@ -399,6 +399,40 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertEqual(any(row['offerType'] == 'seated_class'
                     for row in result['offers']), not restricted and override.get('active_registration_count') != 0)
 
+    def test_exact_course_consolidation_is_verified_and_instructor_scoped(self):
+        source = dict(course_id='209809', source_file='canonical_class_sessions',
+            start=self.at(11, '09:00'), end=self.at(11, '11:30'),
+            instructor='Brian Ennis', count_available=True,
+            active_registration_count=1, source_event_id='fixture-confirmed')
+        seated = dict(session_id='fixture-confirmed', date='2026-10-11',
+            startTime='09:00', courseId='209809', courseName='Existing',
+            offerType='seated_class', instructor='Brian Ennis')
+        candidates = [dict(course='209809', start=self.at(11, '14:00'),
+            end=self.at(11, '16:30'), instruction_end=self.at(11, '16:00'),
+            duration_minutes=150, instructor=name, location='Shipyard',
+            mode='barnacle', source_ids=[], edge_ids=[])
+            for name in ('Brian Ennis', 'Michelle')]
+        for overrides, expected, retained_seat in (
+            ({}, {'Michelle'}, True),
+            ({'visibility': 'private'}, {'Michelle'}, False),
+            ({'visibility': 'unlisted'}, {'Michelle'}, False),
+            ({'count_available': False, 'active_registration_count': None},
+             {'Brian Ennis', 'Michelle'}, True),
+        ):
+            with self.subTest(overrides=overrides):
+                calculation = dict(reports=[dict(accepted=candidates, rejected=[],
+                    availability_window='one', valid_until=self.now+timedelta(days=2))],
+                    projected_sources=[dict(source, **overrides)], issues=[], counts={})
+                result = publish(calculation, self.page, self.courses,
+                    [dict(source_availability_window='one', location_name='Shipyard')],
+                    self.now, lambda *args: ('fixture-day', 'fixture-room',
+                        'https://example.test/request', None), lambda *args: [],
+                    seated_offers=[seated])
+                self.assertEqual({o['instructor'] for o in result['offers']
+                    if o['offerType']=='dynamic_appointment'}, expected)
+                self.assertEqual(any(o['offerType']=='seated_class'
+                    for o in result['offers']), retained_seat)
+
     def test_distinct_regular_bls_bookend_requires_real_attached_edge(self):
         self.courses.append(dict(self.courses[-1], course_id='209806',
                                  clean_course_name='BLS Initial'))
