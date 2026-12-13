@@ -197,7 +197,7 @@ def safe_http_error(exc: urllib.error.HTTPError) -> str:
                 message = known
                 break
         kind = "json" if isinstance(body, dict) else "html" if "<html" in raw.lower() else "other"
-        if isinstance(body, dict) and body.get("code") in {
+        if isinstance(body, dict) and isinstance(body.get("code"), str) and body["code"] in {
             "origin_rejected", "authentication_failed", "service_unavailable", "storage_unavailable"
         }:
             message += f" [code: {body['code']}]"
@@ -247,9 +247,21 @@ def run(*, now: datetime | None = None) -> int:
         print(f"Fetched {len(payload['sessions'])} canonical demand sessions -> {OUTPUT}")
         print(f"Canonical demand stable hash: {status['stable_hash']}")
         return 0
-    except (RuntimeError, ValueError, OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
-        # Never serialize an HTTP exception's URL, headers or arbitrary body.
-        status["error"] = safe_http_error(exc) if isinstance(exc, urllib.error.HTTPError) else f"{exc.__class__.__name__}: {exc}"
+    except (RuntimeError, ValueError, OSError, TypeError, KeyError) as exc:
+        # Exception messages can include response data, local paths or transport details.
+        # Only fixed categories and the allowlisted HTTP diagnostic may leave the runner.
+        if isinstance(exc, urllib.error.HTTPError):
+            status["error"] = safe_http_error(exc)
+        elif not key:
+            status["error"] = "HOT_SYNC_ADMIN_KEY is not configured"
+        elif isinstance(exc, urllib.error.URLError):
+            status["error"] = "Canonical demand transport failed (detail withheld)"
+        elif isinstance(exc, (ValueError, TypeError, KeyError)):
+            status["error"] = "Canonical demand validation failed (detail withheld)"
+        elif isinstance(exc, OSError):
+            status["error"] = "Canonical demand I/O failed (detail withheld)"
+        else:
+            status["error"] = "Canonical demand fetch failed (detail withheld)"
         _atomic_write_json(STATUS_OUTPUT, status)
         print(f"ERROR: canonical scheduling demand unavailable: {status['error']}")
         print("Refusing to rebuild anchors without a fresh validated canonical demand snapshot.")
