@@ -213,7 +213,8 @@ jobs:
                   def identity(row):
                       return str(row.get('source_event_id') or '')
                   def restricted(row):
-                      return str(row.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                      return (str(row.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                              or row.get('public_direct_booking') is False)
                   canonical = [r for r in projected if r.get('source_file') == 'canonical_class_sessions']
                   def state(r):
                       n = r.get('active_registration_count')
@@ -227,6 +228,27 @@ jobs:
                   for report in diag['reports']:
                       hard.update(str(r.get('id') or '') for r in report.get('normalized_occupancy', []))
                       blocks.update(str(i) for b in report.get('blocks', []) for i in b.get('source_ids', []))
+                  # Aggregate the exact disposition of restricted positive sources.
+                  # Never print identifiers, geometry, course IDs, or free-form data.
+                  normalized = {}
+                  for report in diag['reports']:
+                      for row in report.get('normalized_occupancy', []):
+                          normalized.setdefault(str(row.get('id') or ''), row)
+                  dispositions = Counter()
+                  known_kinds = {'paid','seated','planted','commitment','hold','uncertain'}
+                  for source in canonical:
+                      ident = identity(source)
+                      if ident not in private_positive:
+                          continue
+                      norm = normalized.get(ident, {})
+                      raw_kind = source.get('kind')
+                      norm_kind = norm.get('kind')
+                      stage = 'block' if ident in blocks else ('hard_only' if ident in hard else 'missing_hard')
+                      verified = 'verified' if adapter.verified_canonical_demand(source) else 'not_verified'
+                      mapped = 'mapped' if norm.get('course') else 'unmapped'
+                      raw_kind = raw_kind if raw_kind in known_kinds else 'other'
+                      norm_kind = norm_kind if norm_kind in known_kinds else 'other'
+                      dispositions['/'.join((stage, verified, raw_kind, norm_kind, mapped))] += 1
                   safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
                       'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
                       'full_course_already_paid_seated','full_family_already_paid_seated',
@@ -246,6 +268,7 @@ jobs:
                       return dict(counts)
                   summary = dict(family=family, aggregateStageCensus=dict(census),
                       restrictedPositiveUnique=len(private_positive),
+                      restrictedPositiveDisposition=dict(dispositions),
                       restrictedPositiveInHardIntervals=len(private_positive & hard),
                       restrictedPositiveInOperationalBlocks=len(private_positive & blocks),
                       evaluatedWindows=len(diag['reports']))
