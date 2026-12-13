@@ -85,6 +85,31 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
             self.assertEqual(result["error"], "HTTP 400: Invalid date range")
             self.assertTrue(result["snapshot_preserved"])
 
+    def test_non_http_failures_preserve_snapshot_without_untrusted_details(self):
+        from contextlib import redirect_stdout
+        sentinel = "SYNTHETIC_PRIVATE_SENTINEL"
+        bad_schema = dict(payload(), schema_version=sentinel)
+        bad_date = dict(payload(), generated_at=sentinel)
+        bad_key = payload(**{sentinel: {"email": "fixture"}})
+        for response in (bad_schema, bad_date, bad_key):
+            with self.subTest(response_type=list(response)):
+                with tempfile.TemporaryDirectory() as directory:
+                    output, status = Path(directory) / "demand.json", Path(directory) / "status.json"
+                    output.write_text('{"last":"good"}\n', encoding="utf-8")
+                    stdout = io.StringIO()
+                    with patch.object(subject, "OUTPUT", output), patch.object(subject, "STATUS_OUTPUT", status), patch.object(subject, "fetch", return_value=response), patch.dict(subject.os.environ, {"HOT_SYNC_ADMIN_KEY": "fixture"}, clear=True), redirect_stdout(stdout):
+                        self.assertEqual(subject.run(now=NOW), 1)
+                    self.assertEqual(output.read_text(), '{"last":"good"}\n')
+                    self.assertNotIn(sentinel, stdout.getvalue())
+                    self.assertNotIn(sentinel, status.read_text())
+                    result = json.loads(status.read_text())
+                    self.assertFalse(result["success"])
+                    self.assertTrue(result["snapshot_preserved"])
+
+    def test_http_error_with_non_string_code_is_safe(self):
+        error = urllib.error.HTTPError("https://fixture", 400, "fixture", {}, io.BytesIO(b'{"code":{"private":"fixture"}}'))
+        self.assertIn("withheld", subject.safe_http_error(error))
+
     def test_validate_accepts_fresh_pii_free_contract(self):
         self.assertEqual(subject.validate_payload(payload(), now=NOW)["sessions"][0]["active_registration_count"], 2)
 
