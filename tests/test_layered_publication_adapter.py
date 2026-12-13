@@ -457,21 +457,27 @@ class LayeredPublicationTests(unittest.TestCase):
     def test_initial_bookend_before_verified_renewal(self):
         self.courses.append(dict(self.courses[-1], course_id='209806',
                                  clean_course_name='BLS Initial'))
-        for visibility in ('public', 'private', 'unlisted'):
-            with self.subTest(visibility=visibility):
-                self.sources = []
-                row = self.add(11, '12:00', '14:30', '359474', count=1,
-                               visibility=visibility)
-                payload = self.payload()
-                initial = [o for o in payload['offers']
-                           if o['date'] == '2026-10-11' and o['courseId'] == '209806']
-                self.assertIn('09:30', {o['startTime'] for o in initial})
-                self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
-                                    row['source_event_id'] in o['sourceSessionIds']
-                                    for o in initial))
-                if visibility != 'public':
-                    self.assertNotIn(row['source_event_id'],
-                                     json.dumps(public_selector_availability_payload(payload)))
+        for anchor_start, anchor_end, expected_start in (
+                ('12:00', '14:30', '09:30'),
+                ('14:00', '16:30', '11:30')):
+            for visibility in ('public', 'private', 'unlisted'):
+                with self.subTest(visibility=visibility, anchor_start=anchor_start):
+                    self.sources = []
+                    row = self.add(11, anchor_start, anchor_end, '359474',
+                                   count=1, visibility=visibility)
+                    payload = self.payload()
+                    initial = [o for o in payload['offers']
+                               if o['date'] == '2026-10-11' and o['courseId'] == '209806']
+                    self.assertIn(expected_start, {o['startTime'] for o in initial})
+                    self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
+                                        row['source_event_id'] in o['sourceSessionIds']
+                                        for o in initial))
+                    before = next(o for o in initial if o['startTime'] == expected_start)
+                    self.assertLessEqual(aware(before['occupiedUntil']),
+                                         self.at(11, anchor_start))
+                    if visibility != 'public':
+                        self.assertNotIn(row['source_event_id'],
+                                         json.dumps(public_selector_availability_payload(payload)))
 
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
