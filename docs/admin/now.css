@@ -21,7 +21,7 @@
 .now-lane{left:0}.now-carry{left:125px;background:var(--raised);border-right:1px solid var(--line)}
 .now-carry details,.now-tracks details{border:0}.now-carry summary,.now-tracks summary{font-size:11px;padding:1px;color:var(--amber)}
 .now-tracks{min-width:0}.now-unknown{display:inline-block;font-size:11px;color:var(--muted);padding:4px 6px}
-.now-bar{position:absolute;display:block;top:2px;height:20px;padding:2px 4px;border-radius:2px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:16px}
+.now-bar{position:absolute;display:block;top:2px;height:20px;padding:2px 7px;border-radius:999px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:16px}
 .now-queued{padding:3px 4px;border-left:2px solid var(--line);margin:3px 0;font-size:11px;overflow-wrap:anywhere}
 .now-queued small{font-size:11px}
 @media(max-width:560px){.dashboard{padding:6px}.metric{min-height:68px}.metric strong{font-size:24px}}
