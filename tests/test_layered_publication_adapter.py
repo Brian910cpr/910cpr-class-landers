@@ -772,5 +772,39 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(self.payload()['offers'])
 
 
+class AdvancedInstructorIdentityTests(unittest.TestCase):
+    def test_existing_exact_alias_applies_to_advanced_overlap(self):
+        from scripts.layered_publication_adapter import _advanced_session_conflict
+        offer = dict(courseFamily='ACLS', date='2027-01-05', startTime='14:00',
+                     schedulerConsumptionMinutes=60)
+        occupied = dict(source_file='canonical_class_sessions', source_event_id='fixture-other',
+                        start='2027-01-05T14:00:00-05:00', end='2027-01-05T15:00:00-05:00',
+                        count_available=True, active_registration_count=1)
+        cases = (
+            ('Brian', 'Brian Ennis', 'advanced_overlap_with_verified_seat'),
+            ('Brian Ennis', ' Brian ', 'advanced_overlap_with_verified_seat'),
+            ('Brian Ennis', 'Brian Ennis', 'advanced_overlap_with_verified_seat'),
+            ('Brian', 'Brian Synthetic', None),
+            ('unknown', 'Brian Ennis', None),
+            ('Amy Synthetic', 'Brian Ennis', None),
+        )
+        for selected, existing, expected in cases:
+            with self.subTest(selected=selected, existing=existing):
+                self.assertEqual(_advanced_session_conflict(
+                    dict(offer, instructor=selected), 'fixture-selected',
+                    [dict(occupied, instructor=existing)]), expected)
+        self.assertIsNone(_advanced_session_conflict(
+            dict(offer, instructor='Brian'), 'fixture-selected',
+            [dict(occupied, instructor='Brian Ennis', source_event_id='fixture-selected')]))
+        self.assertEqual(_advanced_session_conflict(
+            dict(offer, instructor='Brian'), 'fixture-selected',
+            [dict(occupied, instructor='Brian Ennis', source_event_id='fixture-selected'),
+             dict(occupied, instructor='Brian')]), 'multiple_verified_advanced_seats')
+        self.assertIsNone(_advanced_session_conflict(
+            dict(offer, instructor='Brian'), 'fixture-selected',
+            [dict(occupied, instructor='Brian Ennis',
+                  start='2027-01-05T13:00:00-05:00', end='2027-01-05T14:00:00-05:00')]))
+
+
 if __name__=='__main__':unittest.main()
 
