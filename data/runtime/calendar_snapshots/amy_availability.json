@@ -1,14 +1,14 @@
 {
   "schema_version": "0.1",
-  "generated_at": "2026-12-14T16:36:42.163690+00:00",
+  "generated_at": "2026-12-14T16:41:45.455498+00:00",
   "read_only_snapshot": true,
   "calendar_source_id": "amy_availability",
   "calendar_id": "c_94724071aa31a0063fbc48be80fdc73d76e604cad5043ff088156eb97e50be97@group.calendar.google.com",
   "source_type": "google_calendar",
   "source_display_name": "910CPR - Amy Availability",
   "date_range": {
-    "start": "2026-12-14T16:36:41.799147+00:00",
-    "end": "2027-03-14T16:36:41.799147+00:00",
+    "start": "2026-12-14T16:41:45.197445+00:00",
+    "end": "2027-03-14T16:41:45.197445+00:00",
     "days": 90
   },
   "export_status": "ok",
