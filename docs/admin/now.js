@@ -49,19 +49,47 @@ function renderEvidence(){const reports=data.reports?.entries||[];const stale=re
 }
 
 /* Read-only operational timeline: derive only from authenticated snapshot evidence. */
+function validTimeline(value){
+  const complete=(items,total)=>Array.isArray(items)&&Number.isInteger(total)&&
+    items.length===total&&new Set(items.map(r=>r?.id)).size===total&&
+    items.every(r=>typeof r?.id==='string'&&r.id&&
+      Number.isFinite(Date.parse(r.start_at))&&Number.isFinite(Date.parse(r.end_at)));
+  return !!value && Number.isFinite(Date.parse(value.checked_at)) &&
+    complete(value.attendance,value.attendance_total)&&
+    value.attendance.every(r=>Number.isInteger(r.unresolved_count)&&r.unresolved_count>0)&&
+    complete(value.upcoming,value.upcoming_total);
+}
+function keepTimeline(previous,incoming){
+  const current=validTimeline(incoming?.timeline), former=validTimeline(previous?.timeline);
+  const working=incoming?.operations_state==='connected';
+  return {...incoming,timeline:current?incoming.timeline:former?previous.timeline:null,
+    timeline_state:current?'fresh':former?'stale':'unavailable',
+    timeline_fulfillment:working?{ecards:incoming.ecards,products:incoming.products,board:incoming.board}:previous?.timeline_fulfillment??null,
+    timeline_fulfillment_stale:!working};
+}
 function timelineModel(snapshot,now){
-  const upcoming=Array.isArray(snapshot.upcoming)?snapshot.upcoming:[];
-  const cards=Array.isArray(snapshot.ecards?.rows)?snapshot.ecards.rows:[];
-  const products=Array.isArray(snapshot.products?.rows)?snapshot.products.rows:[];
-  const work=Array.isArray(snapshot.board)?snapshot.board:[];
+  const projection=validTimeline(snapshot.timeline)?snapshot.timeline:null;
+  const upcoming=projection?.upcoming??(Array.isArray(snapshot.upcoming)?snapshot.upcoming:[]);
+  const attendance=projection?.attendance??[];
+  const attendanceIds=new Set(attendance.map(s=>s.id));
+  const fulfillment=snapshot.timeline_fulfillment??snapshot;
+  const cards=Array.isArray(fulfillment.ecards?.rows)?fulfillment.ecards.rows:[];
+  const products=Array.isArray(fulfillment.products?.rows)?fulfillment.products.rows:[];
+  const work=Array.isArray(fulfillment.board)?fulfillment.board:[];
   const rows=[];
   const time=v=>{const n=Date.parse(v);return Number.isFinite(n)?n:null};
   const usable=r=>!['cancelled','canceled','rescheduled','void','draft','tentative'].includes(String(r.status||'').toLowerCase());
-  for(const s of upcoming.filter(usable)){
+  for(const s of upcoming.filter(s=>usable(s)&&!attendanceIds.has(s.id))){
     const start=time(s.start_at),end=time(s.end_at);
     if(start===null)continue;
     const ended=end!==null&&end<=now,active=start<=now&&!ended&&end!==null;
     rows.push({lane:'Training',label:s.course_name||'Course',detail:(s.participant_count??'Unknown')+' registered · '+(s.location_name||'Location unknown'),start,end:end!==null&&end>start?end:null,state:ended?'waiting':active?'active':start>now?'planned':'unknown',note:ended?'Scheduled time ended; completion unverified':active?'Scheduled underway':start>now?'Upcoming':'End time unavailable',id:s.id});
+  }
+  for(const s of attendance){
+    const start=time(s.start_at),end=time(s.end_at);
+    rows.push({lane:'Training',label:s.course_name||'Course',
+      detail:String(s.unresolved_count)+' outcome'+(s.unresolved_count===1?'':'s')+' unrecorded',
+      start,end,state:'due',note:'Verify the roster outcome; attendance is unknown',id:s.id});
   }
   for(const s of cards){
     rows.push({lane:'eCard issuance',label:s.course_name||'Course',detail:(s.participants||[]).map(p=>p.name||'Name missing').join(', ')||String(s.people??'Unknown')+' recorded completions',start:null,end:null,state:'due',note:'Verify existing credential before issuance · class '+date(s.start_at),id:s.session_id});
@@ -100,10 +128,22 @@ function renderTimeline(){
   const track='position:relative;min-height:24px;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(16.666% - 1px),var(--line) calc(16.666% - 1px),var(--line) 16.666%)';
   const scroll=host.querySelector('.now-grid-scroll')?.scrollLeft||0;
   const open=new Set([...host.querySelectorAll('details[open][data-lane]')].map(d=>d.dataset.lane));
-  const fresh=data.operations_state==='connected'&&lastSuccess>0&&now-lastSuccess<=120000;
-  host.innerHTML='<div class="now-timeline-head"><strong>OPERATIONS / NOW</strong><span>'+esc(clock(now))+' ET · '+(fresh?'Read '+esc(date(data.generated_at)):'Source stale or unavailable')+'</span></div><p class="now-coverage">Carryover shows returned unresolved items only. Historical completeness and terminal resolution are not yet proven. Scheduled times are not completion evidence.</p><div class="now-grid-scroll"><div class="now-grid"><div class="now-grid-row now-axis"><b class="now-lane">Work lane</b><b class="now-carry">Carryover</b><div style="position:relative;font-size:11px">'+ticks+marker+'</div></div>'+lanes.map(lane=>{
+  const projection=validTimeline(data.timeline)?data.timeline:null;
+  const fresh=!!projection&&data.timeline_state==='fresh'&&now-Date.parse(projection.checked_at)<=120000;
+  const evidence=data.timeline_fulfillment??data;
+  const cardTotal=Number.isInteger(evidence.ecards?.class_count)?evidence.ecards.class_count:null;
+  const productsTotal=Number.isInteger(evidence.products?.item_count)?evidence.products.item_count:null;
+  const overflow=(cardTotal!==null&&cardTotal>(evidence.ecards?.rows?.length??0))||
+    (productsTotal!==null&&productsTotal>(evidence.products?.rows?.length??0));
+  const coverage=(fresh?'Training and roster outcomes are current.':
+    projection?'Training source stale; showing its last successful read.':'Training carryover unavailable; do not assume it is clear.')+
+    (overflow?' Some fulfillment queues exceed the displayed rows; see their counts below.':'')+
+    (data.timeline_fulfillment_stale?' Fulfillment or work-board data is not current.':'');
+  host.innerHTML='<div class="now-timeline-head"><strong>OPERATIONS / NOW</strong><span>'+esc(clock(now))+' ET · '+(fresh?'Read '+esc(date(projection.checked_at)):'Source stale or unavailable')+'</span></div><p class="now-coverage">'+esc(coverage)+'</p><div class="now-grid-scroll"><div class="now-grid"><div class="now-grid-row now-axis"><b class="now-lane">Work lane</b><b class="now-carry">Carryover</b><div style="position:relative;font-size:11px">'+ticks+marker+'</div></div>'+lanes.map(lane=>{
     const laneRows=rows.filter(r=>r.lane===lane),{carry,timed,future}=timelineBuckets(laneRows,begin,end);
-    const stack=carry.length?'<details data-lane="'+esc(lane)+'" '+(open.has(lane)?'open':'')+'><summary>'+carry.filter(r=>r.state==='due').length+' due / '+carry.length+' items</summary>'+carry.map(r=>'<div class="now-queued" style="border-left-color:'+colors[r.state]+'">'+item(r)+'</div>').join('')+'</details>':'<span class="now-unknown">Not supplied</span>';
+    const oldest=carry.filter(r=>r.end!==null).sort((a,b)=>a.end-b.end)[0];
+    const count=carry.filter(r=>r.state==='due').length,summary=count?count+' due · '+carry.length+' total':carry.length+' waiting';
+    const stack=carry.length?'<details data-lane="'+esc(lane)+'" '+(open.has(lane)?'open':'')+'><summary class="'+(count?'now-due':'now-wait')+'">'+esc(summary)+'<small>'+esc(carry[0].label)+(oldest?' · oldest '+esc(date(new Date(oldest.end).toISOString())):'')+'</small></summary>'+carry.map(r=>'<div class="now-queued" style="border-left-color:'+colors[r.state]+'">'+item(r)+'</div>').join('')+'</details>':'<span class="now-unknown">'+(lane==='Training'&&fresh?'None before window':'Not supplied')+'</span>';
     return '<div class="now-grid-row"><b class="now-lane">'+esc(lane)+'</b><div class="now-carry">'+stack+'</div><div class="now-tracks">'+(timed.length?timed.map(r=>{const left=pct(r.start),width=Math.min(100-left,Math.max(1,pct(r.end??r.start)-left));const href=link(r),tag=href?'a':'span';return '<div style="'+track+'">'+marker+'<'+tag+(href?' href="'+esc(href)+'"':'')+' title="'+esc(description(r))+'" aria-label="'+esc(description(r))+'" class="now-bar" style="left:'+left+'%;width:'+width+'%;background:'+colors[r.state]+';color:'+(r.state==='waiting'?'#161616':'#fff')+'">'+esc(r.label)+'</'+tag+'></div>'}).join(''):'<div style="'+track+'">'+marker+'<span class="now-unknown">'+(laneRows.length?'No timed record in window':'No verified records supplied')+'</span></div>')+(future.length?'<details data-lane="'+esc(lane+'-future')+'" '+(open.has(lane+'-future')?'open':'')+'><summary>'+future.length+' later</summary>'+future.map(r=>'<div class="now-queued">'+esc(date(new Date(r.start).toISOString()))+' · '+item(r)+'</div>').join('')+'</details>':'')+'</div></div>';
   }).join('')+'</div></div>';
   host.querySelector('.now-grid-scroll').scrollLeft=scroll;
@@ -114,7 +154,7 @@ function render(){document.querySelector('.statusbar').classList.toggle('warn',d
 function openDetail(title,html){$('detail-title').textContent=title;$('detail-body').innerHTML=html;if(!$('detail').open)$('detail').showModal()}
 function queueDetail(queue){if(!data)return;const list=data[queue];if(!list){openDetail('Source unavailable','<p>No count is being assumed.</p>');return}if(queue==='ecards'){openDetail('Classes needing a card check',`<p class="micro">${esc(list.scope||'Recorded completions without linked eCard evidence; verify before issuing.')}</p>${(list.rows||[]).map(s=>`<div class="detail-row"><h3>${esc(s.course_name)} · ${esc(date(s.start_at))}</h3><p>${esc(s.people)} recorded completions · ${(s.participants||[]).map(p=>esc(p.name||'Name missing')).join(', ')}</p><a href="/admin/all-classes.html?session=${encodeURIComponent(s.session_id)}" target="_blank" rel="opener">Open roster ↗</a></div>`).join('')||'<p>No records in this queue.</p>'}${list.class_count>(list.rows||[]).length?'<p>Showing the 100 most recent classes.</p>':''}`)}else{openDetail('People awaiting eProducts',`<p class="micro">Recorded order and fulfillment queue. Check payment state before delivery.</p>${(list.rows||[]).map(p=>`<div class="detail-row"><h3>${esc(p.person_name||'Name missing')}</h3><p>${esc(p.product_name||p.description)} · ${esc(p.quantity)}<br>${esc((p.fulfillment_status||'').replace(/_/g,' '))} · Order ${esc(p.order_status)}</p><a href="/admin/all-classes.html?session=${encodeURIComponent(p.session_id)}" target="_blank" rel="opener">Open class ↗</a></div>`).join('')||'<p>No records in this queue.</p>'}`)}}
 function actionDetail(id){const p=verifiedPrompts().find(x=>x.id===id);if(!p)return;const a=p.steps;openDetail(p.title,a?`<dl class="instructions"><dt>Where</dt><dd>${esc(a.where)}</dd><dt>Look for</dt><dd>${esc(a.look_for)}</dd><dt>Reply with</dt><dd>${esc(a.reply_with)}</dd><dt>Do not touch</dt><dd>${esc(a.do_not_touch)}</dd><dt>Why it matters</dt><dd>${esc(a.why)}</dd></dl><a class="primary" href="${esc(safeURL(p.href))}" target="_blank" rel="noopener">Open source record ↗</a>`:`<p>${esc(p.summary)}</p><a class="primary" href="${esc(safeURL(p.href))}" target="_blank" rel="noopener">Open bill ↗</a>`)}
-async function load(){if(!LanderWareAdminAuth.get())return;if(loading)return;loading=true;const stamp=++version;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),25000);$('refresh').disabled=true;try{const r=await LanderWareAdminAuth.fetch(API,{signal:controller.signal});const body=await r.json();if(stamp!==version)return;if(!r.ok)throw Error(body.error||'Read failed');data=body;lastSuccess=Date.now();render();if(selectedClassId)showClass(selectedClassId)}catch(e){if(stamp!==version)return;$('connection').textContent=`Read failed. ${data?'Showing earlier data.':'No data loaded.'}`;document.querySelector('.statusbar').classList.add('warn');if(!data)$('dashboard').inert=false;}finally{clearTimeout(timeout);if(stamp===version){loading=false;$('refresh').disabled=false}}}
+async function load(){if(!LanderWareAdminAuth.get())return;if(loading)return;loading=true;const stamp=++version;controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),25000);$('refresh').disabled=true;try{const r=await LanderWareAdminAuth.fetch(API,{signal:controller.signal});const body=await r.json();if(stamp!==version)return;if(!r.ok)throw Error(body.error||'Read failed');data=keepTimeline(data,body);lastSuccess=Date.now();render();if(selectedClassId)showClass(selectedClassId)}catch(e){if(stamp!==version)return;$('connection').textContent=`Read failed. ${data?'Showing earlier data.':'No data loaded.'}`;document.querySelector('.statusbar').classList.add('warn');if(data){data.timeline_state='stale';data.timeline_fulfillment_stale=true;if(!$('operational-timeline').contains(document.activeElement))renderTimeline();}else $('dashboard').inert=false;}finally{clearTimeout(timeout);if(stamp===version){loading=false;$('refresh').disabled=false}}}
 function clearPrivateView(){version++;controller?.abort();classDetailVersion++;classDetailController?.abort();selectedClassId=null;classDetail=null;classDetailError='';loading=false;data=null;lastSuccess=0;$('dashboard').inert=true;['prompts','next-classes','class-focus','feed','reports','sources','cash','detail-body','agent-work','operational-timeline'].forEach(id=>$(id).replaceChildren());$('class-focus').hidden=true;['class-count','ecard-count','product-count','handoff-count'].forEach(id=>$(id).textContent='—');if($('detail').open)$('detail').close();$('connection').textContent='Signed out';}
 $('refresh').onclick=load;$('lock').onclick=()=>LanderWareAdminAuth.clear();$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Use your browser full screen control.')}};$('close-detail').onclick=()=>$('detail').close();
 $('show-snoozed').onclick=()=>{const all=verifiedPrompts().filter(p=>isSnoozed(p.id));openDetail('Snoozed on this browser',all.map(p=>`<div class="detail-row"><h3>${esc(p.title)}</h3><p>Returns ${esc(date(new Date(snoozes[p.id]).toISOString()))}</p><button data-restore="${esc(p.id)}">Bring back now</button></div>`).join('')||'<p>No snoozed steps.</p>')};
