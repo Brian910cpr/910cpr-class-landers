@@ -33,6 +33,20 @@ async function snapshot() {
     method:'POST',headers:{apikey:key,authorization:`Bearer ${key}`,'content-type':'application/json'},body:'{}'
   })).json();
 }
+async function courseCheckoutRecords() {
+  const url=Deno.env.get('SUPABASE_URL');
+  const configured=Deno.env.get('SUPABASE_SECRET_KEYS');
+  const key=configured?JSON.parse(configured).default:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if(!url||!key) throw new Error('database_configuration_missing');
+  const headers={apikey:key,authorization:`Bearer ${key}`};
+  const [courses,catalog]=await Promise.all([
+    get(`${url}/rest/v1/courses?select=course_key,name,course_family,enrollware_course_id&order=course_key.asc&limit=1000`,{headers}).then(r=>r.json()),
+    get(`${url}/rest/v1/landerware_registration_catalog?select=course_id,course_name,currency,addons,active&order=course_id.asc&limit=1000`,{headers}).then(r=>r.json())
+  ]);
+  if(!Array.isArray(courses)||!Array.isArray(catalog)||courses.length>=1000||catalog.length>=1000)
+    throw new Error('course_catalog_incomplete');
+  return {courses,catalog,checked_at:new Date().toISOString()};
+}
 async function readMailbox() {
   if(mailboxCache && Date.now()-mailboxCache.at<300000) return mailboxCache.value;
   if(mailboxPending) return mailboxPending;
@@ -99,6 +113,10 @@ Deno.serve(async(req:Request)=>{
   try {
     if(!await authorized(req)) return response(req,{error:'Admin key not accepted'},401);
   } catch { return response(req,{error:'Admin access check is unavailable. Try again shortly.'},503); }
+  if(new URL(req.url).searchParams.get('view')==='course-addons') {
+    try { return response(req,await courseCheckoutRecords()); }
+    catch { return response(req,{error:'Course add-ons could not be loaded. Try again shortly.'},503); }
+  }
   const [db,mailbox,reports]=await Promise.allSettled([snapshot(),readMailbox(),readReports()]);
   const data=db.status==='fulfilled'?db.value:null;
   const handoffs=mailbox.status==='fulfilled'?mailbox.value:{state:'unavailable',messages:[],blockers:[]};
