@@ -46,7 +46,7 @@ assert.equal(doc.getElementById('dashboard').inert,true);
 const edge=read(new URL('../../supabase/functions/owner-dashboard/index.ts',import.meta.url),'utf8');
 assert.ok(edge.indexOf('if(!await authorized(req))')<edge.indexOf("snapshot('owner_now_timeline')"));
 assert.match(edge,/cache-control':'private, no-store/);
-const sql=read(new URL('../../supabase/migrations/20261214122900_owner_now_timeline.sql',import.meta.url),'utf8');
+const sql=read(new URL('../../supabase/migrations/20261214123028_owner_now_timeline.sql',import.meta.url),'utf8');
 assert.match(sql,/revoke all on function public\.owner_now_timeline\(\) from public,anon,authenticated/);
 assert.doesNotMatch(sql,/security definer/i);
 assert.doesNotMatch(sql,/interval '7 days'[\s\S]*?attendance as[\s\S]*?where s\.end_at\s*>\s*k\.checked_at/);

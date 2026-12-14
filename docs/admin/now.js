@@ -25,12 +25,13 @@ function renderClassFocus(row){const focus=$('class-focus');focus.hidden=!row;if
     <div class="class-roster"><strong>People</strong>${classDetailError?`<p class="class-error">Roster could not be read: ${esc(classDetailError)}</p>`:!session?'<p>Loading names…</p>':people.length?`<ul>${people.map(p=>`<li>${p.customer_id?`<a href="/admin/person-record.html?id=${encodeURIComponent(p.customer_id)}">${esc(p.display_name||'Name missing')}</a>`:`<span>${esc(p.display_name||'Name missing')}</span>`}<small>${esc((p.registration_status||'registered').replace(/_/g,' '))}</small></li>`).join('')}</ul>`:'<p>No active participants are attached to this class.</p>'}</div>
     <a class="class-record-link" href="/admin/all-classes.html?session=${encodeURIComponent(row.id)}" target="_blank" rel="noopener">Open full class record ↗</a>`;
 }
-function renderSchedule(){const rows=data.upcoming||[];$('class-count').textContent=data.operations_state==='connected'?rows.length:'—';
+function currentUpcoming(){return data?.timeline_state==='fresh'&&validTimeline(data.timeline)?data.timeline.upcoming:(Array.isArray(data?.upcoming)?data.upcoming:[])}
+function renderSchedule(){const rows=currentUpcoming();$('class-count').textContent=data.timeline_state==='fresh'&&validTimeline(data.timeline)?rows.length:'—';
   $('next-classes').innerHTML=rows.map(s=>`<button type="button" class="class-row ${selectedClassId===s.id?'selected':''}" data-class-id="${esc(s.id)}" aria-controls="class-focus" aria-expanded="${selectedClassId===s.id}"><time>${esc(date(s.start_at))}</time><span><b>${esc(s.course_name||'Course')}</b><small>${esc(s.participant_count??'—')} people · ${esc(s.location_name||'Location missing')}</small></span><span class="class-row-action">${selectedClassId===s.id?'Selected':'Names & details ↓'}</span></button>`).join('')||`<div class="empty-note">${data.operations_state==='connected'?'No permanent class records in this window.':'Schedule source unavailable.'}</div>`;
   if(!rows.some(s=>s.id===selectedClassId)){selectedClassId=null;classDetail=null;classDetailController?.abort();classDetailVersion++}
   renderClassFocus(rows.find(s=>s.id===selectedClassId));
 }
-async function showClass(id){if(!data?.upcoming?.some(s=>s.id===id))return;
+async function showClass(id){if(!currentUpcoming().some(s=>s.id===id))return;
   classDetailController?.abort();const stamp=++classDetailVersion;classDetailController=new AbortController();selectedClassId=id;classDetail=null;classDetailError='';renderSchedule();
   try{const response=await LanderWareAdminAuth.fetch(`${CLASS_API}?session_id=${encodeURIComponent(id)}`,{signal:classDetailController.signal,cache:'no-store'});const body=await response.json();if(stamp!==classDetailVersion)return;if(!response.ok)throw Error(body.error||`HTTP ${response.status}`);classDetail=body.session||null;if(!classDetail)throw Error('No class detail returned');}
   catch(error){if(stamp!==classDetailVersion)return;classDetail=null;classDetailError=error.name==='AbortError'?'Read interrupted. Select the class to try again.':error.message||'Read failed';}
