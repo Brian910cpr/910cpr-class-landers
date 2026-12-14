@@ -187,11 +187,17 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                     failed_windows=len(windows)-len(reports), uncertainty_issues=len(issues)))
 
 
+def instructor_key(name):
+    """Existing exact publication alias; not a qualification or fuzzy identity match."""
+    key = str(name or '').strip().casefold()
+    return 'brian ennis' if key == 'brian' else key
+
+
 def _advanced_session_conflict(offer, identity, sources):
     """Check imported ACLS/PALS choices against verified same-instructor seats."""
     if str(offer.get("courseFamily") or "").strip().upper() not in {"ACLS", "PALS"}:
         return None
-    instructor = str(offer.get("instructor") or "").strip().casefold()
+    instructor = instructor_key(offer.get("instructor"))
     if not instructor or instructor == "unknown":
         return None
     try:
@@ -209,7 +215,7 @@ def _advanced_session_conflict(offer, identity, sources):
         recorded_positive = row.get("native_occupied_lower_bound") is True
         if (row.get("source_file") != "canonical_class_sessions"
                 or not (known_positive or recorded_positive) or not _identities(row)
-                or str(row.get("instructor") or "").strip().casefold() != instructor):
+                or instructor_key(row.get("instructor")) != instructor):
             continue
         try:
             occupied_start, occupied_end = [aware(row[key]).astimezone(timezone.utc) for key in ("start", "end")]
@@ -302,9 +308,6 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             if conflict == "multiple_verified_advanced_seats":
                 advanced_issues.add(original["date"])
             accepted.append(deepcopy(original))
-    def instructor_key(name):
-        key = str(name or '').strip().casefold()
-        return 'brian ennis' if key == 'brian' else key
     # Exact-course consolidation is based on verified operational demand,
     # not a retained public row. Scope it to the source instructor, including
     # restricted sessions, without changing shared-resource conflict checks.
