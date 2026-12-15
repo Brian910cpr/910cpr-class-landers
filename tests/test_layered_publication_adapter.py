@@ -369,6 +369,31 @@ class LayeredPublicationTests(unittest.TestCase):
                     self.assertNotIn(row['source_event_id'], public)
                 self.assertEqual(self.sources, before)
 
+    def test_instructor_only_occupancy_uses_exact_owner_alias_in_both_directions(self):
+        for selected, existing, person_is_owner, expected in (
+                ('Brian', 'Brian Ennis', True, True),
+                ('Brian Ennis', 'Brian', True, True),
+                ('Brian Synthetic', 'Brian', False, False),
+                ('Brian', 'Brian Ennis', False, False)):
+            with self.subTest(selected=selected, existing=existing, owner=person_is_owner):
+                self.windows, self.coverage, self.sources = [], [], []
+                window = self.window(11, name=selected)
+                if not person_is_owner:
+                    window['person_id'] = 'fixture-other-person'
+                row = self.add(11, '12:00', '13:00', name=existing,
+                               count=1, visibility='private',
+                               availability_location_mode='instructor_time_only')
+                before = copy.deepcopy(self.sources)
+                result = self.payload()
+                report = result['layeredDiagnostics']['reports'][0]
+                self.assertEqual(any(x['id'] == row['source_event_id']
+                                     for x in report['normalized_occupancy']), expected)
+                if expected:
+                    self.assertNotIn('12:00', self.starts('329495'))
+                self.assertNotIn(row['source_event_id'],
+                                 json.dumps(public_selector_availability_payload(result)))
+                self.assertEqual(self.sources, before)
+
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
         self.sources.append(dict(source_event_id='offsite',start=self.at(11,'09:00').isoformat(),
