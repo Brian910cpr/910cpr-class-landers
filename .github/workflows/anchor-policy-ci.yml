@@ -969,6 +969,7 @@ jobs:
               exit 1
             fi
           }
+          python -B -m scripts.audit_route_occurrence_evidence capture "$RUNNER_TEMP/route-source-manifest.json"
           run_gate landscape python -B -m scripts.publish_scheduling_landscape
           run_gate anchor_policy python -B -m scripts.apply_anchor_policy
           run_gate seated_pages python -B -m scripts.build_landers --anchors-only --data-file docs/data/schedule_future.json
@@ -984,8 +985,12 @@ jobs:
         run: |
           set -e
           inventory="$RUNNER_TEMP/restricted-route-inventory.json"
-          trap 'rm -f "$inventory"' EXIT
+          manifest="$RUNNER_TEMP/route-source-manifest.json"
+          trap 'rm -f "$inventory" "$manifest"' EXIT
+          evidence_status=0
+          python -B -m scripts.audit_route_occurrence_evidence audit "$manifest" "$inventory" || evidence_status=$?
           python -B -m scripts.audit_generated_public_routes "$inventory"
+          test "$evidence_status" -eq 0
 
       - name: Enforce selector privacy and geometry gate
         if: ${{ !cancelled() }}
