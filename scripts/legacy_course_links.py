@@ -56,8 +56,17 @@ def repaired_links(html, configs, native_ids):
         if u.hostname not in OWN or u.scheme not in {"", "http", "https"}:
             return None
         if u.path.rstrip("/") == "/register":
-            ids = parse_qs(u.query).get("session", [])
-            if ids and (len(ids) != 1 or ids[0] not in native_ids):
+            query = parse_qs(u.query, keep_blank_values=True)
+            ids = query.get("session", [])
+            identity_values = [
+                value for key, values in query.items()
+                if key.lower() in {"session", "session_id", "sessionid", "id",
+                                   "classid", "classschedid", "class_id"}
+                for value in values
+            ]
+            if (booking or identity_values) and (
+                len(ids) != 1 or identity_values != ids or ids[0] not in native_ids
+            ):
                 return calendar
         detail = DETAIL.fullmatch(u.path)
         if detail and (booking or u.fragment == "ForwardToEnrollware"):

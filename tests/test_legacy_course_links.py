@@ -82,6 +82,25 @@ class TestLegacyCourseLinks(unittest.TestCase):
                 structured = repaired_links(SCENE + ld, CFG, {"999"}).split('<script type="application/ld+json">', 1)[1]
                 self.assertNotIn('"offers"', structured)
 
+    def test_ambiguous_native_identity_cannot_survive_as_booking_action(self):
+        for url in (
+            "/register/?session=999&session=",
+            "/register/?session=999&session=999",
+            "/register/?session=999&id=888",
+            "/register/?session=999&SESSION=888",
+            "/register/?session_id=999",
+            "/register/?session=",
+        ):
+            with self.subTest(url=url):
+                sample = SCENE + '<a href="' + url + '">Register</a>'
+                sample += '<script type="application/ld+json">{"@type":"Event","offers":{"url":"' + url + '"}}</script>'
+                result = repaired_links(sample, CFG, {"999"})
+                self.assertNotIn(url, result)
+                self.assertNotIn('"offers"', result)
+                self.assertIn('href="/register/?session=999">Register', result)
+        valid = "/register/?session=999&utm_source=calendar"
+        self.assertIn(valid, repaired_links(SCENE + '<a href="' + valid + '">Register</a>', CFG, {"999"}))
+
     def test_unrelated_structured_data_preserved_byte_for_byte(self):
         ld = '<script type="application/ld+json">{"@type":"Organization","url":"https://www.910cpr.com/"}</script>'
         self.assertTrue(repaired_links(SCENE + ld, CFG, set()).endswith(ld))
