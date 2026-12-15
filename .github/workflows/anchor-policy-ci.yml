@@ -652,6 +652,45 @@ jobs:
           from pathlib import Path
           from unittest.mock import patch
           import scripts.block_start_time_selector as selector
+          from scripts.build_bls_block_schedule_pilot import (
+              apply_final_live_availability_guard, public_selector_availability_payload,
+          )
+          from urllib.parse import unquote, urlsplit, parse_qsl
+
+          def route_intersections(page, projected):
+              # Use each revision's actual final guard and public serializer.
+              # The comparison is diagnostic only: the separate privacy gate
+              # still fails on every unresolved intersection, including legacy ones.
+              restricted_ids = {str(v) for r in projected
+                  if not (r.get('visibility') == 'public' and r.get('public_direct_booking') is not False)
+                  for v in (r.get('source_event_id'), r.get('external_class_id'))
+                  if v is not None and str(v).strip()}
+              wire = public_selector_availability_payload(apply_final_live_availability_guard(page))
+              hits = []
+              for day in wire['dates']:
+                  for slot in day['startTimes']:
+                      for course in slot['courses']:
+                          identity = tuple(str(course.get(k) or '') for k in (
+                              'courseId', 'availabilityBlockId', 'offerType'))
+                          key = (str(day.get('date')), str(slot.get('startTime'))) + identity
+                          block = course.get('sourceAvailabilityBlock') or {}
+                          block_id = str(course.get('availabilityBlockId') or '')
+                          tokens = {str(course.get('session_id') or ''), str(block.get('sessionId') or '')}
+                          if block_id.startswith('seated:'):
+                              tokens.add(block_id.removeprefix('seated:'))
+                          for value in tokens & restricted_ids:
+                              hits.append(key + ('wireIdentity', '', value))
+                          for field in ('registrationUrl', 'appointmentUrl'):
+                              url = urlsplit(str(course.get(field) or ''))
+                              path_tokens = {unquote(v) for v in url.path.split('/')}
+                              path_tokens |= {v.removesuffix('.html') for v in path_tokens}
+                              for value in path_tokens & restricted_ids:
+                                  hits.append(key + (field, 'path', value))
+                              for name, value in parse_qsl(url.query, keep_blank_values=True):
+                                  if value in restricted_ids:
+                                      hits.append(key + (field, 'query:' + name.lower(), value))
+              return hits
+
           try:
               instant = datetime.fromisoformat(os.environ['PROOF_REFERENCE'])
               result = {}
@@ -676,7 +715,8 @@ jobs:
                       blocks = {str(i) for report in d['reports'] for b in report.get('blocks', [])
                                 for i in b.get('source_ids', [])}
                       result[family] = dict(keys=keys, restricted=len(restricted),
-                          hard=len(restricted & hard), blocks=len(restricted & blocks))
+                          hard=len(restricted & hard), blocks=len(restricted & blocks),
+                          routeIntersections=route_intersections(page, projected))
               Path(sys.argv[1]).write_text(json.dumps(result))
           except Exception:
               raise SystemExit('Independent revision calculation failed; source rows withheld') from None
@@ -697,6 +737,16 @@ jobs:
                   a, b = before[family], after[family]
                   old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
                   added, removed = new-old, old-new
+                  before_routes, after_routes = (Counter(map(tuple, row['routeIntersections']))
+                                                  for row in (a,b))
+                  # Raw tuples remain inside the mode-0700 temporary worktree
+                  # directory and are removed by the shell trap. Only counts leave it.
+                  print(json.dumps(dict(family=family,
+                      beforeRouteIntersections=sum(before_routes.values()),
+                      afterRouteIntersections=sum(after_routes.values()),
+                      persistentRouteIntersections=sum((before_routes & after_routes).values()),
+                      addedRouteIntersections=sum((after_routes - before_routes).values()),
+                      removedRouteIntersections=sum((before_routes - after_routes).values()))))
                   if any(k[4]=='seated_class' for k in removed):
                       raise ValueError('Independent replay removed a seated offer')
                   print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
