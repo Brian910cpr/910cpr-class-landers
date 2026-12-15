@@ -134,7 +134,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                 all_skills=True)
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
-    source_keys = set()
+    source_keys = {}
+    source_ids_at_geometry = {}
     for index, busy in enumerate(occupancy):
         if not busy.get("start") or not busy.get("end"):
             raise ValueError("unresolved occupied interval")
@@ -153,9 +154,21 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         # Preserve real physical occupancy; source-provided travel buffers are
         # separate commitments and cannot move the paid block's actual edges.
         key = (instructor, location, start, end)
-        if key in source_keys:
+        # Coincident intervals are not proof of identical canonical commitments.
+        # Keep distinct verified IDs for operational lineage; retain the existing
+        # geometry collapse for unverified/legacy mirrors and exact duplicates.
+        identity = str(busy.get("source_event_id") or "").strip()
+        verified = verified_canonical_demand(busy)
+        seen_ids = source_ids_at_geometry.setdefault(key, set())
+        if key in source_keys and (not verified or identity in seen_ids):
             continue
-        source_keys.add(key)
+        # A prior unverified row with the exact same ID is not safe to duplicate
+        # into the engine. Canonical/verified precedence is supplied by calculate.
+        if identity and identity in seen_ids:
+            continue
+        if identity:
+            seen_ids.add(identity)
+        source_keys[key] = True
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
