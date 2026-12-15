@@ -771,6 +771,7 @@ jobs:
                   if v is not None and str(v).strip()}
               wire = public_selector_availability_payload(apply_final_live_availability_guard(page))
               hits = []
+              typed_destinations = []
               for day in wire['dates']:
                   for slot in day['startTimes']:
                       for course in slot['courses']:
@@ -790,10 +791,17 @@ jobs:
                               path_tokens |= {v.removesuffix('.html') for v in path_tokens}
                               for value in path_tokens & restricted_ids:
                                   hits.append(key + (field, 'path', value))
-                              for name, value in parse_qsl(url.query, keep_blank_values=True):
+                              pairs = parse_qsl(url.query, keep_blank_values=True)
+                              for name, value in pairs:
                                   if value in restricted_ids:
                                       hits.append(key + (field, 'query:' + name.lower(), value))
-              return hits
+                              targets = [(n.lower(), v) for n,v in pairs
+                                         if n.lower() in {'id','classid','classschedid','class_id'}]
+                              if ((url.scheme,url.netloc,url.path) ==
+                                      ('https','coastalcprtraining.enrollware.com','/enroll')
+                                      and len(targets) == 1 and targets[0][1] in restricted_ids):
+                                  typed_destinations.append(key + (field, targets[0][1]))
+              return hits, typed_destinations
 
           try:
               instant = datetime.fromisoformat(os.environ['PROOF_REFERENCE'])
@@ -818,9 +826,10 @@ jobs:
                               for r in report.get('normalized_occupancy', [])}
                       blocks = {str(i) for report in d['reports'] for b in report.get('blocks', [])
                                 for i in b.get('source_ids', [])}
+                      route_hits, typed_destinations = route_intersections(page, projected)
                       result[family] = dict(keys=keys, restricted=len(restricted),
                           hard=len(restricted & hard), blocks=len(restricted & blocks),
-                          routeIntersections=route_intersections(page, projected),
+                          routeIntersections=route_hits, typedDestinations=typed_destinations,
                           restrictedRouteIds=sorted({str(v) for row in projected
                               if row.get('visibility') != 'public' or row.get('public_direct_booking') is False
                               for v in (row.get('source_event_id'), row.get('external_class_id'))
@@ -838,7 +847,7 @@ jobs:
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
 
-          def necessary_hold(key, count, old, before_routes, after_routes, restricted_ids):
+          def necessary_hold(key, count, old, before_routes, after_routes, restricted_ids, typed_destinations):
               # Independent oracle: exact unique baseline seated offer, typed
               # legacy registration destination, corroborating actual wire
               # identity + both join URLs, and unresolved source in HEAD.
@@ -867,7 +876,8 @@ jobs:
               for field in ('registrationUrl', 'appointmentUrl'):
                   typed = [hit for hit in exact if hit[5] == field
                            and hit[6] in {'query:' + n for n in names}]
-                  if len(typed) != 1 or before_routes[typed[0]] != 1:
+                  if (len(typed) != 1 or before_routes[typed[0]] != 1
+                          or typed_destinations[prefix + (field,identity)] != 1):
                       return False
               return not any(hit[-1] == identity for hit in after_routes)
 
@@ -880,15 +890,17 @@ jobs:
               hits = Counter(prefix + (field, tag, identity) for field,tag in (
                   ('wireIdentity',''),('registrationUrl','query:id'),('appointmentUrl','query:id')))
               old = Counter([key])
-              assert necessary_hold(key,1,old,hits,Counter(),{identity})
-              assert not necessary_hold(key,1,old,hits,Counter(),set())
-              assert not necessary_hold(key,1,old,hits,hits,{identity})
-              assert not necessary_hold(key,2,Counter({key:2}),hits,Counter(),{identity})
-              assert not necessary_hold(key,1,old,hits-Counter({prefix+('appointmentUrl','query:id',identity):1}),Counter(),{identity})
+              typed = Counter(prefix + (field,identity) for field in ('registrationUrl','appointmentUrl'))
+              assert necessary_hold(key,1,old,hits,Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits,Counter(),set(),typed)
+              assert not necessary_hold(key,1,old,hits,hits,{identity},typed)
+              assert not necessary_hold(key,2,Counter({key:2}),hits,Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits-Counter({prefix+('appointmentUrl','query:id',identity):1}),Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits,Counter(),{identity},typed-Counter({prefix+('appointmentUrl',identity):1}))
               wrong = (*key[:6], 'https://example.invalid/enroll?id=synthetic',block)
-              assert not necessary_hold(wrong,1,Counter([wrong]),hits,Counter(),{identity})
+              assert not necessary_hold(wrong,1,Counter([wrong]),hits,Counter(),{identity},typed)
               ambiguous = (*key[:6], key[6]+'&id=other',block)
-              assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity})
+              assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity},typed)
 
           p = Path(sys.argv[1])
           try:
@@ -913,7 +925,8 @@ jobs:
                       removedRouteIntersections=sum((before_routes - after_routes).values()))))
                   seated_removed = {k:v for k,v in removed.items() if k[4]=='seated_class'}
                   necessary = sum(v for k,v in seated_removed.items()
-                                  if necessary_hold(k,v,old,before_routes,after_routes,set(b['restrictedRouteIds'])))
+                                  if necessary_hold(k,v,old,before_routes,after_routes,
+                                      set(b['restrictedRouteIds']),Counter(map(tuple,a['typedDestinations']))))
                   unexplained = sum(seated_removed.values()) - necessary
                   unexplained_total += unexplained
                   print(json.dumps(dict(family=family, necessaryPrivacyWithheld=necessary,
