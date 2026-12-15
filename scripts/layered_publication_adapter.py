@@ -8,6 +8,7 @@ from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
+from urllib.parse import parse_qsl, urlsplit
 from scripts.layered_selector_adapter import aware, build_shadow, verified_canonical_demand, confirmed_empty_canonical
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
@@ -31,6 +32,42 @@ def _private(source):
 def _identities(source):
     return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
             if value is not None and str(value).strip()}
+
+
+def disputed_legacy_seated_route(offer, projected_sources):
+    """Withhold a disputed legacy join action, not the operational class.
+
+    Restrict this guard to the existing legacy tenant/path and a seated ID
+    implicated by a non-explicitly-public occupancy source. Never treat an
+    unknown source's default-open status as permission or whitelist a shared ID.
+    Other route types remain subject to their existing publication gates.
+    """
+    if offer.get("offerType") != "seated_class":
+        return False
+    source = offer.get("sourceAvailabilityBlock") or {}
+    identity = str(offer.get("session_id") or source.get("sessionId") or "")
+    if not identity:
+        block = str(offer.get("availabilityBlockId") or "")
+        identity = block.removeprefix("seated:") if block.startswith("seated:") else ""
+    if not identity:
+        return False
+    for field in ("registrationUrl", "appointmentUrl"):
+        try:
+            url = urlsplit(str(offer.get(field) or ""))
+        except ValueError:
+            continue
+        if (url.scheme, url.netloc, url.path) != (
+                "https", "coastalcprtraining.enrollware.com", "/enroll"):
+            continue
+        targets = {value for key, value in parse_qsl(url.query, keep_blank_values=True)
+                   if key.lower() in {"id", "classid", "classschedid", "class_id"}}
+        if identity not in targets:
+            continue
+        if any(identity in _identities(row) and
+               (row.get("visibility") != "public" or row.get("public_direct_booking") is False)
+               for row in projected_sources):
+            return True
+    return False
 
 
 def project_sources(rows, course_metadata):
@@ -308,6 +345,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             if identity is not None and str(identity) not in counts:
                 counts[str(identity)] = source
     advanced_issues = set()
+    withheld_seated = []
     for original in seated_offers:
         identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
         source = counts.get(identity)
@@ -323,6 +361,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 continue
             if conflict == "multiple_verified_advanced_seats":
                 advanced_issues.add(original["date"])
+            if disputed_legacy_seated_route(original, calculation["projected_sources"]):
+                # Keep the same operational day gravity as before; only the
+                # unverified customer-facing choice is withheld.
+                withheld_seated.append(original)
+                rejected.append(dict(original, reasons=["unverified_legacy_seated_route"]))
+                continue
             accepted.append(deepcopy(original))
     # Exact-course consolidation is based on verified operational demand,
     # not a retained public row. Scope it to the source instructor, including
@@ -349,7 +393,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 and aware(source['end']) > aware(source['start'])):
             anchored_days.add((aware(source['start']).date().isoformat(),
                                instructor_key(source.get('instructor'))))
-    for offer in accepted:
+    for offer in [*accepted, *withheld_seated]:
         if offer.get('offerType') == 'seated_class':
             identity = str(offer.get("session_id") or offer.get("sourceSessionId")
                            or offer.get("sourceAvailabilityBlock", {}).get("sessionId"))
@@ -453,9 +497,11 @@ def public_rejection_diagnostics(rows):
     for row in rows:
         if not isinstance(row, dict):
             continue
-        if "private_occupancy_not_public_anchor" in row.get("reasons", []):
-            # Explicitly nonpublic seated records must not disclose their geometry.
-            diagnostics.append({"reasons": ["private_occupancy_not_public_anchor"]})
+        private_reasons = [reason for reason in row.get("reasons", [])
+                           if reason in {"private_occupancy_not_public_anchor", "unverified_legacy_seated_route"}]
+        if private_reasons:
+            # Nonpublic or unresolved identities must not disclose geometry.
+            diagnostics.append({"reasons": private_reasons})
         else:
             diagnostics.append({key: value for key, value in row.items()
                                 if key in PUBLIC_REJECTION_DIAGNOSTIC_FIELDS})
