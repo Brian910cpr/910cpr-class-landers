@@ -107,7 +107,11 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
         relevant, invalid = [], []
         for source in projected:
             person = str(source.get("instructor") or "").casefold().strip()
-            same_person = person == name or person in {"brian", "brian ennis"} and "brian" in name
+            same_person = person == name or (
+                str(window.get("person_id")) == str(policy["brian_person_id"])
+                and person in {"brian", "brian ennis"}
+                and instructor_key(person) == instructor_key(name)
+            )
             resource = source.get("resource") or room
             # Match build_shadow's conservative venue-only primary-room fallback
             # before filtering other instructors' occupied intervals.
