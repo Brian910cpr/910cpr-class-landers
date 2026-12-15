@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T17:16:17.013077-05:00",
+  "generated_at": "2026-12-15T17:21:16.118270-05:00",
   "source": "enrollware_ical",
   "ical_events_read": 143,
   "public_sessions_created": 143,
@@ -14,15 +14,6 @@
   "participant_truth": "canonical_registrations_only",
   "removed_examples": [],
   "inferred_occupied_windows": [
-    {
-      "session_id": "14022566",
-      "course_id": "209809",
-      "start_at": "2026-09-17T12:15:00-04:00",
-      "source_end": "2026-09-17T02:30:00-04:00",
-      "end_at": "2026-09-17T14:45:00-04:00",
-      "occupied_minutes": 150,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
     {
       "session_id": "14123642",
       "course_id": "359474",
@@ -156,6 +147,15 @@
       "source_end": "2026-10-08T18:00:00-04:00",
       "end_at": "2026-10-08T20:00:00-04:00",
       "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14022566",
+      "course_id": "209809",
+      "start_at": "2026-09-17T12:15:00-04:00",
+      "source_end": "2026-09-17T02:30:00-04:00",
+      "end_at": "2026-09-17T14:45:00-04:00",
+      "occupied_minutes": 150,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {

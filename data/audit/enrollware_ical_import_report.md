@@ -1,6 +1,6 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-15T17:16:17.013077-05:00`
+- Generated at: `2026-12-15T17:21:16.118270-05:00`
 - Source: `enrollware_ical`
 - iCal events read: `143`
 - Public sessions created: `143`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14022566` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-09-17T12:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14123642` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-17T19:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14206116` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-21T08:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14169273` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-09-21T10:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -56,6 +55,7 @@ They remain separate registration-signal/audit inputs only.
 | `14354087` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-07T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14130379` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-10-08T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662338` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-08T18:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14022566` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-09-17T12:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14668771` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-11T14:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14651686` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-11T17:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14692513` | enrollware_registration_closed | AHA Heartsaver® Pediatric First Aid / CPR / AED | 2026-10-12T08:00:00-04:00 | Enchanted Jungle Daycare, 67 Hayward Ave, Colchester,  CT 06415 |
