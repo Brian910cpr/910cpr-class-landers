@@ -260,10 +260,50 @@ jobs:
                       # of relevance/geometry rules. Keep identities in runner memory.
                       admitted, engine_input, completed_input = set(), set(), set()
                       shadow_calls, engine_calls = [], []
+                      scoped_calls, window_traces = [], []
+                      active_window = [None]
+                      family_gate = Counter()
+                      real_scope, real_calculate = day_cache.scoped_sources, day_cache.calculate
+                      real_publish = adapter.publish
+                      def row_ids(rows):
+                          return {str(r.get('source_event_id') or '') for r in rows} - {''}
+                      def trace_scope(rows, *args, **kwargs):
+                          chosen = real_scope(rows, *args, **kwargs)
+                          scoped_calls.append((row_ids(rows), row_ids(chosen)))
+                          return chosen
+                      def trace_calculate(windows, rows, *args, **kwargs):
+                          entry = dict(ingress=row_ids(rows), shadow=set(), completed=False)
+                          window_traces.append(entry)
+                          active_window[0] = entry
+                          try:
+                              result = real_calculate(windows, rows, *args, **kwargs)
+                              entry['completed'] = bool(result['reports'])
+                              return result
+                          finally:
+                              active_window[0] = None
+                      def trace_publish(calculation, page_config, courses, windows, *args, **kwargs):
+                          catalog = {str(c['course_id']): c for c in courses}
+                          origins = {str(w.get('source_availability_window', i)): w for i, w in enumerate(windows)}
+                          if family in {'acls', 'pals'}:
+                              for report in calculation['reports']:
+                                  window = origins[report['availability_window']]
+                                  allowed = set(window.get('allowed_course_families', []))
+                                  for candidate in report['accepted']:
+                                      course = catalog[candidate['course']]
+                                      target = course.get('course_family') or course.get('family')
+                                      if str(target).casefold() != family or adapter.aware(candidate['start']).strftime('%H:%M') != '14:00':
+                                          continue
+                                      label = ('unrestricted' if not allowed else 'explicitly_allowed' if target in allowed
+                                               else 'case_mismatch' if str(target).casefold() in {str(x).casefold() for x in allowed}
+                                               else 'explicitly_excluded')
+                                      family_gate[label] += 1
+                          return real_publish(calculation, page_config, courses, windows, *args, **kwargs)
                       real_shadow, real_run = adapter.build_shadow, shadow_module.run
                       def trace_shadow(windows, occupancy, *args, **kwargs):
                           shadow_calls.append(1)
                           admitted.update(str(r.get('source_event_id') or '') for r in occupancy)
+                          if active_window[0] is not None:
+                              active_window[0]['shadow'].update(row_ids(occupancy))
                           return real_shadow(windows, occupancy, *args, **kwargs)
                       def trace_run(fixture):
                           engine_calls.append(1)
@@ -280,7 +320,7 @@ jobs:
                           def cold_calculate(*args, **kwargs):
                               kwargs['cache_dir'] = cold_cache
                               return real_cached_calculate(*args, **kwargs)
-                          with patch.object(day_cache, 'cached_calculate', new=cold_calculate), patch.object(adapter, 'build_shadow', new=trace_shadow), patch.object(shadow_module, 'run', new=trace_run):
+                          with patch.object(day_cache, 'cached_calculate', new=cold_calculate), patch.object(day_cache, 'scoped_sources', new=trace_scope), patch.object(day_cache, 'calculate', new=trace_calculate), patch.object(adapter, 'build_shadow', new=trace_shadow), patch.object(shadow_module, 'run', new=trace_run), patch.object(adapter, 'publish', new=trace_publish):
                               after = selector.build_block_schedule_page(config)
                   old, new = Counter(map(key,before['offers'])), Counter(map(key,after['offers']))
                   removed, added = old-new, new-old
@@ -375,6 +415,30 @@ jobs:
                   print(json.dumps(dict(family=family,
                       restrictedMissingHardBoundaryCensus=dict(boundary_census),
                       shadowCalls=len(shadow_calls), engineCalls=len(engine_calls)), sort_keys=True))
+                  # Trace real selection/ingress per window, including identities
+                  # which were recognized globally but omitted in some windows.
+                  # No identifiers, geometry, instructor names or allowlist values leave memory.
+                  if len(scoped_calls) != len(window_traces):
+                      raise ValueError('protected scope/ingress call mismatch')
+                  scope_census = Counter()
+                  for (inputs, selected), entry in zip(scoped_calls, window_traces):
+                      if selected != entry['ingress']:
+                          raise ValueError('protected scope/ingress identity mismatch')
+                      for ident in private_positive:
+                          if ident not in inputs:
+                              label = 'not_in_raw_scope_input'
+                          elif ident not in selected:
+                              label = 'excluded_by_temporal_scope'
+                          elif ident in entry['shadow']:
+                              label = 'shadow_admitted_completed' if entry['completed'] else 'shadow_admitted_failed'
+                          else:
+                              label = 'pre_shadow_excluded' if entry['completed'] else 'window_failed_before_shadow'
+                          scope_census[label] += 1
+                  if sum(scope_census.values()) != len(window_traces) * len(private_positive):
+                      raise ValueError('protected per-window conservation mismatch')
+                  print(json.dumps(dict(family=family, restrictedWindowAdmissionCensus=dict(scope_census),
+                      scopedCalls=len(scoped_calls), calculateCalls=len(window_traces),
+                      advancedTwoPmFamilyGate=dict(family_gate)), sort_keys=True))
                   safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
                       'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
                       'full_course_already_paid_seated','full_family_already_paid_seated',
