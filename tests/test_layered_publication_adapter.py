@@ -89,6 +89,31 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn(sentinel, json.dumps(public['rejectedCourseStartTimes']))
         self.assertEqual(payload['rejectedCourseStartTimes'][0]['sessionId'], sentinel)
 
+    def test_advanced_publication_requires_both_qualified_person_and_allowed_window(self):
+        # Approved availability is not a substitute for qualifications, and
+        # a qualified instructor does not override a restricted window.
+        # Synthetic names and dates; no real instructor availability implied.
+        self.courses = [dict(course_id=cid, course_family=family, kind='full',
+                             clean_course_name=family, blended_classroom_skills='classroom')
+                        for cid, family in [('241108', 'ACLS'), ('251496', 'PALS')]]
+        for qualified, allowed, expected in (
+                (True, ['ACLS', 'PALS'], {'241108', '251496'}),
+                (True, ['ACLS'], {'241108'}),
+                (True, ['PALS'], {'251496'}),
+                (False, ['ACLS', 'PALS'], set())):
+            with self.subTest(qualified=qualified, allowed=allowed):
+                self.windows, self.coverage, self.sources = [], [], []
+                window = self.window(11, '13:00', '18:00', name='Synthetic Advanced Instructor',
+                                     next_day=False)
+                window['allowed_course_families'] = allowed
+                calculation = calculate(self.windows, self.sources, self.courses, self.policy,
+                    self.resources, self.now, lambda w: (w['start'], w['end']),
+                    lambda w, c: qualified, self.coverage, self.policy.get('travel_minutes'))
+                with patch.object(self, 'calculation', return_value=calculation):
+                    offers = self.payload()['offers']
+                self.assertEqual({o['courseId'] for o in offers if o['startTime'] == '14:00'},
+                                 expected)
+
     def test_repeated_skills_growth_and_full_class_enlarges_block(self):
         self.add(11,'12:00','13:00')
         for cid in ['210549','329495']: self.assertEqual(self.starts(cid),{'11:00','13:00'})
