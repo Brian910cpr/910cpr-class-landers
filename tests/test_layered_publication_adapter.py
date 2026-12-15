@@ -342,6 +342,33 @@ class LayeredPublicationTests(unittest.TestCase):
             self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
             self.assertFalse(any(mirror['source_event_id'] in b['source_ids'] for b in report['blocks']))
 
+    def test_distinct_verified_canonical_ids_survive_coincident_geometry(self):
+        first = self.add(11, '12:00', '14:30', '209809', count=1, visibility='private')
+        second = dict(first, source_event_id='fixture-distinct-canonical')
+        exact_duplicate = dict(first)
+        legacy_mirror = dict(first, source_file='legacy_projection',
+                             source_event_id='fixture-legacy-mirror')
+        for sources in ([first, second, exact_duplicate, legacy_mirror],
+                        [legacy_mirror, second, first, exact_duplicate]):
+            with self.subTest(order=[row['source_event_id'] for row in sources]):
+                self.sources = sources
+                before = copy.deepcopy(sources)
+                payload = self.payload()
+                report = payload['layeredDiagnostics']['reports'][0]
+                hard = [row['id'] for row in report['normalized_occupancy']]
+                block_ids = {identity for block in report['blocks']
+                             for identity in block['source_ids']}
+                for row in (first, second):
+                    self.assertEqual(hard.count(row['source_event_id']), 1)
+                    self.assertIn(row['source_event_id'], block_ids)
+                self.assertNotIn(legacy_mirror['source_event_id'], hard)
+                self.assertFalse(any(o['offerType']=='seated_class' for o in payload['offers']))
+                self.assertNotIn('12:00', self.starts('329495'))
+                public = json.dumps(public_selector_availability_payload(payload))
+                for row in sources:
+                    self.assertNotIn(row['source_event_id'], public)
+                self.assertEqual(self.sources, before)
+
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
         self.sources.append(dict(source_event_id='offsite',start=self.at(11,'09:00').isoformat(),
