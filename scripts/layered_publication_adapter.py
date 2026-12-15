@@ -194,7 +194,7 @@ def instructor_key(name):
 
 
 def _advanced_session_conflict(offer, identity, sources):
-    """Check imported ACLS/PALS choices against verified same-instructor seats."""
+    """Check imported ACLS/PALS choices against same-instructor demand and holds."""
     if str(offer.get("courseFamily") or "").strip().upper() not in {"ACLS", "PALS"}:
         return None
     instructor = instructor_key(offer.get("instructor"))
@@ -208,13 +208,19 @@ def _advanced_session_conflict(offer, identity, sources):
         end = start + timedelta(minutes=length)
     except (KeyError, ValueError, TypeError, OverflowError):
         return None
-    own_verified_seat, other_verified_seat = False, False
+    own_verified_seat, other_verified_seat, other_hold = False, False, False
     for row in sources:
         count = row.get("active_registration_count")
         known_positive = row.get("count_available") is True and type(count) is int and count > 0
         recorded_positive = row.get("native_occupied_lower_bound") is True
-        if (row.get("source_file") != "canonical_class_sessions"
-                or not (known_positive or recorded_positive) or not _identities(row)
+        # Retain the previous positive-occupancy guard independently of demand.
+        # A contradictory or unproven positive cannot confer a verified Anchor.
+        legacy_positive = (row.get("source_file") == "canonical_class_sessions"
+                           and (known_positive or recorded_positive) and bool(_identities(row)))
+        hard_hold = (row.get("kind") in {"commitment", "hold", "uncertain", "blocked"}
+                     or row.get("resource_uncertain") is True)
+        verified = verified_canonical_demand(row)
+        if (not (verified or legacy_positive or hard_hold)
                 or instructor_key(row.get("instructor")) != instructor):
             continue
         try:
@@ -224,9 +230,14 @@ def _advanced_session_conflict(offer, identity, sources):
         if not (occupied_start < occupied_end and start < occupied_end and occupied_start < end):
             continue
         if identity in _identities(row):
-            own_verified_seat = True
-        else:
+            if verified:
+                own_verified_seat = True
+        elif verified:
             other_verified_seat = True
+        else:
+            other_hold = True
+    if other_hold:
+        return "advanced_overlap_with_unverified_occupancy"
     if other_verified_seat:
         return "multiple_verified_advanced_seats" if own_verified_seat else "advanced_overlap_with_verified_seat"
     return None
@@ -302,7 +313,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
         else:
             conflict = _advanced_session_conflict(original, identity, calculation["projected_sources"])
-            if conflict == "advanced_overlap_with_verified_seat":
+            if conflict in {"advanced_overlap_with_verified_seat",
+                            "advanced_overlap_with_unverified_occupancy"}:
                 rejected.append(dict(original, reasons=[conflict]))
                 continue
             if conflict == "multiple_verified_advanced_seats":
