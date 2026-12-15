@@ -165,6 +165,7 @@ jobs:
               requests = request_publication_proofs(Path.cwd(), rows)
               print('Explicit unmatched advanced source rows:', len(orphans))
               privacy_failures = 0
+              restricted_inventory = set()
               for key in sorted(load_block_schedule_page_configs()):
                   run_page(key)
                   feed = parse_public_selector(Path(f'docs/data/block-selector-availability/{key}.json').read_bytes())
@@ -190,6 +191,7 @@ jobs:
                   restricted_ids = {str(v) for r in projected if not eligible(r)
                       for v in (r.get('source_event_id'), r.get('external_class_id'))
                       if v is not None and str(v).strip()}
+                  restricted_inventory.update(restricted_ids)
                   # Inspect public session identifiers and decoded URL path/query
                   # tokens, not arbitrary substrings of course IDs or dates.
                   # Classify intersections without emitting identity, URL, date,
@@ -361,6 +363,9 @@ jobs:
               # independent local-only comparisons and validation to run.
               import os
               Path(os.environ['RUNNER_TEMP'], 'selector-privacy-gate-count').write_text(str(privacy_failures))
+              inventory = Path(os.environ['RUNNER_TEMP'], 'restricted-route-inventory.json')
+              with os.fdopen(os.open(inventory, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
+                  json.dump(sorted(restricted_inventory), handle)
           except Exception:
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
@@ -969,6 +974,14 @@ jobs:
           run_gate admin_reference python -B -m scripts.publish_admin_reference_data
           run_gate dashboard_controls python -B -m scripts.ensure_dashboard_refresh_controls
           run_gate full_public_refresh_validator python -B -m scripts.validate_public_refresh_output
+
+      - name: Audit generated public registration routes across static surfaces
+        if: ${{ !cancelled() && steps.selector_previews.outcome == 'success' }}
+        run: |
+          set -e
+          inventory="$RUNNER_TEMP/restricted-route-inventory.json"
+          trap 'rm -f "$inventory"' EXIT
+          python -B -m scripts.audit_generated_public_routes "$inventory"
 
       - name: Enforce selector privacy and geometry gate
         if: ${{ !cancelled() }}
