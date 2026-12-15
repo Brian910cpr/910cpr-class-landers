@@ -207,17 +207,27 @@ jobs:
                   # This is evidence, not a replacement for the failing release gate.
                   from scripts.block_start_time_selector import parse_dt, public_direct_bookable_session
                   canonical_rows = session_rows(json.loads(Path('data/runtime/canonical_scheduling_demand.json').read_text()))
+                  from scripts.class_registration_routing import public_location_display
+                  from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload
+                  from datetime import timedelta
                   def typed_legacy_targets(url):
                       parsed = urlsplit(str(url or ''))
+                      if (parsed.scheme, parsed.netloc, parsed.path) != (
+                          'https', 'coastalcprtraining.enrollware.com', '/enroll'):
+                          return []
+                      if parsed.fragment:
+                          return []
                       return [value for name, value in parse_qsl(parsed.query, keep_blank_values=True)
                               if name.lower() in {'id', 'classid', 'classschedid', 'class_id'} and value]
                   def identity_proof(course, public_rows, demand_rows):
-                      block = course.get('sourceAvailabilityBlock') or {}
-                      sid = str(block.get('sessionId') or '')
+                      # Final serializer intentionally omits sourceAvailabilityBlock.
+                      # Use the retained seated key, corroborated by both typed URLs.
+                      block_id = str(course.get('availabilityBlockId') or '')
+                      sid = block_id.removeprefix('seated:') if block_id.startswith('seated:') else ''
                       urls = [course.get(k) for k in ('registrationUrl', 'appointmentUrl')]
                       targets = [typed_legacy_targets(u) for u in urls]
                       result = Counter()
-                      if not sid or course.get('availabilityBlockId') != 'seated:' + sid:
+                      if not sid or (course.get('session_id') and str(course['session_id']) != sid):
                           result['wire_identity_unresolved'] += 1
                           return result
                       if any(t != [sid] for t in targets):
@@ -229,14 +239,28 @@ jobs:
                           return result
                       row = matches[0]
                       start, end = parse_dt(row.get('start_at')), parse_dt(row.get('end_at'))
+                      duration = course.get('durationMinutes')
+                      location = public_location_display(row.get('location_name') or row.get('location_display'))
                       exact = bool(start and end and end > start
+                          and type(duration) is int and duration > 0
+                          and start + timedelta(minutes=duration) == end
                           and start.date().isoformat() == course.get('date')
                           and start.strftime('%H:%M') == course.get('startTime')
                           and str(row.get('course_id') or '') == str(course.get('courseId') or '')
-                          and (row.get('location_name') or row.get('location_display')) == course.get('location')
+                          and location and location == course.get('location')
                           and all(u and u == row.get('registration_url') for u in urls))
                       result['public_target_geometry_url_' + ('exact' if exact else 'mismatch')] += 1
                       result['public_target_bookable_' + ('yes' if public_direct_bookable_session(row) else 'no')] += 1
+                      def visibility_state(r):
+                          visibility = str(r.get('visibility') or '').strip().lower()
+                          registration = str(r.get('registration_status') or '').strip().lower()
+                          session = str(r.get('session_status') or '').strip().lower()
+                          if (visibility and visibility != 'public') or r.get('public_direct_booking') is False or registration in {'closed','full','cancelled','canceled','deleted'} or session in {'cancelled','canceled','deleted'}:
+                              return 'restricted'
+                          if visibility == 'public' and registration == 'open' and session in {'active','scheduled'} and public_direct_bookable_session(r):
+                              return 'public'
+                          return 'unknown'
+                      result['raw_explicit_' + visibility_state(row)] += 1
                       canonical = [r for r in demand_rows if str(r.get('external_class_id') or '') == sid]
                       collision = [r for r in demand_rows if str(r.get('canonical_session_id') or '') == sid
                                    and str(r.get('external_class_id') or '') != sid]
@@ -246,25 +270,33 @@ jobs:
                           same = bool(start and end and parse_dt(r.get('start_at')) == start
                               and parse_dt(r.get('end_at')) == end
                               and str(r.get('course_id') or r.get('external_course_id') or '') == str(row.get('course_id') or '')
-                              and r.get('location_name') == (row.get('location_name') or row.get('location_display')))
-                          visibility = ('restricted' if r.get('public_direct_booking') is False or
-                              r.get('visibility') in {'private','internal','unlisted'} else
-                              'public' if r.get('visibility') == 'public' else 'unknown')
+                              and location and public_location_display(r.get('location_name')) == location)
+                          visibility = visibility_state(r)
                           result['canonical_' + visibility + '_' + ('exact' if same else 'mismatch')] += 1
+                      # Diagnostic only: even a positive result does not waive the existing gate.
                       return result
-                  # Synthetic source-identity fixtures, no live customer identifiers.
+                  # Exercise actual final serializer, not the internal offer shape.
                   fixture = dict(session_id='fixture-1', course_id='fixture-course',
                       start_at='2026-01-01T14:00:00-05:00', end_at='2026-01-01T16:00:00-05:00',
-                      location_name='fixture-room', registration_url='https://example.invalid/enroll?id=fixture-1')
+                      location_name='fixture-room', registration_url='https://coastalcprtraining.enrollware.com/enroll?id=fixture-1')
                   fixture_offer = dict(sourceAvailabilityBlock=dict(sessionId='fixture-1'),
                       availabilityBlockId='seated:fixture-1', date='2026-01-01', startTime='14:00',
-                      courseId='fixture-course', location='fixture-room',
+                      courseId='fixture-course', location='fixture-room', offerType='seated_class', durationMinutes=120,
                       registrationUrl=fixture['registration_url'], appointmentUrl=fixture['registration_url'])
-                  fixture_canonical = dict(fixture, external_class_id='fixture-1', visibility='public')
-                  assert identity_proof(fixture_offer, [fixture], [fixture_canonical])['canonical_public_exact'] == 1
-                  assert identity_proof(fixture_offer, [fixture], [dict(fixture_canonical, visibility='private')])['canonical_restricted_exact'] == 1
-                  assert identity_proof(fixture_offer, [fixture], [dict(fixture_canonical, external_class_id='other', canonical_session_id='fixture-1')])['canonical_other_namespace_collision'] == 1
-                  assert identity_proof(fixture_offer, [fixture, fixture], [])['public_target_ambiguous'] == 1
+                  fixture_wire = public_selector_availability_payload(dict(dates=[dict(date='2026-01-01',
+                      startTimes=[dict(startTime='14:00', courses=[fixture_offer])])]))['dates'][0]['startTimes'][0]['courses'][0]
+                  assert 'sourceAvailabilityBlock' not in fixture_wire
+                  fixture_canonical = dict(fixture, external_class_id='fixture-1', visibility='public',
+                      registration_status='open', session_status='active')
+                  assert identity_proof(fixture_wire, [fixture], [fixture_canonical])['canonical_public_exact'] == 1
+                  assert identity_proof(fixture_wire, [fixture], [fixture_canonical])['raw_explicit_unknown'] == 1
+                  assert identity_proof(fixture_wire, [fixture], [dict(fixture_canonical, visibility='private')])['canonical_restricted_exact'] == 1
+                  assert identity_proof(fixture_wire, [fixture], [dict(fixture_canonical, external_class_id='other', canonical_session_id='fixture-1')])['canonical_other_namespace_collision'] == 1
+                  assert identity_proof(fixture_wire, [fixture, fixture], [])['public_target_ambiguous'] == 1
+                  assert identity_proof(dict(fixture_wire, durationMinutes=60), [fixture], [])['public_target_geometry_url_mismatch'] == 1
+                  assert identity_proof(dict(fixture_wire, appointmentUrl='https://example.invalid/enroll?id=fixture-1'), [fixture], [])['legacy_target_not_exact'] == 1
+                  assert identity_proof(dict(fixture_wire, appointmentUrl='https://coastalcprtraining.enrollware.com/other?id=fixture-1'), [fixture], [])['legacy_target_not_exact'] == 1
+                  assert identity_proof(fixture_wire, [dict(fixture, visibility='unlisted')], [])['raw_explicit_restricted'] == 1
                   def restricted_route(course):
                       matches = set()
                       source_block = course.get('sourceAvailabilityBlock') or {}
