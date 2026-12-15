@@ -81,5 +81,47 @@ class AdvancedPublisherTests(unittest.TestCase):
         self.assertNotIn("native-private", repr(result["dates"]))
 
 
+    def test_unverified_positive_is_hold_not_second_verified_seat(self):
+        for change in (
+            {"explicit_canonical_provenance": False},
+            {"instructor_unassigned": True},
+            {"normalization_issue": "fixture_uncertain"},
+            {"source_event_id": "", "external_class_id": "winner"},
+            {"count_available": True, "active_registration_count": 0,
+             "native_occupied_lower_bound": True},
+            {"count_available": False, "active_registration_count": 1,
+             "native_occupied_lower_bound": True},
+        ):
+            with self.subTest(change=change):
+                row = dict(canonical("winner"), **change)
+                result = project([self.pals], [row, canonical("legacy-a")])
+                self.assertEqual(result["offers"], [])
+                self.assertIn("advanced_overlap_with_unverified_occupancy",
+                              result["rejectionReasonCounts"])
+                self.assertNotIn(dict(date=DAY, reason="multiple_verified_advanced_seats"),
+                                 result["reconciliationIssues"])
+
+    def test_unverified_own_alias_cannot_retain_conflicting_choice(self):
+        own = dict(canonical("legacy-a"), explicit_canonical_provenance=False)
+        result = project([self.pals, self.acls], [own, canonical("winner")])
+        self.assertEqual(result["offers"], [])
+        self.assertIn("advanced_overlap_with_verified_seat", result["rejectionReasonCounts"])
+        self.assertIn("advanced_overlap_with_unverified_occupancy", result["rejectionReasonCounts"])
+        self.assertNotIn(dict(date=DAY, reason="multiple_verified_advanced_seats"),
+                         result["reconciliationIssues"])
+
+    def test_independent_explicit_hold_blocks_only_intersecting_instructor(self):
+        hold = dict(canonical("hold", count=None, available=False),
+                    source_file="blocked_calendar", kind="hold")
+        result = project([self.pals], [hold])
+        self.assertEqual(result["offers"], [])
+        self.assertIn("advanced_overlap_with_unverified_occupancy",
+                      result["rejectionReasonCounts"])
+        for other in (dict(hold, instructor="Other Instructor"),
+                      dict(hold, end=f"{DAY}T14:00:00-05:00",
+                           start=f"{DAY}T13:00:00-05:00")):
+            self.assertEqual(project([self.pals], [other])["offers"], [self.pals])
+
+
 if __name__ == "__main__":
     unittest.main()
