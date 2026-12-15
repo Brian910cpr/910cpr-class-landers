@@ -204,7 +204,13 @@ jobs:
                   route_diagnostics = Counter()
                   def restricted_route(course):
                       matches = set()
-                      session_matches = {str(course.get('session_id') or '')} & restricted_ids
+                      source_block = course.get('sourceAvailabilityBlock') or {}
+                      block_id = str(course.get('availabilityBlockId') or '')
+                      identity_tokens = {str(course.get('session_id') or ''),
+                          str(source_block.get('sessionId') or '')}
+                      if block_id.startswith('seated:'):
+                          identity_tokens.add(block_id.removeprefix('seated:'))
+                      session_matches = identity_tokens & restricted_ids
                       if session_matches:
                           route_diagnostics['sessionField'] += 1
                           matches |= session_matches
@@ -213,7 +219,16 @@ jobs:
                           path_tokens = {unquote(v) for v in url.path.split('/')}
                           path_tokens |= {v.removesuffix('.html') for v in path_tokens}
                           path_matches = path_tokens & restricted_ids
-                          query_matches = {v for _, v in parse_qsl(url.query, keep_blank_values=True)} & restricted_ids
+                          query_pairs = [(k.lower(), v) for k, v in parse_qsl(url.query, keep_blank_values=True)
+                                         if v in restricted_ids]
+                          query_matches = {v for _, v in query_pairs}
+                          # Count only fixed namespace labels; never emit arbitrary keys or values.
+                          for query_key, value in query_pairs:
+                              namespace = ('session' if query_key in {'session', 'sessionid', 'session_id'} else
+                                  'legacy_id' if query_key in {'id', 'classid', 'classschedid', 'class_id'} else
+                                  'course' if query_key in {'course', 'courseid', 'course_id'} else 'other')
+                              route_diagnostics[field + 'QueryNamespace_' + namespace] += 1
+                              route_diagnostics[field + 'QueryMatchesWireIdentity'] += int(value in identity_tokens)
                           if path_matches:
                               route_diagnostics[field + 'Path'] += 1
                           if query_matches:
