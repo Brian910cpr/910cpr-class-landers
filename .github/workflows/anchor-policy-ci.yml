@@ -238,8 +238,10 @@ jobs:
                       seated=sum(c.get('offerType') == 'seated_class' for c in offers),
                       calculated=sum(c.get('offerType') != 'seated_class' for c in offers),
                       generatedAt=feed.get('generatedAt'), validUntil=feed.get('validUntil'))))
-              if privacy_failures:
-                  raise ValueError('Source-backed public geometry/route gate failed')
+              # Keep the result fail-closed at the final job gate while allowing
+              # independent local-only comparisons and validation to run.
+              import os
+              Path(os.environ['RUNNER_TEMP'], 'selector-privacy-gate-count').write_text(str(privacy_failures))
           except Exception:
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
@@ -717,3 +719,14 @@ jobs:
           run_gate admin_reference python -B -m scripts.publish_admin_reference_data
           run_gate dashboard_controls python -B -m scripts.ensure_dashboard_refresh_controls
           run_gate full_public_refresh_validator python -B -m scripts.validate_public_refresh_output
+
+      - name: Enforce selector privacy and geometry gate
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          result="$RUNNER_TEMP/selector-privacy-gate-count"
+          if [ ! -f "$result" ] || [ "$(cat "$result")" != 0 ]; then
+            echo 'Source-backed public geometry/route gate failed or incomplete'
+            exit 1
+          fi
+          echo 'Source-backed public geometry/route gate passed'
