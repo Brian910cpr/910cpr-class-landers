@@ -186,6 +186,7 @@ jobs:
           from pathlib import Path
           from unittest.mock import patch
           import scripts.layered_publication_adapter as adapter
+          import scripts.layered_selector_adapter as shadow_module
           import scripts.block_start_time_selector as selector
           def failed_clauses(row):
               provenance = row.get('explicit_canonical_provenance',
@@ -253,7 +254,24 @@ jobs:
                   with patch.object(selector,'selector_reference_datetime',return_value=instant):
                       with patch.object(adapter,'publish',baseline.publish):
                           before = selector.build_block_schedule_page(config)
-                      after = selector.build_block_schedule_page(config)
+                      # Trace the actual boundary calls, not a parallel reconstruction
+                      # of relevance/geometry rules. Keep identities in runner memory.
+                      admitted, engine_input, completed_input = set(), set(), set()
+                      shadow_calls, engine_calls = [], []
+                      real_shadow, real_run = adapter.build_shadow, shadow_module.run
+                      def trace_shadow(windows, occupancy, *args, **kwargs):
+                          shadow_calls.append(1)
+                          admitted.update(str(r.get('source_event_id') or '') for r in occupancy)
+                          return real_shadow(windows, occupancy, *args, **kwargs)
+                      def trace_run(fixture):
+                          engine_calls.append(1)
+                          ids = {str(r.get('id') or '') for r in fixture.get('sources', [])}
+                          engine_input.update(ids)
+                          result = real_run(fixture)
+                          completed_input.update(ids)
+                          return result
+                      with patch.object(adapter, 'build_shadow', new=trace_shadow), patch.object(shadow_module, 'run', new=trace_run):
+                          after = selector.build_block_schedule_page(config)
                   old, new = Counter(map(key,before['offers'])), Counter(map(key,after['offers']))
                   removed, added = old-new, new-old
                   if any(k[4]=='seated_class' for k in added):
@@ -327,6 +345,26 @@ jobs:
                       missing_kind_census[disposition + '/' + label] += 1
                   print(json.dumps(dict(family=family,
                       restrictedMissingHardKindCensus=dict(missing_kind_census)), sort_keys=True))
+                  # Count each missing identity exactly once at its last observed
+                  # real boundary. This is not a claim about the root cause.
+                  if diag['reports'] and (not shadow_calls or not engine_calls):
+                      raise ValueError('protected occupancy boundary trace unavailable')
+                  boundary_census = Counter()
+                  for ident in private_positive - hard:
+                      if ident in completed_input:
+                          stage = 'completed_engine_without_hard'
+                      elif ident in engine_input:
+                          stage = 'engine_input_no_completed_run'
+                      elif ident in admitted:
+                          stage = 'shadow_input_not_engine_input'
+                      else:
+                          stage = 'not_admitted_to_shadow'
+                      boundary_census[stage] += 1
+                  if sum(boundary_census.values()) != len(private_positive - hard):
+                      raise ValueError('protected occupancy boundary census mismatch')
+                  print(json.dumps(dict(family=family,
+                      restrictedMissingHardBoundaryCensus=dict(boundary_census),
+                      shadowCalls=len(shadow_calls), engineCalls=len(engine_calls)), sort_keys=True))
                   safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
                       'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
                       'full_course_already_paid_seated','full_family_already_paid_seated',
