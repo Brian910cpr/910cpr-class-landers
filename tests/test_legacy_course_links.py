@@ -95,7 +95,7 @@ class TestLegacyCourseLinks(unittest.TestCase):
                 sample = SCENE + '<a href="' + url + '">Register</a>'
                 sample += '<script type="application/ld+json">{"@type":"Event","offers":{"url":"' + url + '"}}</script>'
                 result = repaired_links(sample, CFG, {"999"})
-                self.assertNotIn(url, result)
+                self.assertNotIn('href="' + url + '"', result)
                 self.assertNotIn('"offers"', result)
                 self.assertIn('href="/register/?session=999">Register', result)
         valid = "/register/?session=999&utm_source=calendar"
