@@ -33,6 +33,30 @@ class PublicSessionLanderTests(unittest.TestCase):
         self.assertFalse(build_landers.is_public_direct_bookable_session(session))
         self.assertTrue(build_landers.is_session_lander_candidate(session))
 
+    def test_explicit_nonpublic_visibility_is_not_a_lander_candidate_even_when_seated(self):
+        for visibility in ("private", " Unlisted ", "INTERNAL"):
+            with self.subTest(visibility=visibility):
+                session = self.session(101, 1, "AHA BLS Provider", enrolled=1)
+                session.update(visibility=visibility, public_direct_booking=True)
+                self.assertFalse(build_landers.is_session_lander_candidate(session))
+                self.assertFalse(build_landers.is_public_direct_bookable_session(session))
+                self.assertFalse(build_landers.public_indexable_session(session, session["registration_url"]))
+        public = self.session(102, 1, "AHA BLS Provider", enrolled=1)
+        public.update(visibility="public", public_direct_booking=True)
+        self.assertTrue(build_landers.is_session_lander_candidate(public))
+        self.assertTrue(build_landers.public_indexable_session(public, public["registration_url"]))
+
+    def test_historical_source_cannot_revive_privacy_tombstone(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "synthetic.html"
+            tombstone = '<meta name="robots" content="noindex,nofollow"><h1>This class is not publicly listed</h1>'
+            path.write_text(tombstone, encoding="utf-8")
+            self.assertFalse(build_landers.historical_lander_may_render(path))
+            self.assertEqual(tombstone, path.read_text(encoding="utf-8"))
+            path.write_text('<meta name="robots" content="noindex,follow"><h1>Current course options</h1>', encoding="utf-8")
+            self.assertTrue(build_landers.historical_lander_may_render(path))
+
     def test_past_real_session_is_noindex_follow(self):
         session = self.session(101, 1, "AHA BLS Provider", days=-1)
         register_url = session["registration_url"]

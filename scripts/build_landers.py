@@ -241,6 +241,24 @@ def load_sessions_from_file(path: Path) -> list[dict]:
     return sessions
 
 
+def explicitly_nonpublic_session(session: dict) -> bool:
+    """Match the existing class-finder privacy exclusions, not seat counts."""
+    return str(session.get("visibility") or "").strip().casefold() in {
+        "private", "unlisted", "internal",
+    }
+
+
+def is_privacy_tombstone(html_doc: str) -> bool:
+    # Same durable marker contract as refresh_class_registration_routes.
+    return ('name="robots" content="noindex,nofollow"' in html_doc
+            and "This class is not publicly listed" in html_doc)
+
+
+def historical_lander_may_render(path: Path) -> bool:
+    # A historical source is not authority to revive a prior privacy decision.
+    return not is_privacy_tombstone(path.read_text(encoding="utf-8"))
+
+
 def is_public_direct_bookable_session(session: dict) -> bool:
     """Return whether a public class should get a direct-booking class lander.
 
@@ -248,6 +266,8 @@ def is_public_direct_bookable_session(session: dict) -> bool:
     continue to block conflicts, but they must not produce public direct
     booking pages.
     """
+    if explicitly_nonpublic_session(session):
+        return False
     direct = session.get("public_direct_booking")
     if direct is False or str(direct).strip().lower() == "false":
         return False
@@ -261,6 +281,8 @@ def is_public_direct_bookable_session(session: dict) -> bool:
 
 def is_session_lander_candidate(session: dict) -> bool:
     """A seated class or an open public Enrollware session deserves a durable page."""
+    if explicitly_nonpublic_session(session):
+        return False
     register_url = enrollware_url_for_session(session)
     sid = str(session.get("session_id") or "")
     native = (session.get("source") == "landerware_event"
@@ -445,6 +467,8 @@ def verified_enrollware_url(url: str) -> bool:
 
 
 def public_indexable_session(session: dict, register_url: str) -> bool:
+    if explicitly_nonpublic_session(session):
+        return False
     status = str(session.get("session_status") or "").strip().lower()
     # Current Class Report-derived records use "active" for real Enrollware sessions.
     # Treat that as published-equivalent only when a verified Enrollware enroll URL exists.
@@ -2736,6 +2760,8 @@ def main() -> None:
     for session_id in sorted(canonical_ids | retained_ids):
         session = dict(render_by_id[session_id])
         if session_id not in canonical_ids:
+            if not historical_lander_may_render(OUTPUT_DIR / f"{session_id}.html"):
+                continue
             session["_retained_session"] = True
             retained_dt = parse_dt(session.get("start_at"))
             retained_raw_status = str(session.get("session_status") or "").lower()
