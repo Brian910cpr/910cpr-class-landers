@@ -167,6 +167,46 @@ jobs:
                   feed = parse_public_selector(Path(f'docs/data/block-selector-availability/{key}.json').read_bytes())
                   print(f'{key}: final-byte boundary passed')
                   offers = [c for day in feed['dates'] for slot in day['startTimes'] for c in slot['courses']]
+                  # Independently reconcile exact wire geometry to eligible source rows.
+                  # Structural validation alone cannot detect a private interval with
+                  # a syntactically valid public source shape. Never print raw values.
+                  report_path = load_block_schedule_page_configs()[key].get(
+                      'report_json_path', f'data/audit/{key}_block_schedule.json')
+                  report = json.loads(Path(report_path).read_text())
+                  projected = report['layeredDiagnostics']['projected_sources']
+                  from collections import Counter
+                  from urllib.parse import unquote, urlsplit, parse_qsl
+                  def eligible(row):
+                      return row.get('visibility') == 'public' and row.get('public_direct_booking') is not False
+                  expected_geometry = Counter((r.get('start'), r.get('end'), str(r.get('course_id') or ''))
+                      for r in projected if eligible(r))
+                  wire_geometry = Counter((r.get('start'), r.get('end'), str(r.get('courseId') or ''))
+                      for r in feed['layeredLandscape']['sources'])
+                  geometry_extra = sum((wire_geometry - expected_geometry).values())
+                  geometry_missing = sum((expected_geometry - wire_geometry).values())
+                  restricted_ids = {str(v) for r in projected if not eligible(r)
+                      for v in (r.get('source_event_id'), r.get('external_class_id'))
+                      if v is not None and str(v).strip()}
+                  # Inspect public session identifiers and decoded URL path/query
+                  # tokens, not arbitrary substrings of course IDs or dates.
+                  def restricted_route(course):
+                      if str(course.get('session_id') or '') in restricted_ids:
+                          return True
+                      for field in ('registrationUrl', 'appointmentUrl'):
+                          url = urlsplit(str(course.get(field) or ''))
+                          tokens = {unquote(v) for v in url.path.split('/')}
+                          tokens |= {v.removesuffix('.html') for v in tokens}
+                          tokens |= {v for _, v in parse_qsl(url.query, keep_blank_values=True)}
+                          if tokens & restricted_ids:
+                              return True
+                      return False
+                  private_routes = sum(restricted_route(c) for c in offers)
+                  print(json.dumps(dict(family=key, wireGeometryRows=sum(wire_geometry.values()),
+                      eligibleGeometryRows=sum(expected_geometry.values()),
+                      unexpectedWireGeometry=geometry_extra, missingEligibleGeometry=geometry_missing,
+                      restrictedRouteReferences=private_routes)))
+                  if geometry_extra or geometry_missing or private_routes:
+                      raise ValueError('Source-backed public geometry/route gate failed')
                   if key in REQUIRED_SELECTORS:
                       validate_selector(key, ids, requests, orphans, payload=feed)
                   print(json.dumps(dict(family=key, offers=len(offers),
@@ -613,6 +653,8 @@ jobs:
                   a, b = before[family], after[family]
                   old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
                   added, removed = new-old, old-new
+                  if any(k[4]=='seated_class' for k in removed):
+                      raise ValueError('Independent replay removed a seated offer')
                   print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
                       added=sum(added.values()), removed=sum(removed.values()),
                       addedSeated=sum(v for k,v in added.items() if k[4]=='seated_class'),
