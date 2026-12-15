@@ -106,6 +106,37 @@ class LayeredPublicationTests(unittest.TestCase):
             [(o["date"], o["startTime"], o["courseId"]) for o in held["offers"]
              if o["offerType"] != "seated_class"])
 
+    def test_legacy_seated_wire_ambiguity_and_known_canonical_mismatch(self):
+        from scripts.layered_publication_adapter import disputed_legacy_seated_route
+        identity = "synthetic-typed-target"
+        url = "https://coastalcprtraining.enrollware.com/enroll?id=" + identity
+        seat = dict(session_id=identity, availabilityBlockId="seated:" + identity,
+                    registrationUrl=url, appointmentUrl=url, offerType="seated_class",
+                    date="2026-10-11", startTime="09:00", courseId="209809")
+        canonical = self.add(11, "09:00", "11:30", cid="209809", count=1,
+                             visibility="public", external_class_id=identity)
+        self.assertFalse(disputed_legacy_seated_route(seat, [canonical]))
+        for changes in (
+            dict(registrationUrl=url + "&id=" + identity),
+            dict(appointmentUrl=url + "&classId=other"),
+            dict(appointmentUrl=url + "&id="),
+            dict(appointmentUrl=url + "#fragment"),
+            dict(appointmentUrl=url + "&source=other"),
+            dict(appointmentUrl="https://example.invalid/enroll?id=" + identity),
+            dict(appointmentUrl=None),
+            dict(sourceAvailabilityBlock={"sessionId": "other"}),
+            dict(availabilityBlockId="seated:other"),
+            dict(startTime="09:30"), dict(date="2026-10-12"), dict(courseId="359474"),
+        ):
+            with self.subTest(changes=changes):
+                self.assertTrue(disputed_legacy_seated_route(dict(seat, **changes), [canonical]))
+        unrelated = dict(canonical, source_event_id="other", external_class_id="other",
+                         visibility=None)
+        self.assertFalse(disputed_legacy_seated_route(seat, [unrelated]))
+        nonlegacy = dict(seat, registrationUrl="https://example.invalid/request",
+                         appointmentUrl="https://example.invalid/request")
+        self.assertFalse(disputed_legacy_seated_route(nonlegacy, [canonical]))
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public

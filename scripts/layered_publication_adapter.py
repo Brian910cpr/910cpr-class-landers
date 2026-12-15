@@ -35,38 +35,63 @@ def _identities(source):
 
 
 def disputed_legacy_seated_route(offer, projected_sources):
-    """Withhold a disputed legacy join action, not the operational class.
+    """Hold ambiguous typed legacy join actions without changing occupancy.
 
-    Restrict this guard to the existing legacy tenant/path and a seated ID
-    implicated by a non-explicitly-public occupancy source. Never treat an
-    unknown source's default-open status as permission or whitelist a shared ID.
-    Other route types remain subject to their existing publication gates.
+    Both wire destinations must identify the same seated occurrence. A duplicate
+    query key is ambiguous even if its values agree. This is not an eligibility
+    grant: other publication gates still apply, and untyped routes remain there.
     """
     if offer.get("offerType") != "seated_class":
         return False
     source = offer.get("sourceAvailabilityBlock") or {}
-    identity = str(offer.get("session_id") or source.get("sessionId") or "")
-    if not identity:
-        block = str(offer.get("availabilityBlockId") or "")
-        identity = block.removeprefix("seated:") if block.startswith("seated:") else ""
-    if not identity:
-        return False
-    for field in ("registrationUrl", "appointmentUrl"):
+    block = str(offer.get("availabilityBlockId") or "")
+    identities = {str(value) for value in (
+        offer.get("session_id"), offer.get("sourceSessionId"), source.get("sessionId"),
+        block.removeprefix("seated:") if block.startswith("seated:") else None)
+        if value is not None and str(value).strip()}
+    urls = [str(offer.get(field) or "") for field in ("registrationUrl", "appointmentUrl")]
+    typed = []
+    for raw in urls:
         try:
-            url = urlsplit(str(offer.get(field) or ""))
+            url = urlsplit(raw)
         except ValueError:
+            typed.append(None)
             continue
         if (url.scheme, url.netloc, url.path) != (
                 "https", "coastalcprtraining.enrollware.com", "/enroll"):
+            typed.append(None)
             continue
-        targets = {value for key, value in parse_qsl(url.query, keep_blank_values=True)
-                   if key.lower() in {"id", "classid", "classschedid", "class_id"}}
-        if identity not in targets:
+        targets = [value for key, value in parse_qsl(url.query, keep_blank_values=True)
+                   if key.lower() in {"id", "classid", "classschedid", "class_id"}]
+        typed.append([] if url.fragment else targets)
+    if all(targets is None for targets in typed):
+        return False
+    if len(identities) != 1:
+        return True
+    identity = next(iter(identities))
+    if typed != [[identity], [identity]] or urls[0] != urls[1]:
+        return True
+    for row in projected_sources:
+        if identity not in _identities(row):
             continue
-        if any(identity in _identities(row) and
-               (row.get("visibility") != "public" or row.get("public_direct_booking") is False)
-               for row in projected_sources):
+        if row.get("visibility") != "public" or row.get("public_direct_booking") is False:
             return True
+        if (row.get("source_file") != "canonical_class_sessions"
+                or row.get("explicit_canonical_provenance") is False):
+            continue
+        # Compare only independently known occurrence fields. The projected end
+        # may be resource consumption, not instructional end; don't equate them.
+        if (row.get("course_id") and offer.get("courseId")
+                and str(row["course_id"]) != str(offer["courseId"])):
+            return True
+        if row.get("start"):
+            try:
+                local_start = aware(row["start"]).astimezone(ZoneInfo("America/New_York"))
+            except (ValueError, TypeError, OverflowError):
+                return True
+            if ((offer.get("date") and local_start.date().isoformat() != offer["date"])
+                    or (offer.get("startTime") and local_start.strftime("%H:%M") != offer["startTime"])):
+                return True
     return False
 
 
