@@ -139,6 +139,7 @@ jobs:
           python -B -m scripts.build_schedule_future
           python -B -m scripts.apply_anchor_seat_overrides
           python -B -m scripts.publish_admin_schedule
+          python -B -m scripts.publish_landerware_ical >/dev/null 2>&1 || { echo 'Local iCal generation failed'; exit 1; }
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
           python -B -m scripts.publish_admin_availability
@@ -162,6 +163,7 @@ jobs:
               orphans = explicit_advanced_orphans(rows)
               requests = request_publication_proofs(Path.cwd(), rows)
               print('Explicit unmatched advanced source rows:', len(orphans))
+              privacy_failures = 0
               for key in sorted(load_block_schedule_page_configs()):
                   run_page(key)
                   feed = parse_public_selector(Path(f'docs/data/block-selector-availability/{key}.json').read_bytes())
@@ -189,30 +191,55 @@ jobs:
                       if v is not None and str(v).strip()}
                   # Inspect public session identifiers and decoded URL path/query
                   # tokens, not arbitrary substrings of course IDs or dates.
+                  # Classify intersections without emitting identity, URL, date,
+                  # instructor or free-text values. Shared aliases are evidence
+                  # to investigate, not grounds to waive the gate.
+                  def aliases(row):
+                      return {str(v) for v in (row.get('source_event_id'), row.get('external_class_id'))
+                              if v is not None and str(v).strip()}
+                  eligible_ids = {v for r in projected if eligible(r) for v in aliases(r)}
+                  explicit_private_ids = {v for r in projected if
+                      str(r.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                      or r.get('public_direct_booking') is False for v in aliases(r)}
+                  route_diagnostics = Counter()
                   def restricted_route(course):
-                      if str(course.get('session_id') or '') in restricted_ids:
-                          return True
+                      matches = set()
+                      session_matches = {str(course.get('session_id') or '')} & restricted_ids
+                      if session_matches:
+                          route_diagnostics['sessionField'] += 1
+                          matches |= session_matches
                       for field in ('registrationUrl', 'appointmentUrl'):
                           url = urlsplit(str(course.get(field) or ''))
-                          tokens = {unquote(v) for v in url.path.split('/')}
-                          tokens |= {v.removesuffix('.html') for v in tokens}
-                          tokens |= {v for _, v in parse_qsl(url.query, keep_blank_values=True)}
-                          if tokens & restricted_ids:
-                              return True
-                      return False
+                          path_tokens = {unquote(v) for v in url.path.split('/')}
+                          path_tokens |= {v.removesuffix('.html') for v in path_tokens}
+                          path_matches = path_tokens & restricted_ids
+                          query_matches = {v for _, v in parse_qsl(url.query, keep_blank_values=True)} & restricted_ids
+                          if path_matches:
+                              route_diagnostics[field + 'Path'] += 1
+                          if query_matches:
+                              route_diagnostics[field + 'Query'] += 1
+                          matches |= path_matches | query_matches
+                      if matches:
+                          route_diagnostics['seated' if course.get('offerType') == 'seated_class' else 'nonSeated'] += 1
+                          route_diagnostics['explicitRestricted'] += int(bool(matches & explicit_private_ids))
+                          route_diagnostics['sharedEligibleAlias'] += int(bool(matches & eligible_ids))
+                          route_diagnostics['courseIdCoincidence'] += int(str(course.get('courseId') or '') in matches)
+                      return bool(matches)
                   private_routes = sum(restricted_route(c) for c in offers)
                   print(json.dumps(dict(family=key, wireGeometryRows=sum(wire_geometry.values()),
                       eligibleGeometryRows=sum(expected_geometry.values()),
                       unexpectedWireGeometry=geometry_extra, missingEligibleGeometry=geometry_missing,
-                      restrictedRouteReferences=private_routes)))
+                      restrictedRouteReferences=private_routes, routeMatchCategories=dict(route_diagnostics))))
                   if geometry_extra or geometry_missing or private_routes:
-                      raise ValueError('Source-backed public geometry/route gate failed')
+                      privacy_failures += 1
                   if key in REQUIRED_SELECTORS:
                       validate_selector(key, ids, requests, orphans, payload=feed)
                   print(json.dumps(dict(family=key, offers=len(offers),
                       seated=sum(c.get('offerType') == 'seated_class' for c in offers),
                       calculated=sum(c.get('offerType') != 'seated_class' for c in offers),
                       generatedAt=feed.get('generatedAt'), validUntil=feed.get('validUntil'))))
+              if privacy_failures:
+                  raise ValueError('Source-backed public geometry/route gate failed')
           except Exception:
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
@@ -665,3 +692,28 @@ jobs:
           except Exception:
               raise SystemExit('Independent comparison failed; source rows withheld') from None
           PY
+      - name: Validate full local production refresh outputs without publication
+        run: |
+          # run_page above renders the same feeds, HTML, aliases and redirects
+          # as the production refresh. Use its existing local inputs only.
+          # Never upload or print private diagnostic output.
+          set -e
+          run_gate() {
+            local label="$1"
+            shift
+            if "$@" >/dev/null 2>&1; then
+              echo "$label: passed"
+            else
+              echo "$label: failed (private details withheld)"
+              exit 1
+            fi
+          }
+          run_gate landscape python -B -m scripts.publish_scheduling_landscape
+          run_gate anchor_policy python -B -m scripts.apply_anchor_policy
+          run_gate seated_pages python -B -m scripts.build_landers --anchors-only --data-file docs/data/schedule_future.json
+          run_gate reconcile_public_artifacts python -B -m scripts.refresh_public_class_artifacts
+          run_gate reconciliation_tests python -B -m unittest tests.test_canonical_public_inventory_guard tests.test_refresh_class_finder_index tests.test_verify_replayed_public_privacy
+          run_gate replayed_public_privacy python -B -m scripts.verify_replayed_public_privacy
+          run_gate admin_reference python -B -m scripts.publish_admin_reference_data
+          run_gate dashboard_controls python -B -m scripts.ensure_dashboard_refresh_controls
+          run_gate full_public_refresh_validator python -B -m scripts.validate_public_refresh_output
