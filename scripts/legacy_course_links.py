@@ -100,8 +100,6 @@ def repaired_links(html, configs, native_ids):
     # destination is no longer verified, do not present a general calendar as
     # a buyable offer. Keep the class description, canonical and robots intact.
     def update_structured(match):
-        if "enrollware.com" not in match[2]:
-            return match[0]
         try:
             data = json.loads(match[2])
         except ValueError:
@@ -127,11 +125,23 @@ def repaired_links(html, configs, native_ids):
                 if not isinstance(offer, dict) or not isinstance(offer.get("url"), str):
                     return offer
                 raw = offer["url"]
-                if replacement(raw) is None:
+                if replacement(raw, booking=True) is None:
                     return offer
-                target = parse_qs(urlsplit(raw).query).get("id", [""])[0]
-                if target in native_ids:
-                    return dict(offer, url="https://www.910cpr.com/register/?session=" + target)
+                # Only a uniquely typed legacy destination may be translated.
+                # Never resurrect an obsolete native or detail URL from a
+                # coincidental query parameter or duplicate legacy identity.
+                try:
+                    parsed = urlsplit(unescape(raw))
+                    ids = [v for k, values in parse_qs(parsed.query, keep_blank_values=True).items()
+                           if k.lower() in {"id", "classid", "classschedid", "class_id"} for v in values]
+                except ValueError:
+                    return None
+                if (parsed.scheme == "https"
+                        and parsed.netloc == "coastalcprtraining.enrollware.com"
+                        and parsed.path == "/enroll" and not parsed.fragment
+                        and len(ids) == 1 and ids[0] in native_ids
+                        and parse_qs(parsed.query, keep_blank_values=True).get("id") == ids):
+                    return dict(offer, url="https://www.910cpr.com/register/?session=" + ids[0])
                 return None
             if isinstance(offers, list):
                 offered = [v for item in offers if (v := clean_offer(item)) is not None]
@@ -147,7 +157,10 @@ def repaired_links(html, configs, native_ids):
                     updated["offers"] = candidate
             return updated
 
-        safe = json.dumps(clean(data), ensure_ascii=False, indent=2).replace("<", "\\u003c")
+        updated = clean(data)
+        if updated == data:
+            return match[0]
+        safe = json.dumps(updated, ensure_ascii=False, indent=2).replace("<", "\\u003c")
         return match[1] + "\n" + safe + "\n" + match[3]
 
     return re.sub(

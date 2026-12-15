@@ -59,6 +59,33 @@ class TestLegacyCourseLinks(unittest.TestCase):
         valid = repaired_links(SCENE + ld, CFG, {"888"})
         self.assertIn('"url": "https://www.910cpr.com/register/?session=888"', valid)
 
+    def test_native_only_structured_offer_is_not_left_on_historic_page(self):
+        ld = '<script type="application/ld+json">{"@type":"Event","offers":[{"url":"/register/?session=888"},{"url":"/register/?session=999"},{"url":"/classes/777.html"}],"sameAs":["/register/?session=888","https://example.invalid/info"]}</script>'
+        result = repaired_links(SCENE + ld, CFG, {"999"})
+        structured = result.split('<script type="application/ld+json">', 1)[1]
+        self.assertNotIn("session=888", structured)
+        self.assertNotIn("/classes/777.html", structured)
+        self.assertIn('"/register/?session=999"', structured)
+        self.assertIn('"https://example.invalid/info"', structured)
+        self.assertEqual(repaired_links(result, CFG, {"999"}), result)
+
+    def test_ambiguous_legacy_structured_offer_cannot_be_promoted(self):
+        for url in (
+            "https://coastalcprtraining.enrollware.com/enroll?id=999&id=888",
+            "https://coastalcprtraining.enrollware.com/enroll?id=999&id=999",
+            "https://coastalcprtraining.enrollware.com/enroll?id=999&classid=888",
+            "https://coastalcprtraining.enrollware.com/schedule?id=999",
+            "https://coastalcprtraining.enrollware.com/enroll?id=999#old",
+        ):
+            with self.subTest(url=url):
+                ld = '<script type="application/ld+json">{"@type":"Event","offers":{"url":"' + url + '"}}</script>'
+                structured = repaired_links(SCENE + ld, CFG, {"999"}).split('<script type="application/ld+json">', 1)[1]
+                self.assertNotIn('"offers"', structured)
+
+    def test_unrelated_structured_data_preserved_byte_for_byte(self):
+        ld = '<script type="application/ld+json">{"@type":"Organization","url":"https://www.910cpr.com/"}</script>'
+        self.assertTrue(repaired_links(SCENE + ld, CFG, set()).endswith(ld))
+
     def test_retired_and_nonclass_pages_unchanged(self):
         for page in [SCENE + "This class is not publicly listed", "<h1>Index</h1>" ]:
             self.assertEqual(repaired_links(page, CFG, set()), page)
