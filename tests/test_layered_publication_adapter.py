@@ -60,6 +60,52 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_disputed_legacy_route_withheld_without_changing_source_occupancy(self):
+        # Synthetic fixture: explicit public source and a second unresolved
+        # occupancy source share a legacy alias. Default-open is not proof.
+        from scripts.layered_publication_adapter import disputed_legacy_seated_route
+        identity = "synthetic-legacy-alias"
+        url = "https://coastalcprtraining.enrollware.com/enroll?id=" + identity
+        seat = dict(session_id=identity, availabilityBlockId="seated:" + identity,
+                    registrationUrl=url, appointmentUrl=url, offerType="seated_class",
+                    date="2026-10-11", startTime="09:00", courseId="209809",
+                    courseName="Synthetic class", instructor="Brian Ennis")
+        canonical = self.add(11, "09:00", "11:30", cid="209809", count=1,
+                             visibility="public", external_class_id=identity)
+        self.assertFalse(disputed_legacy_seated_route(seat, [canonical]))
+        unknown = dict(canonical, visibility=None, source_file="legacy_projection")
+        self.assertTrue(disputed_legacy_seated_route(seat, [canonical, unknown]))
+        self.assertTrue(disputed_legacy_seated_route(seat, [unknown]))
+        self.assertFalse(disputed_legacy_seated_route(seat, [dict(unknown,
+                         source_event_id="other", external_class_id="other")]))
+        other = "https://example.invalid/enroll?id=" + identity
+        self.assertFalse(disputed_legacy_seated_route(
+            dict(seat, registrationUrl=other, appointmentUrl=other), [unknown]))
+        calc = self.calculation()
+        baseline = copy.deepcopy(calc)
+        clean = publish(calc, self.page, self.courses, self.windows, self.now,
+                        lambda *args: ("day", "container", "https://example.invalid/request", None),
+                        lambda *args: [], [seat])
+        self.assertTrue(any(o["offerType"] == "seated_class" for o in clean["offers"]))
+        calc["projected_sources"].append(unknown)
+        before = copy.deepcopy(calc)
+        held = publish(calc, self.page, self.courses, self.windows, self.now,
+                       lambda *args: ("day", "container", "https://example.invalid/request", None),
+                       lambda *args: [], [seat])
+        self.assertEqual(before, calc)
+        self.assertEqual(baseline["reports"], calc["reports"])
+        self.assertFalse(any(o["offerType"] == "seated_class" for o in held["offers"]))
+        self.assertEqual(1, held["rejectionReasonCounts"]["unverified_legacy_seated_route"])
+        self.assertIn({"reasons": ["unverified_legacy_seated_route"]},
+                      held["rejectedCourseStartTimes"])
+        wire = public_selector_availability_payload(held)
+        self.assertNotIn(identity, json.dumps(wire))
+        self.assertEqual(
+            [(o["date"], o["startTime"], o["courseId"]) for o in clean["offers"]
+             if o["offerType"] != "seated_class"],
+            [(o["date"], o["startTime"], o["courseId"]) for o in held["offers"]
+             if o["offerType"] != "seated_class"])
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public
