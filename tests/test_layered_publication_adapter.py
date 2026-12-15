@@ -291,6 +291,57 @@ class LayeredPublicationTests(unittest.TestCase):
                     self.assertNotIn(row['source_event_id'],
                                      json.dumps(public_selector_availability_payload(payload)))
 
+    def test_cache_scope_cold_warm_preserves_relevant_private_occupancy(self):
+        from tempfile import TemporaryDirectory
+        from scripts import layered_day_cache as cache
+
+        self.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        outside = self.add(8, '12:00', '13:00', count=1, visibility='private')
+        transition = self.add(10, '23:15', '23:30', count=1, visibility='private')
+        matching = self.add(11, '12:00', '13:00', count=1, visibility='private')
+        original = copy.deepcopy(self.sources)
+        ids = {r['source_event_id'] for r in self.sources}
+        with TemporaryDirectory() as directory:
+            def run():
+                return cache.cached_calculate(
+                    self.windows, self.sources, self.courses, self.policy,
+                    self.resources, self.now, lambda w: (w['start'], w['end']),
+                    lambda w, c: True, self.coverage, cache_dir=directory)
+            with patch.object(cache, 'calculate', wraps=cache.calculate) as trace:
+                cold = run()
+                self.assertEqual(trace.call_count, 1)
+                scoped = trace.call_args.args[1]
+                self.assertEqual({r['source_event_id'] for r in scoped},
+                                 {transition['source_event_id'], matching['source_event_id']})
+                warm = run()
+                self.assertEqual(trace.call_count, 1)
+        self.assertEqual(warm['incremental_cache']['hits'], 1)
+        self.assertEqual(cold['counts']['evaluated_windows'], 1)
+        self.assertEqual(cold['counts']['failed_windows'], 0)
+        for key in ('reports', 'issues', 'projected_sources', 'counts', 'selected_windows'):
+            self.assertEqual(cache.pack(cold[key]), cache.pack(warm[key]))
+        self.assertEqual({r['source_event_id'] for r in cold['projected_sources']}, ids)
+        report = cold['reports'][0]
+        hard = {r['id'] for r in report['normalized_occupancy']}
+        self.assertIn(matching['source_event_id'], hard)
+        self.assertNotIn(outside['source_event_id'], hard)
+        # Global projection is not proof of admission or of a blocked intersection.
+        self.assertTrue(report['accepted'])
+        for candidate in report['accepted']:
+            self.assertFalse(aware(candidate['start']) < aware(matching['end'])
+                             and aware(matching['start']) < aware(candidate['end']))
+        def public(result):
+            payload = publish(result, self.page, self.courses, self.windows, self.now,
+                lambda w,s,c: ('fixture-day','fixture-container',
+                    f'https://fixture.test/enroll?appointmentDayId=fixture-day&courseId={c}&startTime={s:%H:%M}',None),
+                lambda s,c: [])
+            return public_selector_availability_payload(payload)
+        public_cold, public_warm = public(cold), public(warm)
+        self.assertEqual(public_cold, public_warm)
+        for identity in ids:
+            self.assertNotIn(identity, json.dumps(public_cold))
+        self.assertEqual(self.sources, original)
+
     def test_restricted_gravity_requires_explicit_positive_canonical_demand(self):
         for visibility in ('private', 'internal', 'unlisted'):
             for count, provenance, expected in ((1, True, True), (0, True, False),
