@@ -306,6 +306,27 @@ jobs:
                       raw_kind = raw_kind if raw_kind in known_kinds else 'other'
                       norm_kind = norm_kind if norm_kind in known_kinds else 'other'
                       dispositions['/'.join((stage, verified, raw_kind, norm_kind, mapped))] += 1
+                  # Correlate exact identities inside the protected runner only.
+                  # "other" in the legacy aggregate combines absent and unfamiliar kinds.
+                  ignored_ids = {str(row.get('source_id') or '') for report in diag['reports']
+                      for row in report.get('ignored_sources', [])
+                      if row.get('reason') == 'not_explicit_work_commitment'}
+                  missing_kind_census = Counter()
+                  by_identity = {}
+                  for source in canonical:
+                      ident = identity(source)
+                      if ident in private_positive and ident not in hard:
+                          raw = source.get('kind')
+                          label = ('absent_or_blank' if raw is None or raw == '' else
+                                   'recognized' if isinstance(raw, str) and raw in known_kinds else
+                                   'unrecognized')
+                          by_identity.setdefault(ident, set()).add(label)
+                  for ident, labels in by_identity.items():
+                      label = next(iter(labels)) if len(labels) == 1 else 'conflicting_kind_evidence'
+                      disposition = 'engine_kind_rejection' if ident in ignored_ids else 'not_observed_in_engine'
+                      missing_kind_census[disposition + '/' + label] += 1
+                  print(json.dumps(dict(family=family,
+                      restrictedMissingHardKindCensus=dict(missing_kind_census)), sort_keys=True))
                   safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
                       'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
                       'full_course_already_paid_seated','full_family_already_paid_seated',
