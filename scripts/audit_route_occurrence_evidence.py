@@ -196,11 +196,91 @@ def self_test():
         assert counts["detail_same_namespace_restricted"] == 1
 
 
+
+STAGES = ["before_refresh","landscape","anchor_policy","seated_pages","reconcile_public_artifacts","reconciliation_tests","replayed_public_privacy","admin_reference","dashboard_controls","full_public_refresh_validator"]
+SCHEDULE = "docs/data/schedule_future.json"
+IDENTITY = ("session_id", "id", "class_id", "canonical_session_id", "external_class_id",
+            "source_event_id", "source", "source_system")
+GEOMETRY = ("course_id", "courseId", "course_number", "start_at", "start", "start_datetime",
+            "startsAt", "end_at", "end", "end_datetime", "endsAt", "location", "location_id",
+            "location_name", "location_display", "resource", "resource_id", "instructor_id")
+ELIGIBILITY = ("visibility", "public_direct_booking", "external_publication_eligible",
+               "landing_page_required", "registration_url", "registrationUrl", "appointmentUrl",
+               "enrollment_url", "count_available", "schedule_role", "registration_count", "status")
+
+
+def private_write(path, data):
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+        handle.write(data)
+
+
+def compare_schedule(old, new):
+    def census(data, fields):
+        rows = json.loads(data)["sessions"]
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("invalid schedule")
+        return Counter(json.dumps({k: row[k] for k in fields if k in row}, sort_keys=True)
+                       for row in rows)
+    report = {}
+    for label, fields in (("identity", IDENTITY), ("geometry", IDENTITY + GEOMETRY),
+                          ("eligibility", IDENTITY + GEOMETRY + ELIGIBILITY)):
+        a, b = census(old, fields), census(new, fields)
+        report[label + "_removed"] = sum((a - b).values())
+        report[label + "_added"] = sum((b - a).values())
+    return report
+
+
+def stage_snapshot(root, directory, stage):
+    pos = STAGES.index(stage)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    raw = (root / SCHEDULE).read_bytes()
+    current = manifest(root)
+    if current[SCHEDULE] != sha256(raw).hexdigest():
+        raise ValueError("schedule capture drift")
+    selectors = {p.name: sha256(p.read_bytes()).hexdigest()
+                 for p in (root / "docs/data/block-selector-availability").glob("*.json")}
+    if len(selectors) != 8:
+        raise ValueError("incomplete selector inventory")
+    packet = dict(inputs=current, selectors=selectors)
+    if pos:
+        previous = STAGES[pos - 1]
+        prior = json.loads((directory / (previous + ".json")).read_bytes())
+        old = (directory / (previous + ".schedule")).read_bytes()
+        if sha256(old).hexdigest() != prior["inputs"][SCHEDULE]:
+            raise ValueError("stage snapshot integrity mismatch")
+        changed = [p for p in INPUTS if prior["inputs"][p] != current[p]]
+        report = dict(stage=stage, changed_input_paths=changed,
+                      selector_files_changed=sum(prior["selectors"].get(k) != selectors.get(k)
+                                                 for k in prior["selectors"].keys() | selectors.keys()))
+        if SCHEDULE in changed:
+            report.update(compare_schedule(old, raw))
+        print(json.dumps(report, sort_keys=True))
+    private_write(directory / (stage + ".schedule"), raw)
+    private_write(directory / (stage + ".json"), json.dumps(packet).encode())
+
+
+def stage_self_test():
+    def packet(**kw):
+        return json.dumps({"sessions": [dict(session_id="synthetic", **kw)]}).encode()
+    old = packet(start="a", visibility="private")
+    annotation = packet(start="a", visibility="private", schedule_role="anchor")
+    moved = packet(start="b", visibility="public")
+    assert compare_schedule(old, old)["eligibility_added"] == 0
+    assert compare_schedule(old, annotation)["geometry_added"] == 0
+    assert compare_schedule(old, annotation)["eligibility_added"] == 1
+    assert compare_schedule(old, moved)["geometry_added"] == 1
+    assert compare_schedule(old, moved)["identity_removed"] == 0
+
+
 def main():
     self_test()
+    stage_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
+    if mode == "stage":
+        stage_snapshot(root, path, sys.argv[3])
+        return
     if mode == "capture":
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
             json.dump(manifest(root), handle)

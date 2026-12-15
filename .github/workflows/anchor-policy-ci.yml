@@ -970,15 +970,27 @@ jobs:
             fi
           }
           python -B -m scripts.audit_route_occurrence_evidence capture "$RUNNER_TEMP/route-source-manifest.json"
+          stage_dir="$RUNNER_TEMP/route-stage-evidence"
+          stage_capture() { python -B -m scripts.audit_route_occurrence_evidence stage "$stage_dir" "$1"; }
+          stage_capture before_refresh
           run_gate landscape python -B -m scripts.publish_scheduling_landscape
+          stage_capture landscape
           run_gate anchor_policy python -B -m scripts.apply_anchor_policy
+          stage_capture anchor_policy
           run_gate seated_pages python -B -m scripts.build_landers --anchors-only --data-file docs/data/schedule_future.json
+          stage_capture seated_pages
           run_gate reconcile_public_artifacts python -B -m scripts.refresh_public_class_artifacts
+          stage_capture reconcile_public_artifacts
           run_gate reconciliation_tests python -B -m unittest tests.test_canonical_public_inventory_guard tests.test_refresh_class_finder_index tests.test_verify_replayed_public_privacy
+          stage_capture reconciliation_tests
           run_gate replayed_public_privacy python -B -m scripts.verify_replayed_public_privacy
+          stage_capture replayed_public_privacy
           run_gate admin_reference python -B -m scripts.publish_admin_reference_data
+          stage_capture admin_reference
           run_gate dashboard_controls python -B -m scripts.ensure_dashboard_refresh_controls
+          stage_capture dashboard_controls
           run_gate full_public_refresh_validator python -B -m scripts.validate_public_refresh_output
+          stage_capture full_public_refresh_validator
 
       - name: Audit generated public registration routes across static surfaces
         if: ${{ !cancelled() && steps.selector_previews.outcome == 'success' }}
@@ -986,7 +998,7 @@ jobs:
           set -e
           inventory="$RUNNER_TEMP/restricted-route-inventory.json"
           manifest="$RUNNER_TEMP/route-source-manifest.json"
-          trap 'rm -f "$inventory" "$manifest"' EXIT
+          trap 'rm -f "$inventory" "$manifest"; rm -rf "$RUNNER_TEMP/route-stage-evidence"' EXIT
           evidence_status=0
           python -B -m scripts.audit_route_occurrence_evidence audit "$manifest" "$inventory" || evidence_status=$?
           python -B -m scripts.audit_generated_public_routes "$inventory"
