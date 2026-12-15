@@ -144,6 +144,7 @@ jobs:
           python -B -m scripts.build_live_availability_snapshot
           python -B -m scripts.publish_admin_availability
       - name: Validate all configured selector previews
+        id: selector_previews
         run: |
           python - <<'PY'
           import json
@@ -819,7 +820,11 @@ jobs:
                                 for i in b.get('source_ids', [])}
                       result[family] = dict(keys=keys, restricted=len(restricted),
                           hard=len(restricted & hard), blocks=len(restricted & blocks),
-                          routeIntersections=route_intersections(page, projected))
+                          routeIntersections=route_intersections(page, projected),
+                          restrictedRouteIds=sorted({str(v) for row in projected
+                              if row.get('visibility') != 'public' or row.get('public_direct_booking') is False
+                              for v in (row.get('source_event_id'), row.get('external_class_id'))
+                              if v is not None and str(v).strip()}))
               Path(sys.argv[1]).write_text(json.dumps(result))
           except Exception:
               raise SystemExit('Independent revision calculation failed; source rows withheld') from None
@@ -831,11 +836,67 @@ jobs:
           import json, sys
           from collections import Counter
           from pathlib import Path
+          from urllib.parse import urlsplit, parse_qsl
+
+          def necessary_hold(key, count, old, before_routes, after_routes, restricted_ids):
+              # Independent oracle: exact unique baseline seated offer, typed
+              # legacy registration destination, corroborating actual wire
+              # identity + both join URLs, and unresolved source in HEAD.
+              # A rejection reason or a family-wide count is not evidence.
+              day, start, course, instructor, kind, role, registration, block = key
+              if kind != 'seated_class' or count != 1 or old[key] != 1:
+                  return False
+              if not block.startswith('seated:'):
+                  return False
+              identity = block.removeprefix('seated:')
+              if not identity or identity not in restricted_ids:
+                  return False
+              url = urlsplit(registration)
+              if (url.scheme, url.netloc, url.path) != (
+                      'https', 'coastalcprtraining.enrollware.com', '/enroll'):
+                  return False
+              names = {'id', 'classid', 'classschedid', 'class_id'}
+              targets = [(k.lower(), v) for k,v in parse_qsl(url.query, keep_blank_values=True)
+                         if k.lower() in names]
+              if len(targets) != 1 or targets[0][1] != identity:
+                  return False
+              prefix = (day, start, course, block, kind)
+              exact = [hit for hit in before_routes if hit[:5] == prefix and hit[-1] == identity]
+              if before_routes[prefix + ('wireIdentity', '', identity)] != 1:
+                  return False
+              for field in ('registrationUrl', 'appointmentUrl'):
+                  typed = [hit for hit in exact if hit[5] == field
+                           and hit[6] in {'query:' + n for n in names}]
+                  if len(typed) != 1 or before_routes[typed[0]] != 1:
+                      return False
+              return not any(hit[-1] == identity for hit in after_routes)
+
+          def self_test():
+              identity = 'synthetic'
+              block = 'seated:' + identity
+              key = ('2026-01-01','09:00','course','person','seated_class','anchor',
+                     'https://coastalcprtraining.enrollware.com/enroll?id=synthetic',block)
+              prefix = (key[0],key[1],key[2],block,key[4])
+              hits = Counter(prefix + (field, tag, identity) for field,tag in (
+                  ('wireIdentity',''),('registrationUrl','query:id'),('appointmentUrl','query:id')))
+              old = Counter([key])
+              assert necessary_hold(key,1,old,hits,Counter(),{identity})
+              assert not necessary_hold(key,1,old,hits,Counter(),set())
+              assert not necessary_hold(key,1,old,hits,hits,{identity})
+              assert not necessary_hold(key,2,Counter({key:2}),hits,Counter(),{identity})
+              assert not necessary_hold(key,1,old,hits-Counter({prefix+('appointmentUrl','query:id',identity):1}),Counter(),{identity})
+              wrong = (*key[:6], 'https://example.invalid/enroll?id=synthetic',block)
+              assert not necessary_hold(wrong,1,Counter([wrong]),hits,Counter(),{identity})
+              ambiguous = (*key[:6], key[6]+'&id=other',block)
+              assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity})
+
           p = Path(sys.argv[1])
           try:
+              self_test()
               before, after = (json.loads((p/f'{rev}.json').read_text()) for rev in ('base','head'))
               if before.keys() != after.keys():
                   raise ValueError('Selector coverage differs')
+              unexplained_total = 0
               for family in sorted(before):
                   a, b = before[family], after[family]
                   old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
@@ -850,8 +911,13 @@ jobs:
                       persistentRouteIntersections=sum((before_routes & after_routes).values()),
                       addedRouteIntersections=sum((after_routes - before_routes).values()),
                       removedRouteIntersections=sum((before_routes - after_routes).values()))))
-                  if any(k[4]=='seated_class' for k in removed):
-                      raise ValueError('Independent replay removed a seated offer')
+                  seated_removed = {k:v for k,v in removed.items() if k[4]=='seated_class'}
+                  necessary = sum(v for k,v in seated_removed.items()
+                                  if necessary_hold(k,v,old,before_routes,after_routes,set(b['restrictedRouteIds'])))
+                  unexplained = sum(seated_removed.values()) - necessary
+                  unexplained_total += unexplained
+                  print(json.dumps(dict(family=family, necessaryPrivacyWithheld=necessary,
+                                        unexplainedSeatedRemoved=unexplained)))
                   print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
                       added=sum(added.values()), removed=sum(removed.values()),
                       addedSeated=sum(v for k,v in added.items() if k[4]=='seated_class'),
@@ -859,10 +925,13 @@ jobs:
                       beforeRestricted=a['restricted'], afterRestricted=b['restricted'],
                       beforeHard=a['hard'], afterHard=b['hard'],
                       beforeBlocks=a['blocks'], afterBlocks=b['blocks'])))
+              if unexplained_total:
+                  raise ValueError('Independent replay removed an unexplained seated offer')
           except Exception:
               raise SystemExit('Independent comparison failed; source rows withheld') from None
           PY
       - name: Validate full local production refresh outputs without publication
+        if: ${{ !cancelled() && steps.selector_previews.outcome == 'success' }}
         run: |
           # run_page above renders the same feeds, HTML, aliases and redirects
           # as the production refresh. Use its existing local inputs only.
