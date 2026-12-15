@@ -188,6 +188,7 @@ jobs:
           import scripts.layered_publication_adapter as adapter
           import scripts.layered_selector_adapter as shadow_module
           import scripts.layered_day_cache as day_cache
+          import scripts.build_live_availability_snapshot as snapshot_builder
           from tempfile import TemporaryDirectory
           import scripts.block_start_time_selector as selector
           def failed_clauses(row):
@@ -252,6 +253,47 @@ jobs:
               exec(compile((Path(os.environ['RUNNER_TEMP'])/'baseline-publication.py').read_text(),
                            'baseline-publication.py','exec'), baseline.__dict__)
               instant = selector.selector_reference_datetime()
+              people_payload = selector.read_required_json(selector.PEOPLE_CATALOG_PATH)
+              master_courses = selector.read_required_json(selector.COURSE_CATALOG_PATH)
+              enabled_people = {str(p['person_id']): p for p in
+                  selector.generate_dynamic_offers.scheduler_enabled_people(people_payload)}
+              exact_people = {str(p['person_id']): p for p in people_payload['people']}
+              amy = snapshot_builder.people_lookup(people_payload).get('amy')
+              amy_id = str(amy['person_id']) if amy else None
+              def person_kind(window):
+                  ident = str(window.get('person_id') or '')
+                  return ('authorized_amy' if amy_id and ident == amy_id else
+                          'other_enabled' if ident in enabled_people else
+                          'known_not_enabled' if ident in exact_people else 'unresolved')
+              def source_kind(window):
+                  source = window.get('source_type')
+                  return source if source in {'google_calendar', 'inverse_google_calendar'} else 'other'
+              def gate_kind(window, target):
+                  allowed = set(window.get('allowed_course_families') or [])
+                  return ('unrestricted' if not allowed else 'explicitly_allowed' if target in allowed
+                          else 'case_mismatch' if str(target).casefold() in {str(x).casefold() for x in allowed}
+                          else 'explicitly_excluded')
+              def derivation_kind(window):
+                  person = exact_people.get(str(window.get('person_id') or ''))
+                  if not person:
+                      return 'missing_exact_person'
+                  expected = set(snapshot_builder.allowed_families_for_person(person, master_courses))
+                  return 'catalog_match' if expected == set(window.get('allowed_course_families') or []) else 'catalog_differs'
+              snapshot = selector.require_current_live_availability_snapshot()
+              raw_windows = selector.generate_dynamic_offers.availability_windows(snapshot)
+              normalized_windows, _ = selector.selected_public_page_live_windows(snapshot,
+                  selector.read_required_json(selector.LOCATION_RESOURCE_MAP_PATH))
+              raw_census = Counter()
+              for w in raw_windows:
+                  status = w.get('availability_status')
+                  status = status if status in {'available', 'blocked'} else 'other'
+                  raw_census['/'.join((person_kind(w), source_kind(w), status, derivation_kind(w)))] += 1
+              normalized_census = Counter('/'.join((person_kind(w), source_kind(w), derivation_kind(w)))
+                  for w in normalized_windows)
+              print(json.dumps(dict(advancedRawWindowCensus=dict(raw_census),
+                  advancedNormalizedWindowCensus=dict(normalized_census),
+                  authorizedAmyResolved=bool(amy_id),
+                  authorizedAmySchedulerEnabled=bool(amy_id and amy_id in enabled_people)), sort_keys=True))
               for family, config in sorted(selector.load_block_schedule_page_configs().items()):
                   with patch.object(selector,'selector_reference_datetime',return_value=instant):
                       with patch.object(adapter,'publish',baseline.publish):
@@ -263,6 +305,7 @@ jobs:
                       scoped_calls, window_traces = [], []
                       active_window = [None]
                       family_gate = Counter()
+                      advanced_ingress, advanced_candidates = Counter(), Counter()
                       real_scope, real_calculate = day_cache.scoped_sources, day_cache.calculate
                       real_publish = adapter.publish
                       def row_ids(rows):
@@ -285,6 +328,16 @@ jobs:
                           catalog = {str(c['course_id']): c for c in courses}
                           origins = {str(w.get('source_availability_window', i)): w for i, w in enumerate(windows)}
                           if family in {'acls', 'pals'}:
+                              for window in windows:
+                                  for course in courses:
+                                      target = course.get('course_family') or course.get('family')
+                                      if str(target).casefold() != family:
+                                          continue
+                                      person = enabled_people.get(str(window.get('person_id') or ''))
+                                      qualified = bool(person and selector.has_required_cert(person, course))
+                                      advanced_ingress['/'.join((person_kind(window), source_kind(window),
+                                          derivation_kind(window), gate_kind(window, target),
+                                          'qualified' if qualified else 'not_qualified'))] += 1
                               for report in calculation['reports']:
                                   window = origins[report['availability_window']]
                                   allowed = set(window.get('allowed_course_families', []))
@@ -297,6 +350,10 @@ jobs:
                                                else 'case_mismatch' if str(target).casefold() in {str(x).casefold() for x in allowed}
                                                else 'explicitly_excluded')
                                       family_gate[label] += 1
+                                      person = enabled_people.get(str(window.get('person_id') or ''))
+                                      qualified = bool(person and selector.has_required_cert(person, course))
+                                      advanced_candidates['/'.join((person_kind(window), source_kind(window),
+                                          derivation_kind(window), label, 'qualified' if qualified else 'not_qualified'))] += 1
                           return real_publish(calculation, page_config, courses, windows, *args, **kwargs)
                       real_shadow, real_run = adapter.build_shadow, shadow_module.run
                       def trace_shadow(windows, occupancy, *args, **kwargs):
@@ -438,7 +495,9 @@ jobs:
                       raise ValueError('protected per-window conservation mismatch')
                   print(json.dumps(dict(family=family, restrictedWindowAdmissionCensus=dict(scope_census),
                       scopedCalls=len(scoped_calls), calculateCalls=len(window_traces),
-                      advancedTwoPmFamilyGate=dict(family_gate)), sort_keys=True))
+                      advancedTwoPmFamilyGate=dict(family_gate),
+                      advancedCourseWindowIngress=dict(advanced_ingress),
+                      advancedTwoPmExactPersonCensus=dict(advanced_candidates)), sort_keys=True))
                   safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
                       'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
                       'full_course_already_paid_seated','full_family_already_paid_seated',
