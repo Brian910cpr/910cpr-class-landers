@@ -187,6 +187,8 @@ jobs:
           from unittest.mock import patch
           import scripts.layered_publication_adapter as adapter
           import scripts.layered_selector_adapter as shadow_module
+          import scripts.layered_day_cache as day_cache
+          from tempfile import TemporaryDirectory
           import scripts.block_start_time_selector as selector
           def failed_clauses(row):
               provenance = row.get('explicit_canonical_provenance',
@@ -270,8 +272,16 @@ jobs:
                           result = real_run(fixture)
                           completed_input.update(ids)
                           return result
-                      with patch.object(adapter, 'build_shadow', new=trace_shadow), patch.object(shadow_module, 'run', new=trace_run):
-                          after = selector.build_block_schedule_page(config)
+                      # Earlier previews and the baseline pass warm the normal cache.
+                      # Recompute the traced pass in an isolated, empty runner-only cache.
+                      # Do not clear or alter production cache policy or reuse private artifacts.
+                      real_cached_calculate = day_cache.cached_calculate
+                      with TemporaryDirectory(prefix='protected-trace-') as cold_cache:
+                          def cold_calculate(*args, **kwargs):
+                              kwargs['cache_dir'] = cold_cache
+                              return real_cached_calculate(*args, **kwargs)
+                          with patch.object(day_cache, 'cached_calculate', new=cold_calculate), patch.object(adapter, 'build_shadow', new=trace_shadow), patch.object(shadow_module, 'run', new=trace_run):
+                              after = selector.build_block_schedule_page(config)
                   old, new = Counter(map(key,before['offers'])), Counter(map(key,after['offers']))
                   removed, added = old-new, new-old
                   if any(k[4]=='seated_class' for k in added):
