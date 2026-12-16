@@ -118,10 +118,152 @@ class Context(HTMLParser):
                 self.geometry = True
 
 
+
+class DetailEvidence:
+    """Resolve concrete generated targets, never authorize a booking.
+
+    Exact tombstone bytes are positive evidence of a non-booking document.
+    Other HTML, scripts and redirects remain subject to the original gate.
+    """
+    def __init__(self, docs, index):
+        self.docs = docs
+        self.index = index
+        self.cache = {}
+        self.redirects = defaultdict(list)
+        self.dynamic_redirects = []
+        rules = docs / "_redirects"
+        if rules.is_file():
+            for line in rules.read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if not parts or parts[0].startswith("#"):
+                    continue
+                if len(parts) < 2:
+                    continue
+                source, destination = parts[:2]
+                if "*" in source or ":" in source:
+                    self.dynamic_redirects.append(source)
+                else:
+                    self.redirects[source].append(destination)
+
+    def typed_evidence(self, raw):
+        targets = typed_target(raw)
+        if len(targets) != 1:
+            return "ambiguous_or_unknown"
+        ns, identity = targets[0]
+        if ns == "detail":
+            return "detail_chain"
+        rows = self.index.get((ns, identity), set())
+        states = {r[1] for r in rows}
+        if "restricted" in states:
+            return "restricted"
+        if not rows or "unknown" in states:
+            return "unknown_occurrence"
+        geometry = {r[2] for r in rows}
+        if len(geometry) != 1 or not all(next(iter(geometry))):
+            return "ambiguous_or_incomplete_geometry"
+        return "explicit_public_candidate"
+
+    def resolve(self, raw):
+        from scripts.refresh_class_registration_routes import UNLISTED_DETAIL_HTML
+        try:
+            u = urlsplit(raw)
+            path = unquote(u.path)
+        except ValueError:
+            return "invalid_target", ()
+        if (u.hostname or "").lower() not in LOCAL:
+            return "external_target", ()
+        if not path.startswith("/"):
+            path = "/" + path
+        if u.query or u.fragment:
+            # Query and fragment can affect client-side booking behavior.
+            return "query_or_fragment_unverified", ()
+        if path in self.cache:
+            return self.cache[path]
+        result = self._resolve_path(path, UNLISTED_DETAIL_HTML)
+        self.cache[path] = result
+        return result
+
+    def _resolve_path(self, path, tombstone):
+        import re
+        if path in self.redirects:
+            destinations = self.redirects[path]
+            if len(destinations) != 1:
+                return "ambiguous_redirect", ()
+            # Count exact destination occurrence evidence without assuming
+            # that redirects preserve the original query or admission.
+            return "exact_redirect_unverified", (self.typed_evidence(destinations[0]),)
+        for pattern in self.dynamic_redirects:
+            # A matching dynamic rule requires hosted redirect resolution.
+            regex = re.escape(pattern).replace(r"\*", ".*")
+            regex = re.sub(r":[A-Za-z_][A-Za-z0-9_]*", r"[^/]+", regex)
+            if re.fullmatch(regex, path):
+                return "dynamic_redirect_unverified", ()
+        match = DETAIL.fullmatch(path)
+        if not match:
+            return "invalid_target", ()
+        identity = match.group(1)
+        # No traversal, symlink or arbitrary local file reads.
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", identity):
+            return "invalid_target", ()
+        file = self.docs / "classes" / (identity + ".html")
+        if file.is_symlink() or not file.is_file():
+            return "missing_generated_target", ()
+        raw = file.read_text(encoding="utf-8")
+        if raw == tombstone:
+            return "exact_retired_document", ()
+        if identity == "index":
+            # Directory document, not a class occurrence. Its own route
+            # inventory is still independently checked by the old gate.
+            return "generated_directory", ()
+        parsed = Context()
+        parsed.feed(raw)
+        destinations = []
+        for context, value in parsed.refs:
+            if context not in {"action_attribute", "script_or_structured", "other_attribute"}:
+                continue
+            for match in ROUTE.finditer(value.replace(r"\/", "/")):
+                target = match.group(0)
+                if typed_target(target):
+                    destinations.append(self.typed_evidence(target))
+        return "generated_detail_unverified", tuple(sorted(set(destinations)))
+
+
+def detail_resolution_self_test():
+    from tempfile import TemporaryDirectory
+    from scripts.refresh_class_registration_routes import UNLISTED_DETAIL_HTML
+    with TemporaryDirectory() as d:
+        docs = Path(d)
+        folder = docs / "classes"
+        folder.mkdir()
+        (folder / "index.html").write_text("<h1>Directory</h1>")
+        (folder / "retired.html").write_text(UNLISTED_DETAIL_HTML)
+        (folder / "changed.html").write_text(UNLISTED_DETAIL_HTML + '<script>location.href="/register/?session=held"</script>')
+        (folder / "good.html").write_text('<a href="/register/?session=good">Join</a>')
+        (docs / "_redirects").write_text("/classes/alias.html /register/?session=held 302\n/classes/dynamic-* /register/ 302\n")
+        idx = occurrence_index([
+            dict(canonical_session_id="held", visibility="private"),
+            dict(canonical_session_id="good", visibility="public", public_direct_booking=True,
+                 course_id="course", start="a", end="b", resource="room"),
+        ])
+        ev = DetailEvidence(docs, idx)
+        assert ev.resolve("/classes/retired.html") == ("exact_retired_document", ())
+        assert ev.resolve("/classes/index.html") == ("generated_directory", ())
+        assert ev.resolve("/classes/missing.html") == ("missing_generated_target", ())
+        assert ev.resolve("/classes/changed.html") == ("generated_detail_unverified", ("detail_chain", "restricted"))
+        assert ev.resolve("/classes/good.html") == ("generated_detail_unverified", ("explicit_public_candidate",))
+        assert ev.resolve("/classes/alias.html") == ("exact_redirect_unverified", ("restricted",))
+        assert ev.resolve("/classes/dynamic-test.html") == ("dynamic_redirect_unverified", ())
+        assert ev.resolve("/classes/retired.html#booking") == ("query_or_fragment_unverified", ())
+        assert ev.resolve("/classes/%2e%2e.html") == ("invalid_target", ())
+        assert ev.typed_evidence("/register/?session=good&session=held") == "ambiguous_or_unknown"
+        assert ev.typed_evidence("/register/?session=missing") == "unknown_occurrence"
+
+
 def classify(root, old_ids, index):
     counts = Counter()
     excluded = {"admin", "internal", "drafts", "control-center"}
     docs = root / "docs"
+    resolver = DetailEvidence(docs, index)
     for p in docs.rglob("*.html"):
         rel = p.relative_to(docs)
         if rel.parts[0] in excluded:
@@ -137,6 +279,11 @@ def classify(root, old_ids, index):
         counts[kind + "_old_union"] += 1
         counts[kind + "_old_route"] += int(old_route)
         counts[kind + "_old_direct"] += int(old_direct)
+        if old_direct:
+            direct_label, direct_destinations = resolver.resolve("/classes/" + p.name)
+            counts[kind + "_direct_" + direct_label] += 1
+            for label in direct_destinations:
+                counts[kind + "_direct_destination_" + label] += 1
         parsed = Context()
         parsed.feed(raw)
         contexts = set()
@@ -151,6 +298,11 @@ def classify(root, old_ids, index):
                         continue
                     if ns == "detail":
                         counts[kind + "_detail_target_unresolved"] += 1
+                        label, destinations = resolver.resolve(target)
+                        counts[kind + "_detail_target_" + label] += 1
+                        counts[kind + "_detail_target_context_" + context + "_" + label] += 1
+                        for destination in destinations:
+                            counts[kind + "_detail_destination_" + destination] += 1
                         continue
                     records = index.get((ns, identity), set())
                     states = {r[1] for r in records}
@@ -163,6 +315,18 @@ def classify(root, old_ids, index):
                         counts[kind + "_multiple_occurrences"] += 1
         for context in contexts:
             counts[kind + "_page_" + context] += 1
+        if "action_attribute" in contexts or "script_or_structured" in contexts:
+            # Inspect all typed destinations on the flagged action surface,
+            # including legitimate controls outside the old restricted alias set.
+            for context, value in parsed.refs:
+                if context not in {"action_attribute", "script_or_structured", "other_attribute"}:
+                    continue
+                for match in ROUTE.finditer(value.replace(r"\/", "/")):
+                    target = match.group(0)
+                    if not typed_target(target):
+                        continue
+                    label = resolver.typed_evidence(target)
+                    counts[kind + "_action_surface_" + context + "_" + label] += 1
         if not contexts:
             counts[kind + "_page_unclassified"] += 1
         if parsed.geometry:
@@ -412,6 +576,7 @@ def stage_self_test():
 def main():
     self_test()
     stage_self_test()
+    detail_resolution_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
