@@ -2659,6 +2659,35 @@ def run() -> dict[str, Any]:
     return write_page_outputs(payload, REPORT_JSON_PATH, REPORT_MD_PATH, HTML_PATH)
 
 
+def persisted_schedule_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    """Persist a public-safe summary, not the internal scheduling calculation.
+
+    Audit files are in a public repository even when not staged by the usual
+    refresh job. Keep the detailed calculation in memory for protected tests.
+    """
+    public = public_selector_availability_payload(payload)
+    result = {key: public[key] for key in (
+        "schemaVersion", "schedulingModel", "generatedAt", "validUntil",
+        "pageKey", "publicPage", "minimumLeadHours", "dates",
+        "layeredLandscape", "reconciliationIssues",
+    )}
+    result["auditSchemaVersion"] = "public-schedule-audit.v1"
+    result["offers"] = [
+        course for day in result["dates"] for slot in day["startTimes"]
+        for course in slot["courses"]
+    ]
+    result["counts"] = {
+        key: value for key, value in payload.get("counts", {}).items()
+        if type(value) is int
+    }
+    result["layeredDiagnostics"] = {
+        "detailPersisted": False,
+        "projectedSourceCount": len((payload.get("layeredDiagnostics") or {}).get("projected_sources", [])),
+        "calculationReportCount": len((payload.get("layeredDiagnostics") or {}).get("reports", [])),
+    }
+    return result
+
+
 def write_page_outputs(payload: dict[str, Any], report_json_path: Path, report_md_path: Path, html_path: Path) -> dict[str, Any]:
     payload = apply_final_live_availability_guard(payload)
     page_config = payload.get("pageConfig", {})
@@ -2666,7 +2695,7 @@ def write_page_outputs(payload: dict[str, Any], report_json_path: Path, report_m
     report_json_path.parent.mkdir(parents=True, exist_ok=True)
     report_md_path.parent.mkdir(parents=True, exist_ok=True)
     availability_path.parent.mkdir(parents=True, exist_ok=True)
-    report_json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_json_path.write_text(json.dumps(persisted_schedule_audit(payload), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     report_md_path.write_text(render_report(payload), encoding="utf-8")
     availability_path.write_text(
         json.dumps(public_selector_availability_payload(payload), separators=(",", ":"), ensure_ascii=False) + "\n",
