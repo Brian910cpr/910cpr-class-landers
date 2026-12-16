@@ -658,6 +658,42 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn('session_id', shown)
         self.assertEqual(raw, before)
 
+    def test_public_guard_retains_only_existing_proof_for_visible_rows(self):
+        raw = {
+            'dates': [{'date': '2026-11-22', 'startTimes': [
+                {'startTime': '13:00', 'courses': [
+                    {'courseId': '209806', 'availabilityBlockId': 'public-block'},
+                    {'courseId': '359474', 'availabilityBlockId': 'unproved-block'},
+                ]},
+            ]}],
+            'liveAvailabilityGuard': {
+                'enabled': True,
+                'renderedDates': ['2026-11-22', '2026-11-23'],
+                'sourceBlocksUsed': ['public-block', 'PRIVATE-SOURCE-BLOCK', {}],
+                'approvedInverseSourceCalendarIds': ['PRIVATE-CALENDAR'],
+                'suppressedStaleOrOrphanedOffers': [{'reason': 'PRIVATE-ORPHAN'}],
+                'liveAvailabilitySnapshot': '/PRIVATE-PATH',
+            },
+            'inputFiles': {'liveAvailabilitySnapshot': '/PRIVATE-PATH',
+                           'courseConsumptionRules': '/PRIVATE-RULES'},
+        }
+        before = copy.deepcopy(raw)
+        public = public_selector_availability_payload(raw)
+        self.assertEqual(public['liveAvailabilityGuard'], {
+            'enabled': True, 'renderedDates': ['2026-11-22'],
+            'sourceBlocksUsed': ['public-block'],
+        })
+        self.assertNotIn('PRIVATE-', json.dumps(public))
+        self.assertEqual(raw, before)
+        # An incomplete guard must never acquire proof from visible rows.
+        raw['liveAvailabilityGuard']['renderedDates'] = []
+        raw['liveAvailabilityGuard']['sourceBlocksUsed'] = []
+        proof = public_selector_availability_payload(raw)['liveAvailabilityGuard']
+        self.assertEqual(proof['renderedDates'], [])
+        self.assertEqual(proof['sourceBlocksUsed'], [])
+        raw['liveAvailabilityGuard']['enabled'] = 'true'
+        self.assertFalse(public_selector_availability_payload(raw)['liveAvailabilityGuard']['enabled'])
+
     def test_persisted_audit_writer_excludes_internal_calculation(self):
         self.add(11, '12:00', '14:00', cid='209809', count=1,
                  visibility='private', course_title='SYNTHETIC-PRIVATE-TITLE')
@@ -672,8 +708,8 @@ class LayeredPublicationTests(unittest.TestCase):
         raw['reconciliationIssues'].append({
             'reason': 'SYNTHETIC-PRIVATE-REASON', 'start': '2026-10-11T12:13:00-04:00',
         })
-        # Independently taint the Markdown-only inputs. The public wire has
-        # other metadata consumers and is not certified by these assertions.
+        # Independently taint audit inputs, including the public wire guard
+        # and source-path metadata. Raw proof must stay inside the publisher.
         raw['pageConfig']['title'] = 'SYNTHETIC-AUDIT-TITLE'
         raw['inputFiles']['liveAvailabilitySnapshot'] = 'SYNTHETIC-AUDIT-SOURCE'
         raw['availability_source_used'] = 'SYNTHETIC-AUDIT-AVAILABILITY'
@@ -681,7 +717,9 @@ class LayeredPublicationTests(unittest.TestCase):
         raw['liveAvailabilityGuard'] = dict(raw.get('liveAvailabilityGuard') or {},
             renderedDates=['SYNTHETIC-AUDIT-DATE'],
             sourceBlocksUsed=['SYNTHETIC-AUDIT-BLOCK'],
-            suppressedDates=['SYNTHETIC-AUDIT-SUPPRESSION'])
+            suppressedDates=['SYNTHETIC-AUDIT-SUPPRESSION'],
+            approvedInverseSourceCalendarIds=['SYNTHETIC-AUDIT-CALENDAR'],
+            suppressedStaleOrOrphanedOffers=[{'reason': 'SYNTHETIC-AUDIT-ORPHAN'}])
         raw['offers'] = [dict(offer,
             appointmentUrl='https://fixture.invalid/SYNTHETIC-AUDIT-ROUTE',
             courseName='SYNTHETIC-AUDIT-RAW-OFFER') for offer in raw['offers']]
@@ -699,7 +737,7 @@ class LayeredPublicationTests(unittest.TestCase):
                 output = path.read_text()
                 self.assertNotIn('SYNTHETIC-PRIVATE-', output)
                 self.assertNotIn('2026-10-11T12:13:00', output)
-            for path in (audit, md):
+            for path in (audit, md, wire):
                 self.assertNotIn('SYNTHETIC-AUDIT-', path.read_text())
             report = md.read_text()
             self.assertIn('Counted rejections: `3`', report)

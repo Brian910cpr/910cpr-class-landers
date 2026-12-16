@@ -139,6 +139,35 @@ def public_reconciliation_issues(issues: list[dict[str, Any]]) -> list[dict[str,
     return safe
 
 
+def public_live_availability_guard(raw: Any, dates: list[dict[str, Any]]) -> dict[str, Any]:
+    """Publish only existing guard proof for rows that survived projection.
+
+    Never synthesize proof from visible offers: the browser requires both
+    source block and date membership in the actual publisher guard. Raw
+    suppressed offers, calendar IDs and internal file paths are not proof.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    days = {day["date"] for day in dates if isinstance(day.get("date"), str)}
+    blocks = {
+        course["availabilityBlockId"]
+        for day in dates for slot in day["startTimes"] for course in slot["courses"]
+        if isinstance(course.get("availabilityBlockId"), str)
+    }
+
+    def admitted(field: str, allowed: set[str]) -> list[str]:
+        values = raw.get(field)
+        if not isinstance(values, list):
+            return []
+        return sorted({v for v in values if isinstance(v, str) and v in allowed})
+
+    return {
+        "enabled": raw.get("enabled") is True,
+        "renderedDates": admitted("renderedDates", days),
+        "sourceBlocksUsed": admitted("sourceBlocksUsed", blocks),
+    }
+
+
 def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, Any]:
     # The public observer needs the actual publisher policy to distinguish a
     # legitimate lead-time cutoff from unexplained missing inventory. Do not
@@ -209,8 +238,8 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
         "sourceArtifacts": {
             "hotSyncCurrentOccupancy": "data/sessions_current.json",
             "publicScheduleFuture": "docs/data/schedule_future.json",
-            "liveAvailabilitySnapshot": payload.get("inputFiles", {}).get("liveAvailabilitySnapshot"),
-            "courseConsumptionRules": payload.get("inputFiles", {}).get("courseConsumptionRules"),
+            "liveAvailabilitySnapshot": "data/audit/live_availability_snapshot_preview.json",
+            "courseConsumptionRules": "data/inventory/course_consumption_rules.json",
         },
         "authority": {
             "name": "block_start_time_selector.build_block_schedule_page",
@@ -221,7 +250,8 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
             ),
         },
         "counts": payload.get("counts", {}),
-        "liveAvailabilityGuard": payload.get("liveAvailabilityGuard", {}),
+        "liveAvailabilityGuard": public_live_availability_guard(
+            payload.get("liveAvailabilityGuard"), compact_dates),
         "anchor_policy": payload.get("anchor_policy", {}),
         "synthesisBlockedDates": payload.get("synthesisBlockedDates", []),
         "occupiedDates": payload.get("occupiedDates", []),
