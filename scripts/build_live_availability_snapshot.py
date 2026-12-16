@@ -673,6 +673,20 @@ def build_snapshot(
                 "display_name": person.get("display_name", UNKNOWN),
             })
         events = events_for_source(local_snapshot_payload, source_key)
+        # An exporter failure may still write a snapshot with an empty event
+        # list. Do not interpret that as an unblocked inverse calendar.
+        evidence = (local_snapshot_payload or {}).get("source_evidence", {})
+        source_evidence = evidence.get(source_key) if isinstance(evidence, dict) else None
+        failed_export = isinstance(source_evidence, dict) and source_evidence.get("export_status") != "ok"
+        if failed_export:
+            blocked.append({
+                "calendar_source_key": source_key,
+                "source_type": source_type(source),
+                "reason_code": "calendar_export_incomplete",
+                "message": "Calendar export did not succeed; no offerable windows inferred from this source.",
+            })
+            if not events:
+                continue
         snapshot_present = source_snapshot_present(local_snapshot_payload, source_key)
         if not events and not snapshot_present:
             blocked.append({
@@ -690,7 +704,8 @@ def build_snapshot(
                 course_payload,
                 appointment_payload or {},
             )
-            blocks.extend(inverse_blocks)
+            blocks.extend(block for block in inverse_blocks
+                          if not failed_export or block.get("availability_status") != "available")
             blocked.extend(inverse_blocked)
             dns_markers += inverse_dns_markers
             continue
@@ -716,7 +731,8 @@ def build_snapshot(
                 continue
             if "dns" in event_text(event) or "do not schedule" in event_text(event):
                 dns_markers += 1
-            blocks.append(block)
+            if not failed_export or block.get("availability_status") != "available":
+                blocks.append(block)
     stats = {
         "configured_calendar_sources_found": len(sources),
         "instructors_mapped": instructors_mapped,

@@ -34,6 +34,34 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         exporter.parse_ics_events(payload, source, start, end)
 
+    def test_failed_export_cannot_create_inverse_free_time(self):
+        from scripts import build_live_availability_snapshot as snapshot
+        source = {
+            "calendar_source_key": "fixture",
+            "owner_instructor_key": "fixture",
+            "mode": "inverse_blocking",
+            "default_location_key": "shipyard",
+            "inverse_expansion_start_datetime": "2026-07-01T00:00:00",
+            "inverse_expansion_horizon_days": 1,
+            "inverse_expansion_min_gap_minutes": 90,
+            "inverse_expansion_require_active_appointment_container": False,
+        }
+        for status, events, expected_available, expected_blocked in (
+            ("ok", [], 1, 0),
+            ("failed", [], 0, 0),
+            ("failed", [{"id": "known-block", "summary": "unavailable",
+                         "start": "2026-07-01T10:00:00", "end": "2026-07-01T12:00:00"}], 0, 1),
+        ):
+            with self.subTest(status=status, events=len(events)):
+                blocks, reasons, _ = snapshot.build_snapshot(
+                    {"calendar_sources": [source]}, {}, {"courses": []},
+                    {"events_by_source": {"fixture": events},
+                     "source_evidence": {"fixture": {"export_status": status}}})
+                self.assertEqual(expected_available, sum(b["availability_status"] == "available" for b in blocks))
+                self.assertEqual(expected_blocked, sum(b["availability_status"] == "blocked" for b in blocks))
+                if status == "failed":
+                    self.assertIn("calendar_export_incomplete", [r["reason_code"] for r in reasons])
+
     def test_balanced_timezone_and_alarm_components(self):
         start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
         end = start + timedelta(days=10)
