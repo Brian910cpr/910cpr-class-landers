@@ -315,29 +315,50 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for offer in accepted:
         if offer.get('offerType') == 'seated_class':
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
-    # A verified in-person BLS Provider or Renewal seat anchors both regular
-    # BLS options. The protected canonical feed may omit a legacy course ID.
+    # A verified regular BLS seat blocks detached alternatives; a distinct
+    # course may attach to its proven engine edge. Unknown identity stays held.
     regular_bls_ids = frozenset(("209806", "359474"))
     regular_bls_keys = frozenset(("aha-bls-provider", "aha-bls-provider-renewal"))
     eastern = ZoneInfo("America/New_York")
-    seated_regular_bls = {
-        (aware(source["start"]).astimezone(eastern).date().isoformat(),
-         instructor_key(source["instructor"]))
-        for source in calculation["projected_sources"]
-        if source.get("source_file") == "canonical_class_sessions"
-        and (source.get("course_key") in regular_bls_keys
-             or str(source.get("course_id")) in regular_bls_ids)
-        and str(source.get("visibility", "")).casefold() == "public"
-        and not _private(source)
-        and not source.get("instructor_unassigned")
-        and instructor_key(source.get("instructor"))
-        and source.get("count_available") is True
-        and type(source.get("active_registration_count")) is int
-        and source["active_registration_count"] > 0
-        and source.get("start") and source.get("end")
-        and not source.get("normalization_issue")
-        and aware(source["end"]) > aware(source["start"])
-    }
+    regular_bls_key_ids = {"aha-bls-provider": "209806",
+                           "aha-bls-provider-renewal": "359474"}
+    seated_regular_bls = {}
+    for source in calculation["projected_sources"]:
+        if not (source.get("source_file") == "canonical_class_sessions"
+                and (source.get("course_key") in regular_bls_keys
+                     or str(source.get("course_id")) in regular_bls_ids)
+                and str(source.get("visibility", "")).casefold() == "public"
+                and not _private(source)
+                and not source.get("instructor_unassigned")
+                and instructor_key(source.get("instructor"))
+                and source.get("count_available") is True
+                and type(source.get("active_registration_count")) is int
+                and source["active_registration_count"] > 0
+                and source.get("start") and source.get("end")
+                and not source.get("normalization_issue")
+                and aware(source["end"]) > aware(source["start"])):
+            continue
+        cid = str(source.get("course_id") or "")
+        keyed = regular_bls_key_ids.get(source.get("course_key"))
+        exact = (keyed or cid) if not (keyed and cid and keyed != cid) else None
+        day = aware(source["start"]).astimezone(eastern).date().isoformat()
+        key = (day, instructor_key(source["instructor"]))
+        # Preserve the old conservative anchor hold when identity is missing.
+        # Only explicit, consistent canonical identity can justify an exception.
+        identity = str(source.get("source_event_id") or "").strip()
+        if source.get("explicit_canonical_provenance") is False:
+            identity = ""
+        seated_regular_bls.setdefault(key, []).append((exact, identity))
+
+    def distinct_regular_bookend(offer, anchors):
+        cid = str(offer["courseId"])
+        if not anchors or any(exact not in regular_bls_ids or exact == cid or not identity
+                              for exact, identity in anchors):
+            return False
+        return (offer.get("scheduleRole") == "barnacle"
+                and bool(offer.get("edgeIds"))
+                and bool(set(offer.get("sourceSessionIds") or ())
+                         & {identity for _, identity in anchors}))
     retained = []
     for offer in accepted:
         course = catalog.get(str(offer['courseId']), {})
@@ -349,6 +370,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         if (offer.get("offerType") == "dynamic_appointment"
                 and str(offer["courseId"]) in regular_bls_ids
                 and (offer["date"], instructor_key(offer.get("instructor"))) in seated_regular_bls
+                and not distinct_regular_bookend(offer, seated_regular_bls[
+                    (offer["date"], instructor_key(offer.get("instructor")))])
                 and not skills_edge):
             rejected.append(dict(offer, reasons=["existing_regular_bls_family_anchor"]))
         elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:

@@ -322,6 +322,27 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertTrue(any(row['offerType'] == 'seated_class'
                     for row in result['offers']))
 
+    def test_initial_bookend_before_verified_public_renewal(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        row = self.add(11, '14:00', '16:30', '359474', count=1,
+                       visibility='public')
+        payload = self.payload()
+        initial = [o for o in payload['offers'] if o['courseId'] == '209806']
+        before = next(o for o in initial if o['startTime'] == '11:30')
+        self.assertEqual(before['durationMinutes'], 120)
+        self.assertEqual(before['schedulerConsumptionMinutes'], 150)
+        self.assertEqual(aware(before['occupiedUntil']), self.at(11, '14:00'))
+        self.assertTrue(all(o['scheduleRole'] == 'barnacle' and o['edgeIds']
+                            and row['source_event_id'] in o['sourceSessionIds']
+                            for o in initial))
+        self.assertFalse(any(o['courseId'] == '359474' for o in payload['offers']))
+        for field, value in (('course_key', 'aha-bls-provider'),
+                             ('explicit_canonical_provenance', False)):
+            with self.subTest(field=field):
+                self.sources = [dict(row, **{field: value})]
+                self.assertFalse(self.starts('209806'))
+
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
                            clean_course_name='Fixture distinct Heartsaver format')
@@ -343,7 +364,7 @@ class LayeredPublicationTests(unittest.TestCase):
         row['duration_minutes']=60
         self.assertEqual(self.starts('329495'),{'11:00','13:00'})
 
-    def test_overnight_full_offer_preserves_next_date_end_and_free_day_thinning(self):
+    def test_overnight_full_offer_preserves_next_date_end_and_clear_day_grid(self):
         self.add(11,'20:00','21:30','359474')
         self.windows[0]['end']=self.at(12,'06:00').isoformat()
         self.coverage[0]['end']=self.windows[0]['end']
@@ -351,7 +372,8 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(full['occupiedUntil'].startswith('2026-10-12T00:00'))
         self.sources=[]
         self.assertIn('00:00',self.starts('210549'))
-        self.assertNotIn('00:30',self.starts('210549'))
+        self.assertIn('00:30',self.starts('210549'))
+        self.assertIn('23:30',self.starts('210549'))
         self.windows=[];self.coverage=[];self.window(11,'03:00','05:00',next_day=False)
         self.assertEqual(self.starts('210549'),{'03:00','03:30','04:00'})
 
