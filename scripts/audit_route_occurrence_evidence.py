@@ -894,6 +894,120 @@ def lifecycle_coverage_self_test():
     assert counts["lifecycle_namespace_none"] == 5
 
 
+def strict_instant(value):
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+        return dt.astimezone(timezone.utc) if dt.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def legacy_document_candidate(identity, context, event, actions, index):
+    """Conservative correlation, not occurrence admission or browser proof.
+
+    Source-event alias membership is not independent legacy identity evidence.
+    Require an explicit typed legacy destination before testing exact geometry.
+    Do not infer a course from its title, a room from its address, or a timezone.
+    """
+    offers = event.get("offers")
+    offers = offers if isinstance(offers, dict) else {}
+    metadata = [context.get("register_url"), offers.get("url")]
+    targets = {(ns, token) for raw in [*actions, *metadata]
+               if isinstance(raw, str) for ns, token in typed_target(raw)
+               if ns in {"legacy", "native"}}
+    legacy = ("legacy", identity)
+    if legacy not in targets:
+        return "no_explicit_legacy_destination", {}
+    if targets != {legacy}:
+        return "conflicting_typed_destinations", {}
+    declared = str(context.get("session_id") or "").strip()
+    if declared and declared != identity:
+        return "conflicting_document_identity", {}
+    course = str(context.get("course_id") or "").strip()
+    start = strict_instant(event.get("startDate"))
+    end = strict_instant(event.get("endDate"))
+    resources = {str(context.get(k)).strip() for k in ("resource", "resource_id")
+                 if context.get(k)}
+    evidence = dict(legacy_static_action=any(legacy in typed_target(raw) for raw in actions),
+                    course_present=bool(course), start_present=start is not None,
+                    end_present=end is not None, resource_fields=len(resources))
+    if not course or start is None or end is None or end <= start:
+        return "document_geometry_incomplete", evidence
+    records = index.get(legacy, set())
+    matches = [row for row in records
+               if row[2][0] == course and strict_instant(row[2][1]) == start
+               and strict_instant(row[2][2]) == end]
+    evidence["matching_source_rows"] = matches
+    if not matches:
+        return "no_exact_course_time_candidate", evidence
+    if len(resources) != 1 or any(not row[2][3] for row in matches):
+        return "course_time_candidate_resource_unverified", evidence
+    matched_resources = {row[2][3] for row in matches}
+    if matched_resources != resources:
+        return "course_time_candidate_resource_conflict", evidence
+    states = {row[1] for row in matches}
+    if states == {"restricted"}:
+        return "restricted_geometry_candidate", evidence
+    if states == {"explicit_public"}:
+        return "public_geometry_candidate", evidence
+    return "geometry_candidate_visibility_unresolved", evidence
+
+
+def inherited_document_correlation(root, lifecycle_receipt, index):
+    from scripts import build_index_and_sitemap as class_index
+    counts = Counter()
+    receipt = []
+    for item in lifecycle_receipt:
+        if item["scope"] != "outside_lifecycle_identity_scope":
+            continue
+        document = item["document"]
+        file = root / "docs" / document
+        if file.is_symlink() or not file.is_file():
+            raise ValueError("inherited document inventory drift")
+        raw = file.read_text(encoding="utf-8")
+        parsed = Context()
+        parsed.feed(raw)
+        actions, _, hazards = exact_document_actions(parsed, "/" + document)
+        label, evidence = legacy_document_candidate(
+            file.stem, class_index.parse_page_context(raw),
+            class_index.parse_json_ld_event(raw), actions, index)
+        counts["inherited_document_" + label] += 1
+        receipt.append(dict(document=document, disposition=label,
+                            evidence=evidence, browser_hazards=dict(hazards)))
+    return receipt, dict(sorted(counts.items()))
+
+
+def inherited_document_self_test():
+    legacy = "https://coastalcprtraining.enrollware.com/enroll?id=synthetic"
+    context = dict(session_id="synthetic", course_id="course", resource_id="room")
+    event = dict(startDate="2026-12-05T11:30:00-05:00",
+                 endDate="2026-12-05T13:30:00-05:00")
+    idx = occurrence_index([
+        dict(external_class_id="synthetic", visibility="private", course_id="course",
+             start="2026-12-05T16:30:00Z", end="2026-12-05T18:30:00Z", resource="room"),
+        dict(canonical_session_id="synthetic", visibility="public", public_direct_booking=True,
+             course_id="course", start="2026-12-05T16:30:00Z", end="2026-12-05T18:30:00Z",
+             resource="room"),
+    ])
+    def result(c=context, e=event, a=(legacy,), i=idx):
+        return legacy_document_candidate("synthetic", c, e, a, i)[0]
+    assert result() == "restricted_geometry_candidate"
+    assert result(a=()) == "no_explicit_legacy_destination"
+    assert result(a=(legacy, "/register/?session=synthetic")) == "conflicting_typed_destinations"
+    assert result(c=dict(context, session_id="other")) == "conflicting_document_identity"
+    assert result(e=dict(event, endDate="")) == "document_geometry_incomplete"
+    assert result(e=dict(event, startDate="2026-12-05T11:30:00")) == "document_geometry_incomplete"
+    assert result(c=dict(context, course_id="other")) == "no_exact_course_time_candidate"
+    assert result(c=dict(context, resource_id="")) == "course_time_candidate_resource_unverified"
+    assert result(c=dict(context, resource_id="other")) == "course_time_candidate_resource_conflict"
+    public = {("legacy", "synthetic"): {("synthetic", "explicit_public",
+              ("course", "2026-12-05T16:30:00Z", "2026-12-05T18:30:00Z", "room"))}}
+    assert result(i=public) == "public_geometry_candidate"
+    assert result(i={**public, ("legacy", "synthetic"): public[("legacy", "synthetic")] |
+                     idx[("legacy", "synthetic")]}) == "geometry_candidate_visibility_unresolved"
+
+
 def stage_snapshot(root, directory, stage):
     old_ids = json.loads((directory.parent / "restricted-route-inventory.json").read_text())
     if not isinstance(old_ids, list) or not all(isinstance(v, str) and v for v in old_ids):
@@ -961,6 +1075,7 @@ def main():
     exact_action_self_test()
     route_stage_self_test()
     lifecycle_coverage_self_test()
+    inherited_document_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
@@ -1013,6 +1128,10 @@ def main():
     private_write(stage_dir / "private-lifecycle-scope.json",
                   json.dumps(lifecycle_receipt, sort_keys=True).encode())
     print(json.dumps(lifecycle_counts, sort_keys=True))
+    inherited_receipt, inherited_counts = inherited_document_correlation(root, lifecycle_receipt, index)
+    private_write(stage_dir / "private-inherited-document-correlation.json",
+                  json.dumps(inherited_receipt, sort_keys=True).encode())
+    print(json.dumps(inherited_counts, sort_keys=True))
     counts = classify(root, old_ids, index, stage_dir / "private-route-trace-receipt.json")
     print(json.dumps(attribution_counts, sort_keys=True))
     changed = sum(pre.get(k) != v for k, v in before.items())
