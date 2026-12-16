@@ -352,6 +352,9 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     # truncated responses and unbalanced components before interpreting an
     # empty event list (especially for inverse blocking sources).
     lines = unfold_ics_lines(ics_text.lstrip("\ufeff"))
+    # Component names are case-insensitive in iCalendar; the event parser
+    # below uses canonical uppercase markers.
+    lines = [line.upper() if line.upper().startswith(("BEGIN:", "END:")) else line for line in lines]
     nonempty = [line for line in lines if line.strip()]
     if not nonempty or nonempty[0] != "BEGIN:VCALENDAR" or nonempty[-1] != "END:VCALENDAR":
         raise ValueError("invalid calendar envelope")

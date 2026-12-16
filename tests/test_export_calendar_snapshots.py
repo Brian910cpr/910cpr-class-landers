@@ -15,6 +15,11 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
             with self.subTest(mode=mode, case="empty"):
                 self.assertEqual(([], {}), exporter.parse_ics_events(
                     "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", source, start, end))
+            with self.subTest(mode=mode, case="lowercase markers"):
+                rows, _ = exporter.parse_ics_events(
+                    "begin:vcalendar\nbegin:vevent\nUID:case\nDTSTART:20261127T090000Z\nDTEND:20261127T100000Z\nend:vevent\nend:vcalendar",
+                    source, start, end)
+                self.assertEqual(["case"], [row["event_id"] for row in rows])
             for payload in (
                 "",
                 "<html>Service unavailable</html>",
