@@ -521,6 +521,32 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         elif "recurrence_id_raw" in event:
             skipped["recurrence_value_parse_error"] += 1
 
+    # A detached, active inverse-calendar exception does not establish
+    # coverage of the remaining instances of its recurring series. Keep
+    # its known occupied geometry, but mark source coverage incomplete.
+    # This cannot detect a series omitted in its entirety.
+    if stype == "inverse_google_calendar":
+        master_uids = {
+            clean_text(event.get("event_id"))
+            for event in parsed_events
+            if has_recurrence_set(event) and "recurrence_id_raw" not in event
+        }
+        for event in parsed_events:
+            if "recurrence_id_raw" not in event:
+                continue
+            if clean_text(event.get("status")).upper() == "CANCELLED":
+                continue
+            if clean_text(event.get("transparency")).upper() == "TRANSPARENT":
+                continue
+            uid = clean_text(event.get("event_id"))
+            if uid and uid in master_uids:
+                continue
+            actual = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
+            original = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
+            if ((actual and event_in_window(event, actual))
+                    or (original and in_export_window(original, window_start, window_end))):
+                skipped["inverse_orphan_recurrence_override"] += 1
+
     normalized_events = []
     for index, event in enumerate(parsed_events, start=1):
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
@@ -642,6 +668,7 @@ def incomplete_event_coverage(skipped: dict[str, Any]) -> bool:
                 "recurring_invalid_duration",
                 "recurrence_value_parse_error",
                 "prewindow_inverse_geometry_incomplete",
+                "inverse_orphan_recurrence_override",
             }
             or reason.startswith("rrule_parse_error:")
         )

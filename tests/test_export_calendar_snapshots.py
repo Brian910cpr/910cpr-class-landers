@@ -57,6 +57,52 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
             "duplicate_generated_occurrence": 1,
         }))
 
+    def test_inverse_orphan_override_retains_known_blocks_but_holds_free_time(self):
+        start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
+        end = start + timedelta(days=7)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        master = (
+            "BEGIN:VEVENT\nUID:series\nDTSTART:20261101T090000Z\n"
+            "DTEND:20261101T113000Z\nRRULE:FREQ=DAILY\nEND:VEVENT\n"
+        )
+        override = (
+            "BEGIN:VEVENT\nUID:series\nRECURRENCE-ID:20261127T090000Z\n"
+            "DTSTART:20261127T100000Z\nDTEND:20261127T123000Z\n"
+            "STATUS:CONFIRMED\nEND:VEVENT\n"
+        )
+        standalone = (
+            "BEGIN:VEVENT\nUID:standalone\nDTSTART:20261128T150000Z\n"
+            "DTEND:20261128T160000Z\nEND:VEVENT\n"
+        )
+        def parse(body, mode="inverse_blocking"):
+            return exporter.parse_ics_events(
+                "BEGIN:VCALENDAR\n" + body + "END:VCALENDAR\n",
+                {**source, "mode": mode}, start, end)
+        rows, skipped = parse(override + standalone)
+        self.assertEqual(2, len(rows))
+        self.assertEqual(1, skipped["inverse_orphan_recurrence_override"])
+        self.assertTrue(exporter.incomplete_event_coverage(skipped))
+        # A master outside the window is still a valid source of recurrence.
+        rows, skipped = parse(override + standalone + master)
+        self.assertEqual(8, len(rows))
+        self.assertFalse(exporter.incomplete_event_coverage(skipped))
+        self.assertIn("2026-11-27T10:00:00+00:00", [r["start"] for r in rows])
+        self.assertNotIn("2026-11-27T09:00:00+00:00", [r["start"] for r in rows])
+        # Historical detached exceptions and explicit availability do not
+        # trigger this narrowly scoped inverse-calendar coverage guard.
+        for body, mode in (
+            (override.replace("20261127", "20261102") + standalone, "inverse_blocking"),
+            (override + standalone, "explicit_availability"),
+            (standalone, "inverse_blocking"),
+        ):
+            _, skipped = parse(body, mode)
+            self.assertFalse(exporter.incomplete_event_coverage(skipped))
+        moved = override.replace("DTSTART:20261127", "DTSTART:20261210").replace(
+            "DTEND:20261127", "DTEND:20261210")
+        rows, skipped = parse(moved + standalone)
+        self.assertEqual(1, len(rows))
+        self.assertTrue(exporter.incomplete_event_coverage(skipped))
+
     def test_failed_export_cannot_create_inverse_free_time(self):
         from scripts import build_live_availability_snapshot as snapshot
         source = {
