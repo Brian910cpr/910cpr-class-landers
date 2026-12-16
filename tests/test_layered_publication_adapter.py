@@ -1,12 +1,13 @@
 import copy
 import json
 import unittest
+from tempfile import TemporaryDirectory
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from scripts.layered_publication_adapter import calculate, publish, project_sources, finalize
 from scripts.layered_selector_adapter import aware
-from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload, public_layered_landscape, render_html
+from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload, public_layered_landscape, render_html, write_page_outputs
 from scripts.apply_anchor_policy import finalize_selector_payload
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -655,6 +656,43 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertNotIn('edgeIds', shown)
         self.assertNotIn('attached_to_session_id', shown)
         self.assertNotIn('session_id', shown)
+        self.assertEqual(raw, before)
+
+    def test_persisted_audit_writer_excludes_internal_calculation(self):
+        self.add(11, '12:00', '14:00', cid='209809', count=1,
+                 visibility='private', course_title='SYNTHETIC-PRIVATE-TITLE')
+        raw = self.payload()
+        raw['pageConfig'] = dict(raw['pageConfig'], render_html=False)
+        raw.setdefault('inputFiles', {})
+        raw['layeredDiagnostics']['projected_sources'].append({
+            'visibility': 'private', 'source_event_id': 'SYNTHETIC-PRIVATE-ID',
+            'start': '2026-10-11T12:13:00-04:00', 'end': '2026-10-11T14:17:00-04:00',
+            'registrationUrl': 'https://example.invalid/SYNTHETIC-PRIVATE-ROUTE',
+        })
+        raw['reconciliationIssues'].append({
+            'reason': 'SYNTHETIC-PRIVATE-REASON', 'start': '2026-10-11T12:13:00-04:00',
+        })
+        before = copy.deepcopy(raw)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            audit, md, wire = root/'audit.json', root/'audit.md', root/'wire.json'
+            with patch('scripts.build_bls_block_schedule_pilot.apply_final_live_availability_guard',
+                       side_effect=lambda value: value), patch(
+                       'scripts.build_bls_block_schedule_pilot.selector_availability_path',
+                       return_value=wire):
+                write_page_outputs(raw, audit, md, root/'unused.html')
+            self.assertFalse((root/'unused.html').exists())
+            for path in (audit, md, wire):
+                output = path.read_text()
+                self.assertNotIn('SYNTHETIC-PRIVATE-', output)
+                self.assertNotIn('2026-10-11T12:13:00', output)
+            saved = json.loads(audit.read_text())
+            self.assertEqual(saved['auditSchemaVersion'], 'public-schedule-audit.v1')
+            self.assertFalse(saved['layeredDiagnostics']['detailPersisted'])
+            self.assertNotIn('projected_sources', saved['layeredDiagnostics'])
+            self.assertNotIn('reports', saved['layeredDiagnostics'])
+            self.assertEqual(saved['dates'], json.loads(wire.read_text())['dates'])
+            self.assertTrue(saved['offers'])
         self.assertEqual(raw, before)
 
     def test_source_records_not_mutated_and_explicit_activation_required(self):
