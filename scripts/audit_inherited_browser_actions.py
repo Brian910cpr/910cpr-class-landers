@@ -22,6 +22,47 @@ ACTION_KEYS = {"href", "action", "formaction", "data-original-href",
                "data-registration-url", "onclick"}
 CLICK_TAGS = {"a", "area"}
 
+# Diagnostic only: capture synchronous script writes to link attributes before
+# the first DOM snapshot. Raw URLs and stack frames stay in the private receipt.
+# Parser insertion, dataset writes, innerHTML replacement and later navigation
+# are not exhaustively instrumented; missing evidence is not a clearance.
+TRACE_SCRIPT = """
+(() => {
+  const rows = [], keys = new Set(['href','action','formaction','data-original-href','data-registration-url']);
+  let overflow = 0;
+  const get = Element.prototype.getAttribute;
+  const record = (node, key, before, after, operation) => {
+    if (!keys.has(key) || before === after) return;
+    if (rows.length >= 512) { overflow++; return; }
+    rows.push({tag:node.tagName, key, before, after, operation, stack:String(new Error().stack || '').slice(0,4000)});
+  };
+  for (const name of ['setAttribute','removeAttribute']) {
+    const original = Element.prototype[name];
+    Element.prototype[name] = function(...args) {
+      const key = typeof args[0] === 'string' ? args[0].toLowerCase() : '';
+      const watched = keys.has(key);
+      let before;
+      if (watched) { try { before = get.call(this,key); } catch (_) {} }
+      const result = Reflect.apply(original,this,args);
+      if (watched) { try { record(this,key,before,get.call(this,key),name); } catch (_) {} }
+      return result;
+    };
+  }
+  for (const proto of [HTMLAnchorElement.prototype, HTMLAreaElement.prototype]) {
+    const d = Object.getOwnPropertyDescriptor(proto,'href');
+    if (!d || !d.set || !d.configurable) continue;
+    Object.defineProperty(proto,'href',{...d,set(value) {
+      let before;
+      try { before = get.call(this,'href'); } catch (_) {}
+      const result = Reflect.apply(d.set,this,[value]);
+      try { record(this,'href',before,get.call(this,'href'),'href_setter'); } catch (_) {}
+      return result;
+    }});
+  }
+  Object.defineProperty(window,'__offlineRouteWriteEvidence',{value:()=>({rows:rows.slice(),overflow})});
+})();
+"""
+
 
 def source_attributes(docs, source, old_ids):
     parser = Context()
@@ -89,7 +130,7 @@ def local_file(docs, raw):
 def probe(browser, docs, source, old_ids, click_budget, counts):
     from playwright.sync_api import Error
     evidence = {"source": source, "attempts": [], "controls": [], "served_navigation": [],
-                "blocked_requests": [], "source_attributes": source_attributes(docs, source, old_ids)}
+                "blocked_requests": [], "script_writes": [], "source_attributes": source_attributes(docs, source, old_ids)}
     for attr in evidence["source_attributes"]:
         counts["source_attribute_" + attr["kind"]] += 1
     context = browser.new_context(service_workers="block", accept_downloads=False)
@@ -126,6 +167,7 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
             except Exception:
                 pass
     context.route("**/*", serve)
+    context.add_init_script(TRACE_SCRIPT)
     context.route_web_socket("**/*", lambda ws: ws.close())
     page = context.new_page()
     page.on("dialog", lambda dialog: dialog.dismiss())
@@ -139,6 +181,22 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
         except Error:
             counts["page_load_unresolved"] += 1
             return evidence, 0
+        # Collect source-to-consumer evidence before any click or reload erases
+        # the first document's trace. Preserve location for redirect ambiguity.
+        evidence["initial_rendered_url"] = page.url
+        try:
+            trace = page.evaluate("() => window.__offlineRouteWriteEvidence?.() ?? null")
+            if trace is None:
+                counts["source_script_trace_unavailable"] += 1
+            else:
+                counts["script_trace_overflow"] += trace["overflow"]
+                for write in trace["rows"]:
+                    if any(isinstance(write[k], str) and references(write[k]) & old_ids
+                           for k in ("before", "after")):
+                        evidence["script_writes"].append(write)
+                counts["script_writes_matching_alias"] += len(evidence["script_writes"])
+        except Error:
+            counts["source_script_trace_unavailable"] += 1
         controls = page.locator("a[href],area[href],form[action],button[formaction],input[formaction],[data-original-href],[data-registration-url],[onclick]")
         # Snapshot attributes, not the visible/private text.
         entries = controls.evaluate_all("""nodes => nodes.map((el,i) => ({
@@ -238,6 +296,23 @@ def self_test(browser):
                    for x in receipt["served_navigation"])
         assert counts["booking_attempt_raw_alias_match"] == 1
 
+        # A source href disappears before the rendered census. The trace must
+        # identify the actual mutating script and old/new attributes, not infer
+        # that the original static link was safe or never rendered.
+        (docs/"classes"/"rewrite.html").write_text(
+            '<a id="a" href="/classes/synthetic.html" data-original-href="/register/?session=synthetic">Go</a>'
+            '<script src="/classes/rewrite.js"></script>')
+        (docs/"classes"/"rewrite.js").write_text(
+            'const a=document.getElementById("a");a.href="/classes/";a.removeAttribute("data-original-href");')
+        counts = Counter()
+        receipt, used = probe(browser, docs, "/classes/rewrite.html", {"synthetic"}, 1, counts)
+        assert used == 0 and counts["rendered_flagged_controls"] == 0
+        assert counts["script_writes_matching_alias"] == 2
+        assert {w["operation"] for w in receipt["script_writes"]} == {"href_setter", "removeAttribute"}
+        assert all("/classes/rewrite.js" in w["stack"] for w in receipt["script_writes"])
+        assert any(w["before"] == "/classes/synthetic.html" and w["after"] == "/classes/"
+                   for w in receipt["script_writes"])
+
         (docs/"classes"/"metadata.html").write_text(
             '<link rel="alternate" href="/register/?session=synthetic">')
         assert source_attributes(docs, "/classes/metadata.html", {"synthetic"})[0]["kind"] == "noncontrol_attribute"
@@ -262,6 +337,7 @@ def main():
             self_test(browser)
             counts["synthetic_browser_control_passed"] = 1
             counts["synthetic_delayed_intermediate_control_passed"] = 1
+            counts["synthetic_script_write_attribution_passed"] = 1
             budget = MAX_CLICKS
             for source in sources[:MAX_PAGES]:
                 evidence, used = probe(browser, docs, source, old_ids, budget, counts)
