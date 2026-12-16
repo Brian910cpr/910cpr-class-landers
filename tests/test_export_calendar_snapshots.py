@@ -193,6 +193,40 @@ END:VCALENDAR
         self.assertTrue(explicit)
         self.assertTrue(all(exporter.comparable_dt(datetime.fromisoformat(r["start"])) >= exporter.comparable_dt(start) for r in explicit))
 
+    def test_rdate_only_master_and_timezone_exclusion(self):
+        start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
+        end = start + timedelta(days=4)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:dates
+DTSTART;TZID=America/New_York:20261120T090000
+DTEND;TZID=America/New_York:20261120T100000
+RDATE;TZID=America/New_York:20261127T090000,20261128T090000
+EXDATE;TZID=America/New_York:20261127T090000
+END:VEVENT
+END:VCALENDAR
+"""
+        rows, skipped = exporter.parse_ics_events(ics, source, start, end)
+        self.assertEqual(["2026-11-28T09:00:00-05:00"], [r["start"] for r in rows])
+        self.assertFalse(exporter.incomplete_event_coverage(skipped))
+
+    def test_malformed_recurrence_values_preserve_known_intervals_and_fail_coverage(self):
+        start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
+        end = start + timedelta(days=4)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        for recurrence in ("RDATE:bad,20261128T090000Z",
+                           "EXDATE:bad",
+                           "RDATE;TZID=Not/AZone:20261128T090000",
+                           "RECURRENCE-ID:bad"):
+            with self.subTest(recurrence=recurrence):
+                ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:known\n"
+                       "DTSTART:20261127T090000Z\nDTEND:20261127T100000Z\n"
+                       + recurrence + "\nEND:VEVENT\nEND:VCALENDAR\n")
+                rows, skipped = exporter.parse_ics_events(ics, source, start, end)
+                self.assertIn("2026-11-27T09:00:00+00:00", [r["start"] for r in rows])
+                self.assertTrue(exporter.incomplete_event_coverage(skipped))
+
     def test_derives_public_ics_url_from_google_calendar_cid(self) -> None:
         source = {
             "calendar_source_key": "amy_availability",

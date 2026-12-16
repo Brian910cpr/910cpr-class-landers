@@ -231,7 +231,7 @@ def recurrence_key(uid: Any, start: datetime | None) -> tuple[str, str]:
     return clean_text(uid), start.isoformat() if start else ""
 
 
-def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
+def parse_recurrence_values(event: dict[str, Any], name: str, skipped: Counter | None = None) -> list[datetime]:
     values: list[datetime] = []
     raw_items = event.get("recurrence", [])
     if not isinstance(raw_items, list):
@@ -240,10 +240,18 @@ def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
         if not isinstance(item, dict) or name.lower() not in item:
             continue
         raw_value = clean_text(item.get(name.lower()))
+        params = item.get("params") or {}
         for part in raw_value.split(","):
-            parsed = parse_ics_datetime(part)
+            parsed = parse_ics_datetime(part, params)
+            if parsed and params.get("TZID"):
+                try:
+                    ZoneInfo(params["TZID"])
+                except Exception:
+                    parsed = None
             if parsed:
                 values.append(parsed)
+            elif skipped is not None:
+                skipped["recurrence_value_parse_error"] += 1
     return values
 
 
@@ -253,6 +261,11 @@ def recurrence_rules(event: dict[str, Any]) -> list[str]:
         if isinstance(item, dict) and item.get("rrule"):
             rules.append(clean_text(item["rrule"]))
     return [rule for rule in rules if rule]
+
+
+def has_recurrence_set(event: dict[str, Any]) -> bool:
+    return any(isinstance(item, dict) and any(key in item for key in ("rrule", "rdate", "exdate"))
+               for item in event.get("recurrence", []))
 
 
 def normalize_rrule_for_dtstart(rule: str, dtstart: datetime) -> str:
@@ -310,8 +323,8 @@ def expand_recurring_event(
         skipped["recurring_invalid_duration"] += 1
         return [], skipped
 
-    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE")}
-    rdates = parse_recurrence_values(event, "RDATE")
+    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE", skipped)}
+    rdates = parse_recurrence_values(event, "RDATE", skipped)
     occurrence_starts: list[datetime] = []
     # A recurring inverse block may begin before the poll instant and still
     # occupy instructor time. Search back one occurrence duration, then retain
@@ -326,6 +339,12 @@ def expand_recurring_event(
             and comparable_dt(value + duration) > comparable_dt(window_start)
         )
 
+    # DTSTART is an occurrence of an RDATE-only recurrence set.
+    # Keep the existing RRULE behavior for rule-based sets.
+    if not recurrence_rules(event):
+        occurrence_starts.append(start_dt)
+        if any("rrule" in item for item in event.get("recurrence", []) if isinstance(item, dict)):
+            skipped["recurrence_value_parse_error"] += 1
     for rule in recurrence_rules(event):
         try:
             rule_set = rrulestr(normalize_rrule_for_dtstart(rule, start_dt), dtstart=start_dt)
@@ -421,7 +440,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
             if not start_dt:
                 skipped["missing_parseable_start"] += 1
             else:
-                if event_in_window(current, start_dt) or recurrence_rules(current):
+                if event_in_window(current, start_dt) or has_recurrence_set(current):
                     parsed_events.append(current)
                 else:
                     skipped["outside_export_window"] += 1
@@ -464,7 +483,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         elif name == "CREATED":
             current["created"] = ics_datetime_to_iso(value) or value
         elif name in {"RRULE", "RDATE", "EXDATE"}:
-            current.setdefault("recurrence", []).append({name.lower(): value})
+            current.setdefault("recurrence", []).append({name.lower(): value, "params": params})
 
         current["calendar_source_id"] = source_id
         current["calendar_id"] = calendar_id
@@ -476,16 +495,18 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     for event in parsed_events:
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
         uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
-        if event_start and not recurrence_rules(event):
+        if event_start and not has_recurrence_set(event):
             duplicate_keys.add(recurrence_key(uid, event_start))
         recurrence_id = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
         if recurrence_id:
             override_keys.add(recurrence_key(uid, recurrence_id))
+        elif "recurrence_id_raw" in event:
+            skipped["recurrence_value_parse_error"] += 1
 
     normalized_events = []
     for index, event in enumerate(parsed_events, start=1):
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
-        has_rrule = bool(recurrence_rules(event))
+        has_rrule = has_recurrence_set(event)
         has_override = bool(event.get("recurrence_id"))
         if not has_rrule and event_start and not event_in_window(event, event_start):
             skipped["outside_export_window"] += 1
@@ -601,6 +622,7 @@ def incomplete_event_coverage(skipped: dict[str, Any]) -> bool:
                 "missing_parseable_start",
                 "recurring_missing_parseable_start_or_end",
                 "recurring_invalid_duration",
+                "recurrence_value_parse_error",
             }
             or reason.startswith("rrule_parse_error:")
         )
