@@ -7,6 +7,52 @@ from scripts import export_calendar_snapshots as exporter
 
 
 class ExportCalendarSnapshotsTest(unittest.TestCase):
+    def test_empty_calendar_is_distinct_from_invalid_response(self):
+        start = datetime.fromisoformat("2026-11-26T15:58:18+00:00")
+        end = start + timedelta(days=10)
+        for mode in ("inverse_blocking", "explicit_availability"):
+            source = {"calendar_source_key": "fixture", "mode": mode}
+            with self.subTest(mode=mode, case="empty"):
+                self.assertEqual(([], {}), exporter.parse_ics_events(
+                    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", source, start, end))
+            for payload in (
+                "",
+                "<html>Service unavailable</html>",
+                "not a calendar",
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VEVENT",
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR",
+                "BEGIN:VCALENDAR\nEND:VEVENT\nEND:VCALENDAR",
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nBEGIN:VEVENT\nEND:VEVENT\nEND:VEVENT\nEND:VCALENDAR",
+                "BEGIN:VCALENDAR\nEND:VCALENDAR\nBEGIN:VCALENDAR\nEND:VCALENDAR",
+            ):
+                with self.subTest(mode=mode, payload=payload):
+                    with self.assertRaises(ValueError):
+                        exporter.parse_ics_events(payload, source, start, end)
+
+    def test_balanced_timezone_and_alarm_components(self):
+        start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
+        end = start + timedelta(days=10)
+        ics = """BEGIN:VCALENDAR
+BEGIN:VTIMEZONE
+TZID:America/New_York
+BEGIN:STANDARD
+DTSTART:20261101T020000
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:fixture
+DTSTART:20261127T090000Z
+DTEND:20261127T100000Z
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+END:VCALENDAR
+"""
+        rows, _ = exporter.parse_ics_events(ics, {"calendar_source_key": "fixture", "mode": "inverse_blocking"}, start, end)
+        self.assertEqual(["fixture"], [row["event_id"] for row in rows])
+
     def test_poll_after_start_keeps_inverse_block_until_exact_end(self):
         source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
         window_start = datetime.fromisoformat("2026-11-26T15:58:18+00:00")

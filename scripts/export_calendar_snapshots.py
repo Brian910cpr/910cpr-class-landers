@@ -348,7 +348,34 @@ def expand_recurring_event(
 
 
 def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: datetime, window_end: datetime) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    lines = unfold_ics_lines(ics_text)
+    # An HTTP success is not proof of calendar coverage. Reject error pages,
+    # truncated responses and unbalanced components before interpreting an
+    # empty event list (especially for inverse blocking sources).
+    lines = unfold_ics_lines(ics_text.lstrip("\ufeff"))
+    nonempty = [line for line in lines if line.strip()]
+    if not nonempty or nonempty[0] != "BEGIN:VCALENDAR" or nonempty[-1] != "END:VCALENDAR":
+        raise ValueError("invalid calendar envelope")
+    components: list[str] = []
+    for index, line in enumerate(nonempty):
+        if line.startswith("BEGIN:"):
+            component = line[6:]
+            if not component or (component == "VCALENDAR" and index != 0):
+                raise ValueError("invalid calendar component")
+            if not components and component != "VCALENDAR":
+                raise ValueError("component outside calendar")
+            if component == "VEVENT" and components != ["VCALENDAR"]:
+                raise ValueError("invalid event nesting")
+            components.append(component)
+        elif line.startswith("END:"):
+            if not components or components[-1] != line[4:]:
+                raise ValueError("unbalanced calendar component")
+            components.pop()
+            if not components and index != len(nonempty) - 1:
+                raise ValueError("unexpected content after calendar")
+        elif not components:
+            raise ValueError("content outside calendar")
+    if components:
+        raise ValueError("unclosed calendar component")
     parsed_events: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     skipped = Counter()
