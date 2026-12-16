@@ -315,18 +315,21 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for offer in accepted:
         if offer.get('offerType') == 'seated_class':
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
-    # A verified in-person BLS Provider or Renewal seat anchors both regular
-    # BLS options. The protected canonical feed may omit a legacy course ID.
-    regular_bls_ids = frozenset(("209806", "359474"))
-    regular_bls_keys = frozenset(("aha-bls-provider", "aha-bls-provider-renewal"))
+    # A verified BLS Initial or Renewal seat anchors only its exact course.
+    # The protected canonical feed may omit a legacy course ID.
+    regular_bls_courses = {
+        "aha-bls-provider": "209806",
+        "aha-bls-provider-renewal": "359474",
+    }
     eastern = ZoneInfo("America/New_York")
     seated_regular_bls = {
         (aware(source["start"]).astimezone(eastern).date().isoformat(),
-         instructor_key(source["instructor"]))
+         instructor_key(source["instructor"]),
+         regular_bls_courses.get(source.get("course_key"), str(source.get("course_id"))))
         for source in calculation["projected_sources"]
         if source.get("source_file") == "canonical_class_sessions"
-        and (source.get("course_key") in regular_bls_keys
-             or str(source.get("course_id")) in regular_bls_ids)
+        and (source.get("course_key") in regular_bls_courses
+             or str(source.get("course_id")) in regular_bls_courses.values())
         and str(source.get("visibility", "")).casefold() == "public"
         and not _private(source)
         and not source.get("instructor_unassigned")
@@ -347,10 +350,10 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         # the whole day's eligible skills edges. Calculation already checks each
         # candidate's 45-minute instruction plus 15-minute cleanup and conflicts.
         if (offer.get("offerType") == "dynamic_appointment"
-                and str(offer["courseId"]) in regular_bls_ids
-                and (offer["date"], instructor_key(offer.get("instructor"))) in seated_regular_bls
+                and (offer["date"], instructor_key(offer.get("instructor")),
+                     str(offer["courseId"])) in seated_regular_bls
                 and not skills_edge):
-            rejected.append(dict(offer, reasons=["existing_regular_bls_family_anchor"]))
+            rejected.append(dict(offer, reasons=["existing_course_day_anchor"]))
         elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
