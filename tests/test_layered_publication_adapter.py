@@ -347,6 +347,58 @@ class LayeredPublicationTests(unittest.TestCase):
         self.sources = [missing_source]
         self.assertFalse(self.starts('209806'))
 
+    def test_public_renewal_seat_and_initial_bookend_survive_wire_serialization(self):
+        # Anonymous fixture: positive, explicitly public canonical seat plus
+        # a distinct engine-approved edge; never infer checkout acceptance.
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        row = self.add(11, '14:00', '16:30', '359474', count=1,
+                       visibility='public')
+        seat_url = 'https://fixture.test/register?session=fixture-public-renewal'
+        seated = dict(session_id=row['source_event_id'], date='2026-10-11',
+                      startTime='14:00', courseId='359474',
+                      courseName='Fixture BLS Renewal', courseFamily='BLS',
+                      offerType='seated_class', scheduleRole='anchor',
+                      instructor='Brian Ennis', registrationUrl=seat_url,
+                      publicSelectable=True)
+        payload = self.payload([seated])
+        feed = public_selector_availability_payload(payload)
+        offers = [course for day in feed['dates'] for slot in day['startTimes']
+                  for course in slot['courses']]
+        seats = [o for o in offers if o['offerType'] == 'seated_class']
+        self.assertEqual(len(seats), 1)
+        self.assertEqual((seats[0]['courseId'], seats[0]['startTime'],
+                          seats[0]['session_id'], seats[0]['registrationUrl']),
+                         ('359474', '14:00', row['source_event_id'], seat_url))
+        initial = [o for o in offers if o['courseId'] == '209806']
+        pre = next(o for o in initial if o['startTime'] == '11:30')
+        self.assertEqual((pre['durationMinutes'], pre['schedulerConsumptionMinutes']),
+                         (120, 150))
+        self.assertEqual(aware(pre['occupiedUntil']), self.at(11, '14:00'))
+        self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
+                            (aware(o['occupiedUntil']) <= self.at(11, '14:00') or
+                             aware(o['date'] + 'T' + o['startTime'] + ':00-04:00')
+                             >= self.at(11, '16:30'))
+                            for o in initial))
+        self.assertFalse(any(o['courseId'] == '359474' and
+                             o['offerType'] != 'seated_class' for o in offers))
+        # An exact stale seated projection cannot make a private or zero-count
+        # source public. Keep its underlying interval occupied in either case.
+        for overrides in ({'visibility': 'private'},
+                          {'active_registration_count': 0}):
+            with self.subTest(overrides=overrides):
+                self.sources = [dict(row, **overrides)]
+                candidate = self.payload([seated])
+                wire = public_selector_availability_payload(candidate)
+                visible = [course for day in wire['dates'] for slot in day['startTimes']
+                           for course in slot['courses']]
+                self.assertNotIn(seat_url, json.dumps(wire))
+                self.assertFalse(any(o['offerType'] == 'seated_class' for o in visible))
+                for offer in visible:
+                    start = aware(offer['date'] + 'T' + offer['startTime'] + ':00-04:00')
+                    self.assertTrue(aware(offer['occupiedUntil']) <= self.at(11, '14:00')
+                                    or start >= self.at(11, '16:30'))
+
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
                            clean_course_name='Fixture distinct Heartsaver format')
