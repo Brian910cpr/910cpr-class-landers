@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T21:17:01.320952+00:00",
+  "generated_at": "2026-12-16T21:21:33.902270+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -251,7 +251,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "ckp6adpj6tgjcbb4cdij4b9k64r3gb9ocksmcbb2cgoj4dhk64o3ecb4c8@google.com",
+      "source_event_id": "69i3ee316cpm8b9k68s64b9k70ojgbb2cgr6cb9o70p30p9p6oq36dj674@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -299,7 +299,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "64rj0ohmc4pjibb165im4b9k69hj8b9p6lh6abb5c8pjepb2cgr36e9h64@google.com",
+      "source_event_id": "6krjgdhi6sqj8b9g6kp3ib9k64pjebb2ckomcb9jcli3cor3ccp3ie9m60@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -347,7 +347,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "cks6cdhp70p6abb16dj3ib9k6spjabb274qm2b9pcop66dj1c9h36e1ocg@google.com",
+      "source_event_id": "ckp36c9p65h64b9n65hm6b9k60q66b9o6goj0bb26ph3gp9j6tj36ohg6c@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -395,7 +395,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "64o3ep1nchgjcb9i60r64b9k6di3ab9ocop38b9i60om4d1j69gm6dhjcg@google.com",
+      "source_event_id": "clhj2dpj6coj0bb6chj3gb9k6gq3eb9o68pmabb1ckrj6c1p6dhjgp36cc@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -659,7 +659,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "6co38p9k6orjeb9lcgsmab9kckqj2bb2ccrj2b9p6ph66p9n6sq68d9hco@google.com",
+      "source_event_id": "chim6dpkclhj8bb5coq6ab9k6or34b9pccs30b9g6crjgpj4c8pm8d1p6o@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -6998,10 +6998,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-16T21:17:00.516647+00:00",
-      "end": "2027-03-16T21:17:00.516647+00:00",
-      "observed_at": "2026-12-16T21:17:01.226032+00:00",
-      "valid_until": "2026-12-16T21:32:01.226032+00:00",
+      "start": "2026-12-16T21:21:33.181157+00:00",
+      "end": "2027-03-16T21:21:33.181157+00:00",
+      "observed_at": "2026-12-16T21:21:33.797383+00:00",
+      "valid_until": "2026-12-16T21:36:33.797383+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
