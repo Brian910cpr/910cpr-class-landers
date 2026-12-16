@@ -672,6 +672,19 @@ class LayeredPublicationTests(unittest.TestCase):
         raw['reconciliationIssues'].append({
             'reason': 'SYNTHETIC-PRIVATE-REASON', 'start': '2026-10-11T12:13:00-04:00',
         })
+        # Independently taint the Markdown-only inputs. The public wire has
+        # other metadata consumers and is not certified by these assertions.
+        raw['pageConfig']['title'] = 'SYNTHETIC-AUDIT-TITLE'
+        raw['inputFiles']['liveAvailabilitySnapshot'] = 'SYNTHETIC-AUDIT-SOURCE'
+        raw['availability_source_used'] = 'SYNTHETIC-AUDIT-AVAILABILITY'
+        raw['rejectionReasonCounts'] = {'SYNTHETIC-AUDIT-REJECTION': 3}
+        raw['liveAvailabilityGuard'] = dict(raw.get('liveAvailabilityGuard') or {},
+            renderedDates=['SYNTHETIC-AUDIT-DATE'],
+            sourceBlocksUsed=['SYNTHETIC-AUDIT-BLOCK'],
+            suppressedDates=['SYNTHETIC-AUDIT-SUPPRESSION'])
+        raw['offers'] = [dict(offer,
+            appointmentUrl='https://fixture.invalid/SYNTHETIC-AUDIT-ROUTE',
+            courseName='SYNTHETIC-AUDIT-RAW-OFFER') for offer in raw['offers']]
         before = copy.deepcopy(raw)
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -686,6 +699,12 @@ class LayeredPublicationTests(unittest.TestCase):
                 output = path.read_text()
                 self.assertNotIn('SYNTHETIC-PRIVATE-', output)
                 self.assertNotIn('2026-10-11T12:13:00', output)
+            for path in (audit, md):
+                self.assertNotIn('SYNTHETIC-AUDIT-', path.read_text())
+            report = md.read_text()
+            self.assertIn('Counted rejections: `3`', report)
+            self.assertIn('Source block count: `1`', report)
+            self.assertIn('Sample Public-Selectable Starts', report)
             saved = json.loads(audit.read_text())
             self.assertEqual(saved['auditSchemaVersion'], 'public-schedule-audit.v1')
             self.assertFalse(saved['layeredDiagnostics']['detailPersisted'])

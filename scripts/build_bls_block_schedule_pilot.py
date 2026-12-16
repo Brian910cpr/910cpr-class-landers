@@ -268,56 +268,62 @@ def delivery_label_for_config(value: Any) -> str:
 
 
 def render_report(payload: dict[str, Any]) -> str:
-    counts = payload["counts"]
-    sample_offers = payload["offers"][:10]
-    guard = payload.get("liveAvailabilityGuard", {})
-    page_title = payload.get("pageConfig", {}).get("title") or "Block-Based Schedule Page"
+    """Write a public-safe Markdown summary; raw diagnostics stay in memory."""
+    audit = persisted_schedule_audit(payload)
+    counts = audit["counts"]
+    sample_offers = audit["offers"][:10]
+    guard = payload.get("liveAvailabilityGuard") or {}
+    reasons = payload.get("rejectionReasonCounts") or {}
+
+    def count_items(key: str) -> int:
+        value = guard.get(key)
+        return len(value) if isinstance(value, (list, tuple)) else 0
+
     lines = [
-        f"# {page_title}",
+        "# Block-Based Schedule Audit",
         "",
-        "Local build artifact for a customer-facing block schedule page. Enrollware was not called, course IDs were not changed, and appointment URL behavior uses the existing URL builder.",
+        "Public projection only. Internal source details and route diagnostics are not persisted here.",
         "",
         "## Summary",
         "",
-        f"- Availability source used: `{payload['availability_source_used']}`",
-        f"- Availability fallback used: `{payload['availability_fallback_used']}`",
-        f"- Horizon days: `{payload['horizonDays']}`",
-        f"- Minimum lead hours: `{payload['minimumLeadHours']}`",
-        f"- Whole block presented as class: `{payload['whole_block_presented_as_class']}`",
-        f"- Public-selectable offers: `{counts['publicSelectableOfferCount']}`",
-        f"- Public-selectable dates: `{counts['publicSelectableDateCount']}`",
-        f"- Public-selectable start times: `{counts['publicSelectableStartTimeCount']}`",
+        f"- Minimum lead hours: `{audit['minimumLeadHours']}`",
+        f"- Public-selectable offers: `{counts.get('publicSelectableOfferCount', 0)}`",
+        f"- Public-selectable dates: `{counts.get('publicSelectableDateCount', 0)}`",
+        f"- Public-selectable start times: `{counts.get('publicSelectableStartTimeCount', 0)}`",
         f"- Rejected course/start evaluations: `{counts.get('rejectedOfferCount', 0)}`",
         f"- Suppressed stale/orphaned offers: `{counts.get('suppressedStaleOrOrphanedOfferCount', 0)}`",
         "",
-        "## Sample Public-Selectable URLs",
+        "## Sample Public-Selectable Starts",
         "",
     ]
     if sample_offers:
-        lines.extend(["| Date | Start | Course | appointmentDayId | URL |", "| --- | --- | --- | ---: | --- |"])
+        lines.extend(["| Date | Start | Course ID |", "| --- | --- | --- |"])
         for offer in sample_offers:
             lines.append(
-                f"| {offer['date']} | {offer['displayStartTime']} | {offer['courseName']} "
-                f"(`{offer['courseId']}`) | {offer['appointmentDayId']} | `{offer['appointmentUrl']}` |"
+                f"| {offer.get('date', '')} | {offer.get('startTime', '')} | {offer.get('courseId', '')} |"
             )
     else:
         lines.append("- None")
-    lines.extend(["", "## Top Rejection Reasons", ""])
-    reasons = payload.get("rejectionReasonCounts", {})
-    if reasons:
-        lines.extend(f"- `{reason}`: {count}" for reason, count in list(reasons.items())[:20])
-    else:
-        lines.append("- None")
-    lines.extend(["", "## Final Live Availability Guard", ""])
     lines.extend([
+        "",
+        "## Rejection Summary",
+        "",
+        f"- Reason categories: `{len(reasons)}`",
+        f"- Counted rejections: `{sum(v for v in reasons.values() if type(v) is int and v >= 0)}`",
+        "",
+        "## Final Live Availability Guard",
+        "",
         f"- Enabled: `{guard.get('enabled') is True}`",
-        f"- Rendered dates: `{', '.join(guard.get('renderedDates', [])) or 'none'}`",
-        f"- Source blocks used: `{len(guard.get('sourceBlocksUsed', []))}`",
-        f"- Suppressed available block dates: `{', '.join(guard.get('suppressedAvailableBlockDates', [])) or 'none'}`",
-        f"- Suppressed stale/orphaned offer dates: `{', '.join(guard.get('suppressedDates', [])) or 'none'}`",
+        f"- Rendered date count: `{count_items('renderedDates')}`",
+        f"- Source block count: `{count_items('sourceBlocksUsed')}`",
+        f"- Suppressed available block date count: `{count_items('suppressedAvailableBlockDates')}`",
+        f"- Suppressed stale/orphaned date count: `{count_items('suppressedDates')}`",
+        "",
+        "## Source Coverage",
+        "",
+        f"- Projected source count: `{audit['layeredDiagnostics']['projectedSourceCount']}`",
+        f"- Calculation report count: `{audit['layeredDiagnostics']['calculationReportCount']}`",
     ])
-    lines.extend(["", "## Source Files", ""])
-    lines.extend(f"- `{name}`: `{path}`" for name, path in payload["inputFiles"].items())
     return "\n".join(lines) + "\n"
 
 
