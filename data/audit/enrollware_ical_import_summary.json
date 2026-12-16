@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T13:46:27.053680-05:00",
+  "generated_at": "2026-12-16T13:51:18.629086-05:00",
   "source": "enrollware_ical",
   "ical_events_read": 142,
   "public_sessions_created": 142,
@@ -627,15 +627,6 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
-      "session_id": "14996400",
-      "course_id": "209806",
-      "start_at": "2026-12-01T11:00:00-05:00",
-      "source_end": "2026-12-01T11:00:00-05:00",
-      "end_at": "2026-12-01T13:00:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
       "session_id": "15050637",
       "course_id": "329495",
       "start_at": "2026-12-02T13:00:00-05:00",
@@ -668,6 +659,15 @@
       "start_at": "2027-01-02T11:00:00-05:00",
       "source_end": "2027-01-02T11:00:00-05:00",
       "end_at": "2027-01-02T13:00:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14996400",
+      "course_id": "209806",
+      "start_at": "2026-12-01T11:00:00-05:00",
+      "source_end": "2026-12-01T11:00:00-05:00",
+      "end_at": "2026-12-01T13:00:00-05:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     }
