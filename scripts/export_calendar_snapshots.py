@@ -196,7 +196,8 @@ def parse_ics_datetime(value: str, params: dict[str, str] | None = None) -> date
                 try:
                     return parsed.replace(tzinfo=ZoneInfo(tzid))
                 except Exception:
-                    return parsed.replace(tzinfo=LOCAL_TZ)
+                    # Unknown timezone geometry cannot establish availability.
+                    return None
             return parsed
         except ValueError:
             continue
@@ -448,6 +449,15 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
                 # A moved exception can be outside the window while its original
                 # occurrence is inside. Retain it for override matching; the
                 # normalization pass still excludes out-of-window event geometry.
+                if (stype == "inverse_google_calendar"
+                        and comparable_dt(start_dt) < comparable_dt(window_start)
+                        and not has_recurrence_set(current)
+                        and clean_text(current.get("status")).upper() != "CANCELLED"):
+                    # An event already underway is not proven ended just
+                    # because its end is absent, invalid, or reversed.
+                    end_dt = parse_ics_datetime(current.get("end_raw", ""), current.get("end_params"))
+                    if end_dt is None or comparable_dt(end_dt) <= comparable_dt(start_dt):
+                        skipped["prewindow_inverse_geometry_incomplete"] += 1
                 if event_in_window(current, start_dt) or has_recurrence_set(current) or "recurrence_id_raw" in current:
                     parsed_events.append(current)
                 else:
@@ -631,6 +641,7 @@ def incomplete_event_coverage(skipped: dict[str, Any]) -> bool:
                 "recurring_missing_parseable_start_or_end",
                 "recurring_invalid_duration",
                 "recurrence_value_parse_error",
+                "prewindow_inverse_geometry_incomplete",
             }
             or reason.startswith("rrule_parse_error:")
         )

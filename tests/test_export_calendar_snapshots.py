@@ -166,6 +166,44 @@ END:VCALENDAR
         rows, _ = exporter.parse_ics_events(ics, {**source, "mode":"explicit_availability"}, window_start, window_end)
         self.assertEqual([r["event_id"] for r in rows], ["future"])
 
+    def test_prewindow_unknown_end_cannot_establish_inverse_coverage(self):
+        start = datetime.fromisoformat("2026-11-26T10:00:00+00:00")
+        end = start + timedelta(days=2)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        known = "BEGIN:VEVENT\nUID:known\nDTSTART:20261127T090000Z\nDTEND:20261127T100000Z\nEND:VEVENT\n"
+        for invalid in ("", "DTEND:invalid\n", "DTEND:20261126T040000Z\n",
+                        "DTEND;TZID=Not/AZone:20261126T120000\n"):
+            with self.subTest(invalid=invalid):
+                rows, skipped = exporter.parse_ics_events(
+                    "BEGIN:VCALENDAR\n" + known + "BEGIN:VEVENT\nUID:unknown\n"
+                    "DTSTART:20261126T050000Z\n" + invalid + "END:VEVENT\nEND:VCALENDAR\n",
+                    source, start, end)
+                self.assertEqual(["known"], [r["event_id"] for r in rows])
+                self.assertEqual(1, skipped["prewindow_inverse_geometry_incomplete"])
+                self.assertTrue(exporter.incomplete_event_coverage(skipped))
+        for valid in ("DTEND:20261126T100000Z\n", "STATUS:CANCELLED\n"):
+            rows, skipped = exporter.parse_ics_events(
+                "BEGIN:VCALENDAR\n" + known + "BEGIN:VEVENT\nUID:ended\n"
+                "DTSTART:20261126T050000Z\n" + valid + "END:VEVENT\nEND:VCALENDAR\n",
+                source, start, end)
+            self.assertEqual(["known"], [r["event_id"] for r in rows])
+            self.assertFalse(exporter.incomplete_event_coverage(skipped))
+
+    def test_unknown_timezone_is_not_assumed_local(self):
+        self.assertIsNone(exporter.parse_ics_datetime("20261127T090000", {"TZID": "Not/AZone"}))
+        self.assertEqual("2026-11-27T09:00:00-05:00", exporter.ics_datetime_to_iso(
+            "20261127T090000", {"TZID": "America/New_York"}))
+        self.assertEqual("2026-11-27T00:00:00", exporter.ics_datetime_to_iso("20261127", {"VALUE": "DATE"}))
+        start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        for prop in ("DTSTART;TZID=Not/AZone:20261127T090000\nDTEND:20261127T100000Z\n",
+                     "DTSTART:20261127T090000Z\nDTEND:20261127T100000Z\n"
+                     "RECURRENCE-ID;TZID=Not/AZone:20261127T090000\n"):
+            rows, skipped = exporter.parse_ics_events(
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:bad-zone\n" + prop + "END:VEVENT\nEND:VCALENDAR\n",
+                source, start, start + timedelta(days=2))
+            self.assertTrue(exporter.incomplete_event_coverage(skipped))
+
     def test_recurring_inverse_block_preserves_interval_across_poll_start(self):
         start = datetime.fromisoformat("2026-11-26T10:00:00+00:00")
         end = start + timedelta(days=1)
