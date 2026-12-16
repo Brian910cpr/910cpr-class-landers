@@ -675,7 +675,7 @@ def build_snapshot(
         events = events_for_source(local_snapshot_payload, source_key)
         # An exporter failure may still write a snapshot with an empty event
         # list. Do not interpret that as an unblocked inverse calendar.
-        evidence = (local_snapshot_payload or {}).get("source_evidence", {})
+        evidence = local_snapshot_payload.get("source_evidence", {}) if isinstance(local_snapshot_payload, dict) else {}
         source_evidence = evidence.get(source_key) if isinstance(evidence, dict) else None
         failed_export = isinstance(source_evidence, dict) and source_evidence.get("export_status") != "ok"
         if failed_export:
