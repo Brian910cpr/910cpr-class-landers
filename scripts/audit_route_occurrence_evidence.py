@@ -30,6 +30,7 @@ INPUTS = (
     "data/config/public_location_policy.json",
     "data/config/public_offer_policy.json",
     "data/config/layered_scheduling_policy.json",
+    "data/config/anchor_schedule_policy.json",
     "data/inventory/course_consumption_rules.json",
     "data/inventory/appointment_containers.json",
 )
@@ -230,6 +231,130 @@ def compare_schedule(old, new):
     return report
 
 
+
+def selector_annotation_matches(before, after, anchor_count):
+    """An exact JSON-object comparison, not a general metadata exemption."""
+    from copy import deepcopy
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    old_policy = before.get("anchor_policy")
+    if not isinstance(old_policy, dict) or old_policy.get("finalized") is not True:
+        return False
+    if type(anchor_count) is not int or anchor_count < 0:
+        return False
+    expected = deepcopy(before)
+    expected["anchor_policy"]["anchors_promoted"] = anchor_count
+    return expected == after
+
+
+def pinned_projection(root, instant):
+    """Diagnostic replay only: retain digests, never write a public selector."""
+    from datetime import datetime, timezone
+    from unittest.mock import patch
+    from scripts import block_start_time_selector as selector
+    from scripts import apply_anchor_policy as policy
+    from scripts import fetch_canonical_scheduling_demand as demand
+    reference = selector.selector_reference_datetime(instant)
+    real_validate = demand.validate_payload
+
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant.astimezone(tz) if tz is not None else instant.astimezone().replace(tzinfo=None)
+
+    def fixed_validate(packet, *, now=None):
+        return real_validate(packet, now=instant)
+
+    def fingerprint(items):
+        # Multiplicity matters: duplicate offers cannot disappear in a set.
+        return dict(Counter(sha256(json.dumps(item, sort_keys=True, ensure_ascii=False,
+                                              separators=(",", ":")).encode()).hexdigest()
+                            for item in items))
+
+    before = manifest(root)
+    report = {}
+    with redirect_stdout(StringIO()), redirect_stderr(StringIO()), \
+         patch.object(selector, "selector_reference_datetime", return_value=reference), \
+         patch.object(demand, "validate_payload", side_effect=fixed_validate), \
+         patch.object(policy, "datetime", FrozenClock):
+        configs = selector.load_block_schedule_page_configs()
+        if len(configs) != 8:
+            raise ValueError("incomplete replay family coverage")
+        for key, config in sorted(configs.items()):
+            payload = selector.build_block_schedule_page(config)
+            diag = payload["layeredDiagnostics"]
+            report[key] = {
+                "projected": fingerprint(diag["projected_sources"]),
+                "occupancy": fingerprint([row for day in diag["reports"]
+                                          for row in day["normalized_occupancy"]]),
+                "offers": fingerprint(payload["offers"]),
+            }
+    if manifest(root) != before:
+        raise ValueError("pinned replay input drift")
+    return report
+
+
+def capture_anchor_preimage(root, directory, packet, raw):
+    from datetime import datetime, timezone
+    from scripts import apply_anchor_policy as policy
+    from scripts.fetch_canonical_scheduling_demand import validate_payload
+    from scripts.anchor_state import promote_seated_sessions
+    instant = datetime.now(timezone.utc)
+    expected = json.loads(raw)
+    demand = validate_payload(json.loads((root / INPUTS[0]).read_bytes()), now=instant)
+    expected["sessions"], _ = policy.apply_demand_projection(expected["sessions"], demand)
+    anchors = promote_seated_sessions(expected["sessions"])
+    policy.annotate_schedule(expected, anchors)
+    private_write(directory / "anchor-expected.json", json.dumps(expected).encode())
+    for name, digest in packet["selectors"].items():
+        value = (root / "docs/data/block-selector-availability" / name).read_bytes()
+        if sha256(value).hexdigest() != digest:
+            raise ValueError("selector preimage drift")
+        private_write(directory / ("anchor-pre-" + name), value)
+    projection = pinned_projection(root, instant)
+    private_write(directory / "anchor-replay.json", json.dumps(
+        {"instant": instant.isoformat(), "projection": projection}).encode())
+    if manifest(root) != packet["inputs"]:
+        raise ValueError("anchor preimage drift")
+
+
+def check_anchor_postimage(root, directory, prior, packet, raw):
+    from datetime import datetime
+    expected = json.loads((directory / "anchor-expected.json").read_bytes())
+    actual = json.loads(raw)
+    schedule_exact = actual == expected
+    selector_exact = 0
+    for name, digest in packet["selectors"].items():
+        old = (directory / ("anchor-pre-" + name)).read_bytes()
+        new = (root / "docs/data/block-selector-availability" / name).read_bytes()
+        if (sha256(old).hexdigest() != prior["selectors"].get(name)
+                or sha256(new).hexdigest() != digest):
+            raise ValueError("selector snapshot integrity mismatch")
+        selector_exact += int(selector_annotation_matches(json.loads(old), json.loads(new),
+                                                           expected.get("anchor_count")))
+    replay = json.loads((directory / "anchor-replay.json").read_bytes())
+    post = pinned_projection(root, datetime.fromisoformat(replay["instant"]))
+    pre = replay["projection"]
+    if pre.keys() != post.keys():
+        raise ValueError("replay family coverage mismatch")
+    deltas = {}
+    for kind in ("projected", "occupancy", "offers"):
+        deltas[kind + "_removed"] = sum(sum((Counter(pre[k][kind]) - Counter(post[k][kind])).values())
+                                        for k in pre)
+        deltas[kind + "_added"] = sum(sum((Counter(post[k][kind]) - Counter(pre[k][kind])).values())
+                                      for k in pre)
+    immutable = all(prior["inputs"][k] == packet["inputs"][k] for k in INPUTS if k != SCHEDULE)
+    if manifest(root) != packet["inputs"]:
+        raise ValueError("anchor postimage drift")
+    # This is additional proof; the existing static/provenance gate stays intact.
+    print(json.dumps(dict(anchor_schedule_exact=schedule_exact, anchor_selectors_exact=selector_exact,
+                          anchor_other_inputs_immutable=immutable, pinned_replay_families=len(pre),
+                          **deltas), sort_keys=True))
+    private_write(directory / "anchor-proof.json", json.dumps(
+        {"schedule_exact": schedule_exact, "selectors_exact": selector_exact,
+         "other_inputs_immutable": immutable, "deltas": deltas}).encode())
+
+
 def stage_snapshot(root, directory, stage):
     pos = STAGES.index(stage)
     directory.mkdir(mode=0o700, exist_ok=True)
@@ -255,6 +380,10 @@ def stage_snapshot(root, directory, stage):
         if SCHEDULE in changed:
             report.update(compare_schedule(old, raw))
         print(json.dumps(report, sort_keys=True))
+    if stage == "landscape":
+        capture_anchor_preimage(root, directory, packet, raw)
+    if stage == "anchor_policy":
+        check_anchor_postimage(root, directory, prior, packet, raw)
     private_write(directory / (stage + ".schedule"), raw)
     private_write(directory / (stage + ".json"), json.dumps(packet).encode())
 
@@ -270,6 +399,14 @@ def stage_self_test():
     assert compare_schedule(old, annotation)["eligibility_added"] == 1
     assert compare_schedule(old, moved)["geometry_added"] == 1
     assert compare_schedule(old, moved)["identity_removed"] == 0
+    before = {"anchor_policy": {"finalized": True, "anchors_promoted": 0}, "dates": [{"date": "synthetic"}]}
+    after = {"anchor_policy": {"finalized": True, "anchors_promoted": 2}, "dates": [{"date": "synthetic"}]}
+    assert selector_annotation_matches(before, after, 2)
+    assert not selector_annotation_matches(before, after, 1)
+    assert not selector_annotation_matches(before, dict(after, dates=[]), 2)
+    assert not selector_annotation_matches(before, dict(after, anchor_policy={"finalized": False, "anchors_promoted": 2}), 2)
+    assert not selector_annotation_matches(before, after, True)
+    assert not selector_annotation_matches(before, dict(after, unexpected=True), 2)
 
 
 def main():
