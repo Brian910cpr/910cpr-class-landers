@@ -85,6 +85,32 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
                 if status == "failed":
                     self.assertIn("calendar_export_incomplete", [r["reason_code"] for r in reasons])
 
+    def test_inverse_invalid_geometry_cannot_infer_free_time_even_if_export_ok(self):
+        from scripts import build_live_availability_snapshot as snapshot
+        source = {
+            "calendar_source_key": "fixture", "owner_instructor_key": "fixture",
+            "mode": "inverse_blocking", "default_location_key": "shipyard",
+            "inverse_expansion_start_datetime": "2026-07-01T00:00:00",
+            "inverse_expansion_horizon_days": 1,
+            "inverse_expansion_min_gap_minutes": 90,
+            "inverse_expansion_require_active_appointment_container": False,
+        }
+        known = {"id": "known", "summary": "unavailable",
+                 "start": "2026-07-01T10:00:00", "end": "2026-07-01T12:00:00"}
+        for invalid in (
+            {"id": "missing-end", "start": "2026-07-01T13:00:00"},
+            {"id": "bad-end", "start": "2026-07-01T13:00:00", "end": "invalid"},
+            {"id": "reversed", "start": "2026-07-01T13:00:00", "end": "2026-07-01T12:00:00"},
+        ):
+            with self.subTest(invalid=invalid):
+                blocks, reasons, _ = snapshot.build_snapshot(
+                    {"calendar_sources": [source]}, {}, {"courses": []},
+                    {"events_by_source": {"fixture": [known, invalid]},
+                     "source_evidence": {"fixture": {"export_status": "ok"}}})
+                self.assertEqual(["known"], [b["source_event_id"] for b in blocks])
+                self.assertTrue(all(b["availability_status"] == "blocked" for b in blocks))
+                self.assertIn("inverse_event_geometry_incomplete", [r["reason_code"] for r in reasons])
+
     def test_balanced_timezone_and_alarm_components(self):
         start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
         end = start + timedelta(days=10)

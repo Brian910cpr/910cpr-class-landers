@@ -433,10 +433,13 @@ def expand_inverse_availability(
 
     blocking_intervals: list[tuple[datetime, datetime]] = []
     dns_markers = 0
+    incomplete_geometry = False
     for event in events:
         start, end, invalid_reason, reason_codes = event_time_validation(source, event)
         if invalid_reason or not start or not end:
             reason_code = invalid_reason or "event_missing_parseable_start_or_end"
+            if not start or not end or end <= start:
+                incomplete_geometry = True
             blocked.append({
                 "calendar_source_key": source_key,
                 "source_event_id": event.get("id") or event.get("event_id") or UNKNOWN,
@@ -450,6 +453,17 @@ def expand_inverse_availability(
             dns_markers += 1
         blocking_intervals.append((start, end))
         blocks.append(make_blocking_event_block(source, event, person, start, end))
+
+    # A rejected event with unknown or invalid geometry is not proof that
+    # the rest of an inverse calendar is free. Keep known blocking intervals.
+    if incomplete_geometry:
+        blocked.append({
+            "calendar_source_key": source_key,
+            "source_type": source_type(source),
+            "reason_code": "inverse_event_geometry_incomplete",
+            "message": "At least one blocking interval has invalid geometry; no inverse free time inferred.",
+        })
+        return blocks, blocked, dns_markers
 
     open_intervals: list[tuple[datetime, datetime]] = []
     cursor_day = horizon_start.date()
