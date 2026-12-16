@@ -63,6 +63,10 @@ def project_sources(rows, course_metadata):
         if row.get("count_available") is not True or not isinstance(count, int) or isinstance(count, bool) or count < 0:
             row["count_available"] = False
             row["active_registration_count"] = None
+        # The legacy fallback is not evidence of an explicitly canonical row.
+        row["explicit_canonical_provenance"] = (
+            original.get("source_file") == "canonical_class_sessions"
+            and original.get("explicit_canonical_provenance") is not False)
         row.setdefault("source_file", "canonical_class_sessions")
         result.append(row)
     return result

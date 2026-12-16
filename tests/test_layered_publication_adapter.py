@@ -342,6 +342,10 @@ class LayeredPublicationTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.sources = [dict(row, **{field: value})]
                 self.assertFalse(self.starts('209806'))
+        missing_source = dict(row)
+        del missing_source['source_file']
+        self.sources = [missing_source]
+        self.assertFalse(self.starts('209806'))
 
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
