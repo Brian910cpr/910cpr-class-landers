@@ -190,7 +190,8 @@ END:VCALENDAR
         self.assertNotIn("2026-11-26T08:00:00+00:00", [r["start"] for r in rows])
         self.assertFalse(exporter.incomplete_event_coverage(skipped))
         explicit, _ = exporter.parse_ics_events(ics, {**source, "mode": "explicit_availability"}, start, end)
-        self.assertTrue(all(exporter.comparable_dt(exporter.parse_ics_datetime(r["start"])) >= exporter.comparable_dt(start) for r in explicit))
+        self.assertTrue(explicit)
+        self.assertTrue(all(exporter.comparable_dt(datetime.fromisoformat(r["start"])) >= exporter.comparable_dt(start) for r in explicit))
 
     def test_derives_public_ics_url_from_google_calendar_cid(self) -> None:
         source = {
