@@ -12,7 +12,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from urllib.parse import urlsplit, unquote, parse_qsl
+from urllib.parse import urlsplit, unquote, parse_qsl, urljoin
 
 from scripts.audit_generated_public_routes import (
     ROUTE, DETAIL, LOCAL, LEGACY, references, route_ids, TOMBSTONE,
@@ -87,9 +87,12 @@ class Context(HTMLParser):
         self.refs = []
         self.script = False
         self.geometry = False
+        self.elements = []
+        self.inline_scripts = 0
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        self.elements.append((tag, attrs))
         if tag == "script":
             self.script = True
         for key, value in attrs.items():
@@ -113,6 +116,8 @@ class Context(HTMLParser):
 
     def handle_data(self, data):
         if self.script:
+            if data.strip():
+                self.inline_scripts += 1
             self.refs.append(("script_or_structured", data))
             if any(k in data for k in ('"startDate"', '"endDate"', '"location"')):
                 self.geometry = True
@@ -230,6 +235,170 @@ class DetailEvidence:
                     destinations.append(self.typed_evidence(target))
         return "generated_detail_unverified", tuple(sorted(set(destinations)))
 
+def exact_document_actions(parsed, document):
+    """Enumerate actual static navigation attributes, separate from metadata.
+
+    A base element changes resolution for the whole document. Multiple bases,
+    external bases, scripts, event handlers and refresh remain explicit unknowns.
+    No absence-of-a-regex-match is treated as proof of no booking.
+    """
+    base = urljoin("https://www.910cpr.com/", document)
+    bases = [a.get("href") for tag, a in parsed.elements if tag == "base" and "href" in a]
+    hazards = Counter()
+    if bases:
+        try:
+            candidate = urljoin(base, bases[0] or "")
+            u = urlsplit(candidate)
+            if len(bases) != 1 or not bases[0] or u.scheme != "https" or u.hostname not in LOCAL or u.username or u.password:
+                hazards["unverified_base"] += 1
+            else:
+                base = candidate
+        except ValueError:
+            hazards["unverified_base"] += 1
+    actions = []
+    metadata = []
+    for tag, attrs in parsed.elements:
+        if any(k.startswith("on") for k in attrs):
+            hazards["event_handler"] += 1
+        if tag in {"iframe", "object", "embed"}:
+            hazards["embedded_content"] += 1
+        if tag == "script" and attrs.get("src"):
+            hazards["external_script"] += 1
+        if tag == "meta" and (attrs.get("http-equiv") or "").lower() == "refresh":
+            hazards["meta_refresh"] += 1
+        if tag == "script" and (attrs.get("type") or "").lower() == "application/ld+json":
+            hazards["structured_data_requires_parse"] += 1
+        slots = []
+        if tag in {"a", "area"} and "href" in attrs:
+            slots.append(("action", attrs["href"]))
+        if tag == "form":
+            slots.append(("action", attrs.get("action") or document))
+        if tag in {"button", "input"} and "formaction" in attrs:
+            slots.append(("action", attrs["formaction"]))
+        if tag == "link" and "canonical" in (attrs.get("rel") or "").lower().split():
+            slots.append(("metadata", attrs.get("href")))
+        if tag == "meta" and (attrs.get("property") or attrs.get("name") or "").lower() in {"og:url", "twitter:url"}:
+            slots.append(("metadata", attrs.get("content")))
+        for kind, raw in slots:
+            if raw is None:
+                hazards["missing_attribute_value"] += 1
+                continue
+            try:
+                target = urljoin(base, raw)
+                u = urlsplit(target)
+                if u.scheme not in {"http", "https"} or u.username or u.password:
+                    hazards["non_http_or_credential_route"] += 1
+                    continue
+            except ValueError:
+                hazards["invalid_attribute_route"] += 1
+                continue
+            (actions if kind == "action" else metadata).append(target)
+    if parsed.inline_scripts:
+        hazards["inline_script"] += parsed.inline_scripts
+    return actions, metadata, hazards
+
+
+def document_route_evidence(resolver, raw):
+    """Inspect exact generated target bytes and static browser URL resolution.
+
+    Follow local detail links and exact redirects with a bounded worklist.
+    A repeated node is counted, not used as a successful terminal. Directory
+    and non-detail targets are distinct; scripts and query semantics stay unknown.
+    """
+    from scripts.refresh_class_registration_routes import UNLISTED_DETAIL_HTML
+    counts = Counter()
+    queue = [urljoin("https://www.910cpr.com/", raw)]
+    visited = set()
+    while queue and len(visited) < 24:
+        target = queue.pop(0)
+        if target in visited:
+            counts["repeated_or_cycle"] += 1
+            continue
+        visited.add(target)
+        label, _ = resolver.resolve(target)
+        counts[label] += 1
+        if label == "exact_redirect_unverified":
+            path = unquote(urlsplit(target).path)
+            destination = resolver.redirects[path][0]
+            absolute = urljoin("https://www.910cpr.com" + path, destination)
+            if typed_target(absolute):
+                evidence = resolver.typed_evidence(absolute)
+                if evidence == "detail_chain":
+                    queue.append(absolute)
+                else:
+                    counts["redirect_" + evidence] += 1
+            else:
+                counts["redirect_other_unverified"] += 1
+        if label != "generated_detail_unverified":
+            continue
+        u = urlsplit(target)
+        path = unquote(u.path)
+        identity = DETAIL.fullmatch(path).group(1)
+        file = resolver.docs / "classes" / (identity + ".html")
+        if file.is_symlink() or not file.is_file():
+            counts["target_changed_during_trace"] += 1
+            continue
+        parsed = Context()
+        parsed.feed(file.read_text(encoding="utf-8"))
+        actions, metadata, hazards = exact_document_actions(parsed, path)
+        counts.update(hazards)
+        for url in metadata:
+            v = urlsplit(url)
+            if v.hostname in LOCAL and unquote(v.path) == path and not v.query and not v.fragment:
+                counts["exact_self_metadata"] += 1
+            else:
+                counts["other_metadata"] += 1
+        if len(actions) > 100:
+            counts["action_limit_unverified"] += 1
+        for url in actions[:100]:
+            v = urlsplit(url)
+            evidence = resolver.typed_evidence(url)
+            if evidence == "detail_chain":
+                if v.hostname in LOCAL and unquote(v.path) == path:
+                    counts["self_action_unverified" if v.query or v.fragment else "self_navigation"] += 1
+                else:
+                    queue.append(url)
+            elif typed_target(url):
+                counts["action_" + evidence] += 1
+            else:
+                counts["other_action_unverified"] += 1
+    if queue:
+        counts["trace_limit_unverified"] += len(queue)
+    return dict(sorted(counts.items()))
+
+
+def exact_action_self_test():
+    p = Context()
+    p.feed('<link rel="canonical" href="case.html"><meta property="og:url" content="case.html">'
+           '<a href="../register/?session=public">Join</a><form action="/register/?session=held">'
+           '<button formaction="/register/?session=other">Go</button></form>'
+           '<a href="#book" onclick="go()">More</a><script src="/js/book.js"></script>')
+    actions, metadata, hazards = exact_document_actions(p, "/classes/case.html")
+    assert actions == ["https://www.910cpr.com/register/?session=public",
+                       "https://www.910cpr.com/register/?session=held",
+                       "https://www.910cpr.com/register/?session=other",
+                       "https://www.910cpr.com/classes/case.html#book"]
+    assert metadata == ["https://www.910cpr.com/classes/case.html"] * 2
+    assert hazards == {"event_handler": 1, "external_script": 1}
+    p = Context()
+    p.feed('<base href="https://example.invalid/"><a href="case.html">A</a>')
+    assert exact_document_actions(p, "/classes/case.html")[2]["unverified_base"] == 1
+    p = Context()
+    p.feed('<base href="/classes/"><a href="../register/?session=public">A</a>')
+    assert exact_document_actions(p, "/old.html")[0] == ["https://www.910cpr.com/register/?session=public"]
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as d:
+        docs = Path(d)
+        (docs / "classes").mkdir()
+        (docs / "classes/a.html").write_text('<link rel="canonical" href="a.html"><a href="b.html">B</a>')
+        (docs / "classes/b.html").write_text('<a href="a.html">A</a><a href="../register/?session=held">Join</a>')
+        resolver = DetailEvidence(docs, occurrence_index([dict(canonical_session_id="held", visibility="private")]))
+        result = document_route_evidence(resolver, "/classes/a.html")
+        assert result["exact_self_metadata"] == 1
+        assert result["action_restricted"] == 1
+        assert result["generated_detail_unverified"] == 2
+        assert result["repeated_or_cycle"] >= 1
+
 
 def detail_resolution_self_test():
     from tempfile import TemporaryDirectory
@@ -263,8 +432,17 @@ def detail_resolution_self_test():
         assert ev.typed_evidence("/register/?session=missing") == "unknown_occurrence"
 
 
-def classify(root, old_ids, index):
+def classify(root, old_ids, index, private_receipt=None):
     counts = Counter()
+    trace_cache = {}
+    receipts = []
+    def trace(kind, source, context, target):
+        if target not in trace_cache:
+            trace_cache[target] = document_route_evidence(resolver, target)
+        report = trace_cache[target]
+        receipts.append(dict(source=source, context=context, target=target, evidence=report))
+        for label, number in report.items():
+            counts[kind + "_trace_" + label] += number
     excluded = {"admin", "internal", "drafts", "control-center"}
     docs = root / "docs"
     resolver = DetailEvidence(docs, index)
@@ -284,6 +462,7 @@ def classify(root, old_ids, index):
         counts[kind + "_old_route"] += int(old_route)
         counts[kind + "_old_direct"] += int(old_direct)
         if old_direct:
+            trace(kind, rel.as_posix(), "direct_document", "/classes/" + p.name)
             direct_label, direct_destinations = resolver.resolve("/classes/" + p.name)
             counts[kind + "_direct_" + direct_label] += 1
             for label in direct_destinations:
@@ -302,6 +481,7 @@ def classify(root, old_ids, index):
                         continue
                     if ns == "detail":
                         counts[kind + "_detail_target_unresolved"] += 1
+                        trace(kind, rel.as_posix(), context, target)
                         label, destinations = resolver.resolve(target)
                         counts[kind + "_detail_target_" + label] += 1
                         counts[kind + "_detail_target_context_" + context + "_" + label] += 1
@@ -320,6 +500,16 @@ def classify(root, old_ids, index):
         for context in contexts:
             counts[kind + "_page_" + context] += 1
         if "action_attribute" in contexts or "script_or_structured" in contexts:
+            # Record exact static attributes separately from regex candidates.
+            actions, metadata, hazards = exact_document_actions(parsed, "/" + rel.as_posix())
+            for label, number in hazards.items():
+                counts[kind + "_exact_action_hazard_" + label] += number
+            for target in actions:
+                if typed_target(target):
+                    label = resolver.typed_evidence(target)
+                    counts[kind + "_exact_action_" + label] += 1
+                    receipts.append(dict(source=rel.as_posix(), context="exact_static_action",
+                                         target=target, evidence={"typed": label}))
             # Inspect all typed destinations on the flagged action surface,
             # including legitimate controls outside the old restricted alias set.
             for context, value in parsed.refs:
@@ -335,6 +525,8 @@ def classify(root, old_ids, index):
             counts[kind + "_page_unclassified"] += 1
         if parsed.geometry:
             counts[kind + "_page_geometry_marker"] += 1
+    if private_receipt is not None:
+        private_write(private_receipt, json.dumps(receipts, sort_keys=True).encode())
     return dict(sorted(counts.items()))
 
 
@@ -581,6 +773,7 @@ def main():
     self_test()
     stage_self_test()
     detail_resolution_self_test()
+    exact_action_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
@@ -607,7 +800,8 @@ def main():
     if not rows or before != manifest(root):
         raise ValueError("post-refresh replay input drift")
     old_ids = set(json.loads(Path(sys.argv[3]).read_text()))
-    counts = classify(root, old_ids, occurrence_index(rows))
+    counts = classify(root, old_ids, occurrence_index(rows),
+                      path.with_name("private-route-trace-receipt.json"))
     changed = sum(pre.get(k) != v for k, v in before.items())
     print(json.dumps(dict(input_files_changed_since_pre_refresh=changed,
                           typed_occurrence_projection_rows=len(rows), **counts), sort_keys=True))
