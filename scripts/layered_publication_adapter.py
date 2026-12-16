@@ -8,7 +8,7 @@ from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
-from scripts.layered_selector_adapter import aware, build_shadow
+from scripts.layered_selector_adapter import aware, build_shadow, restricted_joinability, verified_operational_seat
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
 
@@ -24,7 +24,7 @@ def active(policy):
 
 
 def _private(source):
-    return str(source.get("visibility") or "").strip().lower() in {"private", "internal"}
+    return restricted_joinability(source)
 
 
 def _identities(source):
@@ -308,11 +308,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     def instructor_key(name):
         key = str(name or '').strip().casefold()
         return 'brian ennis' if key == 'brian' else key
-    # Public/unknown course occupancy still preserves existing anchor policy.
-    # A verified private commitment has already blocked its actual interval.
+    # Nonpublic confirmed demand has operational gravity without listing rights.
+    # Preserve existing conservative public/unknown occupancy handling.
     anchored_days = set()
     for source in calculation['projected_sources']:
-        if (not _private(source) and source.get('course_id') and source.get('start') and source.get('end') and
+        if ((not _private(source) or verified_operational_seat(source))
+                and source.get('course_id') and source.get('start') and source.get('end') and
                 not source.get('normalization_issue') and aware(source['end']) > aware(source['start'])):
             anchored_days.add((aware(source['start']).date().isoformat(),
                                instructor_key(source.get('instructor'))))
@@ -331,13 +332,14 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         if not (source.get("source_file") == "canonical_class_sessions"
                 and (source.get("course_key") in regular_bls_keys
                      or str(source.get("course_id")) in regular_bls_ids)
-                and str(source.get("visibility", "")).casefold() == "public"
-                and not _private(source)
                 and not source.get("instructor_unassigned")
                 and instructor_key(source.get("instructor"))
-                and source.get("count_available") is True
-                and type(source.get("active_registration_count")) is int
-                and source["active_registration_count"] > 0
+                and ((not _private(source)
+                      and str(source.get("visibility", "")).casefold() == "public"
+                      and source.get("count_available") is True
+                      and type(source.get("active_registration_count")) is int
+                      and source["active_registration_count"] > 0)
+                     or (_private(source) and verified_operational_seat(source)))
                 and source.get("start") and source.get("end")
                 and not source.get("normalization_issue")
                 and aware(source["end"]) > aware(source["start"])):
@@ -387,6 +389,14 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         else:
             retained.append(offer)
     accepted = retained
+    # Internal attachment evidence is needed for the above policy decision,
+    # but nonpublic source IDs and derived edge IDs must not leave this boundary.
+    for offer in accepted:
+        if offer.get("offerType") == "dynamic_appointment":
+            sources = set(offer.get("sourceSessionIds") or ())
+            if sources & private_ids:
+                offer["sourceSessionIds"] = []
+                offer["edgeIds"] = []
     seen = set(); unique=[]
     for offer in accepted:
         key = (offer["date"],offer["startTime"],offer["courseId"],offer.get("instructor"),offer.get("offerType"))

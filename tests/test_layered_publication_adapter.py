@@ -208,7 +208,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o['date']=='2026-10-12' for o in payload['offers']))
         self.assertIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
 
-    def test_private_occupied_interval_keeps_same_course_available_elsewhere(self):
+    def test_private_seat_consolidates_same_course_without_listing_it(self):
         self.windows=[]; self.coverage=[]
         self.window(11, '08:00', '18:00', next_day=False)
         self.window(11, '20:00', '00:00')
@@ -220,10 +220,11 @@ class LayeredPublicationTests(unittest.TestCase):
         stale_seated=dict(session_id='exact-private-alias', date='2026-10-11', startTime='12:00',
                           courseId='209809', offerType='seated_class', instructor='Brian Ennis')
         day=[o for o in self.payload([stale_seated])['offers'] if o['courseId']=='209809']
-        self.assertTrue(any(o['startTime']<'12:00' for o in day))
-        self.assertTrue(any(o['startTime']>='20:00' for o in day))
-        self.assertFalse(any(o['offerType']=='seated_class' for o in day))
-        self.assertFalse(any('12:00'<=o['startTime']<'14:30' for o in day))
+        self.assertFalse(day)
+        others = [o for o in self.payload([stale_seated])['offers']
+                  if o['courseId'] == '359474']
+        self.assertEqual({o['startTime'] for o in others}, {'09:30', '14:30'})
+        self.assertTrue(all(o['scheduleRole'] == 'barnacle' for o in others))
 
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
@@ -300,7 +301,7 @@ class LayeredPublicationTests(unittest.TestCase):
             instructor='Brian Ennis')
         for override, expected_block in (
             ({}, True),
-            ({'visibility': 'private'}, False),
+            ({'visibility': 'private'}, True),
             ({'count_available': False}, False),
             ({'active_registration_count': 0}, False),
             ({'source_file': 'legacy_projection'}, False),
@@ -398,6 +399,58 @@ class LayeredPublicationTests(unittest.TestCase):
                     start = aware(offer['date'] + 'T' + offer['startTime'] + ':00-04:00')
                     self.assertTrue(aware(offer['occupiedUntil']) <= self.at(11, '14:00')
                                     or start >= self.at(11, '16:30'))
+
+    def test_nonpublic_positive_seat_has_edges_but_no_public_identity(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        self.windows = []; self.coverage = []
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.window(11, '20:00', '00:00')
+        sentinel = 'FIXTURE-NONPUBLIC-SOURCE-ID'
+        alias = 'FIXTURE-NONPUBLIC-ALIAS'
+        url = 'https://fixture.invalid/private?session=' + sentinel
+        row = self.add(11, '14:00', '16:30', '359474', count=1,
+                       visibility='private', external_class_id=alias)
+        row['source_event_id'] = sentinel
+        stale = dict(session_id=alias, date='2026-10-11', startTime='14:00',
+                     courseId='359474', courseFamily='BLS', offerType='seated_class',
+                     instructor='Brian Ennis', registrationUrl=url)
+        for visibility, direct in [('private', True), ('unlisted', True),
+                                   ('internal', True), ('public', False)]:
+            with self.subTest(visibility=visibility, direct=direct):
+                canonical = dict(row, visibility=visibility, public_direct_booking=direct)
+                mirror = dict(canonical, source_file='legacy_projection',
+                              source_event_id=alias, visibility=None, public_direct_booking=True)
+                self.sources = [canonical, mirror]
+                calculation = self.calculation()
+                for report in calculation['reports']:
+                    self.assertTrue(any(s['id'] == sentinel and s['kind'] == 'paid'
+                                        for s in report['normalized_occupancy']))
+                    self.assertFalse(any(o['source_id'] in {sentinel, alias}
+                                         for o in report['seated_offers']))
+                payload = self.payload([stale])
+                self.assertFalse(any(o['offerType'] == 'seated_class' for o in payload['offers']))
+                self.assertFalse(any(o['courseId'] == '359474' for o in payload['offers']))
+                self.assertTrue(all(o['scheduleRole'] == 'barnacle' for o in payload['offers']))
+                self.assertEqual(self.starts('209806'), {'11:30'})
+                self.assertEqual(self.starts('209809'), {'11:30'})
+                for offer in payload['offers']:
+                    self.assertNotIn(sentinel, json.dumps(offer))
+                    self.assertNotIn(alias, json.dumps(offer))
+                wire = public_selector_availability_payload(payload)
+                for public in (json.dumps(wire), render_html(payload),
+                               json.dumps(payload['rejectedCourseStartTimes'])):
+                    self.assertNotIn(sentinel, public)
+                    self.assertNotIn(alias, public)
+                    self.assertNotIn(url, public)
+        # A private shell with zero/unknown inventory still consumes its real
+        # interval, but does not manufacture a demand Anchor.
+        for count, known in [(0, True), (None, False)]:
+            self.sources = [dict(row, active_registration_count=count, count_available=known)]
+            calculation = self.calculation()
+            self.assertTrue(all(not r['blocks'] for r in calculation['reports']))
+            self.assertIn('20:00', self.starts('359474'))
+            self.assertNotIn('14:00', self.starts('359474'))
 
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',

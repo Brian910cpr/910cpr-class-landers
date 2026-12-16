@@ -767,6 +767,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "course_title": session.get("course_name") or "Canonical class",
             "source_file": "canonical_class_sessions",
             "visibility": session.get("visibility"),
+            "public_direct_booking": session.get("public_direct_booking"),
             "source_event_id": session.get("canonical_session_id"),
             "external_class_id": session.get("external_class_id"),
             "course_id": session.get("course_id") or session.get("external_course_id"),
