@@ -172,8 +172,11 @@ class DetailEvidence:
             return "invalid_target", ()
         if (u.hostname or "").lower() not in LOCAL:
             return "external_target", ()
+        if u.scheme not in {"", "http", "https"} or u.username or u.password:
+            return "invalid_target", ()
         if not path.startswith("/"):
-            path = "/" + path
+            # Relative route literals need the document/base URL to resolve.
+            return "relative_target_unverified", ()
         if u.query or u.fragment:
             # Query and fragment can affect client-side booking behavior.
             return "query_or_fragment_unverified", ()
@@ -253,6 +256,7 @@ def detail_resolution_self_test():
         assert ev.resolve("/classes/good.html") == ("generated_detail_unverified", ("explicit_public_candidate",))
         assert ev.resolve("/classes/alias.html") == ("exact_redirect_unverified", ("restricted",))
         assert ev.resolve("/classes/dynamic-test.html") == ("dynamic_redirect_unverified", ())
+        assert ev.resolve("classes/retired.html") == ("relative_target_unverified", ())
         assert ev.resolve("/classes/retired.html#booking") == ("query_or_fragment_unverified", ())
         assert ev.resolve("/classes/%2e%2e.html") == ("invalid_target", ())
         assert ev.typed_evidence("/register/?session=good&session=held") == "ambiguous_or_unknown"
