@@ -579,6 +579,21 @@ def render_report(summary: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def incomplete_event_coverage(skipped: dict[str, Any]) -> bool:
+    """Distinguish lost/unparseable occurrences from intentional exclusions."""
+    return any(
+        count and (
+            reason in {
+                "missing_parseable_start",
+                "recurring_missing_parseable_start_or_end",
+                "recurring_invalid_duration",
+            }
+            or reason.startswith("rrule_parse_error:")
+        )
+        for reason, count in skipped.items()
+    )
+
+
 def export_calendar_snapshots(fetcher: Callable[[str], str] = fetch_ics) -> dict[str, Any]:
     calendar_payload, calendar_error = read_json(CALENDAR_SOURCES_PATH)
     _people_payload, people_error = read_json(PEOPLE_CATALOG_PATH)
@@ -605,6 +620,12 @@ def export_calendar_snapshots(fetcher: Callable[[str], str] = fetch_ics) -> dict
             try:
                 ics_text = fetcher(ics_url)
                 events, skipped = parse_ics_events(ics_text, source, window_start, window_end)
+                if incomplete_event_coverage(skipped):
+                    # Keep successfully parsed events for known hard blocks,
+                    # but downstream must not infer free time from partial coverage.
+                    export_status = "failed"
+                    failure_reason = "calendar event coverage incomplete"
+                    warnings.append(f"{source_id}: {failure_reason}")
             except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
                 export_status = "failed"
                 failure_reason = f"calendar export failed ({type(exc).__name__})"

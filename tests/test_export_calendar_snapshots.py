@@ -34,6 +34,29 @@ class ExportCalendarSnapshotsTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         exporter.parse_ics_events(payload, source, start, end)
 
+    def test_parseable_envelope_with_lost_events_is_incomplete(self):
+        start = datetime.fromisoformat("2026-11-26T00:00:00+00:00")
+        end = start + timedelta(days=10)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        known = "BEGIN:VEVENT\nUID:known\nDTSTART:20261127T090000Z\nDTEND:20261127T100000Z\nEND:VEVENT\n"
+        for invalid in (
+            "BEGIN:VEVENT\nUID:missing-start\nEND:VEVENT\n",
+            "BEGIN:VEVENT\nUID:bad-rule\nDTSTART:20261128T090000Z\nDTEND:20261128T100000Z\nRRULE:FREQ=INVALID\nEND:VEVENT\n",
+            "BEGIN:VEVENT\nUID:missing-end\nDTSTART:20261128T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT\n",
+        ):
+            with self.subTest(invalid=invalid):
+                events, skipped = exporter.parse_ics_events(
+                    "BEGIN:VCALENDAR\n" + known + invalid + "END:VCALENDAR\n",
+                    source, start, end)
+                self.assertEqual(["known"], [row["event_id"] for row in events])
+                self.assertTrue(exporter.incomplete_event_coverage(skipped))
+        self.assertFalse(exporter.incomplete_event_coverage({}))
+        self.assertFalse(exporter.incomplete_event_coverage({
+            "outside_export_window": 1, "excluded_by_exdate": 2,
+            "suppressed_by_recurrence_override": 1,
+            "duplicate_generated_occurrence": 1,
+        }))
+
     def test_failed_export_cannot_create_inverse_free_time(self):
         from scripts import build_live_availability_snapshot as snapshot
         source = {
