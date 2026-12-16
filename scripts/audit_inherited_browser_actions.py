@@ -29,12 +29,15 @@ CLICK_TAGS = {"a", "area"}
 TRACE_SCRIPT = """
 (() => {
   const rows = [], keys = new Set(['href','action','formaction','data-original-href','data-registration-url']);
-  let overflow = 0;
+  let overflow = 0, nextNode = 0;
+  const nodeIds = new WeakMap();
+  const nodeId = node => nodeIds.get(node) || null;
   const get = Element.prototype.getAttribute;
   const record = (node, key, before, after, operation) => {
     if (!keys.has(key) || before === after) return;
     if (rows.length >= 512) { overflow++; return; }
-    rows.push({tag:node.tagName, key, before, after, operation, stack:String(new Error().stack || '').slice(0,4000)});
+    if (!nodeIds.has(node)) nodeIds.set(node, ++nextNode);
+    rows.push({node:nodeId(node), tag:node.tagName, key, before, after, operation, stack:String(new Error().stack || '').slice(0,4000)});
   };
   for (const name of ['setAttribute','removeAttribute']) {
     const original = Element.prototype[name];
@@ -60,6 +63,7 @@ TRACE_SCRIPT = """
     }});
   }
   Object.defineProperty(window,'__offlineRouteWriteEvidence',{value:()=>({rows:rows.slice(),overflow})});
+  Object.defineProperty(window,'__offlineRouteNodeId',{value:nodeId});
 })();
 """
 
@@ -200,7 +204,8 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
         controls = page.locator("a[href],area[href],form[action],button[formaction],input[formaction],[data-original-href],[data-registration-url],[onclick]")
         # Snapshot attributes, not the visible/private text.
         entries = controls.evaluate_all("""nodes => nodes.map((el,i) => ({
-          i, tag:el.tagName, href:el.getAttribute('href'), action:el.getAttribute('action'),
+          i, node:window.__offlineRouteNodeId?.(el) ?? null,
+          tag:el.tagName, href:el.getAttribute('href'), action:el.getAttribute('action'),
           formaction:el.getAttribute('formaction'), original:el.getAttribute('data-original-href'),
           registration:el.getAttribute('data-registration-url'), onclick:el.getAttribute('onclick')
         }))""")
@@ -213,8 +218,16 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
             counts["source_unresolved_no_rendered_control"] += 1
             if any(a["kind"] != "noncontrol_attribute" for a in evidence["source_attributes"]):
                 counts["source_unresolved_action_attribute_not_rendered"] += 1
+        # Follow the actual live node whose original alias was rewritten, even
+        # when no flagged attribute survived the first census. Do not treat a
+        # rewrite as a clearance; the replacement can still forward on click.
+        matched_nodes = {w['node'] for w in evidence['script_writes']}
+        rewritten = [e for e in entries if e['node'] in matched_nodes and e not in flagged]
+        counts['rewritten_live_controls'] += len(rewritten)
+        counts['rewritten_nodes_unresolved'] += len(matched_nodes - {e['node'] for e in entries})
         used = 0
-        for entry in flagged:
+        for entry in flagged + rewritten:
+            is_rewritten = entry in rewritten
             href = entry["href"]
             absolute = urljoin(ORIGIN + source, href or "")
             u = urlsplit(absolute)
@@ -231,6 +244,17 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
             try:
                 load()
                 control = controls.nth(entry["i"])
+                if is_rewritten:
+                    # Re-establish alias lineage after reload; a matching href
+                    # alone does not identify the same control.
+                    current = control.evaluate("el => ({node:window.__offlineRouteNodeId?.(el) ?? null, tag:el.tagName})")
+                    trace = page.evaluate("() => window.__offlineRouteWriteEvidence?.() ?? null")
+                    if (not trace or current['tag'] != entry['tag'] or current['node'] is None or
+                            not any(w['node'] == current['node'] and any(
+                                isinstance(w[k], str) and references(w[k]) & old_ids
+                                for k in ('before', 'after')) for w in trace['rows'])):
+                        counts['rewritten_reload_lineage_unresolved'] += 1
+                        continue
                 if control.get_attribute("href") != href:
                     counts["control_changed_unresolved"] += 1
                     continue
@@ -245,7 +269,12 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
                 counts["click_observed"] += 1
                 counts["click_with_booking_attempt" if len(evidence["attempts"]) > before
                        else "click_no_booking_attempt_observed"] += 1
+                if is_rewritten:
+                    counts['rewritten_click_observed'] += 1
+                    counts['rewritten_click_with_booking_attempt' if len(evidence['attempts']) > before
+                           else 'rewritten_click_no_booking_attempt_observed'] += 1
                 evidence["controls"].append({"href": href, "after": page.url,
+                                              "rewritten_alias_lineage": is_rewritten,
                                               "booking_attempt": len(evidence["attempts"]) > before})
             except Error:
                 counts["click_unresolved"] += 1
@@ -306,12 +335,28 @@ def self_test(browser):
             'const a=document.getElementById("a");a.href="/classes/";a.removeAttribute("data-original-href");')
         counts = Counter()
         receipt, used = probe(browser, docs, "/classes/rewrite.html", {"synthetic"}, 1, counts)
-        assert used == 0 and counts["rendered_flagged_controls"] == 0
+        assert used == 1 and counts["rendered_flagged_controls"] == 0
+        assert counts['rewritten_live_controls'] == 1
+        assert counts['rewritten_click_observed'] == 1
+        assert counts['rewritten_click_no_booking_attempt_observed'] == 1
         assert counts["script_writes_matching_alias"] == 2
         assert {w["operation"] for w in receipt["script_writes"]} == {"href_setter", "removeAttribute"}
         assert all("/classes/rewrite.js" in w["stack"] for w in receipt["script_writes"])
         assert any(w["before"] == "/classes/synthetic.html" and w["after"] == "/classes/"
                    for w in receipt["script_writes"])
+
+        # The replacement href itself can be clean yet the click handler
+        # still forward to an old booking destination. Exercise that path.
+        (docs/'classes'/'rewrite-forward.html').write_text(
+            '<a id="a" href="/classes/synthetic.html">Go</a>'
+            '<script>const a=document.getElementById("a");a.href="/classes/ordinary.html";'
+            'a.addEventListener("click",e=>{e.preventDefault();location.href="/register/?session=synthetic"});</script>')
+        counts = Counter()
+        receipt, used = probe(browser, docs, '/classes/rewrite-forward.html', {'synthetic'}, 1, counts)
+        assert used == 1 and counts['rendered_flagged_controls'] == 0
+        assert counts['rewritten_click_with_booking_attempt'] == 1
+        assert counts['booking_attempt_raw_alias_match'] == 1
+        assert receipt['controls'][0]['rewritten_alias_lineage']
 
         (docs/"classes"/"metadata.html").write_text(
             '<link rel="alternate" href="/register/?session=synthetic">')
@@ -338,6 +383,7 @@ def main():
             counts["synthetic_browser_control_passed"] = 1
             counts["synthetic_delayed_intermediate_control_passed"] = 1
             counts["synthetic_script_write_attribution_passed"] = 1
+            counts['synthetic_rewritten_click_lineage_passed'] = 1
             budget = MAX_CLICKS
             for source in sources[:MAX_PAGES]:
                 evidence, used = probe(browser, docs, source, old_ids, budget, counts)
