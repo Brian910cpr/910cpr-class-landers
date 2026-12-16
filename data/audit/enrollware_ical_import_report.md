@@ -1,6 +1,6 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-16T13:31:17.638877-05:00`
+- Generated at: `2026-12-16T13:36:51.412036-05:00`
 - Source: `enrollware_ical`
 - iCal events read: `142`
 - Public sessions created: `142`
@@ -45,23 +45,18 @@ They remain separate registration-signal/audit inputs only.
 | `13963994` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-09-29T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14170366` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-09-30T12:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14400433` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-30T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14288234` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-01T18:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14382096` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-02T10:45:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14501248` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-02T12:45:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14186226` | enrollware_registration_closed | AHA BLS HeartCode® | 2026-10-03T12:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14495100` | enrollware_registration_closed | AHA - Family & Friends® CPR | 2026-10-03T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14565877` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-04T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662120` | enrollware_registration_closed | AHA - Heartsaver® CPR AED - In-person ?? | 2026-10-06T09:00:00-04:00 | Surf City Fire Station #23 |
 | `14354087` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-07T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14130379` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-10-08T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662338` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-08T18:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14668771` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-11T14:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14651686` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-11T17:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14692513` | enrollware_registration_closed | AHA Heartsaver® Pediatric First Aid / CPR / AED | 2026-10-12T08:00:00-04:00 | Enchanted Jungle Daycare, 67 Hayward Ave, Colchester,  CT 06415 |
 | `14184954` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-12T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14133024` | enrollware_registration_closed | AHA BLS HeartCode® | 2026-10-12T12:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14135047` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-12T17:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14677627` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-13T11:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662237` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-13T17:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14668746` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-13T19:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14589762` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED – Blended | 2026-10-14T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,9 +68,14 @@ They remain separate registration-signal/audit inputs only.
 | `14655751` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-19T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14733309` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-19T11:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14671753` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-20T09:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14721759` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-21T12:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14130382` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-10-22T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14794873` | enrollware_registration_closed | AHA PALS Provider | 2026-10-22T14:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14601690` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-24T10:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14743045` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-24T14:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
 - `14344219`: AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification (2026-09-23T17:00:00-04:00)
-- `11341058`: AHA - BLS Instructor Renewal (2026-12-01T00:00:00-05:00)
 - `15137765`: AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification (2026-12-01T17:00:00-05:00)
+- `11341058`: AHA - BLS Instructor Renewal (2026-12-01T00:00:00-05:00)
