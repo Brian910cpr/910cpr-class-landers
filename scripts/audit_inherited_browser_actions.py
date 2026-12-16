@@ -17,6 +17,28 @@ ORIGIN = "https://www.910cpr.com"
 EXCLUDED = {"admin", "internal", "drafts", "control-center", "register", "api"}
 MAX_PAGES = 12
 MAX_CLICKS = 24
+OBSERVE_MS = 1500  # bounded observation, never proof of non-reachability
+ACTION_KEYS = {"href", "action", "formaction", "data-original-href",
+               "data-registration-url", "onclick"}
+CLICK_TAGS = {"a", "area"}
+
+
+def source_attributes(docs, source, old_ids):
+    parser = Context()
+    parser.feed((docs / source.lstrip("/")).read_text(encoding="utf-8"))
+    result = []
+    for tag, attrs in parser.elements:
+        for key, value in attrs.items():
+            if key not in ACTION_KEYS or not value or not references(value) & old_ids:
+                continue
+            if tag == "link" and key == "href" and attrs.get("rel", "").lower() == "canonical":
+                continue
+            kind = ("link_control" if tag in CLICK_TAGS else
+                    "form_control" if tag in {"form", "button", "input"} else
+                    "noncontrol_attribute" if tag in {"link", "meta", "base", "script"} else
+                    "other_element_unresolved")
+            result.append({"kind": kind, "tag": tag, "attribute": key, "value": value})
+    return result
 
 
 def candidates(docs, old_ids):
@@ -66,7 +88,10 @@ def local_file(docs, raw):
 
 def probe(browser, docs, source, old_ids, click_budget, counts):
     from playwright.sync_api import Error
-    evidence = {"source": source, "attempts": [], "controls": []}
+    evidence = {"source": source, "attempts": [], "controls": [], "served_navigation": [],
+                "blocked_requests": [], "source_attributes": source_attributes(docs, source, old_ids)}
+    for attr in evidence["source_attributes"]:
+        counts["source_attribute_" + attr["kind"]] += 1
     context = browser.new_context(service_workers="block", accept_downloads=False)
     phase = "load"
     def serve(route):
@@ -88,8 +113,11 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
             file = local_file(docs, raw)
             if file is None:
                 counts["unserved_request_blocked"] += 1
+                evidence["blocked_requests"].append({"phase": phase, "type": req.resource_type, "url": raw})
                 route.abort()
                 return
+            if req.is_navigation_request():
+                evidence["served_navigation"].append({"phase": phase, "url": raw})
             route.fulfill(path=str(file))
         except Exception:
             counts["route_handler_error"] += 1
@@ -105,18 +133,18 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
     try:
         def load():
             page.goto(ORIGIN + source, wait_until="domcontentloaded", timeout=5000)
-            page.wait_for_timeout(300)
+            page.wait_for_timeout(OBSERVE_MS)
         try:
             load()
         except Error:
             counts["page_load_unresolved"] += 1
             return evidence, 0
-        controls = page.locator("a[href],area[href],form[action],button[formaction],input[formaction],[data-original-href],[onclick]")
+        controls = page.locator("a[href],area[href],form[action],button[formaction],input[formaction],[data-original-href],[data-registration-url],[onclick]")
         # Snapshot attributes, not the visible/private text.
         entries = controls.evaluate_all("""nodes => nodes.map((el,i) => ({
           i, tag:el.tagName, href:el.getAttribute('href'), action:el.getAttribute('action'),
           formaction:el.getAttribute('formaction'), original:el.getAttribute('data-original-href'),
-          onclick:el.getAttribute('onclick')
+          registration:el.getAttribute('data-registration-url'), onclick:el.getAttribute('onclick')
         }))""")
         flagged = [e for e in entries if any(
             references(v) & old_ids or route_ids(urljoin(ORIGIN+source, v)) & old_ids
@@ -124,6 +152,9 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
         counts["rendered_flagged_controls"] += len(flagged)
         if not flagged:
             counts["source_no_rendered_flagged_control"] += 1
+            counts["source_unresolved_no_rendered_control"] += 1
+            if any(a["kind"] != "noncontrol_attribute" for a in evidence["source_attributes"]):
+                counts["source_unresolved_action_attribute_not_rendered"] += 1
         used = 0
         for entry in flagged:
             href = entry["href"]
@@ -152,7 +183,7 @@ def probe(browser, docs, source, old_ids, click_budget, counts):
                 used += 1
                 before = len(evidence["attempts"])
                 control.click(timeout=2000, no_wait_after=True)
-                page.wait_for_timeout(500)
+                page.wait_for_timeout(OBSERVE_MS)
                 counts["click_observed"] += 1
                 counts["click_with_booking_attempt" if len(evidence["attempts"]) > before
                        else "click_no_booking_attempt_observed"] += 1
@@ -187,6 +218,30 @@ def self_test(browser):
         assert local_file(docs, ORIGIN + "/classes/../register/index.html") is None
         assert local_file(docs, "https://example.invalid/classes/case.html") is None
 
+        # Delayed DOM generation and same-origin intermediate navigation.
+        # Fixture-only script; no production JSON or credentials are served.
+        (docs/"classes"/"delayed.html").write_text(
+            '<div data-registration-url="/register/?session=synthetic">Pending</div>'
+            '<script src="/classes/delayed.js"></script>')
+        (docs/"classes"/"delayed.js").write_text(
+            'setTimeout(()=>{const a=document.createElement("a");'
+            'a.href="/classes/intermediate.html";'
+            'a.dataset.originalHref="/register/?session=synthetic";'
+            'a.textContent="Continue";document.body.append(a)},750);')
+        (docs/"classes"/"intermediate.html").write_text(
+            '<script>setTimeout(()=>location.href="/register/?session=synthetic",750)</script>')
+        counts = Counter()
+        receipt, used = probe(browser, docs, "/classes/delayed.html", {"synthetic"}, 2, counts)
+        assert used == 1 and counts["click_with_booking_attempt"] == 1
+        assert counts["control_not_exercised"] == 1
+        assert any(x["phase"] == "click" and x["url"].endswith("/classes/intermediate.html")
+                   for x in receipt["served_navigation"])
+        assert counts["booking_attempt_raw_alias_match"] == 1
+
+        (docs/"classes"/"metadata.html").write_text(
+            '<link rel="alternate" href="/register/?session=synthetic">')
+        assert source_attributes(docs, "/classes/metadata.html", {"synthetic"})[0]["kind"] == "noncontrol_attribute"
+
 
 def main():
     from playwright.sync_api import sync_playwright
@@ -206,11 +261,14 @@ def main():
         try:
             self_test(browser)
             counts["synthetic_browser_control_passed"] = 1
+            counts["synthetic_delayed_intermediate_control_passed"] = 1
             budget = MAX_CLICKS
             for source in sources[:MAX_PAGES]:
                 evidence, used = probe(browser, docs, source, old_ids, budget, counts)
                 budget -= used
                 receipts.append(evidence)
+                if evidence["blocked_requests"]:
+                    counts["source_with_unserved_dependencies"] += 1
             counts["source_budget_unresolved"] = max(0, len(sources)-MAX_PAGES)
         finally:
             browser.close()
