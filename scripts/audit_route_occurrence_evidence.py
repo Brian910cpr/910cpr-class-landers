@@ -715,7 +715,127 @@ def check_anchor_postimage(root, directory, prior, packet, raw):
          "other_inputs_immutable": immutable, "deltas": deltas}).encode())
 
 
+def route_stage_inventory(root, old_ids):
+    """Private occurrence/action map, not an admission or release decision."""
+    docs = root / "docs"
+    excluded = {"admin", "internal", "drafts", "control-center"}
+    result = {}
+    for file in docs.rglob("*.html"):
+        rel = file.relative_to(docs)
+        if rel.parts[0] in excluded:
+            continue
+        if file.is_symlink():
+            raise ValueError("unverified symlink in public tree")
+        data = file.read_bytes()
+        raw = data.decode("utf-8")
+        detail = rel.parts[0] == "classes" and rel.name != "index.html"
+        direct = detail and file.stem in old_ids and (
+            not all(marker in raw for marker in TOMBSTONE) or file.stem in raw)
+        if not direct and not references(raw) & old_ids:
+            continue
+        parsed = Context()
+        parsed.feed(raw)
+        actions, metadata, hazards = exact_document_actions(parsed, "/" + rel.as_posix())
+        keys = set()
+        if direct:
+            keys.add(("direct_document", "/classes/" + file.name))
+        for context, value in parsed.refs:
+            for match in ROUTE.finditer(value.replace(r"\/", "/")):
+                target = match.group(0)
+                if route_ids(target) & old_ids:
+                    keys.add((context, target))
+        for context, targets in (("exact_static_action", actions), ("exact_metadata", metadata)):
+            for target in targets:
+                if typed_target(target):
+                    keys.add((context, target))
+        if not keys:
+            keys.add(("unclassified_restricted_reference", ""))
+        result[rel.as_posix()] = dict(digest=sha256(data).hexdigest(),
+                                      keys=sorted(keys), hazards=dict(hazards))
+    return result
+
+
+def stage_attribution(snapshots, index):
+    """Track exact document/action pairs through observed stage boundaries.
+
+    Earlier presence and changed bytes do not prove which function wrote a
+    file. Reintroduced actions retain their full observed history.
+    """
+    final = snapshots[-1][1]
+    resolver = DetailEvidence(Path("."), index)
+    receipt = []
+    counts = Counter()
+    for document, entry in final.items():
+        for context, target in entry["keys"]:
+            key = (context, target)
+            present = []
+            byte_changes = []
+            previous = None
+            for stage, snapshot in snapshots:
+                record = snapshot.get(document)
+                if record and key in {tuple(k) for k in record["keys"]}:
+                    present.append(stage)
+                digest = record["digest"] if record else None
+                if digest != previous:
+                    byte_changes.append(stage)
+                previous = digest
+            if not present or present[-1] != snapshots[-1][0]:
+                raise ValueError("stage attribution final mismatch")
+            evidence = resolver.typed_evidence(target)
+            occurrences = []
+            for namespace, identity in typed_target(target):
+                for row in sorted(index.get((namespace, identity), set())):
+                    occurrences.append((namespace, identity, row))
+            counts["stage_first_" + present[0]] += 1
+            counts["stage_last_document_change_" + byte_changes[-1]] += 1
+            counts["stage_disposition_" + evidence] += 1
+            receipt.append(dict(document=document, context=context, target=target,
+                                observed_stages=present, document_change_stages=byte_changes,
+                                typed_disposition=evidence, candidate_occurrences=occurrences,
+                                document_hazards=entry["hazards"]))
+    return receipt, dict(sorted(counts.items()))
+
+
+def route_stage_self_test():
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as d:
+        root = Path(d)
+        docs = root / "docs/classes"
+        docs.mkdir(parents=True)
+        page = docs / "case.html"
+        page.write_text('<link rel="canonical" href="/classes/case.html">')
+        before = route_stage_inventory(root, {"case"})
+        page.write_text('<link rel="canonical" href="/classes/case.html">'
+                        '<a href="../register/?session=case">Join</a>')
+        added = route_stage_inventory(root, {"case"})
+        page.unlink()
+        removed = route_stage_inventory(root, {"case"})
+        page.write_text('<link rel="canonical" href="/classes/case.html">'
+                        '<a href="../register/?session=case">Join</a>')
+        final = route_stage_inventory(root, {"case"})
+        index = occurrence_index([
+            dict(external_class_id="case", visibility="private"),
+            dict(canonical_session_id="case", visibility="public", public_direct_booking=True,
+                 course_id="synthetic", start="a", end="b", resource="room"),
+        ])
+        receipt, counts = stage_attribution(
+            [("before_refresh", before), ("seated_pages", added),
+             ("reconcile_public_artifacts", removed), ("dashboard_controls", final)], index)
+        action = next(row for row in receipt if row["context"] == "exact_static_action")
+        assert action["observed_stages"] == ["seated_pages", "dashboard_controls"]
+        assert action["document_change_stages"][-1] == "dashboard_controls"
+        assert action["typed_disposition"] == "explicit_public_candidate"
+        assert len(action["candidate_occurrences"]) == 1
+        assert action["candidate_occurrences"][0][0] == "native"
+        assert counts["stage_first_before_refresh"] >= 1
+        assert all("case" not in key for key in counts)
+
+
 def stage_snapshot(root, directory, stage):
+    old_ids = json.loads((directory.parent / "restricted-route-inventory.json").read_text())
+    if not isinstance(old_ids, list) or not all(isinstance(v, str) and v for v in old_ids):
+        raise ValueError("invalid restricted inventory")
+    old_ids = set(old_ids)
     pos = STAGES.index(stage)
     directory.mkdir(mode=0o700, exist_ok=True)
     raw = (root / SCHEDULE).read_bytes()
@@ -744,6 +864,8 @@ def stage_snapshot(root, directory, stage):
         capture_anchor_preimage(root, directory, packet, raw)
     if stage == "anchor_policy":
         check_anchor_postimage(root, directory, prior, packet, raw)
+    private_write(directory / (stage + ".routes"), json.dumps(
+        route_stage_inventory(root, old_ids), sort_keys=True).encode())
     private_write(directory / (stage + ".schedule"), raw)
     private_write(directory / (stage + ".json"), json.dumps(packet).encode())
 
@@ -774,6 +896,7 @@ def main():
     stage_self_test()
     detail_resolution_self_test()
     exact_action_self_test()
+    route_stage_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
@@ -800,8 +923,18 @@ def main():
     if not rows or before != manifest(root):
         raise ValueError("post-refresh replay input drift")
     old_ids = set(json.loads(Path(sys.argv[3]).read_text()))
-    counts = classify(root, old_ids, occurrence_index(rows),
-                      path.with_name("private-route-trace-receipt.json"))
+    index = occurrence_index(rows)
+    stage_dir = path.with_name("route-stage-evidence")
+    snapshots = [(stage, json.loads((stage_dir / (stage + ".routes")).read_bytes()))
+                 for stage in STAGES]
+    current_routes = route_stage_inventory(root, old_ids)
+    if json.loads(json.dumps(current_routes)) != snapshots[-1][1]:
+        raise ValueError("route stage final drift")
+    receipt, attribution_counts = stage_attribution(snapshots, index)
+    private_write(stage_dir / "private-stage-attribution.json",
+                  json.dumps(receipt, sort_keys=True).encode())
+    counts = classify(root, old_ids, index, stage_dir / "private-route-trace-receipt.json")
+    print(json.dumps(attribution_counts, sort_keys=True))
     changed = sum(pre.get(k) != v for k, v in before.items())
     print(json.dumps(dict(input_files_changed_since_pre_refresh=changed,
                           typed_occurrence_projection_rows=len(rows), **counts), sort_keys=True))
