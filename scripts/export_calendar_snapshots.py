@@ -228,7 +228,12 @@ def in_export_window(start: datetime, window_start: datetime, window_end: dateti
 
 
 def recurrence_key(uid: Any, start: datetime | None) -> tuple[str, str]:
-    return clean_text(uid), start.isoformat() if start else ""
+    # Aware recurrence IDs identify an instant, not a timezone spelling.
+    # Keep floating values distinct from explicitly zoned instants.
+    if start is None:
+        return clean_text(uid), ""
+    stamp = start.astimezone(timezone.utc).isoformat() if start.tzinfo is not None else start.isoformat()
+    return clean_text(uid), stamp
 
 
 def parse_recurrence_values(event: dict[str, Any], name: str, skipped: Counter | None = None) -> list[datetime]:
@@ -440,7 +445,10 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
             if not start_dt:
                 skipped["missing_parseable_start"] += 1
             else:
-                if event_in_window(current, start_dt) or has_recurrence_set(current):
+                # A moved exception can be outside the window while its original
+                # occurrence is inside. Retain it for override matching; the
+                # normalization pass still excludes out-of-window event geometry.
+                if event_in_window(current, start_dt) or has_recurrence_set(current) or "recurrence_id_raw" in current:
                     parsed_events.append(current)
                 else:
                     skipped["outside_export_window"] += 1

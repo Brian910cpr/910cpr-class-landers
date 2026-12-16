@@ -434,6 +434,37 @@ END:VCALENDAR
         self.assertTrue(expanded[0]["start"].startswith("2026-06-22T09:00:00"))
         self.assertTrue(expanded[1]["start"].startswith("2026-06-23T09:00:00"))
 
+    def test_moved_override_outside_window_suppresses_original_instant(self):
+        start = datetime.fromisoformat("2026-11-27T00:00:00+00:00")
+        end = start + timedelta(days=2)
+        source = {"calendar_source_key": "fixture", "mode": "explicit_availability"}
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:moved
+DTSTART;TZID=America/New_York:20261127T090000
+DTEND;TZID=America/New_York:20261127T100000
+RRULE:FREQ=DAILY;COUNT=2
+END:VEVENT
+BEGIN:VEVENT
+UID:moved
+RECURRENCE-ID:20261127T140000Z
+DTSTART:20261210T140000Z
+DTEND:20261210T150000Z
+END:VEVENT
+END:VCALENDAR
+"""
+        rows, skipped = exporter.parse_ics_events(ics, source, start, end)
+        self.assertEqual(["2026-11-28T09:00:00-05:00"], [r["start"] for r in rows])
+        self.assertEqual(1, skipped["suppressed_by_recurrence_override"])
+        self.assertFalse(exporter.incomplete_event_coverage(skipped))
+
+    def test_recurrence_keys_match_instant_not_wall_time(self):
+        key = exporter.recurrence_key
+        self.assertEqual(key("same", datetime.fromisoformat("2026-11-27T09:00:00-05:00")),
+                         key("same", datetime.fromisoformat("2026-11-27T14:00:00+00:00")))
+        self.assertNotEqual(key("same", datetime.fromisoformat("2026-11-27T09:00:00")),
+                            key("same", datetime.fromisoformat("2026-11-27T09:00:00+00:00")))
+
     def test_recurrence_id_override_suppresses_generated_base_occurrence(self) -> None:
         window_start = datetime(2026, 6, 1, 0, 0, 0)
         window_end = datetime(2026, 7, 1, 0, 0, 0)
