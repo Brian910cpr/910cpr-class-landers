@@ -112,10 +112,18 @@ def rewrite_detail_routes(html, session, sessions=None):
                 target=registration_action(sessions.get(sid,dict(session_id=sid)))
             else:
                 return re.sub(r'href="[^"]*"', 'href="/classes/"',tag,1).replace(label,'Browse scheduled classes')
-        elif re.fullmatch(r'/classes/\d+\.html(?:#ForwardToEnrollware)?',href) and label in {'Book This Class','Continue to Registration'}:
-            sid=re.search(r'/(\d+)\.html',href)[1]
-            if sid in sessions: target=registration_action(sessions[sid])
-            else: return tag.replace(label,'View class details')
+        elif (u.scheme in {'','https'} and u.netloc in {'','www.910cpr.com','910cpr.com'}
+              and re.fullmatch(r'/classes/\d+\.html',u.path)
+              and (label in {'Book This Class','Continue to Registration'} or u.fragment=='ForwardToEnrollware')):
+            # Do not merely relabel an unverified booking link as a detail link:
+            # the forwarding fragment still activates the historical page's JS.
+            # Public routing must use the current admitted capability, not an
+            # arbitrary standalone URL inherited from a related source row.
+            sid=re.search(r'/(\d+)\.html',u.path)[1]
+            related=sessions.get(sid)
+            target=registration_action(related or dict(session_id=sid), verified_only=True)
+            if not related or u.query or u.fragment not in {'','ForwardToEnrollware'}:
+                target=dict(mode='unavailable',href='/classes/',label='Browse bookable classes')
         if target:
             tag=re.sub(r'href="[^"]*"','href="'+escape(target['href'],quote=True)+'"',tag,1)
             tag=tag.replace(label,target['label'])

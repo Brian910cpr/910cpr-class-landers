@@ -57,6 +57,26 @@ class ClassRoutingTests(unittest.TestCase):
   self.assertIn('startsWith("https://www.910cpr.com/register/")',output)
   self.assertEqual(json.loads(re.search(r'application/ld\+json">(.*?)</script>',output)[1])['offers']['price'],'75.00')
   self.assertEqual(rewrite_detail_routes(output,row,{'999':row}),output)
+ def test_related_forwarding_links_require_current_verified_capability(self):
+  from tempfile import TemporaryDirectory
+  from unittest.mock import patch
+  cap=dict(course_id='123',starts_at='2030-01-02T14:00:00-05:00',location='Synthetic public room')
+  row=dict(session_id='987654321',course_id='123',start_at=cap['starts_at'],location_display=cap['location'],session_status='active')
+  unknown=dict(row,session_id='987654322',registration_url='/register/?session=987654322')
+  html='<a href="/classes/987654321.html#ForwardToEnrollware">View class details</a><a href="/classes/987654322.html#ForwardToEnrollware">Book This Class</a><a href="https://www.910cpr.com/classes/987654323.html#ForwardToEnrollware">View class details</a><a href="/classes/987654324.html">Book This Class</a><a href="/classes/987654325.html">Read class history</a>'
+  with TemporaryDirectory() as tmp:
+   p=Path(tmp)/'caps.json'
+   p.write_text(json.dumps({'sessions':{'987654321':cap}}))
+   with patch('scripts.class_registration_routing.CAPABILITIES',p):
+    output=rewrite_detail_routes(html,row,{'987654321':row,'987654322':unknown})
+    self.assertIn('href="https://www.910cpr.com/register/?session=987654321">Register',output)
+    self.assertEqual(output.count('href="/classes/">Browse bookable classes'),3)
+    self.assertNotIn('ForwardToEnrollware',output)
+    self.assertIn('href="/classes/987654325.html">Read class history',output)
+    self.assertEqual(rewrite_detail_routes(output,row,{'987654321':row,'987654322':unknown}),output)
+    rejected=rewrite_detail_routes(html,row,{'987654321':dict(row,visibility='private')})
+    self.assertNotIn('/register/?session=987654321',rejected)
+    self.assertEqual(rejected.count('href="/classes/">Browse bookable classes'),4)
  def test_current_listings_and_details_match_actions(self):
   html=(ROOT/'docs/classes/index.html').read_text(encoding='utf8')
   ids=re.findall(r'class="class-finder-secondary" href="/classes/(\d+)\.html"',html)
