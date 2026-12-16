@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T14:46:18.596870-05:00",
+  "generated_at": "2026-12-16T14:51:21.051208-05:00",
   "source": "enrollware_ical",
   "ical_events_read": 141,
   "public_sessions_created": 141,
@@ -14,6 +14,15 @@
   "participant_truth": "canonical_registrations_only",
   "removed_examples": [],
   "inferred_occupied_windows": [
+    {
+      "session_id": "14169273",
+      "course_id": "209809",
+      "start_at": "2026-09-21T10:15:00-04:00",
+      "source_end": "2026-09-21T10:15:00-04:00",
+      "end_at": "2026-09-21T12:45:00-04:00",
+      "occupied_minutes": 150,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
     {
       "session_id": "14168718",
       "course_id": "210549",
@@ -93,6 +102,15 @@
       "source_end": "2026-09-27T18:30:00-04:00",
       "end_at": "2026-09-27T19:30:00-04:00",
       "occupied_minutes": 60,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14400433",
+      "course_id": "359474",
+      "start_at": "2026-09-30T17:30:00-04:00",
+      "source_end": "2026-09-30T17:30:00-04:00",
+      "end_at": "2026-09-30T19:30:00-04:00",
+      "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
@@ -290,24 +308,6 @@
       "start_at": "2026-10-26T08:00:00-04:00",
       "source_end": "2026-10-26T08:00:00-04:00",
       "end_at": "2026-10-26T10:30:00-04:00",
-      "occupied_minutes": 150,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14400433",
-      "course_id": "359474",
-      "start_at": "2026-09-30T17:30:00-04:00",
-      "source_end": "2026-09-30T17:30:00-04:00",
-      "end_at": "2026-09-30T19:30:00-04:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14169273",
-      "course_id": "209809",
-      "start_at": "2026-09-21T10:15:00-04:00",
-      "source_end": "2026-09-21T10:15:00-04:00",
-      "end_at": "2026-09-21T12:45:00-04:00",
       "occupied_minutes": 150,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
