@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T13:36:51.412036-05:00",
+  "generated_at": "2026-12-16T13:41:19.859467-05:00",
   "source": "enrollware_ical",
   "ical_events_read": 142,
   "public_sessions_created": 142,
@@ -150,11 +150,29 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "14668771",
+      "course_id": "209809",
+      "start_at": "2026-10-11T14:30:00-04:00",
+      "source_end": "2026-10-11T14:30:00-04:00",
+      "end_at": "2026-10-11T17:00:00-04:00",
+      "occupied_minutes": 150,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "14651686",
       "course_id": "359474",
       "start_at": "2026-10-11T17:00:00-04:00",
       "source_end": "2026-10-11T17:00:00-04:00",
       "end_at": "2026-10-11T19:00:00-04:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14677627",
+      "course_id": "359474",
+      "start_at": "2026-10-13T11:30:00-04:00",
+      "source_end": "2026-10-13T11:30:00-04:00",
+      "end_at": "2026-10-13T13:30:00-04:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
@@ -249,6 +267,15 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "14655539",
+      "course_id": "209806",
+      "start_at": "2026-10-20T11:45:00-04:00",
+      "source_end": "2026-10-20T11:45:00-04:00",
+      "end_at": "2026-10-20T13:45:00-04:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "14721759",
       "course_id": "209806",
       "start_at": "2026-10-21T12:00:00-04:00",
@@ -263,6 +290,15 @@
       "start_at": "2026-10-24T10:00:00-04:00",
       "source_end": "2026-10-24T10:00:00-04:00",
       "end_at": "2026-10-24T12:00:00-04:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14690999",
+      "course_id": "209806",
+      "start_at": "2026-10-24T12:00:00-04:00",
+      "source_end": "2026-10-24T12:00:00-04:00",
+      "end_at": "2026-10-24T14:00:00-04:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
@@ -312,11 +348,29 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "14774982",
+      "course_id": "209809",
+      "start_at": "2026-10-27T18:00:00-04:00",
+      "source_end": "2026-10-27T18:00:00-04:00",
+      "end_at": "2026-10-27T20:30:00-04:00",
+      "occupied_minutes": 150,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "14775890",
       "course_id": "359474",
       "start_at": "2026-10-29T18:30:00-04:00",
       "source_end": "2026-10-29T18:30:00-04:00",
       "end_at": "2026-10-29T20:30:00-04:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14805354",
+      "course_id": "209806",
+      "start_at": "2026-10-29T20:30:00-04:00",
+      "source_end": "2026-10-29T20:30:00-04:00",
+      "end_at": "2026-10-29T22:30:00-04:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
@@ -375,6 +429,33 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "14857742",
+      "course_id": "369209",
+      "start_at": "2026-11-07T09:00:00-05:00",
+      "source_end": "2026-11-07T09:00:00-05:00",
+      "end_at": "2026-11-07T11:30:00-05:00",
+      "occupied_minutes": 150,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14877281",
+      "course_id": "210549",
+      "start_at": "2026-11-10T17:30:00-05:00",
+      "source_end": "2026-11-10T17:30:00-05:00",
+      "end_at": "2026-11-10T18:30:00-05:00",
+      "occupied_minutes": 60,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14843237",
+      "course_id": "359474",
+      "start_at": "2026-11-11T10:30:00-05:00",
+      "source_end": "2026-11-11T10:30:00-05:00",
+      "end_at": "2026-11-11T12:30:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "14612057",
       "course_id": "210549",
       "start_at": "2026-11-12T11:15:00-05:00",
@@ -398,6 +479,15 @@
       "start_at": "2026-11-13T12:00:00-05:00",
       "source_end": "2026-11-13T12:00:00-05:00",
       "end_at": "2026-11-13T14:00:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "14895088",
+      "course_id": "209806",
+      "start_at": "2026-11-14T11:00:00-05:00",
+      "source_end": "2026-11-14T11:00:00-05:00",
+      "end_at": "2026-11-14T13:00:00-05:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
@@ -447,6 +537,15 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "14925865",
+      "course_id": "359474",
+      "start_at": "2026-11-17T13:30:00-05:00",
+      "source_end": "2026-11-17T13:30:00-05:00",
+      "end_at": "2026-11-17T15:30:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "14988192",
       "course_id": "209806",
       "start_at": "2026-11-18T00:00:00-05:00",
@@ -465,6 +564,15 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "14917169",
+      "course_id": "359474",
+      "start_at": "2026-11-21T13:00:00-05:00",
+      "source_end": "2026-11-21T13:00:00-05:00",
+      "end_at": "2026-11-21T15:00:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "15037181",
       "course_id": "209809",
       "start_at": "2026-11-21T15:00:00-05:00",
@@ -479,6 +587,15 @@
       "start_at": "2026-11-22T15:00:00-05:00",
       "source_end": "2026-11-22T15:00:00-05:00",
       "end_at": "2026-11-22T17:00:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
+      "session_id": "15007373",
+      "course_id": "209806",
+      "start_at": "2026-11-23T10:00:00-05:00",
+      "source_end": "2026-11-23T10:00:00-05:00",
+      "end_at": "2026-11-23T12:00:00-05:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
@@ -519,20 +636,20 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
+      "session_id": "15050637",
+      "course_id": "329495",
+      "start_at": "2026-12-02T13:00:00-05:00",
+      "source_end": "2026-12-02T13:00:00-05:00",
+      "end_at": "2026-12-02T15:00:00-05:00",
+      "occupied_minutes": 120,
+      "rule_source": "data/inventory/course_consumption_rules.json"
+    },
+    {
       "session_id": "14565236",
       "course_id": "359474",
       "start_at": "2026-12-07T17:30:00-05:00",
       "source_end": "2026-12-07T17:30:00-05:00",
       "end_at": "2026-12-07T19:30:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "15026186",
-      "course_id": "252737",
-      "start_at": "2027-01-02T11:00:00-05:00",
-      "source_end": "2027-01-02T11:00:00-05:00",
-      "end_at": "2027-01-02T13:00:00-05:00",
       "occupied_minutes": 120,
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
@@ -546,129 +663,12 @@
       "rule_source": "data/inventory/course_consumption_rules.json"
     },
     {
-      "session_id": "15050637",
-      "course_id": "329495",
-      "start_at": "2026-12-02T13:00:00-05:00",
-      "source_end": "2026-12-02T13:00:00-05:00",
-      "end_at": "2026-12-02T15:00:00-05:00",
+      "session_id": "15026186",
+      "course_id": "252737",
+      "start_at": "2027-01-02T11:00:00-05:00",
+      "source_end": "2027-01-02T11:00:00-05:00",
+      "end_at": "2027-01-02T13:00:00-05:00",
       "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "15007373",
-      "course_id": "209806",
-      "start_at": "2026-11-23T10:00:00-05:00",
-      "source_end": "2026-11-23T10:00:00-05:00",
-      "end_at": "2026-11-23T12:00:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14917169",
-      "course_id": "359474",
-      "start_at": "2026-11-21T13:00:00-05:00",
-      "source_end": "2026-11-21T13:00:00-05:00",
-      "end_at": "2026-11-21T15:00:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14925865",
-      "course_id": "359474",
-      "start_at": "2026-11-17T13:30:00-05:00",
-      "source_end": "2026-11-17T13:30:00-05:00",
-      "end_at": "2026-11-17T15:30:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14895088",
-      "course_id": "209806",
-      "start_at": "2026-11-14T11:00:00-05:00",
-      "source_end": "2026-11-14T11:00:00-05:00",
-      "end_at": "2026-11-14T13:00:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14843237",
-      "course_id": "359474",
-      "start_at": "2026-11-11T10:30:00-05:00",
-      "source_end": "2026-11-11T10:30:00-05:00",
-      "end_at": "2026-11-11T12:30:00-05:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14877281",
-      "course_id": "210549",
-      "start_at": "2026-11-10T17:30:00-05:00",
-      "source_end": "2026-11-10T17:30:00-05:00",
-      "end_at": "2026-11-10T18:30:00-05:00",
-      "occupied_minutes": 60,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14857742",
-      "course_id": "369209",
-      "start_at": "2026-11-07T09:00:00-05:00",
-      "source_end": "2026-11-07T09:00:00-05:00",
-      "end_at": "2026-11-07T11:30:00-05:00",
-      "occupied_minutes": 150,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14805354",
-      "course_id": "209806",
-      "start_at": "2026-10-29T20:30:00-04:00",
-      "source_end": "2026-10-29T20:30:00-04:00",
-      "end_at": "2026-10-29T22:30:00-04:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14774982",
-      "course_id": "209809",
-      "start_at": "2026-10-27T18:00:00-04:00",
-      "source_end": "2026-10-27T18:00:00-04:00",
-      "end_at": "2026-10-27T20:30:00-04:00",
-      "occupied_minutes": 150,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14690999",
-      "course_id": "209806",
-      "start_at": "2026-10-24T12:00:00-04:00",
-      "source_end": "2026-10-24T12:00:00-04:00",
-      "end_at": "2026-10-24T14:00:00-04:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14655539",
-      "course_id": "209806",
-      "start_at": "2026-10-20T11:45:00-04:00",
-      "source_end": "2026-10-20T11:45:00-04:00",
-      "end_at": "2026-10-20T13:45:00-04:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14677627",
-      "course_id": "359474",
-      "start_at": "2026-10-13T11:30:00-04:00",
-      "source_end": "2026-10-13T11:30:00-04:00",
-      "end_at": "2026-10-13T13:30:00-04:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
-    {
-      "session_id": "14668771",
-      "course_id": "209809",
-      "start_at": "2026-10-11T14:30:00-04:00",
-      "source_end": "2026-10-11T14:30:00-04:00",
-      "end_at": "2026-10-11T17:00:00-04:00",
-      "occupied_minutes": 150,
       "rule_source": "data/inventory/course_consumption_rules.json"
     }
   ]
