@@ -324,6 +324,57 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertTrue(any(row['offerType'] == 'seated_class'
                     for row in result['offers']))
 
+    def test_regular_bls_initial_and_renewal_use_separate_canonical_day_anchors(self):
+        # Preserve main's exact-course key-only regression, using actual
+        # engine-generated edges rather than an unattested synthetic edge.
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        self.windows = []; self.coverage = []
+        self.window(11, '08:00', '19:30', next_day=False)
+        self.window(11, '20:00', '00:00')
+        for seated_id, seated_key, other_id in (
+                ('209806', 'aha-bls-provider', '359474'),
+                ('359474', 'aha-bls-provider-renewal', '209806')):
+            for visibility in ('public', 'private', 'unlisted'):
+                with self.subTest(seated_id=seated_id, visibility=visibility):
+                    self.sources = []
+                    row = self.add(11, '14:00', '16:30', '', count=1,
+                                   visibility=visibility, course_key=seated_key)
+                    original = copy.deepcopy(row)
+                    calculation = self.calculation()
+                    self.assertEqual(calculation['projected_sources'][0]['course_id'], seated_id)
+                    self.assertEqual(row, original)
+                    self.assertFalse(self.starts(seated_id))
+                    offers = [o for o in self.payload()['offers'] if o['courseId']==other_id]
+                    self.assertEqual({o['startTime'] for o in offers}, {'11:30', '16:30'})
+                    self.assertTrue(all(o['scheduleRole']=='barnacle' for o in offers))
+                    self.assertNotIn('20:00', {o['startTime'] for o in offers})
+                    self.assertFalse(any(o['offerType']=='seated_class' for o in offers))
+
+    def test_bls_renewal_does_not_overlap_seated_initial(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        self.add(11, '10:30', '12:30', '209806', count=1,
+                 visibility='public', course_key='aha-bls-provider')
+        offers = [o for o in self.payload()['offers'] if o['courseId']=='359474']
+        self.assertTrue(offers)
+        self.assertTrue(all(aware(o['occupiedUntil']) <= self.at(11, '10:30')
+                            or o['startTime'] >= '12:30' for o in offers))
+        self.assertFalse(self.starts('209806'))
+
+    def test_private_other_family_key_only_preserves_operational_gravity(self):
+        self.courses[2]['course_key'] = 'fixture-heartsaver-classroom'
+        self.windows = []; self.coverage = []
+        self.window(11, '08:00', '19:30', next_day=False)
+        self.window(11, '20:00', '00:00')
+        self.add(11, '14:00', '16:30', '', count=1, visibility='private',
+                 course_key='fixture-heartsaver-classroom')
+        calculation = self.calculation()
+        self.assertEqual(calculation['projected_sources'][0]['course_id'], '209809')
+        self.assertFalse(self.starts('209809'))
+        self.assertEqual(self.starts('359474'), {'11:30', '16:30'})
+        self.assertTrue(all(o['scheduleRole']=='barnacle' for o in self.payload()['offers']))
+
     def test_initial_bookend_before_verified_public_renewal(self):
         self.courses.append(dict(self.courses[-1], course_id='209806',
                                  clean_course_name='BLS Initial'))

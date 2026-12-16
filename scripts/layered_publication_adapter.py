@@ -18,6 +18,21 @@ def encode(value):
 
 SCHEMA = "layered-publication.v2"
 
+# Existing explicit canonical aliases for regular BLS. Other keys must match
+# a unique selected catalog entry; never infer identity from a display name.
+REGULAR_BLS_KEY_IDS = {"aha-bls-provider": "209806",
+                       "aha-bls-provider-renewal": "359474"}
+
+
+def canonical_key_id(key, course_metadata):
+    if not isinstance(key, str) or not key:
+        return ""
+    matches = {str(cid) for cid, meta in course_metadata.items()
+               if meta.get("course_key") == key}
+    if key in REGULAR_BLS_KEY_IDS:
+        matches.add(REGULAR_BLS_KEY_IDS[key])
+    return next(iter(matches)) if len(matches) == 1 else ""
+
 
 def active(policy):
     return policy.get("mode") == "active_local_v2"
@@ -50,6 +65,12 @@ def project_sources(rows, course_metadata):
             row["visibility"] = "private"
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
+        # The canonical feed may omit the legacy ID. Resolve an exact known key
+        # in this read-only projection before building occupied engine blocks.
+        if (not cid and original.get("source_file") == "canonical_class_sessions"
+                and original.get("explicit_canonical_provenance") is not False):
+            cid = canonical_key_id(row.get("course_key"), course_metadata)
+            row["course_id"] = cid
         try:
             if row.get("start") and (not row.get("end") or aware(row["end"]) <= aware(row["start"])):
                 meta = course_metadata.get(cid, {})
@@ -322,11 +343,9 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
     # A verified regular BLS seat blocks detached alternatives; a distinct
     # course may attach to its proven engine edge. Unknown identity stays held.
-    regular_bls_ids = frozenset(("209806", "359474"))
-    regular_bls_keys = frozenset(("aha-bls-provider", "aha-bls-provider-renewal"))
+    regular_bls_ids = frozenset(REGULAR_BLS_KEY_IDS.values())
+    regular_bls_keys = frozenset(REGULAR_BLS_KEY_IDS)
     eastern = ZoneInfo("America/New_York")
-    regular_bls_key_ids = {"aha-bls-provider": "209806",
-                           "aha-bls-provider-renewal": "359474"}
     seated_regular_bls = {}
     for source in calculation["projected_sources"]:
         if not (source.get("source_file") == "canonical_class_sessions"
@@ -345,8 +364,10 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 and aware(source["end"]) > aware(source["start"])):
             continue
         cid = str(source.get("course_id") or "")
-        keyed = regular_bls_key_ids.get(source.get("course_key"))
-        exact = (keyed or cid) if not (keyed and cid and keyed != cid) else None
+        keyed = REGULAR_BLS_KEY_IDS.get(source.get("course_key"))
+        # An explicit but unrecognized key is not evidence of exact identity.
+        exact = (keyed or cid) if not (source.get("course_key") and
+            (not keyed or (cid and keyed != cid))) else None
         day = aware(source["start"]).astimezone(eastern).date().isoformat()
         key = (day, instructor_key(source["instructor"]))
         # Preserve the old conservative anchor hold when identity is missing.
@@ -379,7 +400,11 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 and not distinct_regular_bookend(offer, seated_regular_bls[
                     (offer["date"], instructor_key(offer.get("instructor")))])
                 and not skills_edge):
-            rejected.append(dict(offer, reasons=["existing_regular_bls_family_anchor"]))
+            anchors = seated_regular_bls[(offer["date"], instructor_key(offer.get("instructor")))]
+            reason = ("existing_course_day_anchor" if any(
+                exact == str(offer["courseId"]) for exact, _ in anchors)
+                else "existing_regular_bls_family_anchor")
+            rejected.append(dict(offer, reasons=[reason]))
         elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
