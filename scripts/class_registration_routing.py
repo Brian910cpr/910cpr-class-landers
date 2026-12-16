@@ -50,12 +50,26 @@ def owned_registration(value, sid, course=''):
         u=urlsplit(value if value.startswith('https:') else ORIGIN+value if value.startswith('/') and not value.startswith('//') else value)
         q=parse_qs(u.query,keep_blank_values=True)
         if (u.scheme!='https' or u.netloc not in {'www.910cpr.com','910cpr.com'} or u.username or u.password or u.fragment or u.path!='/register/' or q.get('session')!=[sid]): return ''
+        # A second identity spelling must not select a different occurrence.
+        if any(k.lower() in {'session','session_id','sessionid','id','classid','classschedid','class_id'} and k!='session' for k in q): return ''
+        if any(k.lower()=='course' and k!='course' for k in q): return ''
         if 'course' in q and q['course']!=[course]: return ''
         return urlunsplit(('https','www.910cpr.com',u.path,u.query,''))
     except ValueError: return ''
 
 
 def registration_action(session, *, verified_only=False):
+    # Mirror the existing publication exclusion at the action boundary.
+    # A configured capability is identity evidence, not permission to publish
+    # a private appointment. Missing legacy visibility alone is not rejection.
+    visibility = str(session.get('visibility') or '').strip().casefold()
+    direct = session.get('public_direct_booking')
+    demand = str(session.get('demand_status') or '').strip().casefold()
+    if (visibility in {'private','unlisted','internal'}
+            or direct is False or str(direct).strip().casefold() == 'false'
+            or (session.get('canonical_session_id') and demand in
+                {'stale_reconciliation','stale_anchor','ambiguous'})):
+        return dict(mode='unavailable',href='/classes/',label='Browse bookable classes',notice='Online registration is not available for this class.')
     sid=str(session.get('session_id') or session.get('id') or '')
     course=str(session.get('course_number') or session.get('course_id') or '')
     start=session.get('start_at') or session.get('start_sort') or ''

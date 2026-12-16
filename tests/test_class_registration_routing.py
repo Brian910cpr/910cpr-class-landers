@@ -14,6 +14,29 @@ class ClassRoutingTests(unittest.TestCase):
   row=self.records()['15026275']
   for change in ({'start_at':''},{'start_at':'2026-11-20T11:30:00-05:00'},{'course_number':'359474'},{'course_id':'359474'},{'location_display':'Another site'},{'registration_status':'closed'},{'is_full':True}):
    with self.subTest(change=change):self.assertEqual(registration_action(dict(row,**change))['mode'],'unavailable')
+ def test_explicit_publication_rejection_overrides_booking_capability(self):
+  # A synthetic capability avoids using a real student/session as a fixture.
+  from tempfile import TemporaryDirectory
+  from unittest.mock import patch
+  cap=dict(course_id='123',starts_at='2030-01-02T14:00:00-05:00',location='Synthetic public room')
+  row=dict(session_id='987654321',course_id='123',start_at=cap['starts_at'],location_display=cap['location'],session_status='active')
+  standalone=dict(row,session_id='synthetic-native',registration_url='/register/?session=synthetic-native')
+  with TemporaryDirectory() as tmp:
+   p=Path(tmp)/'caps.json'
+   p.write_text(json.dumps({'sessions':{'987654321':cap}}))
+   with patch('scripts.class_registration_routing.CAPABILITIES',p):
+    for base,verified in [(row,True),(standalone,False)]:
+     self.assertEqual(registration_action(base,verified_only=verified)['mode'],'native')
+     self.assertEqual(registration_action(dict(base,visibility='public',public_direct_booking=True),verified_only=verified)['mode'],'native')
+     for changes in ({'visibility':'private'},{'visibility':' Unlisted '},{'visibility':'INTERNAL'},{'public_direct_booking':False},{'public_direct_booking':' FALSE '},{'canonical_session_id':'synthetic-canonical','demand_status':'stale_reconciliation'},{'canonical_session_id':'synthetic-canonical','demand_status':'ambiguous'},{'canonical_session_id':'synthetic-canonical','demand_status':'stale_anchor'}):
+      with self.subTest(verified=verified,changes=changes):
+       self.assertEqual(registration_action(dict(base,**changes),verified_only=verified)['href'],'/classes/')
+ def test_owned_registration_rejects_conflicting_identity_aliases(self):
+  valid='/register/?session=synthetic&course=123&utm_source=calendar'
+  self.assertEqual(owned_registration(valid,'synthetic','123'),'https://www.910cpr.com'+valid)
+  for extra in ('&id=other','&session_id=other','&SESSION=other','&classid=other','&classschedid=other','&course=123','&COURSE=other','&id=synthetic'):
+   with self.subTest(extra=extra):
+    self.assertEqual(owned_registration(valid+extra,'synthetic','123'),'')
  def test_unknown_slot_does_not_generate_an_email(self):
   row=dict(session_id='999',course_id='359474',course_name='BLS Renewal',start_at='2026-12-01T10:00:00-05:00',location_display='Shipyard')
   action=registration_action(row)
