@@ -7,7 +7,7 @@ from datetime import datetime
 from functools import lru_cache
 from html import escape, unescape
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 from zipfile import ZipFile
 
@@ -217,7 +217,7 @@ def normalize_session_record(session: dict) -> dict:
     return normalized
 
 
-def load_sessions_from_file(path: Path) -> list[dict]:
+def load_sessions_from_file(path: Path, *, include_non_candidates=False) -> list[dict]:
     if not path.exists():
         return []
     try:
@@ -232,10 +232,12 @@ def load_sessions_from_file(path: Path) -> list[dict]:
         raw_sessions = []
     sessions = []
     for item in raw_sessions:
-        if not isinstance(item, dict) or not session_has_public_class_location(item):
+        if not isinstance(item, dict):
             continue
         normalized = normalize_session_record(item)
-        if not is_session_lander_candidate(normalized):
+        if not include_non_candidates and (
+            not session_has_public_class_location(item) or not is_session_lander_candidate(normalized)
+        ):
             continue
         sessions.append(normalized)
     return sessions
@@ -464,6 +466,62 @@ def public_registration_url(session: dict) -> str:
 
 def verified_enrollware_url(url: str) -> bool:
     return bool(re.match(r"^https://coastalcprtraining\.enrollware\.com/enroll\?(?:.*&)?id=\d+(?:&.*)?$", str(url or "").strip()))
+
+
+def explicit_detail_identity(session: dict) -> tuple[str, str] | None:
+    """Do not infer a booking namespace or identity from a bare page filename."""
+    sid = str(session.get("session_id") or "").strip()
+    raw = str(session.get("registration_url") or "").strip()
+    try:
+        url = urlsplit(raw)
+        query = parse_qs(url.query, keep_blank_values=True)
+    except ValueError:
+        return None
+    if url.scheme != "https" or url.fragment or url.username or url.password:
+        return None
+    if session.get("source") == "landerware_event":
+        if (session.get("registration_backend") == "landerware"
+                and re.fullmatch(r"lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", sid)
+                and raw == f"https://www.910cpr.com/register/?session={sid}"):
+            return ("native", sid)
+        return None
+    if (sid.isdigit() and url.netloc == "coastalcprtraining.enrollware.com"
+            and url.path == "/enroll" and query.get("id") == [sid]
+            and not any(k.lower() in {"classid", "classschedid", "class_id", "session", "sessionid", "session_id"}
+                        or (k.lower() == "id" and k != "id") for k in query)):
+        return ("legacy", sid)
+    return None
+
+
+def current_detail_routes(rows: list[dict], now_dt: datetime) -> dict[str, dict]:
+    """Admit related booking actions only from an unambiguous current occurrence.
+
+    Include rejected rows in the collision check. This is an action-only
+    boundary, not an instruction to remove seats, occupancy, or archived pages.
+    """
+    by_id: dict[str, list[dict]] = {}
+    for row in rows:
+        sid = str(row.get("session_id") or "").strip()
+        if sid:
+            by_id.setdefault(sid, []).append(row)
+    admitted = {}
+    for sid, candidates in by_id.items():
+        if len(candidates) != 1:
+            continue
+        row = candidates[0]
+        start = parse_dt(row.get("start_at"))
+        end = parse_dt(row.get("end_at"))
+        direct = row.get("public_direct_booking")
+        if (not explicit_detail_identity(row) or not start or not end or end <= start
+                or start <= now_dt or not str(row.get("course_id") or row.get("course_number") or "").strip()
+                or not session_has_public_class_location(row)
+                or not is_session_lander_candidate(row)
+                or direct is False or str(direct).strip().lower() == "false"
+                or is_cancelled_or_full(row)
+                or session_lander_status(row, str(row.get("registration_url") or ""), start, now_dt) != "scheduled"):
+            continue
+        admitted[sid] = row
+    return admitted
 
 
 def public_indexable_session(session: dict, register_url: str) -> bool:
@@ -735,6 +793,32 @@ def replacement_session_url(session: dict) -> str:
     if value.startswith("/classes/") or verified_enrollware_url(value):
         return value
     return ""
+
+
+def admitted_successor_url(session: dict, routes: dict[str, dict]) -> str:
+    """Historical replacement metadata cannot itself authorize a booking link."""
+    raw = replacement_session_url(session)
+    match = re.fullmatch(r"/classes/([0-9]+)\.html", raw)
+    if match:
+        sid = match.group(1)
+    elif verified_enrollware_url(raw):
+        try:
+            values = parse_qs(urlsplit(raw).query, keep_blank_values=True).get("id", [])
+        except ValueError:
+            return ""
+        if len(values) != 1:
+            return ""
+        sid = values[0]
+        if explicit_detail_identity({"session_id": sid, "registration_url": raw}) != ("legacy", sid):
+            return ""
+    else:
+        return ""
+    target = routes.get(sid)
+    if (target is None or sid == str(session.get("session_id") or "").strip()
+            or explicit_detail_identity(target) != ("legacy", sid)
+            or not same_course(session, target)):
+        return ""
+    return session_lander_url(sid)
 
 
 def time_of_day_label(dt: datetime | None) -> str:
@@ -1071,7 +1155,7 @@ def make_schema(
             },
         },
         "organizer": performer,
-        "offers": offer if lifecycle_status in {"scheduled", "sold_out"} else None,
+        "offers": offer if register_url and lifecycle_status in {"scheduled", "sold_out"} else None,
         "previousStartDate": start_iso if lifecycle_status == "rescheduled" else None,
     }
     if lifecycle_status == "rescheduled" and successor_url:
@@ -1599,7 +1683,8 @@ def render_modern_day_groups(sessions: list[dict]) -> str:
             row_dt = session.get("_parsed_dt") or parse_dt(session.get("start_at"))
             location = clean_location_display(session.get("location_display", "")) or "Location TBD"
             title = display_course_name(session.get("course_name", "")) or "910CPR Class"
-            register_url = session.get("registration_url") or "#"
+            action = registration_action(session)
+            register_url = action["href"]
             session_id = str(session.get("session_id") or "")
             body_key = certifying_body_key(session)
             logo = certifying_logo_src(session)
@@ -1616,7 +1701,7 @@ def render_modern_day_groups(sessions: list[dict]) -> str:
               <div class="slug-time-subtitle">{escape(title)}</div>
             </div>
             <div class="slug-time-actions">
-              <a class="button small primary" href="{escape(register_url, quote=True)}" data-original-href="{escape(register_url, quote=True)}" data-session-id="{escape(session_id, quote=True)}">Book This Class</a>
+              <a class="button small primary" href="{escape(register_url, quote=True)}" data-original-href="{escape(register_url, quote=True)}" data-session-id="{escape(session_id, quote=True)}">{escape(action["label"])}</a>
             </div>
           </div>
 """
@@ -2728,7 +2813,9 @@ def main() -> None:
 
     data_file = resolve_data_file(args.dataset, args.data_file.strip() or None)
 
-    canonical_sessions = load_sessions_from_file(data_file)
+    raw_current_sessions = load_sessions_from_file(data_file, include_non_candidates=True)
+    canonical_sessions = [row for row in raw_current_sessions
+        if session_has_public_class_location(row) and is_session_lander_candidate(row)]
     if args.anchors_only:
         # Kept for workflow compatibility: public Enrollware sessions are real
         # lander anchors even before their first student registers.
@@ -2776,7 +2863,9 @@ def main() -> None:
     build_meta = current_build_metadata("scripts/build_landers.py", str(data_file))
     build_stamp = build_meta.visible
     now_dt = datetime.now(TZ)
-    future_replacement_index = build_future_replacement_index(canonical_sessions, now_dt)
+    route_sessions = current_detail_routes(raw_current_sessions, now_dt)
+    current_route_rows = list(route_sessions.values())
+    future_replacement_index = build_future_replacement_index(current_route_rows, now_dt)
 
     count = 0
 
@@ -2857,8 +2946,16 @@ def main() -> None:
         if retained_course_lander:
             lander_status = "unavailable"
 
-        successor_url = replacement_session_url(session)
-        student_register_url = public_registration_url(session)
+        successor_url = admitted_successor_url(session, route_sessions)
+        # A retained/archive row is not authority for its own registration.
+        # Do not expose a native capability, legacy URL, or JS forwarding target
+        # merely because a historic row still has matching identifiers.
+        admitted_self = (lander_status == "scheduled"
+                         and not session.get("_retained_session")
+                         and route_sessions.get(session_id) == session)
+        student_register_url = public_registration_url(session) if admitted_self else "/classes/"
+        schema_registration_url = (student_register_url
+            if admitted_self and student_register_url.startswith("https://www.910cpr.com/register/") else "")
         presentation = lifecycle_presentation(
             lander_status, course_label, city, type_page_url, student_register_url, successor_url, dt
         )
@@ -2870,7 +2967,7 @@ def main() -> None:
         if retained_course_lander:
             upcoming_sessions = get_upcoming_sessions(
                 session,
-                canonical_sessions,
+                current_route_rows,
                 now_dt,
                 limit=8,
                 future_index=future_replacement_index,
@@ -2955,7 +3052,7 @@ def main() -> None:
 
         upcoming_sessions = get_upcoming_sessions(
             session,
-            sessions,
+            current_route_rows,
             now_dt,
             limit=UPCOMING_LIMIT,
             future_index=future_replacement_index,
@@ -2963,7 +3060,7 @@ def main() -> None:
         top_inventory_html = ""
         upcoming_sessions_html = render_upcoming_sessions_html(upcoming_sessions, type_page_url, course_label)
         current_courses_sidebar_html = render_current_courses_sidebar_html(
-            get_other_current_courses(session, canonical_sessions, now_dt)
+            get_other_current_courses(session, current_route_rows, now_dt)
         )
 
         selected_reviews = pick_reviews_for_session(
@@ -3001,7 +3098,7 @@ def main() -> None:
                 location,
                 city,
                 state,
-                register,
+                schema_registration_url,
                 self_url=canonical_url,
                 end_dt=parse_dt(session.get("end_at")),
                 image_url=schema_image_url,
@@ -3053,15 +3150,16 @@ def main() -> None:
             course_slug=short_slug(course_display),
             location_js=js_escape(location),
             is_past_js="true" if is_past else "false",
-            register_js=js_escape(student_register_url if not retained_course_lander else ""),
+            register_js=js_escape(schema_registration_url),
             schedule_url=escape(schedule_url),
             course_page_url=escape(course_page_url),
             public_status_js=js_escape(lander_status),
         )
         if lander_status == "scheduled":
-            route_sessions = {str(row.get("session_id")): row for row in canonical_sessions
-                if public_indexable_session(row, enrollware_url_for_session(row)) and session_has_public_class_location(row)}
-            html_doc = rewrite_detail_routes(html_doc, session, route_sessions)
+            # Routing rewrite must not reintroduce a capability for a rejected
+            # action. A copy changes presentation only, never source state.
+            action_session = session if admitted_self else dict(session, registration_status="closed")
+            html_doc = rewrite_detail_routes(html_doc, action_session, route_sessions)
         html_doc = apply_build_metadata(html_doc, build_meta)
         html_doc = "\n".join(line.rstrip() for line in html_doc.splitlines()) + "\n"
 

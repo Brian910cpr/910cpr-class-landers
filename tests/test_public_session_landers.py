@@ -57,6 +57,49 @@ class PublicSessionLanderTests(unittest.TestCase):
             path.write_text('<meta name="robots" content="noindex,follow"><h1>Current course options</h1>', encoding="utf-8")
             self.assertTrue(build_landers.historical_lander_may_render(path))
 
+    def route_row(self, sid=101, **changes):
+        row = self.session(sid, 1, "AHA BLS Provider", enrolled=1)
+        row.update(location_display="::Synthetic public room",
+                   end_at=(self.now + timedelta(days=1, hours=2)).isoformat(),
+                   visibility="public", public_direct_booking=True)
+        row.update(changes)
+        return row
+
+    def test_current_route_admission_preserves_public_and_rejects_ambiguous_or_unknown(self):
+        good = self.route_row()
+        self.assertEqual({"101": good}, build_landers.current_detail_routes([good], self.now))
+        for rejected in (
+            self.route_row(102, visibility="private"),
+            self.route_row(103, registration_url=""),
+            self.route_row(104, registration_url="https://coastalcprtraining.enrollware.com/enroll?id=105"),
+            self.route_row(106, registration_url="https://coastalcprtraining.enrollware.com/enroll?id=106&id=107"),
+            self.route_row(108, end_at=""),
+            self.route_row(109, public_direct_booking=False),
+            self.route_row(110, registration_status="closed"),
+        ):
+            with self.subTest(rejected=rejected["session_id"]):
+                self.assertEqual({"101": good}, build_landers.current_detail_routes([good, rejected], self.now))
+        conflicting = dict(good, visibility="unlisted")
+        other = self.route_row(201)
+        self.assertEqual({"201": other}, build_landers.current_detail_routes([good, conflicting, other], self.now))
+
+    def test_successor_requires_current_matching_course_and_exact_legacy_identity(self):
+        historical = self.route_row(101, replacement_session_id="102")
+        target = self.route_row(102)
+        routes = build_landers.current_detail_routes([target], self.now)
+        self.assertEqual("/classes/102.html", build_landers.admitted_successor_url(historical, routes))
+        self.assertEqual("", build_landers.admitted_successor_url(historical, {}))
+        self.assertEqual("", build_landers.admitted_successor_url(historical, {"102": dict(target, course_id="9")}))
+        self.assertEqual("", build_landers.admitted_successor_url(historical, {"102": dict(target, source="landerware_event")}))
+        self.assertEqual("", build_landers.admitted_successor_url(dict(historical, replacement_session_id="101"), {"101": historical}))
+
+    def test_no_schema_offer_when_registration_action_is_unavailable(self):
+        schema = build_landers.make_schema("AHA BLS Provider", self.now, "Synthetic room",
+            "Wilmington", "NC", "", self_url="https://www.910cpr.com/classes/101.html")
+        self.assertNotIn('"offers"', schema)
+        self.assertNotIn('"sameAs"', schema)
+        self.assertIn('"Event"', schema)
+
     def test_past_real_session_is_noindex_follow(self):
         session = self.session(101, 1, "AHA BLS Provider", days=-1)
         register_url = session["registration_url"]
