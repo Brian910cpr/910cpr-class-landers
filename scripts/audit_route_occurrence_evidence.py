@@ -831,6 +831,69 @@ def route_stage_self_test():
         assert all("case" not in key for key in counts)
 
 
+def finder_membership(root):
+    # Match the exact finder identity selector used by lifecycle reconciliation.
+    import re
+    raw = (root / "docs/classes/index.html").read_text(encoding="utf-8")
+    return sorted(set(re.findall(
+        r'class="class-finder-secondary" href="/classes/(\d+)\.html"', raw)))
+
+
+def lifecycle_coverage(documents, prior_ids, current_ids, source_states, index):
+    """Compare inherited detail hits with the lifecycle rewriter's ID scope.
+
+    Identity membership is not occurrence equivalence or authorization.
+    Retain only fixed categorical counts in stdout; identities stay private.
+    """
+    counts = Counter()
+    receipt = []
+    for document, entry in documents.items():
+        if not any(k[0] == "direct_document" for k in entry["keys"]):
+            continue
+        identity = Path(document).stem
+        states = source_states.get(identity, set())
+        if identity in current_ids:
+            scope = "current_finder"
+        elif identity in prior_ids:
+            scope = "previous_finder_only"
+        elif states == {"rejected"}:
+            scope = "source_rejected"
+        elif states == {"accepted"}:
+            scope = "source_accepted_not_listed"
+        elif states:
+            scope = "source_conflicting"
+        else:
+            scope = "outside_lifecycle_identity_scope"
+        namespaces = {}
+        for ns in ("native", "legacy", "source_event"):
+            rows = index.get((ns, identity), set())
+            if rows:
+                namespaces[ns] = sorted({row[1] for row in rows})
+        counts["lifecycle_scope_" + scope] += 1
+        counts["lifecycle_namespace_" + (
+            "_".join(sorted(namespaces)) if namespaces else "none")] += 1
+        receipt.append(dict(document=document, scope=scope,
+                            source_states=sorted(states), namespaces=namespaces))
+    return receipt, dict(sorted(counts.items()))
+
+
+def lifecycle_coverage_self_test():
+    docs = {f"classes/{i}.html": {"keys": [("direct_document", "")]}
+            for i in ("1", "2", "3", "4", "5", "6")}
+    index = {("legacy", "6"): {("synthetic", "restricted", ("", "", "", ""))},
+             ("native", "6"): {("synthetic", "explicit_public", ("", "", "", ""))}}
+    receipt, counts = lifecycle_coverage(
+        docs, {"2"}, {"1"}, {"3": {"rejected"}, "4": {"accepted"},
+                             "5": {"accepted", "rejected"}}, index)
+    assert len(receipt) == 6
+    for scope in ("current_finder", "previous_finder_only", "source_rejected",
+                  "source_accepted_not_listed", "source_conflicting",
+                  "outside_lifecycle_identity_scope"):
+        assert counts["lifecycle_scope_" + scope] == 1
+    assert counts["lifecycle_namespace_legacy_native"] == 1
+    assert counts["lifecycle_namespace_none"] == 5
+
+
 def stage_snapshot(root, directory, stage):
     old_ids = json.loads((directory.parent / "restricted-route-inventory.json").read_text())
     if not isinstance(old_ids, list) or not all(isinstance(v, str) and v for v in old_ids):
@@ -846,7 +909,7 @@ def stage_snapshot(root, directory, stage):
                  for p in (root / "docs/data/block-selector-availability").glob("*.json")}
     if len(selectors) != 8:
         raise ValueError("incomplete selector inventory")
-    packet = dict(inputs=current, selectors=selectors)
+    packet = dict(inputs=current, selectors=selectors, finder_ids=finder_membership(root))
     if pos:
         previous = STAGES[pos - 1]
         prior = json.loads((directory / (previous + ".json")).read_bytes())
@@ -897,6 +960,7 @@ def main():
     detail_resolution_self_test()
     exact_action_self_test()
     route_stage_self_test()
+    lifecycle_coverage_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
@@ -933,6 +997,22 @@ def main():
     receipt, attribution_counts = stage_attribution(snapshots, index)
     private_write(stage_dir / "private-stage-attribution.json",
                   json.dumps(receipt, sort_keys=True).encode())
+    from scripts import build_index_and_sitemap as class_index
+    source_states = defaultdict(set)
+    with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+        for row in class_index.load_schedule_future_sessions(include_nonpublic_locations=True):
+            identity = str(row.get("session_id") or row.get("id") or "").strip()
+            if identity:
+                source_states[identity].add(
+                    "rejected" if class_index.schedule_future_to_public_session(row) is None
+                    else "accepted")
+    prior_ids = set(json.loads((stage_dir / "before_refresh.json").read_bytes())["finder_ids"])
+    current_ids = set(finder_membership(root))
+    lifecycle_receipt, lifecycle_counts = lifecycle_coverage(
+        current_routes, prior_ids, current_ids, source_states, index)
+    private_write(stage_dir / "private-lifecycle-scope.json",
+                  json.dumps(lifecycle_receipt, sort_keys=True).encode())
+    print(json.dumps(lifecycle_counts, sort_keys=True))
     counts = classify(root, old_ids, index, stage_dir / "private-route-trace-receipt.json")
     print(json.dumps(attribution_counts, sort_keys=True))
     changed = sum(pre.get(k) != v for k, v in before.items())
