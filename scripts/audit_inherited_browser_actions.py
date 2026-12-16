@@ -1,0 +1,227 @@
+"""Protected offline browser evidence for inherited action surfaces.
+
+All browser requests are intercepted; never contact a booking endpoint.
+Counts are diagnostic, not authorization or a replacement for the static gate.
+"""
+from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit, unquote, urljoin
+import json
+import sys
+
+from scripts.audit_generated_public_routes import LOCAL, LEGACY, route_ids, references
+from scripts.audit_route_occurrence_evidence import Context, typed_target, private_write
+
+ORIGIN = "https://www.910cpr.com"
+EXCLUDED = {"admin", "internal", "drafts", "control-center", "register", "api"}
+MAX_PAGES = 12
+MAX_CLICKS = 24
+
+
+def candidates(docs, old_ids):
+    result = []
+    for path in sorted(docs.rglob("*.html")):
+        rel = path.relative_to(docs)
+        if rel.parts[0] in EXCLUDED or path.is_symlink():
+            continue
+        raw = path.read_text(encoding="utf-8")
+        if not references(raw) & old_ids:
+            continue
+        parser = Context()
+        parser.feed(raw)
+        if any(kind == "action_attribute" and references(value) & old_ids
+               for kind, value in parser.refs):
+            result.append("/" + rel.as_posix())
+    return result
+
+
+def is_booking(raw):
+    u = urlsplit(raw)
+    p = unquote(u.path).rstrip("/")
+    return (u.hostname == LEGACY or
+            (u.hostname in LOCAL and (p == "/register" or p.startswith("/register/"))))
+
+
+def local_file(docs, raw):
+    u = urlsplit(raw)
+    if u.scheme != "https" or u.netloc != "www.910cpr.com":
+        return None
+    path = unquote(u.path)
+    if path.endswith("/"):
+        path += "index.html"
+    parts = path.lstrip("/").split("/")
+    if not parts or parts[0] in EXCLUDED or any(x in {"", ".", ".."} for x in parts):
+        return None
+    file = docs.joinpath(*parts)
+    # No arbitrary data reads or internal paths, including symlink targets.
+    if file.suffix.lower() not in {".html", ".js", ".css", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico", ".woff", ".woff2"}:
+        return None
+    if not file.is_file() or any(p.is_symlink() for p in [file, *file.parents] if p != docs.parent):
+        return None
+    if not file.resolve().is_relative_to(docs.resolve()):
+        return None
+    return file
+
+
+def probe(browser, docs, source, old_ids, click_budget, counts):
+    from playwright.sync_api import Error
+    evidence = {"source": source, "attempts": [], "controls": []}
+    context = browser.new_context(service_workers="block", accept_downloads=False)
+    phase = "load"
+    def serve(route):
+        req = route.request
+        raw = req.url
+        try:
+            if is_booking(raw):
+                targets = typed_target(raw)
+                counts["booking_attempt_raw_alias_match" if route_ids(raw) & old_ids
+                       else "booking_attempt_other_or_untyped"] += 1
+                evidence["attempts"].append({"phase": phase, "url": raw,
+                                              "typed": targets, "navigation": req.is_navigation_request()})
+                route.fulfill(status=403, body="Offline probe: booking blocked")
+                return
+            if req.method != "GET":
+                counts["non_get_blocked"] += 1
+                route.abort()
+                return
+            file = local_file(docs, raw)
+            if file is None:
+                counts["unserved_request_blocked"] += 1
+                route.abort()
+                return
+            route.fulfill(path=str(file))
+        except Exception:
+            counts["route_handler_error"] += 1
+            try:
+                route.abort()
+            except Exception:
+                pass
+    context.route("**/*", serve)
+    context.route_web_socket("**/*", lambda ws: ws.close())
+    page = context.new_page()
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    page.set_default_timeout(2000)
+    try:
+        def load():
+            page.goto(ORIGIN + source, wait_until="domcontentloaded", timeout=5000)
+            page.wait_for_timeout(300)
+        try:
+            load()
+        except Error:
+            counts["page_load_unresolved"] += 1
+            return evidence, 0
+        controls = page.locator("a[href],area[href],form[action],button[formaction],input[formaction],[data-original-href],[onclick]")
+        # Snapshot attributes, not the visible/private text.
+        entries = controls.evaluate_all("""nodes => nodes.map((el,i) => ({
+          i, tag:el.tagName, href:el.getAttribute('href'), action:el.getAttribute('action'),
+          formaction:el.getAttribute('formaction'), original:el.getAttribute('data-original-href'),
+          onclick:el.getAttribute('onclick')
+        }))""")
+        flagged = [e for e in entries if any(
+            references(v) & old_ids or route_ids(urljoin(ORIGIN+source, v)) & old_ids
+            for k,v in e.items() if k not in {"i","tag"} and isinstance(v,str))]
+        counts["rendered_flagged_controls"] += len(flagged)
+        if not flagged:
+            counts["source_no_rendered_flagged_control"] += 1
+        used = 0
+        for entry in flagged:
+            href = entry["href"]
+            absolute = urljoin(ORIGIN + source, href or "")
+            u = urlsplit(absolute)
+            # Exercise real link clicks only. Forms, non-web handlers and
+            # unsupported controls remain unresolved, never treated as safe.
+            if (entry["tag"] not in {"A", "AREA"} or not href or
+                    u.scheme not in {"http","https"} or u.username or u.password):
+                counts["control_not_exercised"] += 1
+                continue
+            if used >= click_budget:
+                counts["click_budget_unresolved"] += 1
+                continue
+            phase = "reload"
+            try:
+                load()
+                control = controls.nth(entry["i"])
+                if control.get_attribute("href") != href:
+                    counts["control_changed_unresolved"] += 1
+                    continue
+                if not control.is_visible():
+                    counts["hidden_control_unresolved"] += 1
+                    continue
+                phase = "click"
+                used += 1
+                before = len(evidence["attempts"])
+                control.click(timeout=2000, no_wait_after=True)
+                page.wait_for_timeout(500)
+                counts["click_observed"] += 1
+                counts["click_with_booking_attempt" if len(evidence["attempts"]) > before
+                       else "click_no_booking_attempt_observed"] += 1
+                evidence["controls"].append({"href": href, "after": page.url,
+                                              "booking_attempt": len(evidence["attempts"]) > before})
+            except Error:
+                counts["click_unresolved"] += 1
+        return evidence, used
+    finally:
+        context.close()
+
+
+def self_test(browser):
+    # An actual click into a historical forwarding fragment must be observed
+    # at the blocked registration boundary. Ordinary navigation is a control.
+    with TemporaryDirectory() as tmp:
+        docs = Path(tmp)
+        (docs/"classes").mkdir()
+        (docs/"classes"/"case.html").write_text(
+            '<a href="/classes/forward.html#ForwardToEnrollware" data-original-href="/register/?session=synthetic">Go</a>'
+            '<a href="/classes/ordinary.html" data-original-href="/register/?session=synthetic">Read</a>')
+        (docs/"classes"/"forward.html").write_text(
+            '<script>if(location.hash==="#ForwardToEnrollware")location.href="/register/?session=synthetic";</script>')
+        (docs/"classes"/"ordinary.html").write_text("<p>Ordinary navigation</p>")
+        counts = Counter()
+        receipt, used = probe(browser, docs, "/classes/case.html", {"synthetic"}, 2, counts)
+        assert used == 2 and counts["click_observed"] == 2
+        assert counts["click_with_booking_attempt"] == 1
+        assert counts["click_no_booking_attempt_observed"] == 1
+        assert counts["booking_attempt_raw_alias_match"] == 1
+        assert candidates(docs, {"synthetic"}) == ["/classes/case.html"]
+        assert local_file(docs, ORIGIN + "/classes/../register/index.html") is None
+        assert local_file(docs, "https://example.invalid/classes/case.html") is None
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+    docs = Path.cwd() / "docs"
+    old_ids = set(json.loads(Path(sys.argv[1]).read_text()))
+    output = Path(sys.argv[2])
+    sources = candidates(docs, old_ids)
+    counts = Counter(action_source_pages=len(sources))
+    receipts = []
+    with sync_playwright() as p:
+        # Interception is the primary control; a nonfunctional proxy is an
+        # additional network backstop. Never use an authenticated browser.
+        browser = p.chromium.launch(channel="chrome", headless=True,
+            proxy={"server":"http://127.0.0.1:1"},
+            args=["--disable-background-networking","--disable-quic",
+                  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
+        try:
+            self_test(browser)
+            counts["synthetic_browser_control_passed"] = 1
+            budget = MAX_CLICKS
+            for source in sources[:MAX_PAGES]:
+                evidence, used = probe(browser, docs, source, old_ids, budget, counts)
+                budget -= used
+                receipts.append(evidence)
+            counts["source_budget_unresolved"] = max(0, len(sources)-MAX_PAGES)
+        finally:
+            browser.close()
+    private_write(output, json.dumps(receipts, sort_keys=True).encode())
+    print(json.dumps(dict(sorted(counts.items())), sort_keys=True))
+    if counts["route_handler_error"]:
+        raise ValueError("interception error")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        raise SystemExit("Offline browser route evidence incomplete; private details withheld") from None
