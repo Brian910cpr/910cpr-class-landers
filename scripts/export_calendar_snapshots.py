@@ -313,19 +313,33 @@ def expand_recurring_event(
     exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE")}
     rdates = parse_recurrence_values(event, "RDATE")
     occurrence_starts: list[datetime] = []
-    bounded_start, bounded_end = rrule_window_bounds(start_dt, window_start, window_end)
+    # A recurring inverse block may begin before the poll instant and still
+    # occupy instructor time. Search back one occurrence duration, then retain
+    # only intervals that actually overlap the export window.
+    inverse = event.get("source_type") == "inverse_google_calendar"
+    search_start = window_start - duration if inverse else window_start
+    bounded_start, bounded_end = rrule_window_bounds(start_dt, search_start, window_end)
+
+    def overlaps_window(value: datetime) -> bool:
+        return in_export_window(value, window_start, window_end) or (
+            inverse and comparable_dt(value) < comparable_dt(window_start)
+            and comparable_dt(value + duration) > comparable_dt(window_start)
+        )
+
     for rule in recurrence_rules(event):
         try:
             rule_set = rrulestr(normalize_rrule_for_dtstart(rule, start_dt), dtstart=start_dt)
             occurrence_starts.extend(rule_set.between(bounded_start, bounded_end, inc=True))
         except (ValueError, TypeError) as exc:
             skipped[f"rrule_parse_error:{type(exc).__name__}"] += 1
-    occurrence_starts.extend(value for value in rdates if in_export_window(value, window_start, window_end))
+    occurrence_starts.extend(value for value in rdates if overlaps_window(value))
 
     expanded: list[dict[str, Any]] = []
     seen_occurrences: set[str] = set()
     uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
     for occurrence_start in sorted(occurrence_starts, key=comparable_dt):
+        if not overlaps_window(occurrence_start):
+            continue
         comparable_start = comparable_dt(occurrence_start)
         occurrence_key = comparable_start.isoformat()
         if occurrence_key in seen_occurrences:

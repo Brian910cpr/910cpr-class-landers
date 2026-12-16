@@ -166,6 +166,32 @@ END:VCALENDAR
         rows, _ = exporter.parse_ics_events(ics, {**source, "mode":"explicit_availability"}, window_start, window_end)
         self.assertEqual([r["event_id"] for r in rows], ["future"])
 
+    def test_recurring_inverse_block_preserves_interval_across_poll_start(self):
+        start = datetime.fromisoformat("2026-11-26T10:00:00+00:00")
+        end = start + timedelta(days=1)
+        source = {"calendar_source_key": "fixture", "mode": "inverse_blocking"}
+        ics = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:ongoing-repeat
+DTSTART:20261125T090000Z
+DTEND:20261125T120000Z
+RRULE:FREQ=DAILY;COUNT=3
+END:VEVENT
+BEGIN:VEVENT
+UID:ended-repeat
+DTSTART:20261125T080000Z
+DTEND:20261125T100000Z
+RRULE:FREQ=DAILY;COUNT=3
+END:VEVENT
+END:VCALENDAR
+"""
+        rows, skipped = exporter.parse_ics_events(ics, source, start, end)
+        self.assertIn("2026-11-26T09:00:00+00:00", [r["start"] for r in rows])
+        self.assertNotIn("2026-11-26T08:00:00+00:00", [r["start"] for r in rows])
+        self.assertFalse(exporter.incomplete_event_coverage(skipped))
+        explicit, _ = exporter.parse_ics_events(ics, {**source, "mode": "explicit_availability"}, start, end)
+        self.assertTrue(all(exporter.comparable_dt(exporter.parse_ics_datetime(r["start"])) >= exporter.comparable_dt(start) for r in explicit))
+
     def test_derives_public_ics_url_from_google_calendar_cid(self) -> None:
         source = {
             "calendar_source_key": "amy_availability",
