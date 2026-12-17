@@ -113,6 +113,28 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(any(o['offerType']=='seated_class'
                              for o in self.payload([mismatched])['offers']))
 
+    def test_narrow_route_hold_does_not_release_consolidated_offers(self):
+        # An otherwise legacy-admitted seat can have a bad route. The privacy
+        # correction must not turn its formerly held day into new availability.
+        row = self.add(12, '14:00', '16:30', '209809', count=1,
+                       visibility='public', external_class_id='fixture-route')
+        url = 'https://coastalcprtraining.enrollware.com/enroll?classid=fixture-route'
+        seat = dict(session_id=row['source_event_id'], date='2026-10-11',
+                    startTime='14:00', courseId='209809', courseFamily='Heartsaver',
+                    offerType='seated_class', instructor='Brian Ennis',
+                    registrationUrl=url, appointmentUrl=url)
+        def dynamic(payload):
+            return {(o['date'], o['startTime'], o['courseId'], o['registrationUrl'])
+                    for o in payload['offers'] if o['offerType'] == 'dynamic_appointment'}
+        baseline = self.payload([seat])
+        self.assertTrue(any(o['offerType']=='seated_class' for o in baseline['offers']))
+        self.assertGreater(len(dynamic(self.payload()) - dynamic(baseline)), 0)
+        withheld = self.payload([dict(seat, registrationUrl=url+'-bad',
+                                      appointmentUrl=url+'-bad')])
+        self.assertFalse(any(o['offerType']=='seated_class' for o in withheld['offers']))
+        self.assertEqual(dynamic(withheld), dynamic(baseline))
+        self.assertNotIn(url+'-bad', json.dumps(public_selector_availability_payload(withheld)))
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public

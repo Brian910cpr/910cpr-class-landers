@@ -343,8 +343,10 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     # Never retire a source record. Confirmed-zero booking choices are retired
     # only from this projection; their occupied interval remains in calculation.
     counts = {}
-    private_ids = {identity for source in calculation["projected_sources"] if _route_restricted(source)
+    private_ids = {identity for source in calculation["projected_sources"] if _private(source)
                    for identity in _identities(source)}
+    restricted_route_ids = {identity for source in calculation["projected_sources"]
+                            if _route_restricted(source) for identity in _identities(source)}
     for source in calculation["projected_sources"]:
         for identity in [source.get("source_event_id"), source.get("external_class_id")]:
             if identity is not None and str(identity) not in counts:
@@ -353,7 +355,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for original in seated_offers:
         identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
         source = counts.get(identity)
-        if _restricted_seated_route(original, calculation["projected_sources"], private_ids):
+        if _private(original) or identity in private_ids:
             rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
@@ -431,7 +433,16 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             rejected.append(dict(offer, reasons=['anchored_day_requires_attached_offer']))
         else:
             retained.append(offer)
-    accepted = retained
+    # Withholding an existing registration route is not permission to release
+    # its prior consolidation hold. Apply the additional containment at the
+    # publication boundary, after the incumbent day-anchor rules have run.
+    accepted = []
+    for offer in retained:
+        if (offer.get("offerType") == "seated_class"
+                and _restricted_seated_route(offer, calculation["projected_sources"], restricted_route_ids)):
+            rejected.append(dict(offer, reasons=["private_occupancy_not_public_anchor"]))
+        else:
+            accepted.append(offer)
     seen = set(); unique=[]
     for offer in accepted:
         key = (offer["date"],offer["startTime"],offer["courseId"],offer.get("instructor"),offer.get("offerType"))
