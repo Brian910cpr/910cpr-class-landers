@@ -330,6 +330,23 @@ jobs:
                       return False
               return not any(hit[-1] == identity for hit in after_routes)
 
+          def proven_wire_holds(wire_old, wire_new, proven_page_holds):
+              # Carry the independently proven privacy disposition through the
+              # final wire gate only for a one-to-one, exact baseline row.
+              # No family-wide count subtraction or dynamic-offer exception.
+              held = set()
+              for key, count in (wire_old-wire_new).items():
+                  page_key = key[:8]
+                  if (count != 1 or wire_old[key] != 1 or page_key not in proven_page_holds
+                          or key[4] != 'seated_class'):
+                      continue
+                  if sum(v for k,v in wire_old.items() if k[:8] == page_key) != 1:
+                      continue
+                  if any(k[:5] == key[:5] for k in wire_new):
+                      continue
+                  held.add(key)
+              return held
+
           # Fixed buckets only: never print dates, instructors, URLs, IDs,
           # raw rejection strings, or exact source geometry.
           REASON_BUCKETS = {
@@ -402,6 +419,16 @@ jobs:
               ambiguous = (*key[:6], key[6]+'&id=other',block)
               assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity},typed)
               wire = key + ('end','resource')
+              assert proven_wire_holds(Counter([wire]), Counter(), {key}) == {wire}
+              assert not proven_wire_holds(Counter([wire]), Counter(), set())
+              assert not proven_wire_holds(Counter({wire:2}), Counter(), {key})
+              variant = (*wire[:8], 'otherEnd', wire[9])
+              assert not proven_wire_holds(Counter([wire,variant]), Counter(), {key})
+              assert not proven_wire_holds(Counter([wire]), Counter([variant]), {key})
+              dynamic = (*wire[:4], 'dynamic_appointment', *wire[5:])
+              assert not proven_wire_holds(Counter([dynamic]), Counter(), {dynamic[:8]})
+              different_route = (*wire[:6], 'https://example.invalid/', *wire[7:])
+              assert not proven_wire_holds(Counter([different_route]), Counter(), {key})
               changed = (*wire[:5], 'barnacle', *wire[6:])
               diag = removed_wire_diagnostics(Counter([wire]), Counter([changed]), [], [
                   dict(match=list(wire[:3]), reasons=['conflict_or_transition:DO_NOT_LOG',
@@ -430,7 +457,6 @@ jobs:
                   added, removed = new-old, old-new
                   wire_old, wire_new = (Counter(map(tuple, row['wireKeys'])) for row in (a,b))
                   wire_removed = sum((wire_old-wire_new).values())
-                  wire_removed_total += wire_removed
                   if wire_removed:
                       print(json.dumps(dict(family=family, removedWireDiagnostics=
                           removed_wire_diagnostics(wire_old, wire_new, new, b['rejected']))))
@@ -458,13 +484,19 @@ jobs:
                       addedRouteIntersections=sum((after_routes - before_routes).values()),
                       removedRouteIntersections=sum((before_routes - after_routes).values()))))
                   seated_removed = {k:v for k,v in removed.items() if k[4]=='seated_class'}
-                  necessary = sum(v for k,v in seated_removed.items()
+                  proven_page_holds = {k for k,v in seated_removed.items()
                                   if necessary_hold(k,v,old,before_routes,after_routes,
-                                      set(b['restrictedRouteIds']),Counter(map(tuple,a['typedDestinations']))))
+                                      set(b['restrictedRouteIds']),Counter(map(tuple,a['typedDestinations'])))}
+                  necessary = len(proven_page_holds)
                   unexplained = sum(seated_removed.values()) - necessary
                   unexplained_total += unexplained
+                  proven_wire = proven_wire_holds(wire_old, wire_new, proven_page_holds)
+                  unexplained_wire = wire_removed - len(proven_wire)
+                  wire_removed_total += unexplained_wire
                   print(json.dumps(dict(family=family, necessaryPrivacyWithheld=necessary,
-                                        unexplainedSeatedRemoved=unexplained)))
+                                        unexplainedSeatedRemoved=unexplained,
+                                        provenPrivacyWireWithheld=len(proven_wire),
+                                        unexplainedWireRemoved=unexplained_wire)))
                   print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
                       added=sum(added.values()), removed=sum(removed.values()),
                       addedSeated=sum(v for k,v in added.items() if k[4]=='seated_class'),
@@ -473,7 +505,7 @@ jobs:
                       beforeHard=a['hard'], afterHard=b['hard'],
                       beforeBlocks=a['blocks'], afterBlocks=b['blocks'])))
               if unexplained_total or wire_removed_total or added_route_total or absolute_route_total:
-                  raise ValueError('Bookend replay has removed wire offers or unresolved restricted route intersections')
+                  raise ValueError('Bookend replay has unexplained removed wire offers or unresolved restricted route intersections')
           except Exception:
               raise SystemExit('Independent comparison failed; source rows withheld') from None
           PY
