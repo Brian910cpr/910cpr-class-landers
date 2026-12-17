@@ -141,6 +141,35 @@ jobs:
                   result.add((a.astimezone(timezone.utc), b.astimezone(timezone.utc)))
               return result
 
+          def raw_event_shape(exporter, raw):
+              # Aggregate format evidence only. Never return identifiers,
+              # titles, recurrence expressions, dates, URLs, or event text.
+              counts = Counter()
+              event = None
+              for line in exporter.unfold_ics_lines(raw):
+                  upper = line.upper()
+                  if upper == "BEGIN:VEVENT":
+                      event = set()
+                  elif upper == "END:VEVENT" and event is not None:
+                      counts["events"] += 1
+                      if "RECURRENCE-ID" in event:
+                          counts["overrides"] += 1
+                      elif "RRULE" in event:
+                          counts["rrule_masters"] += 1
+                      elif "RDATE" in event:
+                          counts["rdate_only_masters"] += 1
+                      else:
+                          counts["standalone"] += 1
+                      if "CLASS:PRIVATE" in event:
+                          counts["private_class"] += 1
+                      event = None
+                  elif event is not None:
+                      name, _, value = exporter.split_ical_property(line)
+                      event.add(name)
+                      if name == "CLASS" and value.upper() == "PRIVATE":
+                          event.add("CLASS:PRIVATE")
+              return dict(sorted(counts.items()))
+
           def snapshot_counts(snapshot, source, rows, skipped, status, now, end, people, courses, containers):
               key = source["calendar_source_key"]
               payload = {"events_by_source": {key: rows}, "source_evidence": {key: {
@@ -187,7 +216,8 @@ jobs:
                   prior_incomplete = getattr(old, "incomplete_event_coverage", lambda s: False)(sa)
                   aa = snapshot_counts(old_snap, source, a, sa, "failed" if prior_incomplete else "ok", now, end, people, courses, containers)
                   bb = snapshot_counts(new_snap, source, b, sb, "failed" if incomplete else "ok", now, end, people, courses, containers)
-                  results.append({"mode": new.source_type(source), "base_intervals": len(ia),
+                  results.append({"mode": new.source_type(source), "raw_event_shape": raw_event_shape(new, raw),
+                      "base_intervals": len(ia),
                       "candidate_intervals": len(ib), "retained_intervals": len(ia & ib),
                       "base_only_intervals": len(ia - ib), "candidate_only_intervals": len(ib - ia),
                       "base_snapshot": aa, "candidate_snapshot": bb,
