@@ -55,6 +55,24 @@ def owned_registration(value, sid, course=''):
     except ValueError: return ''
 
 
+def owned_registration_targets(value):
+    """Recognize owned destinations for denial only; never authorize a URL."""
+    if not isinstance(value, str) or not value:
+        return set()
+    try:
+        u = urlsplit(value)
+        if u.path != '/register/':
+            return set()
+        if u.netloc:
+            if u.scheme not in ('', 'http', 'https') or u.hostname not in {'www.910cpr.com', '910cpr.com'}:
+                return set()
+        elif u.scheme or not value.startswith('/') or value.startswith('//'):
+            return set()
+        return set(parse_qs(u.query, keep_blank_values=True).get('session', []))
+    except ValueError:
+        return set()
+
+
 def _visibility_records(session):
     # A normalized row can still retain an incumbent nested status record.
     # An explicit restriction in either representation wins; absent legacy
@@ -100,7 +118,7 @@ def registration_action(session, *, verified_only=False):
     return dict(mode='unavailable',href='/classes/',label='Browse bookable classes',notice='Online registration is not available for this class.')
 
 
-def rewrite_detail_routes(html, session, sessions=None):
+def rewrite_detail_routes(html, session, sessions=None, *, restricted_ids=()):
     """Regenerate routing only, preserving existing design, content and price bytes."""
     sessions=sessions or {}
     action=registration_action(session)
@@ -120,19 +138,16 @@ def rewrite_detail_routes(html, session, sessions=None):
             else:
                 return re.sub(r'href="[^"]*"', 'href="/classes/"',tag,1).replace(label,'Browse scheduled classes')
         elif u.path == '/register/':
-            # Existing owned links can survive outside the primary CTA. Only
-            # rewrite a uniquely identified, explicitly restricted known row;
-            # never infer an alias or alter an unrelated public destination.
-            target_ids = parse_qs(u.query, keep_blank_values=True).get('session', [])
-            if len(target_ids) == 1:
-                sid = target_ids[0]
-                known = sessions.get(sid)
-                if known is None and sid == str(session.get('session_id') or session.get('id') or ''):
-                    known = session
-                if known is not None and public_registration_restricted(known):
-                    course = str(known.get('course_number') or known.get('course_id') or '')
-                    if owned_registration(href, sid, course):
-                        target = registration_action(known)
+            # Denial is intentionally broader than positive authorization:
+            # a stale course, fragment, or repeated session query must not
+            # retain a link to a known restricted identity.
+            restricted = set(restricted_ids)
+            restricted.update(str(sid) for sid, row in sessions.items()
+                              if public_registration_restricted(row))
+            if public_registration_restricted(session):
+                restricted.add(str(session.get('session_id') or session.get('id') or ''))
+            if restricted.intersection(owned_registration_targets(href)):
+                target = dict(href='/classes/', label='Browse bookable classes')
         elif re.fullmatch(r'/classes/\d+\.html(?:#ForwardToEnrollware)?',href) and label in {'Book This Class','Continue to Registration'}:
             sid=re.search(r'/(\d+)\.html',href)[1]
             if sid in sessions: target=registration_action(sessions[sid])

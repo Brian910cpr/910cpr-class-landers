@@ -152,6 +152,31 @@ class ExplicitVisibilityRoutingTests(unittest.TestCase):
   self.assertIn('href="https://example.invalid/register/?session='+self.cap_id+'"',result)
   self.assertEqual(rewrite_detail_routes(result,public,{self.cap_id:private,self.other_id:public}),result)
 
+ def test_denial_ignores_stale_course_fragment_and_duplicate_sessions(self):
+  private=dict(self.row(self.cap_id),status={'visibility':'private'})
+  public=self.row(self.other_id)
+  links=[
+   '/register/?session='+self.cap_id+'&amp;course=wrong',
+   'https://910cpr.com/register/?session='+self.cap_id+'#stale',
+   '//www.910cpr.com/register/?session='+self.cap_id,
+   '/register/?%73ession='+self.cap_id+'&amp;session='+self.other_id,
+   '/register/?session='+self.other_id+'&amp;session='+self.cap_id,
+   '/register/?session='+self.cap_id+'&amp;course=x&amp;course=y',
+   '/register/?session='+self.cap_id+'&amp;session='+self.cap_id,
+  ]
+  for href in links:
+   with self.subTest(href=href):
+    original='<a href="'+href+'">Old registration</a>'
+    self.assertEqual(rewrite_detail_routes(original,public,{self.cap_id:private}),
+                     '<a href="/classes/">Browse bookable classes</a>')
+    self.assertEqual(rewrite_detail_routes(original,public,restricted_ids={self.cap_id}),
+                     '<a href="/classes/">Browse bookable classes</a>')
+  for href in ('/register/?session='+self.other_id,
+               'https://www.910cpr.com.evil.invalid/register/?session='+self.cap_id,
+               'https://external.invalid/register/?session='+self.cap_id):
+   original='<a href="'+href+'">Control</a>'
+   self.assertEqual(rewrite_detail_routes(original,public,{self.cap_id:private}),original)
+
  def test_seated_legacy_generator_does_not_grant_private_visibility(self):
   from scripts.build_landers import is_session_lander_candidate,public_registration_url
   row=dict(self.row(self.cap_id),registered_count=1,enrolled_count=1,
