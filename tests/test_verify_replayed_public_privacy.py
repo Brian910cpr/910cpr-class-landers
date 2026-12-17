@@ -150,5 +150,38 @@ class PublicReplayPrivacyTests(unittest.TestCase):
         )
         self.assertEqual(self.run_verify()["public_detail_count"], 1)
 
+    def test_actual_registration_destinations_and_typed_aliases(self):
+        self.private["registration_url"] = "https://coastalcprtraining.enrollware.com/enroll?id=222"
+        canonical = "22222222-2222-4222-8222-222222222222"
+        self.private["canonical_session_id"] = canonical
+        (self.details / "index.html").write_text(
+            '<a class="class-finder-secondary" href="/classes/111.html">Details</a>',
+            encoding="utf-8",
+        )
+        detail = self.details / "111.html"
+        control = '<a href="/register/?session=111">Public</a><a href="https://external.invalid/register/?session=222">Other site</a>'
+        for markup in (
+            '<a href="/register/?%73ession=222&amp;session=111#stale">Old</a>',
+            "<a href='https://910cpr.com/register/?session=222&amp;course=wrong'>Old</a>",
+            '<a href="//www.910cpr.com/register/?session=' + canonical + '">Alias</a>',
+            '<a href="https://coastalcprtraining.enrollware.com/enroll?id=222">Legacy</a>',
+            '<script>const pageContext={register_url: "/register/?session=222"};</script>',
+        ):
+            with self.subTest(markup=markup):
+                detail.write_text(control + markup, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "restricted registration destination"):
+                    self.run_verify()
+        detail.write_text(control, encoding="utf-8")
+        archive = self.root / "docs/topics/bls.html"
+        archive.parent.mkdir(parents=True)
+        archive.write_text('<a href="/register/?session=222">Old</a>', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "restricted registration destination"):
+            self.run_verify()
+        archive.write_text(control, encoding="utf-8")
+        self.assertEqual(self.run_verify()["public_detail_count"], 1)
+        self.public["canonical_session_id"] = canonical
+        with self.assertRaisesRegex(ValueError, "conflicting registration identity"):
+            self.run_verify()
+
 if __name__ == "__main__":
     unittest.main()
