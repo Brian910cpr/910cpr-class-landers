@@ -7,7 +7,7 @@ const endpoint=siteOrigin+'/api/offer-receipt/';
 const token='b'.repeat(64);
 const checkout='cs_test_abc';
 const auth={'authorization':'Bearer '+token,'x-offer-checkout-id':checkout};
-const row={mode:'test',checkout,expiresAt:100,status:'confirmed',rosterCommitted:true,student:'never goes to the client'};
+const row={mode:'test',checkout,expiresAt:100,status:'confirmed',rosterCommitted:true,paymentVerified:true,student:'never goes to the client'};
 test('lookup receives only token digest; response has no private data and is never cached',async()=>{
  const handler=createHostedOfferReceiptReader({siteOrigin, clock:()=>50,lookup:async digest=>{
   assert.equal(digest,createHash('sha256').update(token).digest('hex'));return row;

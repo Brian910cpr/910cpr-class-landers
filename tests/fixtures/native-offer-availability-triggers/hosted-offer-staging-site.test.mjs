@@ -16,7 +16,7 @@ function fixture({providerUrl=stripe,proofAccepted=true}={}){
    return proofAccepted&&proof.intentId===intentId&&proof.checkoutId===checkoutId;
  },lookupProof:async digest=>{
    const proof=activity.proofs.find(x=>x.digest===digest);
-   return proof?{...proof,checkout:proof.checkoutId,status:'confirmed',rosterCommitted:activity.roster}:null;
+   return proof?{...proof,checkout:proof.checkoutId,status:'confirmed',rosterCommitted:activity.roster,paymentVerified:activity.roster}:null;
  }};
  const app=createHostedOfferStagingSite(deps);
  const begin=(requestOrigin=origin)=>app(new Request(origin+'/api/offer-checkout/',{method:'POST',

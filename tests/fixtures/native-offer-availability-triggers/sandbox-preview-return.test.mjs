@@ -27,11 +27,15 @@ test('Sandbox return reads only the bound test roster and never trusts the brows
  assert.match(await checking.text(),/Checking your registration/);
  assert.equal(checking.headers.get('cache-control'),'no-store');
  rosterCommitted=true;
+ const contradictory=await get(prefix+checkout,secretHeader);
+ assert.match(await contradictory.text(),/Checking your registration/);
+ paymentVerified=true;
  const confirm=await get(prefix+checkout,secretHeader);
  const html=await confirm.text();
  assert.match(html,/Registration confirmed/);
  assert.ok(!html.includes(token)&&!html.includes(checkout));
  dbStatus='payment_review';
+ paymentVerified=false;
  assert.match(await (await get(prefix+checkout,secretHeader)).text(),/Checking your registration/);
  paymentVerified=true;
  const review=await (await get(prefix+checkout,secretHeader)).text();

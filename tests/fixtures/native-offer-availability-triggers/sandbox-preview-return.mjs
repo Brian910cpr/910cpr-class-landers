@@ -6,7 +6,7 @@ const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-sto
  'content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
  'referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow'};
 const texts={
- confirmed:['Registration confirmed','The test roster has both seats.'],
+ confirmed:['Registration confirmed','Your registration is saved on the test roster.'],
  verifying:['Checking your registration','Payment does not reserve a seat until the roster is confirmed.'],
  paid_needs_review:['Registration needs review','The payment was recorded, but your seats are not confirmed. Do not start another payment.'],
  expired_unpaid:['This hold expired','No payment was recorded for this hold.'],

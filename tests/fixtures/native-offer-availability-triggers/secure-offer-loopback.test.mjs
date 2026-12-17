@@ -52,7 +52,7 @@ test('one loopback TLS endpoint keeps the verified return alive after checkout',
   const route='/register/checkout/?payment=return&checkout='+checkoutId;
   assert.equal((await send(route)).status,404);
   assert.match((await send(route,{headers:{cookie}})).body,/Checking your registration/);
-  receiptProof={...receiptProof,status:'confirmed',rosterCommitted:true};
+  receiptProof={...receiptProof,status:'confirmed',rosterCommitted:true,paymentVerified:true};
   assert.match((await send(route,{headers:{cookie}})).body,/Registration confirmed/);
   assert.equal(checkoutCalls,1);
  }finally{if(listener)await listener.close();await rm(temp,{recursive:true,force:true});}
