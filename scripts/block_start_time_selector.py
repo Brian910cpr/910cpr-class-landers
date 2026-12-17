@@ -798,6 +798,7 @@ def public_direct_bookable_session(session: dict[str, Any]) -> bool:
     session_status = clean_text(session.get("session_status") or "active").lower()
     return (
         session.get("public_direct_booking") is not False
+        and clean_text(session.get("visibility")).lower() not in {"private", "internal", "unlisted"}
         and registration_status not in {"closed", "full", "unverified", "cancelled", "canceled", "deleted"}
         and session_status not in {"cancelled", "canceled", "deleted"}
         and session.get("is_full") is not True
