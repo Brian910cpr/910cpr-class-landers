@@ -244,7 +244,18 @@ jobs:
                       keys = [tuple(str(r.get(k) or '') for k in (
                           'date','startTime','courseId','instructor','offerType','scheduleRole',
                           'registrationUrl','availabilityBlockId')) for r in page['offers']]
-                      wire = public_selector_availability_payload(apply_final_live_availability_guard(page))
+                      guarded = apply_final_live_availability_guard(page)
+                      wire = public_selector_availability_payload(guarded)
+                      # Only the private temporary packet holds candidate identities.
+                      # Rejection strings can embed private IDs; reduce them before
+                      # emitting any diagnostics.
+                      rejected = []
+                      for row in page.get('rejectedCourseStartTimes', []):
+                          rejected.append(dict(match=[str(row.get(k) or '') for k in
+                              ('date','startTime','courseId')], reasons=row.get('reasons', [])))
+                      for row in guarded.get('liveAvailabilityGuard', {}).get('suppressedStaleOrOrphanedOffers', []):
+                          rejected.append(dict(match=[str(row.get(k) or '') for k in
+                              ('date','startTime','courseId')], reasons=[row.get('reason')]))
                       wire_keys = [tuple(str(r.get(k) or '') for k in (
                           'date','startTime','courseId','instructor','offerType','scheduleRole',
                           'registrationUrl','availabilityBlockId','occupiedUntil','resource'))
@@ -267,6 +278,7 @@ jobs:
                       result[family] = dict(keys=keys, wireKeys=wire_keys, restricted=len(restricted),
                           hard=len(restricted & hard), blocks=len(restricted & blocks),
                           routeIntersections=route_hits, typedDestinations=typed_destinations,
+                          rejected=rejected,
                           restrictedRouteIds=sorted({str(v) for row in projected
                               if row.get('visibility') != 'public' or row.get('public_direct_booking') is False
                               for v in (row.get('source_event_id'), row.get('external_class_id'))
@@ -318,6 +330,57 @@ jobs:
                       return False
               return not any(hit[-1] == identity for hit in after_routes)
 
+          # Fixed buckets only: never print dates, instructors, URLs, IDs,
+          # raw rejection strings, or exact source geometry.
+          REASON_BUCKETS = {
+              'existing_course_day_anchor': 'exactCourseHold',
+              'existing_regular_bls_family_anchor': 'regularBlsFamilyHold',
+              'anchored_day_requires_attached_offer': 'detachedDayHold',
+              'full_course_already_paid_seated': 'exactCourseHold',
+              'full_family_already_paid_seated': 'regularBlsFamilyHold',
+              'full_course_count_unknown': 'unknownCountHold',
+              'full_family_count_unknown': 'unknownCountHold',
+              'conflict_or_transition': 'physicalConflict',
+              'commitment_coverage_unknown': 'unknownCoverage',
+              'outside_explicit_availability': 'physicalCoverage',
+              'off_grid_start': 'grid',
+              'lead_time': 'leadTime',
+              'expired_coverage_proof': 'coverageExpiry',
+              'expired_or_missing_scoped_lease': 'coverageExpiry',
+              'source_availability_block_missing_from_current_live_snapshot': 'finalGuardMissingBlock',
+              'invalid_offer_consumption_window': 'finalGuardInvalidWindow',
+              'offer_consumption_window_no_longer_fits_current_live_block': 'finalGuardWindow',
+              'missing_owned_appointment_url': 'missingRoute',
+              'instructor_not_qualified': 'qualification',
+              'course_location_not_allowed': 'location',
+              'location_not_allowed_by_public_policy': 'location',
+          }
+
+          def removed_wire_diagnostics(old, new, page_keys, rejected):
+              counts = Counter()
+              reasons = Counter()
+              # Identity is date/start/course/instructor/offer type; changes
+              # to attachment role, route, block, end or resource stay gated.
+              for key, n in (old-new).items():
+                  counts['removed'] += n
+                  counts['seated' if key[4] == 'seated_class' else 'nonseated'] += n
+                  counts[{'anchor':'anchor','barnacle':'barnacle','open_day':'openDay'}
+                         .get(key[5], 'otherRole')] += n
+                  if any(k[:5] == key[:5] for k in new):
+                      counts['sameIdentityRetained'] += n
+                  elif any(k[:3] == key[:3] for k in new):
+                      counts['sameCourseStartOtherIdentity'] += n
+                  elif any(k[:5] == key[:5] for k in page_keys):
+                      counts['sameIdentityBeforeFinalGuard'] += n
+                  else:
+                      counts['notFoundBeforeFinalGuard'] += n
+                  buckets = {REASON_BUCKETS.get(str(reason or '').split(':',1)[0], 'other')
+                             for row in rejected if tuple(row['match']) == key[:3]
+                             for reason in row['reasons']}
+                  for bucket in buckets or {'noMatchingRejection'}:
+                      reasons[bucket] += n
+              return dict(classification=dict(counts), matchingReasonBuckets=dict(reasons))
+
           def self_test():
               identity = 'synthetic'
               block = 'seated:' + identity
@@ -338,6 +401,18 @@ jobs:
               assert not necessary_hold(wrong,1,Counter([wrong]),hits,Counter(),{identity},typed)
               ambiguous = (*key[:6], key[6]+'&id=other',block)
               assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity},typed)
+              wire = key + ('end','resource')
+              changed = (*wire[:5], 'barnacle', *wire[6:])
+              diag = removed_wire_diagnostics(Counter([wire]), Counter([changed]), [], [
+                  dict(match=list(wire[:3]), reasons=['conflict_or_transition:DO_NOT_LOG',
+                                                       'unknown_PRIVATE_STRING'])])
+              assert diag['classification']['sameIdentityRetained'] == 1
+              assert diag['matchingReasonBuckets'] == {'physicalConflict':1,'other':1}
+              assert 'DO_NOT_LOG' not in json.dumps(diag) and 'PRIVATE_STRING' not in json.dumps(diag)
+              assert removed_wire_diagnostics(Counter([wire]), Counter(), [key], [])[
+                  'classification']['sameIdentityBeforeFinalGuard'] == 1
+              assert removed_wire_diagnostics(Counter([wire]), Counter(), [], [])[
+                  'classification']['notFoundBeforeFinalGuard'] == 1
 
           p = Path(sys.argv[1])
           try:
@@ -348,6 +423,7 @@ jobs:
               unexplained_total = 0
               wire_removed_total = 0
               added_route_total = 0
+              absolute_route_total = 0
               for family in sorted(before):
                   a, b = before[family], after[family]
                   old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
@@ -355,12 +431,24 @@ jobs:
                   wire_old, wire_new = (Counter(map(tuple, row['wireKeys'])) for row in (a,b))
                   wire_removed = sum((wire_old-wire_new).values())
                   wire_removed_total += wire_removed
+                  if wire_removed:
+                      print(json.dumps(dict(family=family, removedWireDiagnostics=
+                          removed_wire_diagnostics(wire_old, wire_new, new, b['rejected']))))
                   print(json.dumps(dict(family=family, beforeWire=sum(wire_old.values()),
                       afterWire=sum(wire_new.values()), addedWire=sum((wire_new-wire_old).values()),
                       removedWire=wire_removed)))
                   before_routes, after_routes = (Counter(map(tuple, row['routeIntersections']))
                                                   for row in (a,b))
                   added_route_total += sum((after_routes-before_routes).values())
+                  absolute_route_total += sum(after_routes.values())
+                  # An intersection is unresolved, not proof of disclosure.
+                  # Typed legacy destinations are stronger evidence than token
+                  # coincidence; both still require canonical admission review.
+                  print(json.dumps(dict(family=family,
+                      unresolvedWireIdentityHits=sum(v for k,v in after_routes.items() if k[5]=='wireIdentity'),
+                      unresolvedPathHits=sum(v for k,v in after_routes.items() if k[6]=='path'),
+                      unresolvedQueryHits=sum(v for k,v in after_routes.items() if k[6].startswith('query:')),
+                      typedLegacyDestinationHits=len(b['typedDestinations']))))
                   # Raw tuples remain inside the mode-0700 temporary worktree
                   # directory and are removed by the shell trap. Only counts leave it.
                   print(json.dumps(dict(family=family,
@@ -384,8 +472,8 @@ jobs:
                       beforeRestricted=a['restricted'], afterRestricted=b['restricted'],
                       beforeHard=a['hard'], afterHard=b['hard'],
                       beforeBlocks=a['blocks'], afterBlocks=b['blocks'])))
-              if unexplained_total or wire_removed_total or added_route_total:
-                  raise ValueError('Bookend replay removed a baseline wire offer or added restricted route intersections')
+              if unexplained_total or wire_removed_total or added_route_total or absolute_route_total:
+                  raise ValueError('Bookend replay has removed wire offers or unresolved restricted route intersections')
           except Exception:
               raise SystemExit('Independent comparison failed; source rows withheld') from None
           PY
