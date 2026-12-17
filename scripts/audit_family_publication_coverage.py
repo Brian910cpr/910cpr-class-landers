@@ -187,6 +187,28 @@ def lead_window_status(day, cutoff):
     return 'partly_inside_lead_window'
 
 
+def source_coverage_status(payload):
+    """A zero failed-window count does not establish source completeness.
+
+    Only a generation-bound, coarse producer attestation is accepted. The
+    producer must independently establish configured-source parity; this
+    observer does not infer it from an empty or nonempty selector.
+    """
+    proof = payload.get('sourceCoverageProof')
+    generation = payload.get('generatedAt')
+    if not isinstance(proof, dict) or set(proof) != {'generatedAt', 'status'}:
+        return 'unproven'
+    if not isinstance(generation, str) or proof['generatedAt'] != generation:
+        return 'unproven'
+    try:
+        if datetime.fromisoformat(generation.replace('Z', '+00:00')).tzinfo is None:
+            return 'unproven'
+    except ValueError:
+        return 'unproven'
+    status = proof['status']
+    return status if status in ('verified', 'verified_empty') else 'unproven'
+
+
 def summarize(payload, day, now=None):
     rows = [(d['date'], t['startTime'], c) for d in payload.get('dates', [])
             for t in d.get('startTimes', []) for c in t.get('courses', [])]
@@ -253,6 +275,8 @@ def summarize(payload, day, now=None):
         'dayFailedWindows': day_failed_windows,
         'dayCoverageAlert': bool(day_failed_windows),
         'coverageAlert': global_coverage_alert,
+        'sourceCoverageStatus': source_coverage_status(payload),
+        'sourceCoverageAlert': source_coverage_status(payload) == 'unproven',
         'coverageAlertScope': coverage_alert_scope,
         'publicDiagnosticsSafe': diagnostics_safe,
         'publicShipyardAliasSafe': shipyard_alias_safe,
@@ -310,6 +334,8 @@ def main():
         feeds = dict(pool.map(read, FAMILIES))
     incident = continuity_incident(feeds) if args.continuity else None
     unverified_empty = unverified_empty_families(feeds) if args.continuity else []
+    unproven_sources = sorted(family for family, feed in feeds.items()
+                              if feed['sourceCoverageAlert'])
     path = 'data/admin/scheduling_landscape.json'
     raw = (urlopen(f'https://www.910cpr.com/{path}?coverage={stamp}', timeout=30).read()
            if args.live else (ROOT / 'docs' / path).read_bytes())
@@ -317,6 +343,7 @@ def main():
     report = dict(observedAt=stamp, mode='live-read-only' if args.live else 'local-pinned', families=feeds,
         incident=incident,
         unverifiedEmptyFamilies=unverified_empty,
+        unprovenSourceCoverageFamilies=unproven_sources,
         landscape=dict(buildId=landscape.get('buildId'), builtAt=landscape.get('builtAt'),
             publicDiagnosticsSafe=public_landscape_diagnostics_safe(landscape),
             sha256=hashlib.sha256(raw).hexdigest(),
@@ -330,7 +357,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     print(json.dumps({k: dict(
-        {f: v[f] for f in ('actualOffers','actualDates','dayOffers','dayTimes','dayFailedWindows','dayCoverageAlert','coverageAlert','coverageAlertScope','failedWindowReasons','publicDiagnosticsSafe', 'publicShipyardAliasSafe', 'shipyardOffersChecked', 'minimumLeadHours', 'leadCutoffAtEastern', 'dayLeadWindowStatus')},
+        {f: v[f] for f in ('actualOffers','actualDates','dayOffers','dayTimes','dayFailedWindows','dayCoverageAlert','coverageAlert','coverageAlertScope','sourceCoverageStatus','sourceCoverageAlert','failedWindowReasons','publicDiagnosticsSafe', 'publicShipyardAliasSafe', 'shipyardOffersChecked', 'minimumLeadHours', 'leadCutoffAtEastern', 'dayLeadWindowStatus')},
         nextThreeDayOffers={day: item['publishedOffers'] for day, item in v['nextThreeDays'].items()})
         for k,v in feeds.items()}, indent=2))
     if incident:
@@ -342,6 +369,10 @@ def main():
               ', '.join(unverified_empty) +
               '. No offers across the published horizon; requires same-generation source and route proof. '
               'Not a confirmed outage or evidence of available instructor time.')
+    if args.continuity and unproven_sources:
+        print('::error title=Calendar source coverage unproven::' +
+              ', '.join(unproven_sources) +
+              '. Missing or invalid same-generation source proof; not evidence of free time or an outage.')
     unresolved_coverage = [
         f"{family}: {feed['coverageAlertScope']} (observed-day failures={feed['dayFailedWindows']})"
         for family, feed in feeds.items() if feed['coverageAlert']
@@ -369,7 +400,7 @@ def main():
         print('::error title=Public scheduling landscape privacy gate::'
               ' Public diagnostic contains restricted structure; repair publication and verify actual host.')
     return int(any(v['coverageAlert'] for v in feeds.values()) or bool(incident)
-               or bool(unverified_empty) or bool(unsafe_families) or bool(unsafe_shipyard) or not landscape_safe)
+               or bool(unverified_empty) or (args.continuity and bool(unproven_sources)) or bool(unsafe_families) or bool(unsafe_shipyard) or not landscape_safe)
 
 
 if __name__ == '__main__':
