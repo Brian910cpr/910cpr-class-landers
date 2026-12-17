@@ -177,6 +177,33 @@ class ExplicitVisibilityRoutingTests(unittest.TestCase):
    original='<a href="'+href+'">Control</a>'
    self.assertEqual(rewrite_detail_routes(original,public,{self.cap_id:private}),original)
 
+ def test_explicit_canonical_alias_denial_on_other_detail(self):
+  from scripts.class_registration_routing import restricted_native_ids,withhold_restricted_owned_routes
+  from scripts.verify_replayed_public_privacy import _assert_no_blocked_registration
+  canonical='11111111-2222-4333-8444-555555555555'
+  private=dict(self.row(self.cap_id),visibility='private',canonical_session_id=canonical)
+  public=self.row(self.other_id)
+  control='<a href="/register/?session='+self.other_id+'">Public control</a>'
+  external='<a href="https://example.invalid/register/?session='+canonical+'">External</a>'
+  html=("<a href='/register/?session="+canonical+"'>Restricted alias</a>"
+        '<script>const pageContext={register_url: "/register/?session='+self.other_id+'"};'
+        "const oldContext={register_url: '/register/?session="+canonical+"'};</script>"
+        +control+external)
+  blocked={('native',canonical)}
+  with self.assertRaisesRegex(ValueError,'restricted registration destination'):
+   _assert_no_blocked_registration(html,blocked)
+  self.assertEqual(restricted_native_ids(private),{self.cap_id,canonical})
+  self.assertEqual(restricted_native_ids(dict(private,visibility='public')),set())
+  self.assertEqual(restricted_native_ids(dict(private,canonical_session_id=self.other_id)),{self.cap_id})
+  for result in (rewrite_detail_routes(html,public,{self.cap_id:private}),
+                 rewrite_detail_routes(html,public,restricted_ids=restricted_native_ids(private)),
+                 withhold_restricted_owned_routes(html,restricted_native_ids(private))):
+   _assert_no_blocked_registration(result,blocked)
+   self.assertIn(control,result)
+   self.assertIn(external,result)
+   self.assertIn("href='/classes/'",result)
+   self.assertIn("register_url: '/classes/'",result)
+
  def test_seated_legacy_generator_does_not_grant_private_visibility(self):
   from scripts.build_landers import is_session_lander_candidate,public_registration_url
   row=dict(self.row(self.cap_id),registered_count=1,enrolled_count=1,

@@ -94,6 +94,47 @@ def public_registration_restricted(session):
         for row in _visibility_records(session))
 
 
+def restricted_native_ids(session):
+    """Negative-only identities from a row with an explicit restriction."""
+    if not public_registration_restricted(session):
+        return set()
+    sid = str(session.get('session_id') or session.get('id') or '').strip()
+    canonical = str(session.get('canonical_session_id') or '').strip()
+    ids = {sid} - {''}
+    if re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', canonical):
+        ids.add(canonical)
+    return ids
+
+
+def withhold_restricted_owned_routes(html, restricted_ids):
+    """Remove known denied destinations without regenerating historical pages."""
+    restricted = set(restricted_ids)
+    if not restricted:
+        return html
+
+    def denied(url):
+        return bool(restricted & owned_registration_targets(unescape(url)))
+
+    def anchor(match):
+        tag = match.group(0)
+        href = re.search(r"""(?<![\w-])href\s*=\s*(["'])(.*?)\1""", tag, re.I | re.S)
+        if not href or not denied(href[2]):
+            return tag
+        # Preserve the quote style and surrounding attributes; replace only
+        # the misleading CTA label and destination.
+        tag = tag[:href.start(2)] + '/classes/' + tag[href.end(2):]
+        opening_end = tag.index('>') + 1
+        closing_start = tag.lower().rindex('</a')
+        return tag[:opening_end] + 'Browse bookable classes' + tag[closing_start:]
+
+    html = re.sub(r'<a\b[^>]*>.*?</a\s*>', anchor, html, flags=re.I | re.S)
+    return re.sub(
+        r"""(\bregister_url\s*:\s*)(["'])([^"'\r\n]*)\2""",
+        lambda m: m[1] + m[2] + '/classes/' + m[2] if denied(m[3]) else m[0],
+        html,
+    )
+
+
 def registration_action(session, *, verified_only=False):
     sid=str(session.get('session_id') or session.get('id') or '')
     course=str(session.get('course_number') or session.get('course_id') or '')
@@ -121,6 +162,13 @@ def registration_action(session, *, verified_only=False):
 def rewrite_detail_routes(html, session, sessions=None, *, restricted_ids=()):
     """Regenerate routing only, preserving existing design, content and price bytes."""
     sessions=sessions or {}
+    restricted = set(restricted_ids)
+    for sid, row in sessions.items():
+        if public_registration_restricted(row):
+            restricted.add(str(sid))
+            restricted.update(restricted_native_ids(row))
+    restricted.update(restricted_native_ids(session))
+    html = withhold_restricted_owned_routes(html, restricted)
     action=registration_action(session)
     active=not re.search(r'class_status:\s*"(?:completed|cancelled|rescheduled|sold_out|unavailable|proposed)"',html)
     def anchor(match):

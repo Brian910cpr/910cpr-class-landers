@@ -2,7 +2,7 @@
 import json
 import re
 from pathlib import Path
-from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes, public_registration_restricted
+from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes, restricted_native_ids
 from scripts.legacy_course_links import repaired_links
 from scripts import build_index_and_sitemap as class_index
 from scripts import refresh_class_finder_index as finder
@@ -64,8 +64,7 @@ def refresh(root=ROOT, retired_previous_ids=None):
         if len(matches)!=1: raise ValueError('class identity missing or ambiguous: '+sid)
         sessions[sid]=matches[0]
     # Separate denial evidence from the positively verified routing map.
-    restricted_ids = {str(row.get('session_id') or row.get('id') or '')
-                      for row in rows if public_registration_restricted(row)} - {''}
+    restricted_ids = set().union(*(restricted_native_ids(row) for row in rows))
     changes={}
     if ids:
         changes[index]=rewrite_directory_routes(original,sessions)
