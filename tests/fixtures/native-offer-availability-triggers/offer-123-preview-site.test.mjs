@@ -91,6 +91,8 @@ test('HTTPS test preview hosts the rich form and returns only a verified browser
  const read=()=>h(new Request(route,{headers:{cookie:cookie.split(';')[0]}}));
  assert.match(await (await read()).text(),/Checking your registration/);
  stored={...stored,status:'confirmed',rosterCommitted:true};
+ assert.match(await (await read()).text(),/Checking your registration/);
+ stored={...stored,paymentVerified:true};
  const confirmed=await read();
  assert.match(await confirmed.text(),/Registration confirmed/);
  assert.equal(confirmed.headers.get('cache-control'),'no-store');
