@@ -452,6 +452,43 @@ class LayeredPublicationTests(unittest.TestCase):
                     self.assertTrue(aware(offer['occupiedUntil']) <= self.at(11, '14:00')
                                     or start >= self.at(11, '16:30'))
 
+    def test_seated_legacy_destination_cannot_bypass_canonical_visibility(self):
+        from scripts.block_start_time_selector import public_direct_bookable_session
+        for visibility in ('private', 'unlisted', 'internal'):
+            for flags in ({}, {'public_direct_booking': True}):
+                self.assertFalse(public_direct_bookable_session(dict(visibility=visibility, **flags)))
+        self.assertTrue(public_direct_bookable_session(dict(visibility='public')))
+        self.assertTrue(public_direct_bookable_session({}))
+        row = self.add(11, '14:00', '16:30', '359474', count=1,
+                       visibility='private', external_class_id='fixture-legacy-target')
+        url = 'https://coastalcprtraining.enrollware.com/enroll?classid=fixture-legacy-target'
+        seat = dict(session_id='fixture-schedule-row', date='2026-10-11',
+                    startTime='14:00', courseId='359474', courseFamily='BLS',
+                    offerType='seated_class', instructor='Brian Ennis',
+                    registrationUrl=url, appointmentUrl=url)
+        for overrides in ({'visibility':'private'}, {'visibility':'unlisted'},
+                          {'visibility':None}, {'visibility':'public','public_direct_booking':False}):
+            with self.subTest(overrides=overrides):
+                self.sources = [dict(row, **overrides)]
+                payload = self.payload([seat])
+                self.assertFalse(any(o['offerType']=='seated_class' for o in payload['offers']))
+                self.assertNotIn(url, json.dumps(public_selector_availability_payload(payload)))
+        self.sources = [dict(row, visibility='public')]
+        payload = self.payload([seat])
+        self.assertTrue(any(o['offerType']=='seated_class' and o['registrationUrl']==url
+                            for o in payload['offers']))
+        # Separate canonical record named by the schedule row makes the
+        # route ambiguous, even though the destination is publicly marked.
+        other = self.add(12, '14:00', '16:30', '359474', count=1, visibility='public')
+        other['source_event_id'] = seat['session_id']
+        self.assertFalse(any(o['offerType']=='seated_class' for o in self.payload([seat])['offers']))
+        # Ambiguous duplicate query targets are not a booking identity.
+        self.sources = [dict(row, visibility='public')]
+        bad = dict(seat, registrationUrl=url+'&id=another-target')
+        self.assertFalse(any(o['offerType']=='seated_class' for o in self.payload([bad])['offers']))
+        # The different appointment-container route is not a legacy seat target.
+        self.assertTrue(any(o['offerType']=='dynamic_appointment' for o in self.payload()['offers']))
+
     def test_nonpublic_positive_seat_has_edges_but_no_public_identity(self):
         self.courses.append(dict(self.courses[-1], course_id='209806',
                                  clean_course_name='BLS Initial'))
