@@ -18,13 +18,13 @@ except ModuleNotFoundError:
         return iterable
 
 try:
-    from scripts.class_registration_routing import registration_action, rewrite_detail_routes, public_location_display
+    from scripts.class_registration_routing import registration_action, rewrite_detail_routes, public_location_display, explicit_nonpublic_visibility
     from scripts.title_cleaner import normalize_course_title, seo_title_for_session
     from scripts.build_metadata import apply_build_metadata, current_build_metadata
     from scripts.public_class_eligibility import session_has_public_class_location
     from scripts.ensure_analytics_tags import ATTRIBUTION_SCRIPT_SNIPPET, GTM_HEAD_SNIPPET, GTM_NOSCRIPT_SNIPPET
 except ModuleNotFoundError:
-    from class_registration_routing import registration_action, rewrite_detail_routes, public_location_display
+    from class_registration_routing import registration_action, rewrite_detail_routes, public_location_display, explicit_nonpublic_visibility
     from title_cleaner import normalize_course_title, seo_title_for_session
     from build_metadata import apply_build_metadata, current_build_metadata
     from public_class_eligibility import session_has_public_class_location
@@ -261,6 +261,9 @@ def is_public_direct_bookable_session(session: dict) -> bool:
 
 def is_session_lander_candidate(session: dict) -> bool:
     """A seated class or an open public Enrollware session deserves a durable page."""
+    # A paid seat can establish operational occupancy, never public visibility.
+    if explicit_nonpublic_visibility(session):
+        return False
     register_url = enrollware_url_for_session(session)
     sid = str(session.get("session_id") or "")
     native = (session.get("source") == "landerware_event"

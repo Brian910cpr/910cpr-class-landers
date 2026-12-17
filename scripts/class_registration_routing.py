@@ -55,6 +55,27 @@ def owned_registration(value, sid, course=''):
     except ValueError: return ''
 
 
+def _visibility_records(session):
+    # A normalized row can still retain an incumbent nested status record.
+    # An explicit restriction in either representation wins; absent legacy
+    # flags do not create a new authorization or change the old capability path.
+    status = session.get('status')
+    return (session, status) if isinstance(status, dict) else (session,)
+
+
+def explicit_nonpublic_visibility(session):
+    return any(str(row.get('visibility') or '').strip().casefold()
+               in {'private', 'unlisted', 'internal'}
+               for row in _visibility_records(session))
+
+
+def public_registration_restricted(session):
+    return explicit_nonpublic_visibility(session) or any(
+        row.get('public_direct_booking') is False
+        or str(row.get('public_direct_booking')).strip().casefold() == 'false'
+        for row in _visibility_records(session))
+
+
 def registration_action(session, *, verified_only=False):
     sid=str(session.get('session_id') or session.get('id') or '')
     course=str(session.get('course_number') or session.get('course_id') or '')
@@ -63,7 +84,7 @@ def registration_action(session, *, verified_only=False):
     cap=json.loads(CAPABILITIES.read_text(encoding='utf8'))['sessions'].get(sid)
     native=''
     numeric_courses={str(session.get(k) or '') for k in ('course_id','course_number') if str(session.get(k) or '').isdigit()}
-    eligible=(len(numeric_courses)<=1 and str(session.get('registration_status') or '').lower() not in {'closed','full','cancelled','canceled'} and str(session.get('session_status') or '').lower() not in {'cancelled','canceled','completed','proposed','rescheduled'} and session.get('is_full') is not True)
+    eligible=(not public_registration_restricted(session) and len(numeric_courses)<=1 and str(session.get('registration_status') or '').lower() not in {'closed','full','cancelled','canceled'} and str(session.get('session_status') or '').lower() not in {'cancelled','canceled','completed','proposed','rescheduled'} and session.get('is_full') is not True)
     if cap and eligible:
         try:
             matches=(course==cap['course_id'] and datetime.fromisoformat(str(start)).tzinfo is not None
@@ -98,6 +119,20 @@ def rewrite_detail_routes(html, session, sessions=None):
                 target=registration_action(sessions.get(sid,dict(session_id=sid)))
             else:
                 return re.sub(r'href="[^"]*"', 'href="/classes/"',tag,1).replace(label,'Browse scheduled classes')
+        elif u.path == '/register/':
+            # Existing owned links can survive outside the primary CTA. Only
+            # rewrite a uniquely identified, explicitly restricted known row;
+            # never infer an alias or alter an unrelated public destination.
+            target_ids = parse_qs(u.query, keep_blank_values=True).get('session', [])
+            if len(target_ids) == 1:
+                sid = target_ids[0]
+                known = sessions.get(sid)
+                if known is None and sid == str(session.get('session_id') or session.get('id') or ''):
+                    known = session
+                if known is not None and public_registration_restricted(known):
+                    course = str(known.get('course_number') or known.get('course_id') or '')
+                    if owned_registration(href, sid, course):
+                        target = registration_action(known)
         elif re.fullmatch(r'/classes/\d+\.html(?:#ForwardToEnrollware)?',href) and label in {'Book This Class','Continue to Registration'}:
             sid=re.search(r'/(\d+)\.html',href)[1]
             if sid in sessions: target=registration_action(sessions[sid])
