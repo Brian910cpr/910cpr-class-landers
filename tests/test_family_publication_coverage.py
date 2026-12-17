@@ -270,6 +270,61 @@ class CoverageCheckpointTests(unittest.TestCase):
         self.assertFalse(result['coverageAlert'])
 
 
+class SourceCoverageProofTests(unittest.TestCase):
+    def test_source_coverage_is_independent_of_evaluated_windows(self):
+        stamp = '2026-12-17T09:00:00Z'
+        feed = {'generatedAt': stamp, 'counts': {'failed_windows': 0}, 'dates': []}
+        for proof in (None, {}, {'generatedAt': stamp, 'status': 'unknown'},
+                      {'generatedAt': '2026-12-17T08:59:00Z', 'status': 'verified'},
+                      {'generatedAt': stamp, 'status': 'verified', 'private': 'SENTINEL'},
+                      {'generatedAt': stamp, 'status': ['verified']}):
+            with self.subTest(proof=proof):
+                result = summarize({**feed, 'sourceCoverageProof': proof}, '2026-12-17')
+                self.assertFalse(result['coverageAlert'])
+                self.assertTrue(result['sourceCoverageAlert'])
+                self.assertEqual(result['sourceCoverageStatus'], 'unproven')
+                self.assertNotIn('SENTINEL', json.dumps(result))
+        for status in ('verified', 'verified_empty'):
+            result = summarize({**feed, 'sourceCoverageProof': {
+                'generatedAt': stamp, 'status': status}}, '2026-12-17')
+            self.assertFalse(result['sourceCoverageAlert'])
+            self.assertEqual(result['sourceCoverageStatus'], status)
+            self.assertEqual(result['actualOffers'], 0)
+
+    def test_continuity_gate_requires_source_proof_even_with_nonempty_inventory(self):
+        now = datetime(2026, 12, 17, 9, tzinfo=timezone.utc)
+        stamp = now.isoformat()
+        class FixedClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now.astimezone(tz) if tz else now.replace(tzinfo=None)
+        feed = {'generatedAt': stamp, 'validUntil': '2026-12-17T09:10:00Z',
+                'counts': {'failed_windows': 0}, 'dates': [
+                    {'date': '2026-12-18', 'startTimes': [
+                        {'startTime': '09:30', 'courses': [
+                            {'courseId': 'fixture', 'offerType': 'dynamic_appointment'}]}]}]}
+        landscape = {'cells': [], 'sourcePages': {}}
+        for status, expected in ((None, 1), ('verified', 0)):
+            with self.subTest(status=status), TemporaryDirectory() as folder:
+                current = dict(feed)
+                if status:
+                    current['sourceCoverageProof'] = {'generatedAt': stamp, 'status': status}
+                def read_fixture(url, timeout):
+                    return io.BytesIO(json.dumps(landscape if 'scheduling_landscape.json' in url
+                                                  else current).encode())
+                output = Path(folder) / 'observation.json'
+                argv = ['audit', '--live', '--continuity', '--output', str(output)]
+                with patch('sys.argv', argv), patch.object(audit, 'datetime', FixedClock), \
+                        patch.object(audit, 'urlopen', side_effect=read_fixture), \
+                        patch('sys.stdout', new_callable=io.StringIO):
+                    self.assertEqual(audit.main(), expected)
+                result = json.loads(output.read_text(encoding='utf-8'))
+                self.assertIsNone(result['incident'])
+                self.assertEqual(result['unverifiedEmptyFamilies'], [])
+                self.assertEqual(result['unprovenSourceCoverageFamilies'],
+                                 sorted(audit.FAMILIES) if expected else [])
+
+
 class ObservationDateTests(unittest.TestCase):
     def day(self, instant, *args):
         return parse_arguments(['--output','fixture.json',*args],datetime.fromisoformat(instant)).day
