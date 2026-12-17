@@ -41,3 +41,19 @@ test('generic page, redirect, altered module, and misleading anonymous return fa
   await assert.rejects(verifyHostedPreview({...pin,read:f.read}),pattern);
  }
 });
+
+test('private preflight separately checks anonymous denial and authorized build',async()=>{
+ const authorized=fixture();const seen=[];
+ const readAnonymous=async(url,opts)=>{seen.push({url,opts});return new Response('denied',{status:403});};
+ const result=await verifyHostedPreview({...pin,read:authorized.read,readAnonymous});
+ assert.equal(result.privateBoundaryTested,true);
+ assert.equal(seen.length,2);assert.equal(authorized.calls.length,3);
+ assert.ok(seen.every(x=>x.opts.credentials==='omit'&&x.opts.redirect==='manual'));
+});
+test('anonymous page or module exposure cannot pass private preflight',async()=>{
+ const authorized=fixture();let n=0;
+ const anonymous=async()=>new Response('Wrongly public',{status:++n===1?403:200});
+ await assert.rejects(verifyHostedPreview({...pin,read:authorized.read,readAnonymous:anonymous}),/anonymous_preview_not_denied/);
+ assert.deepEqual(authorized.calls,[]);
+ await assert.rejects(verifyHostedPreview({...pin,read:authorized.read,readAnonymous:authorized.read}),/isolated_preview_pin_required/);
+});
