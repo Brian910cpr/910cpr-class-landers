@@ -1,4 +1,4 @@
-"""Protected, read-only audit of generated public routes outside the selector DTO.
+"""Protected, read-only audit of generated public routes and selector output.
 Reports counts only. Source identities remain in the runner's private directory.
 This is a release assertion, not a publisher or a registration authorization.
 """
@@ -53,6 +53,32 @@ def references(text: str) -> set[str]:
     return result
 
 
+def selector_identities(payload: object) -> set[str]:
+    """Find typed session references, not course IDs, times or free text."""
+    result: set[str] = set()
+    todo = [payload]
+    while todo:
+        value = todo.pop()
+        if isinstance(value, list):
+            todo.extend(value)
+        elif isinstance(value, dict):
+            if value.get("offerType") == "seated_class":
+                block = value.get("availabilityBlockId")
+                if isinstance(block, str) and block.startswith("seated:"):
+                    result.add(block.removeprefix("seated:"))
+                for key in ("sessionId", "session_id"):
+                    alias = value.get(key)
+                    if isinstance(alias, (str, int)) and not isinstance(alias, bool):
+                        result.add(str(alias))
+                source = value.get("sourceAvailabilityBlock")
+                if isinstance(source, dict):
+                    alias = source.get("sessionId")
+                    if isinstance(alias, (str, int)) and not isinstance(alias, bool):
+                        result.add(str(alias))
+            todo.extend(value.values())
+    return result - {""}
+
+
 def audit(root: Path, restricted: set[str]) -> dict[str, int]:
     docs = root / "docs"
     # Enumerate static public entry points, including historical detail files
@@ -69,6 +95,15 @@ def audit(root: Path, restricted: set[str]) -> dict[str, int]:
     if len(feeds) != 8:
         raise ValueError("Public selector inventory incomplete")
     paths.extend(feeds)
+    # A generated privacy tombstone is independent negative evidence. The
+    # legacy alias may not yet be represented in the canonical inventory.
+    # Do not turn it into scheduling identity or infer open status from its absence.
+    tombstoned = set()
+    for p in (docs / "classes").glob("*.html"):
+        if p.stem != "index":
+            page = p.read_text(encoding="utf-8")
+            if all(marker in page for marker in TOMBSTONE):
+                tombstoned.add(p.stem)
     counts = Counter()
     for path in paths:
         rel = path.relative_to(docs)
@@ -78,8 +113,10 @@ def audit(root: Path, restricted: set[str]) -> dict[str, int]:
                 else "detail" if rel.parts[0] == "classes" else "other_html")
         counts[kind + "_scanned"] += 1
         text = path.read_text(encoding="utf-8")
-        if references(text) & restricted:
+        if references(text) & (restricted | tombstoned if kind == "selector" else restricted):
             counts[kind + "_route_hits"] += 1
+        if kind == "selector" and selector_identities(json.loads(text)) & (restricted | tombstoned):
+            counts["selector_restricted_seated_hits"] += 1
         if kind == "detail" and path.stem in restricted:
             if not all(marker in text for marker in TOMBSTONE) or path.stem in text:
                 counts["restricted_direct_page_hits"] += 1
@@ -111,6 +148,23 @@ def self_test():
         assert audit(root, {"222"})["detail_route_hits"] == 1
         detail.write_text('<meta name="robots" content="noindex,nofollow">This class is not publicly listed')
         assert not any(k.endswith("_hits") for k in audit(root, {"222"}))
+        family = feeds / "0.json"
+        family.write_text(json.dumps({
+            "dates": [{"startTimes": [{"courses": [
+                {"courseId": "222", "offerType": "opening", "availabilityBlockId": "opening:222"},
+                {"courseId": "123", "offerType": "seated_class", "availabilityBlockId": "seated:111"},
+            ]}]}],
+        }))
+        assert not any(k.endswith("_hits") for k in audit(root, set()))
+        family.write_text(json.dumps({"courses": [{
+            "courseId": "123", "offerType": "seated_class", "availabilityBlockId": "seated:222",
+            "registrationUrl": "mailto:frontdesk@example.invalid?subject=Scheduled+class",
+        }]}))
+        assert audit(root, set())["selector_restricted_seated_hits"] == 1
+        family.write_text(json.dumps({"courses": [{"offerType": "seated_class",
+            "sourceAvailabilityBlock": {"sessionId": "222"}}]}))
+        assert audit(root, set())["selector_restricted_seated_hits"] == 1
+        family.write_text("{}")
         (docs / "_redirects").write_text("/old /classes/222.html 302")
         assert audit(root, {"222"})["redirect_route_hits"] == 1
         (docs / "public_schedule.json").write_text('{"registration_url":"/register/?session=222"}')
