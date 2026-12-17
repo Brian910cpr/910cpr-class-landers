@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from scripts.layered_selector_adapter import aware, build_shadow, restricted_joinability, verified_operational_seat
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
+from urllib.parse import urlsplit, parse_qsl
 
 
 def encode(value):
@@ -45,6 +46,62 @@ def _private(source):
 def _identities(source):
     return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
             if value is not None and str(value).strip()}
+
+
+def _seated_identity_evidence(offer):
+    """Exact identity fields and typed legacy targets, never timing guesses."""
+    block = offer.get("sourceAvailabilityBlock") or {}
+    ids = {str(v).strip() for v in (offer.get("session_id"),
+        offer.get("sourceSessionId"), block.get("sessionId")) if v is not None and str(v).strip()}
+    block_id = str(offer.get("availabilityBlockId") or "")
+    if block_id.startswith("seated:") and block_id[7:].strip():
+        ids.add(block_id[7:].strip())
+    targets = set()
+    for field in ("registrationUrl", "appointmentUrl"):
+        url = urlsplit(str(offer.get(field) or ""))
+        if (url.scheme, url.netloc, url.path) != (
+                "https", "coastalcprtraining.enrollware.com", "/enroll"):
+            continue
+        values = [v for k, v in parse_qsl(url.query, keep_blank_values=True)
+                  if k.lower() in {"id", "classid", "classschedid", "class_id"}]
+        if len(values) != 1 or not values[0].strip():
+            return ids, targets, False
+        targets.add(values[0])
+    return ids, targets, len(targets) <= 1
+
+
+def _restricted_seated_route(offer, sources, private_ids):
+    """Block explicit restrictions or conflicting canonical destination evidence."""
+    if _private(offer):
+        return True
+    try:
+        ids, targets, valid = _seated_identity_evidence(offer)
+    except ValueError:
+        return True
+    if not valid or (ids | targets) & private_ids:
+        return True
+    canonical = [row for row in sources
+                 if row.get("source_file") == "canonical_class_sessions"
+                 and row.get("explicit_canonical_provenance") is not False]
+    for target in targets:
+        matched = [row for row in canonical if target in _identities(row)]
+        if len(matched) > 1:
+            return True
+        if matched:
+            row = matched[0]
+            if str(row.get("visibility") or "").strip().lower() != "public" or _private(row):
+                return True
+            # If a separate canonical row is named by the schedule identity,
+            # the typed destination cannot silently replace it.
+            if any(other is not row and ids & _identities(other) for other in canonical):
+                return True
+        elif any(target in _identities(row)
+                 and str(row.get("visibility") or "").strip().lower() != "public"
+                 for row in sources):
+            # Known unresolved target is not public proof. Do not change
+            # unrelated legacy routes without an actual source intersection.
+            return True
+    return False
 
 
 def project_sources(rows, course_metadata):
@@ -309,7 +366,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for original in seated_offers:
         identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
         source = counts.get(identity)
-        if _private(original) or identity in private_ids:
+        if _restricted_seated_route(original, calculation["projected_sources"], private_ids):
             rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
