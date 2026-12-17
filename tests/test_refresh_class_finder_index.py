@@ -879,5 +879,86 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
         self.assertEqual(archive.read_text(encoding="utf-8"), "Original archive card")
 
 
+    def test_nonempty_real_publication_and_independent_privacy_replay(self):
+        # Use only temporary synthetic rows and capability proofs. Exercise
+        # the real source loader, eligibility, finder, route publisher and
+        # independent privacy oracle, rather than mocking public eligibility.
+        from scripts import verify_replayed_public_privacy as privacy
+        clock = datetime.now(ZoneInfo("America/New_York"))
+        start = (clock + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
+        public, private, historical = "900000001", "900000002", "900000003"
+        alias = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+        def row(sid, **extra):
+            return {
+                "session_id": sid, "course_id": "209806",
+                "course_number": "209806",
+                "course_name": "AHA BLS Provider (Initial)",
+                "start_at": start.isoformat(),
+                "location_name": ":: Wilmington; Shipyard Blvd - B",
+                "session_status": "active", "registration_status": "open",
+                "public_direct_booking": True, "available_seats": 2,
+                "registration_url":
+                    "https://coastalcprtraining.enrollware.com/enroll?id=" + sid,
+                **extra,
+            }
+
+        self.write_source([row(public, visibility="public"),
+                           row(private, visibility="unlisted",
+                               canonical_session_id=alias)], when=clock)
+        classes = self.root / "docs/classes"
+        classes.mkdir(parents=True)
+        index = classes / "index.html"
+        index.write_text("Previous empty finder", encoding="utf-8")
+        detail = classes / (public + ".html")
+        detail.write_text(
+            '<div class="cta-panel"><p class="cta-panel-label">Details</p>'
+            '<p class="cta-panel-copy">Request</p>'
+            '<div class="cta-row"><a class="button primary" '
+            'href="/classes/">More</a></div></div>'
+            '<a href="/register/?session=' + alias + '">Stale restricted CTA</a>',
+            encoding="utf-8",
+        )
+        hidden = classes / (private + ".html")
+        hidden.write_text("Synthetic restricted detail", encoding="utf-8")
+        retained = classes / (historical + ".html")
+        retained.write_text("Unrelated historical content", encoding="utf-8")
+        sitemap = self.root / "docs/sitemap.xml"
+        sitemap.write_text(
+            '<urlset>\n'
+            '<url><loc>https://www.910cpr.com/classes/' + public + '.html</loc></url>\n'
+            '<url><loc>https://www.910cpr.com/classes/' + private + '.html</loc></url>\n'
+            '</urlset>\n', encoding="utf-8",
+        )
+        source_before = self.path.read_bytes()
+        with (
+            patch.object(finder, "SCHEDULE_FUTURE_FILE", self.path),
+            patch.object(finder, "CANONICAL_CLASS_REPORT_FILE", self.other),
+            patch.object(catalog, "SCHEDULE_FUTURE_FILE", self.path),
+            patch.object(catalog, "CANONICAL_CLASS_REPORT_FILE", self.other),
+        ):
+            refreshed = bundle.refresh(root=self.root)
+            self.assertEqual(refreshed["listed"], 1)
+            self.assertEqual(privacy.verify(self.root), {
+                "public_detail_count": 1,
+                "retained_detail_count": 2,
+                "rejected_source_identity_count": 1,
+                "redacted_numeric_detail_count": 1,
+                "redacted_uuid_detail_count": 0,
+            })
+            self.assertIn("session=" + public, index.read_text(encoding="utf-8"))
+            self.assertNotIn(alias, detail.read_text(encoding="utf-8"))
+            self.assertNotIn(private, sitemap.read_text(encoding="utf-8"))
+            self.assertEqual(retained.read_text(encoding="utf-8"),
+                             "Unrelated historical content")
+            self.assertEqual(self.path.read_bytes(), source_before)
+            # Prove the oracle would fail if a known denied route escaped.
+            detail.write_text(detail.read_text(encoding="utf-8") +
+                              '<a href="/register/?session=' + alias + '">Denied</a>',
+                              encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "restricted registration destination"):
+                privacy.verify(self.root)
+
+
 if __name__ == "__main__":
     unittest.main()
