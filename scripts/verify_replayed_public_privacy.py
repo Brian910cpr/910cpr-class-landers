@@ -139,9 +139,11 @@ def verify(root: Path = ROOT) -> dict[str, int]:
     # redacted direct page. Include those tombstone IDs in discovery checks:
     # source-row rejection alone misses withdrawn/expired historical aliases.
     tombstoned_ids = set()
-    for detail in (root / "docs/classes").glob("*.html"):
-        if not DETAIL_ID.fullmatch(detail.stem):
-            continue
+    detail_paths = sorted(
+        detail for detail in (root / "docs/classes").glob("*.html")
+        if DETAIL_ID.fullmatch(detail.stem) and detail.is_file()
+    )
+    for detail in detail_paths:
         page = detail.read_text(encoding="utf-8")
         if (
             'name="robots" content="noindex,nofollow"' in page
@@ -174,6 +176,23 @@ def verify(root: Path = ROOT) -> dict[str, int]:
         raise ValueError("Public replay privacy gate: conflicting registration identity")
     for page in [html, *published_details]:
         _assert_no_blocked_registration(page, blocked_routes)
+
+    # Retained detail pages remain directly addressable even when absent from
+    # the finder. Audit known denied destinations, not inferred eligibility of
+    # historical classes. Read one page at a time; never print paths or IDs.
+    retained_detail_count = 0
+    for detail in detail_paths:
+        if detail.stem in public_ids:
+            continue
+        retained_detail_count += 1
+        try:
+            _assert_no_blocked_registration(
+                detail.read_text(encoding="utf-8"), blocked_routes
+            )
+        except ValueError:
+            raise ValueError(
+                "Public replay privacy gate: restricted registration destination in retained detail"
+            ) from None
 
     for sid in blocked_ids:
         if re.search(
@@ -227,6 +246,7 @@ def verify(root: Path = ROOT) -> dict[str, int]:
 
     return {
         "public_detail_count": len(public_ids),
+        "retained_detail_count": retained_detail_count,
         "rejected_source_identity_count": len(rejected),
         "redacted_numeric_detail_count": tombstoned,
         "redacted_uuid_detail_count": uuid_tombstoned,
