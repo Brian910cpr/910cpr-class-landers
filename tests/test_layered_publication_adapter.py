@@ -88,6 +88,44 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertTrue(all(o["startTime"] != "09:00" for o in result["offers"]
                                     if o["offerType"] == "dynamic_appointment"))
 
+    def test_canonical_capacity_survives_actual_occupancy_producer(self):
+        from scripts.block_start_time_selector import build_occupancy
+        for count, available, capacity, expected in (
+            (1, True, 1, 1), (12, True, 12, 12), (1, True, 12, 12),
+            (1, False, 12, None), (None, True, 12, None),
+            (True, True, 12, None), (-1, True, 12, None),
+            (1, True, True, None), (1, True, "12", None),
+            (1, True, 0, None), (1, True, None, None),
+        ):
+            with self.subTest(count=count, available=available, capacity=capacity):
+                raw = dict(session_status="scheduled", canonical_session_id="synthetic-canonical",
+                    external_class_id="synthetic-alias", external_course_id="209809",
+                    start_at=self.at(11, "09:00").isoformat(),
+                    end_at=self.at(11, "11:30").isoformat(),
+                    location_name=self.room, lead_instructor_name="Brian Ennis",
+                    visibility="public", course_name="Synthetic class",
+                    count_available=available, active_registration_count=count,
+                    max_students=capacity)
+                loaded = dict(canonical_demand={"sessions": [raw]},
+                    location_resource_map=self.resources, sessions_current={"sessions": []},
+                    schedule_future={"sessions": []}, live_availability_snapshot={})
+                self.sources = build_occupancy(loaded, {}, allow_unresolved=True)
+                self.assertEqual(1, len(self.sources))
+                self.assertEqual(expected, self.sources[0]["max_students"])
+                self.assertEqual("synthetic-canonical", self.sources[0]["source_event_id"])
+                if expected is None:
+                    continue
+                seat = dict(session_id="synthetic-alias", courseId="209809",
+                    courseName="Synthetic class", date="2026-10-11", startTime="09:00",
+                    offerType="seated_class", instructor="Brian Ennis")
+                calc = self.calculation()
+                self.assertEqual(expected, calc["projected_sources"][0]["max_students"])
+                result = self.payload([seat])
+                self.assertEqual(count < expected,
+                    any(o["offerType"] == "seated_class" for o in result["offers"]))
+                self.assertFalse(any(o["startTime"] == "09:00"
+                    for o in result["offers"] if o["offerType"] == "dynamic_appointment"))
+
     def test_disputed_legacy_route_withheld_without_changing_source_occupancy(self):
         # Synthetic fixture: explicit public source and a second unresolved
         # occupancy source share a legacy alias. Default-open is not proof.

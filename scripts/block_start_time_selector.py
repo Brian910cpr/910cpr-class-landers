@@ -775,6 +775,15 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "instructor_unassigned": not session.get("lead_instructor_name"),
             "count_available": session.get("count_available") is True,
             "active_registration_count": session.get("active_registration_count"),
+            # Capacity is authoritative only alongside an exact canonical count.
+            # A recorded lower bound still reserves time, but cannot prove space.
+            "max_students": session.get("max_students") if (
+                session.get("count_available") is True
+                and type(session.get("active_registration_count")) is int
+                and session["active_registration_count"] >= 0
+                and type(session.get("max_students")) is int
+                and session["max_students"] > 0
+            ) else None,
             "native_occupied_lower_bound": native_occupied_lower_bound(session),
         })
     occupancy = sessions_current + schedule_future + calendar_blocks + canonical
