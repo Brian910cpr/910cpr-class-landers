@@ -85,7 +85,22 @@ class GuardedHeartsaverPreview(TestCase):
                 "course_policy":self.policy,"venue_policy":self.venue,"closures":[],
                 "scope":dict(self.scope,required_source_keys=list(self.scope["required_source_keys"])),
                 "observations":{self.session:self.snapshots}}
-        self.assertEqual(summarize(inputs),{"status":"preview_only","matching_requests":[
-            {"date":"2031-01-02","start":"13:00","mode":"email_request"}]})
-        inputs["observations"]={}
-        self.assertEqual(summarize(inputs),{"status":"preserved_baseline","matching_requests":[]})
+        expected={"status":"preview_only","matching_requests":[
+            {"date":"2031-01-02","start":"13:00","mode":"email_request"}]}
+        for compact in (False, True):
+            with self.subTest(compact=compact):
+                baseline=deepcopy(self.base)
+                if compact:
+                    baseline.pop("offers")
+                    for day in baseline["dates"]:
+                        for slot in day["startTimes"]:
+                            for row in slot["courses"]:
+                                row.pop("date", None)
+                                row.pop("startTime", None)
+                inputs["baseline"]=baseline
+                inputs["observations"]={self.session:self.snapshots}
+                before=deepcopy(inputs)
+                self.assertEqual(summarize(inputs),expected)
+                self.assertEqual(inputs,before)
+                inputs["observations"]={}
+                self.assertEqual(summarize(inputs),{"status":"preserved_baseline","matching_requests":[]})

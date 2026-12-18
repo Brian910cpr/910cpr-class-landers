@@ -25,12 +25,16 @@ def summarize(inputs):
         result = build_guarded_preview(inputs.get("baseline"),inputs.get("demand"),now,
             inputs.get("course_policy"),inputs.get("venue_policy"),inputs.get("closures"),
             scope=scope,observations=inputs.get("observations"))
+        if result is None:
+            return missing
+        # The compact date/slot hierarchy is present in both supported feed
+        # shapes; the optional flat offers mirror must not be counted again.
+        matches = [{"date":day["date"],"start":slot["startTime"],"mode":"email_request"}
+                   for day in result["dates"] for slot in day["startTimes"]
+                   for row in slot["courses"]
+                   if row.get("seatedRequestProof")=="seated-request-only.v1"]
     except (KeyError,ValueError,TypeError,AttributeError):
         return missing
-    if result is None:
-        return missing
-    matches = [{"date":row["date"],"start":row["startTime"],"mode":"email_request"}
-               for row in result["offers"] if row.get("seatedRequestProof")=="seated-request-only.v1"]
     return {"status":"preview_only" if matches else "preserved_baseline","matching_requests":matches}
 
 

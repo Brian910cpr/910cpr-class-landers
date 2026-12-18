@@ -9,6 +9,7 @@ on:
       - 'supabase/functions/_shared/heartsaver-seated-request-preview.mjs'
       - 'tests/heartsaver-seated-request-preview.test.mjs'
       - 'scripts/public_seated_request_*.py'
+      - 'scripts/preview_heartsaver_request_readback.py'
       - 'scripts/public_registration_closures.py'
       - 'tests/test_public_seated_request_*.py'
       - '.github/workflows/seated-request-core-ci.yml'
