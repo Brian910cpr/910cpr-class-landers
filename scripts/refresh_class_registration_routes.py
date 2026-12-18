@@ -2,7 +2,7 @@
 import json
 import re
 from pathlib import Path
-from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes
+from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes, restricted_native_ids
 from scripts.legacy_course_links import repaired_links
 from scripts import build_index_and_sitemap as class_index
 from scripts import refresh_class_finder_index as finder
@@ -63,12 +63,14 @@ def refresh(root=ROOT, retired_previous_ids=None):
         matches=[r for r in rows if str(r.get('session_id'))==sid]
         if len(matches)!=1: raise ValueError('class identity missing or ambiguous: '+sid)
         sessions[sid]=matches[0]
+    # Separate denial evidence from the positively verified routing map.
+    restricted_ids = set().union(*(restricted_native_ids(row) for row in rows))
     changes={}
     if ids:
         changes[index]=rewrite_directory_routes(original,sessions)
     for sid in ids:
         file=root/'docs/classes'/(sid+'.html')
-        changes[file]=rewrite_detail_routes(file.read_text(encoding='utf8'),sessions[sid],sessions)
+        changes[file]=rewrite_detail_routes(file.read_text(encoding='utf8'),sessions[sid],sessions,restricted_ids=restricted_ids)
 
     # Retire only numeric/UUID detail files explicitly rejected by the SAME fresh
     # selected source. Do not delete internal bookings, alter source rows, or

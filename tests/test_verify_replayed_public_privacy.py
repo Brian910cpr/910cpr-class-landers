@@ -38,6 +38,7 @@ class PublicReplayPrivacyTests(unittest.TestCase):
         )
         self.assertEqual(self.run_verify(), {
             "public_detail_count": 1,
+            "retained_detail_count": 1,
             "rejected_source_identity_count": 2,
             "redacted_numeric_detail_count": 1,
             "redacted_uuid_detail_count": 0,
@@ -149,6 +150,78 @@ class PublicReplayPrivacyTests(unittest.TestCase):
             "<a href='/bls.html'>View current BLS classes</a>", encoding="utf-8"
         )
         self.assertEqual(self.run_verify()["public_detail_count"], 1)
+
+    def test_actual_registration_destinations_and_typed_aliases(self):
+        self.private["registration_url"] = "https://coastalcprtraining.enrollware.com/enroll?id=222"
+        canonical = "22222222-2222-4222-8222-222222222222"
+        self.private["canonical_session_id"] = canonical
+        (self.details / "index.html").write_text(
+            '<a class="class-finder-secondary" href="/classes/111.html">Details</a>',
+            encoding="utf-8",
+        )
+        detail = self.details / "111.html"
+        control = '<a href="/register/?session=111">Public</a><a href="https://external.invalid/register/?session=222">Other site</a>'
+        for markup in (
+            '<a href="/register/?%73ession=222&amp;session=111#stale">Old</a>',
+            "<a href='https://910cpr.com/register/?session=222&amp;course=wrong'>Old</a>",
+            '<a href="//www.910cpr.com/register/?session=' + canonical + '">Alias</a>',
+            '<a href="https://coastalcprtraining.enrollware.com/enroll?id=222">Legacy</a>',
+            '<script>const pageContext={register_url: "/register/?session=222"};</script>',
+        ):
+            with self.subTest(markup=markup):
+                detail.write_text(control + markup, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "restricted registration destination"):
+                    self.run_verify()
+        detail.write_text(control, encoding="utf-8")
+        archive = self.root / "docs/topics/bls.html"
+        archive.parent.mkdir(parents=True)
+        archive.write_text('<a href="/register/?session=222">Old</a>', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "restricted registration destination"):
+            self.run_verify()
+        archive.write_text(control, encoding="utf-8")
+        self.assertEqual(self.run_verify()["public_detail_count"], 1)
+        self.public["canonical_session_id"] = canonical
+        with self.assertRaisesRegex(ValueError, "conflicting registration identity"):
+            self.run_verify()
+
+    def test_retained_numeric_and_uuid_details_audit_known_denials(self):
+        self.private["canonical_session_id"] = "22222222-2222-4222-8222-222222222222"
+        self.private["registration_url"] = "https://coastalcprtraining.enrollware.com/enroll?id=222"
+        (self.details / "index.html").write_text(
+            '<a class="class-finder-secondary" href="/classes/111.html">Details</a>',
+            encoding="utf-8",
+        )
+        (self.details / "111.html").write_text("Public detail", encoding="utf-8")
+        (self.details / "333.html").write_text(
+            '<meta name="robots" content="noindex,nofollow">'
+            '<h1>This class is not publicly listed</h1>', encoding="utf-8",
+        )
+        retained = [
+            self.details / "444.html",
+            self.details / "55555555-5555-4555-8555-555555555555.html",
+        ]
+        control = (
+            '<a href="/register/?session=111">Public</a>'
+            '<a href="https://external.invalid/register/?session=222">Other site</a>'
+            '<a href="https://coastalcprtraining.enrollware.com/enroll?id=333">Unknown legacy alias</a>'
+        )
+        for path in retained:
+            path.write_text(control, encoding="utf-8")
+        for path in retained:
+            for markup in (
+                '<a href="/register/?session=222">Known source denial</a>',
+                "<a href='/register/?session=333'>Source-absent tombstone</a>",
+                '<a href="/register/?session=22222222-2222-4222-8222-222222222222">Canonical denial</a>',
+                '<a href="https://coastalcprtraining.enrollware.com/enroll?id=222">Typed legacy denial</a>',
+                '<script>const pageContext={register_url: "/register/?session=333"};</script>',
+            ):
+                with self.subTest(path=path.name, markup=markup):
+                    path.write_text(control + markup, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "restricted registration destination in retained detail"):
+                        self.run_verify()
+            path.write_text(control, encoding="utf-8")
+        self.assertEqual(self.run_verify()["retained_detail_count"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
