@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "group-scheduling-profiles.v1",
+  "standardMaxParticipants": 15,
+  "mobileClassroomMaxParticipants": 8,
+  "minimumWindowMinutes": 240,
+  "bufferBeforeMinutes": 60,
+  "bufferAfterMinutes": 60,
+  "pricingAuthority": "existing group quote calculator or approved custom quote",
+  "profiles": [
+    {
+      "key": "group-bls-provider",
+      "label": "Group BLS Provider",
+      "requestLabels": [
+        "AHA BLS Group",
+        "Group BLS Provider"
+      ],
+      "durationMinutes": 150,
+      "canonicalCourseKeys": [
+        "aha-bls-provider"
+      ],
+      "credential": "AHA BLS Provider",
+      "quotePage": "/bls-group/",
+      "windowSource": "qualified-group-instructor"
+    },
+    {
+      "key": "group-heartsaver",
+      "label": "Group Heartsaver",
+      "requestLabels": [
+        "AHA Heartsaver First Aid CPR AED",
+        "AHA Heartsaver First Aid/CPR/AED (Total)",
+        "AHA Heartsaver First Aid/CPR/AED (Basic)",
+        "Group Heartsaver"
+      ],
+      "durationMinutes": 180,
+      "canonicalCourseKeys": [
+        "aha-heartsaver-fa-cpr-aed"
+      ],
+      "credential": "AHA Heartsaver First Aid CPR AED",
+      "quotePage": "/group-training.html#group-heartsaver",
+      "windowSource": "qualified-group-instructor"
+    },
+    {
+      "key": "group-acls",
+      "label": "Group ACLS",
+      "requestLabels": [
+        "AHA ACLS Group",
+        "Group ACLS"
+      ],
+      "durationMinutes": 240,
+      "canonicalCourseKeys": [
+        "aha-acls-provider-initial",
+        "aha-acls-provider-renewal"
+      ],
+      "credential": "AHA ACLS",
+      "quotePage": "/group-training.html#group-acls",
+      "windowSource": "amy-approved"
+    },
+    {
+      "key": "group-pals",
+      "label": "Group PALS",
+      "requestLabels": [
+        "AHA PALS Group",
+        "Group PALS"
+      ],
+      "durationMinutes": 240,
+      "canonicalCourseKeys": [
+        "aha-pals-provider",
+        "aha-pals-provider-renewal"
+      ],
+      "credential": "AHA PALS",
+      "quotePage": "/group-training.html#group-pals",
+      "windowSource": "amy-approved"
+    },
+    {
+      "key": "group-family-friends",
+      "label": "Group Family & Friends CPR",
+      "requestLabels": [
+        "AHA Family & Friends CPR Group",
+        "Group Family & Friends CPR"
+      ],
+      "durationMinutes": 90,
+      "canonicalCourseKeys": [],
+      "credential": "non-certifying",
+      "quotePage": "/group-training.html#group-family-cpr",
+      "windowSource": "qualified-group-instructor"
+    }
+  ]
+}
