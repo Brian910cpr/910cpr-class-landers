@@ -1,0 +1,23 @@
+name: Canonical BLS iCal preview CI
+on:
+  pull_request:
+    paths:
+      - 'scripts/run_canonical_bls_ical_preview.py'
+      - 'scripts/publish_landerware_ical.py'
+      - 'tests/test_canonical_bls_ical_preview.py'
+      - '.github/workflows/canonical-bls-ical-preview-ci.yml'
+permissions:
+  contents: read
+jobs:
+  preview-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify preview preserves existing files and excludes private events
+        run: python -B -m unittest discover -s tests -p test_canonical_bls_ical_preview.py -v
