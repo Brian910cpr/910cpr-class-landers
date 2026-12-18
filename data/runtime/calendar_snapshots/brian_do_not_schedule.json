@@ -1,569 +1,25 @@
 {
   "schema_version": "0.1",
-  "generated_at": "2026-12-15T07:06:29.699073+00:00",
+  "generated_at": "2026-12-18T16:07:10.890013+00:00",
   "read_only_snapshot": true,
   "calendar_source_id": "brian_do_not_schedule",
   "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
   "source_type": "inverse_google_calendar",
   "source_display_name": "910CPR - Brian DoNotSchedule",
   "date_range": {
-    "start": "2026-12-15T07:06:28.960438+00:00",
-    "end": "2027-03-15T07:06:28.960438+00:00",
+    "start": "2026-12-18T16:07:09.718824+00:00",
+    "end": "2027-03-18T16:07:09.718824+00:00",
     "days": 90
   },
   "export_status": "ok",
   "url_source": "derived_public_ics_from_calendar_id",
-  "event_count": 88,
+  "event_count": 83,
   "events": [
-    {
-      "raw_properties": {
-        "DTSTART": "20261214T230000Z",
-        "DTEND": "20261215T110000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "c5gjgp1p6cq64b9n64s38b9kc8r3ab9pcli64b9g6coj2dhhcdh30e9hc4@google.com",
-        "CREATED": "20261214T205732Z",
-        "DESCRIPTION": "EMT",
-        "LAST-MODIFIED": "20261214T205732Z",
-        "LOCATION": "Riegelwood\\, NC 28456",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "Shift: ADR",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [],
-      "start_raw": "20261214T230000Z",
-      "start_params": {},
-      "start": "2026-12-14T23:00:00+00:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261215T110000Z",
-      "end_params": {},
-      "end": "2026-12-15T11:00:00+00:00",
-      "updated": "2026-12-14T20:57:32+00:00",
-      "event_id": "c5gjgp1p6cq64b9n64s38b9kc8r3ab9pcli64b9g6coj2dhhcdh30e9hc4@google.com",
-      "created": "2026-12-14T20:57:32+00:00",
-      "description": "EMT",
-      "location": "Riegelwood\\, NC 28456",
-      "status": "CONFIRMED",
-      "title": "Shift: ADR",
-      "summary": "Shift: ADR",
-      "transparency": "OPAQUE",
-      "recurrence_source": "explicit_event",
-      "generated_from_rrule": false,
-      "original_uid": "c5gjgp1p6cq64b9n64s38b9kc8r3ab9pcli64b9g6coj2dhhcdh30e9hc4@google.com",
-      "recurrence_source_uid": "c5gjgp1p6cq64b9n64s38b9kc8r3ab9pcli64b9g6coj2dhhcdh30e9hc4@google.com",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261020T063000",
-        "DTEND": "20261020T073000",
-        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
-        "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
-        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "CFA Drop Off",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [
-        {
-          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
-        },
-        {
-          "exdate": "20261023T063000"
-        },
-        {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
-          "exdate": "20261221T063000"
-        },
-        {
-          "exdate": "20261222T063000"
-        },
-        {
-          "exdate": "20261223T063000"
-        },
-        {
-          "exdate": "20261224T063000"
-        },
-        {
-          "exdate": "20261225T063000"
-        }
-      ],
-      "start_raw": "20261020T063000",
-      "start_params": {
-        "TZID": "America/New_York"
-      },
-      "start": "2026-12-15T06:30:00-05:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261020T073000",
-      "end_params": {
-        "TZID": "America/New_York"
-      },
-      "end": "2026-12-15T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
-      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261215T0630000500",
-      "created": "2026-10-19T20:48:04+00:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-      "status": "CONFIRMED",
-      "title": "CFA Drop Off",
-      "summary": "CFA Drop Off",
-      "transparency": "OPAQUE",
-      "recurrence_source": "recurring_expanded_instance",
-      "generated_from_rrule": true,
-      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "description": "",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN",
-      "occurrence_start": "2026-12-15T06:30:00-05:00",
-      "occurrence_end": "2026-12-15T07:30:00-05:00",
-      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261020T063000",
-        "DTEND": "20261020T073000",
-        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
-        "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
-        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "CFA Drop Off",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [
-        {
-          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
-        },
-        {
-          "exdate": "20261023T063000"
-        },
-        {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
-          "exdate": "20261221T063000"
-        },
-        {
-          "exdate": "20261222T063000"
-        },
-        {
-          "exdate": "20261223T063000"
-        },
-        {
-          "exdate": "20261224T063000"
-        },
-        {
-          "exdate": "20261225T063000"
-        }
-      ],
-      "start_raw": "20261020T063000",
-      "start_params": {
-        "TZID": "America/New_York"
-      },
-      "start": "2026-12-16T06:30:00-05:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261020T073000",
-      "end_params": {
-        "TZID": "America/New_York"
-      },
-      "end": "2026-12-16T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
-      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261216T0630000500",
-      "created": "2026-10-19T20:48:04+00:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-      "status": "CONFIRMED",
-      "title": "CFA Drop Off",
-      "summary": "CFA Drop Off",
-      "transparency": "OPAQUE",
-      "recurrence_source": "recurring_expanded_instance",
-      "generated_from_rrule": true,
-      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "description": "",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN",
-      "occurrence_start": "2026-12-16T06:30:00-05:00",
-      "occurrence_end": "2026-12-16T07:30:00-05:00",
-      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261020T063000",
-        "DTEND": "20261020T073000",
-        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
-        "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
-        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "CFA Drop Off",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [
-        {
-          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
-        },
-        {
-          "exdate": "20261023T063000"
-        },
-        {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
-          "exdate": "20261221T063000"
-        },
-        {
-          "exdate": "20261222T063000"
-        },
-        {
-          "exdate": "20261223T063000"
-        },
-        {
-          "exdate": "20261224T063000"
-        },
-        {
-          "exdate": "20261225T063000"
-        }
-      ],
-      "start_raw": "20261020T063000",
-      "start_params": {
-        "TZID": "America/New_York"
-      },
-      "start": "2026-12-17T06:30:00-05:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261020T073000",
-      "end_params": {
-        "TZID": "America/New_York"
-      },
-      "end": "2026-12-17T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
-      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261217T0630000500",
-      "created": "2026-10-19T20:48:04+00:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-      "status": "CONFIRMED",
-      "title": "CFA Drop Off",
-      "summary": "CFA Drop Off",
-      "transparency": "OPAQUE",
-      "recurrence_source": "recurring_expanded_instance",
-      "generated_from_rrule": true,
-      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "description": "",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN",
-      "occurrence_start": "2026-12-17T06:30:00-05:00",
-      "occurrence_end": "2026-12-17T07:30:00-05:00",
-      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261217T123000Z",
-        "DTEND": "20261217T124500Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "5a9n49b25n9d9v8ig07u6b0d1a@google.com",
-        "CREATED": "20261202T140042Z",
-        "LAST-MODIFIED": "20261202T140042Z",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "Travel Gap",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [],
-      "start_raw": "20261217T123000Z",
-      "start_params": {},
-      "start": "2026-12-17T12:30:00+00:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261217T124500Z",
-      "end_params": {},
-      "end": "2026-12-17T12:45:00+00:00",
-      "updated": "2026-12-02T14:00:42+00:00",
-      "event_id": "5a9n49b25n9d9v8ig07u6b0d1a@google.com",
-      "created": "2026-12-02T14:00:42+00:00",
-      "status": "CONFIRMED",
-      "title": "Travel Gap",
-      "summary": "Travel Gap",
-      "transparency": "OPAQUE",
-      "recurrence_source": "explicit_event",
-      "generated_from_rrule": false,
-      "original_uid": "5a9n49b25n9d9v8ig07u6b0d1a@google.com",
-      "recurrence_source_uid": "5a9n49b25n9d9v8ig07u6b0d1a@google.com",
-      "description": "",
-      "location": "",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261217T153000Z",
-        "DTEND": "20261217T154500Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "0a3d1oqqh8h9i2bf5vbn6kbqq0@google.com",
-        "CREATED": "20261202T140033Z",
-        "LAST-MODIFIED": "20261202T140033Z",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "Travel Gap",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [],
-      "start_raw": "20261217T153000Z",
-      "start_params": {},
-      "start": "2026-12-17T15:30:00+00:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261217T154500Z",
-      "end_params": {},
-      "end": "2026-12-17T15:45:00+00:00",
-      "updated": "2026-12-02T14:00:33+00:00",
-      "event_id": "0a3d1oqqh8h9i2bf5vbn6kbqq0@google.com",
-      "created": "2026-12-02T14:00:33+00:00",
-      "status": "CONFIRMED",
-      "title": "Travel Gap",
-      "summary": "Travel Gap",
-      "transparency": "OPAQUE",
-      "recurrence_source": "explicit_event",
-      "generated_from_rrule": false,
-      "original_uid": "0a3d1oqqh8h9i2bf5vbn6kbqq0@google.com",
-      "recurrence_source_uid": "0a3d1oqqh8h9i2bf5vbn6kbqq0@google.com",
-      "description": "",
-      "location": "",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261217T160000Z",
-        "DTEND": "20261217T183000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
-        "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-        "RECURRENCE-ID": "20261217T200000Z",
-        "SUMMARY": "Busy"
-      },
-      "recurrence": [],
-      "start_raw": "20261217T160000Z",
-      "start_params": {},
-      "start": "2026-12-17T16:00:00+00:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261217T183000Z",
-      "end_params": {},
-      "end": "2026-12-17T18:30:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
-      "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
-      "recurrence_id_raw": "20261217T200000Z",
-      "recurrence_id_params": {},
-      "recurrence_id": "2026-12-17T20:00:00+00:00",
-      "title": "Busy",
-      "summary": "Busy",
-      "recurrence_source": "overridden_instance",
-      "generated_from_rrule": false,
-      "original_uid": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
-      "recurrence_source_uid": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
-      "description": "",
-      "location": "",
-      "status": "UNKNOWN",
-      "transparency": "OPAQUE",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261020T063000",
-        "DTEND": "20261020T073000",
-        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
-        "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
-        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-        "SEQUENCE": "0",
-        "STATUS": "CONFIRMED",
-        "SUMMARY": "CFA Drop Off",
-        "TRANSP": "OPAQUE"
-      },
-      "recurrence": [
-        {
-          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
-        },
-        {
-          "exdate": "20261023T063000"
-        },
-        {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
-          "exdate": "20261221T063000"
-        },
-        {
-          "exdate": "20261222T063000"
-        },
-        {
-          "exdate": "20261223T063000"
-        },
-        {
-          "exdate": "20261224T063000"
-        },
-        {
-          "exdate": "20261225T063000"
-        }
-      ],
-      "start_raw": "20261020T063000",
-      "start_params": {
-        "TZID": "America/New_York"
-      },
-      "start": "2026-12-18T06:30:00-05:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261020T073000",
-      "end_params": {
-        "TZID": "America/New_York"
-      },
-      "end": "2026-12-18T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
-      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261218T0630000500",
-      "created": "2026-10-19T20:48:04+00:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
-      "status": "CONFIRMED",
-      "title": "CFA Drop Off",
-      "summary": "CFA Drop Off",
-      "transparency": "OPAQUE",
-      "recurrence_source": "recurring_expanded_instance",
-      "generated_from_rrule": true,
-      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
-      "description": "",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN",
-      "occurrence_start": "2026-12-18T06:30:00-05:00",
-      "occurrence_end": "2026-12-18T07:30:00-05:00",
-      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
-    },
-    {
-      "raw_properties": {
-        "DTSTART": "20261218T153000Z",
-        "DTEND": "20261218T160000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "652fb43438d14e728179d268d012b91d@google.com",
-        "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-        "SUMMARY": "Busy"
-      },
-      "recurrence": [],
-      "start_raw": "20261218T153000Z",
-      "start_params": {},
-      "start": "2026-12-18T15:30:00+00:00",
-      "calendar_source_id": "brian_do_not_schedule",
-      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
-      "source_type": "inverse_google_calendar",
-      "read_only_snapshot": true,
-      "end_raw": "20261218T160000Z",
-      "end_params": {},
-      "end": "2026-12-18T16:00:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
-      "event_id": "652fb43438d14e728179d268d012b91d@google.com",
-      "title": "Busy",
-      "summary": "Busy",
-      "recurrence_source": "explicit_event",
-      "generated_from_rrule": false,
-      "original_uid": "652fb43438d14e728179d268d012b91d@google.com",
-      "recurrence_source_uid": "652fb43438d14e728179d268d012b91d@google.com",
-      "description": "",
-      "location": "",
-      "status": "UNKNOWN",
-      "transparency": "OPAQUE",
-      "creator": "UNKNOWN",
-      "organizer": "UNKNOWN"
-    },
     {
       "raw_properties": {
         "DTSTART": "20261218T160000Z",
         "DTEND": "20261218T183000Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20261218T200000Z",
@@ -580,7 +36,7 @@
       "end_raw": "20261218T183000Z",
       "end_params": {},
       "end": "2026-12-18T18:30:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20261218T200000Z",
       "recurrence_id_params": {},
@@ -602,11 +58,11 @@
       "raw_properties": {
         "DTSTART": "20261218T230000Z",
         "DTEND": "20261219T110000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "ckp6adpj6tgjcbb4cdij4b9k64r3gb9ocksmcbb2cgoj4dhk64o3ecb4c8@google.com",
-        "CREATED": "20261214T205733Z",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "6op3cob6ckq38b9j6cpj6b9kc4q3cb9oc9gjeb9hclj62chi6hgm2dr2co@google.com",
+        "CREATED": "20261217T211503Z",
         "DESCRIPTION": "EMT",
-        "LAST-MODIFIED": "20261214T205733Z",
+        "LAST-MODIFIED": "20261217T211503Z",
         "LOCATION": "Riegelwood\\, NC 28456",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -624,9 +80,9 @@
       "end_raw": "20261219T110000Z",
       "end_params": {},
       "end": "2026-12-19T11:00:00+00:00",
-      "updated": "2026-12-14T20:57:33+00:00",
-      "event_id": "ckp6adpj6tgjcbb4cdij4b9k64r3gb9ocksmcbb2cgoj4dhk64o3ecb4c8@google.com",
-      "created": "2026-12-14T20:57:33+00:00",
+      "updated": "2026-12-17T21:15:03+00:00",
+      "event_id": "6op3cob6ckq38b9j6cpj6b9kc4q3cb9oc9gjeb9hclj62chi6hgm2dr2co@google.com",
+      "created": "2026-12-17T21:15:03+00:00",
       "description": "EMT",
       "location": "Riegelwood\\, NC 28456",
       "status": "CONFIRMED",
@@ -635,8 +91,8 @@
       "transparency": "OPAQUE",
       "recurrence_source": "explicit_event",
       "generated_from_rrule": false,
-      "original_uid": "ckp6adpj6tgjcbb4cdij4b9k64r3gb9ocksmcbb2cgoj4dhk64o3ecb4c8@google.com",
-      "recurrence_source_uid": "ckp6adpj6tgjcbb4cdij4b9k64r3gb9ocksmcbb2cgoj4dhk64o3ecb4c8@google.com",
+      "original_uid": "6op3cob6ckq38b9j6cpj6b9kc4q3cb9oc9gjeb9hclj62chi6hgm2dr2co@google.com",
+      "recurrence_source_uid": "6op3cob6ckq38b9j6cpj6b9kc4q3cb9oc9gjeb9hclj62chi6hgm2dr2co@google.com",
       "creator": "UNKNOWN",
       "organizer": "UNKNOWN"
     },
@@ -644,7 +100,7 @@
       "raw_properties": {
         "DTSTART": "20261219T200000Z",
         "DTEND": "20261220T050000Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "5tivapgmigvo0b758m97ualcmr@google.com",
         "CREATED": "20261205T200200Z",
         "LAST-MODIFIED": "20261208T164620Z",
@@ -684,11 +140,11 @@
       "raw_properties": {
         "DTSTART": "20261220T230000Z",
         "DTEND": "20261221T110000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "64rj0ohmc4pjibb165im4b9k69hj8b9p6lh6abb5c8pjepb2cgr36e9h64@google.com",
-        "CREATED": "20261214T205733Z",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "6spj0dhocgr3eb9hc4p66b9k6go34b9ockq6cb9i64r34chhc8rj8dr26c@google.com",
+        "CREATED": "20261217T211503Z",
         "DESCRIPTION": "EMT",
-        "LAST-MODIFIED": "20261214T205733Z",
+        "LAST-MODIFIED": "20261217T211504Z",
         "LOCATION": "Riegelwood\\, NC 28456",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -706,9 +162,9 @@
       "end_raw": "20261221T110000Z",
       "end_params": {},
       "end": "2026-12-21T11:00:00+00:00",
-      "updated": "2026-12-14T20:57:33+00:00",
-      "event_id": "64rj0ohmc4pjibb165im4b9k69hj8b9p6lh6abb5c8pjepb2cgr36e9h64@google.com",
-      "created": "2026-12-14T20:57:33+00:00",
+      "updated": "2026-12-17T21:15:04+00:00",
+      "event_id": "6spj0dhocgr3eb9hc4p66b9k6go34b9ockq6cb9i64r34chhc8rj8dr26c@google.com",
+      "created": "2026-12-17T21:15:03+00:00",
       "description": "EMT",
       "location": "Riegelwood\\, NC 28456",
       "status": "CONFIRMED",
@@ -717,8 +173,8 @@
       "transparency": "OPAQUE",
       "recurrence_source": "explicit_event",
       "generated_from_rrule": false,
-      "original_uid": "64rj0ohmc4pjibb165im4b9k69hj8b9p6lh6abb5c8pjepb2cgr36e9h64@google.com",
-      "recurrence_source_uid": "64rj0ohmc4pjibb165im4b9k69hj8b9p6lh6abb5c8pjepb2cgr36e9h64@google.com",
+      "original_uid": "6spj0dhocgr3eb9hc4p66b9k6go34b9ockq6cb9i64r34chhc8rj8dr26c@google.com",
+      "recurrence_source_uid": "6spj0dhocgr3eb9hc4p66b9k6go34b9ockq6cb9i64r34chhc8rj8dr26c@google.com",
       "creator": "UNKNOWN",
       "organizer": "UNKNOWN"
     },
@@ -727,8 +183,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -746,21 +202,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -774,6 +215,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -813,11 +269,11 @@
       "raw_properties": {
         "DTSTART": "20261221T230000Z",
         "DTEND": "20261222T110000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "cks6cdhp70p6abb16dj3ib9k6spjabb274qm2b9pcop66dj1c9h36e1ocg@google.com",
-        "CREATED": "20261214T205734Z",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "70smcpj5cks36bb66gr38b9k70o3ab9p6or3cbb371hjic9i69i3gd1h6k@google.com",
+        "CREATED": "20261217T211504Z",
         "DESCRIPTION": "EMT",
-        "LAST-MODIFIED": "20261214T205734Z",
+        "LAST-MODIFIED": "20261217T211504Z",
         "LOCATION": "Riegelwood\\, NC 28456",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -835,9 +291,9 @@
       "end_raw": "20261222T110000Z",
       "end_params": {},
       "end": "2026-12-22T11:00:00+00:00",
-      "updated": "2026-12-14T20:57:34+00:00",
-      "event_id": "cks6cdhp70p6abb16dj3ib9k6spjabb274qm2b9pcop66dj1c9h36e1ocg@google.com",
-      "created": "2026-12-14T20:57:34+00:00",
+      "updated": "2026-12-17T21:15:04+00:00",
+      "event_id": "70smcpj5cks36bb66gr38b9k70o3ab9p6or3cbb371hjic9i69i3gd1h6k@google.com",
+      "created": "2026-12-17T21:15:04+00:00",
       "description": "EMT",
       "location": "Riegelwood\\, NC 28456",
       "status": "CONFIRMED",
@@ -846,8 +302,8 @@
       "transparency": "OPAQUE",
       "recurrence_source": "explicit_event",
       "generated_from_rrule": false,
-      "original_uid": "cks6cdhp70p6abb16dj3ib9k6spjabb274qm2b9pcop66dj1c9h36e1ocg@google.com",
-      "recurrence_source_uid": "cks6cdhp70p6abb16dj3ib9k6spjabb274qm2b9pcop66dj1c9h36e1ocg@google.com",
+      "original_uid": "70smcpj5cks36bb66gr38b9k70o3ab9p6or3cbb371hjic9i69i3gd1h6k@google.com",
+      "recurrence_source_uid": "70smcpj5cks36bb66gr38b9k70o3ab9p6or3cbb371hjic9i69i3gd1h6k@google.com",
       "creator": "UNKNOWN",
       "organizer": "UNKNOWN"
     },
@@ -856,8 +312,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -875,21 +331,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -903,6 +344,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -942,11 +398,11 @@
       "raw_properties": {
         "DTSTART": "20261222T230000Z",
         "DTEND": "20261223T110000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "64o3ep1nchgjcb9i60r64b9k6di3ab9ocop38b9i60om4d1j69gm6dhjcg@google.com",
-        "CREATED": "20261214T205734Z",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "cdhj4phn64o6cb9h64q3cb9k6gq38b9pcop3eb9g6dijidj374oj6c33co@google.com",
+        "CREATED": "20261217T211504Z",
         "DESCRIPTION": "EMT",
-        "LAST-MODIFIED": "20261214T205735Z",
+        "LAST-MODIFIED": "20261217T211505Z",
         "LOCATION": "Riegelwood\\, NC 28456",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -964,9 +420,9 @@
       "end_raw": "20261223T110000Z",
       "end_params": {},
       "end": "2026-12-23T11:00:00+00:00",
-      "updated": "2026-12-14T20:57:35+00:00",
-      "event_id": "64o3ep1nchgjcb9i60r64b9k6di3ab9ocop38b9i60om4d1j69gm6dhjcg@google.com",
-      "created": "2026-12-14T20:57:34+00:00",
+      "updated": "2026-12-17T21:15:05+00:00",
+      "event_id": "cdhj4phn64o6cb9h64q3cb9k6gq38b9pcop3eb9g6dijidj374oj6c33co@google.com",
+      "created": "2026-12-17T21:15:04+00:00",
       "description": "EMT",
       "location": "Riegelwood\\, NC 28456",
       "status": "CONFIRMED",
@@ -975,8 +431,8 @@
       "transparency": "OPAQUE",
       "recurrence_source": "explicit_event",
       "generated_from_rrule": false,
-      "original_uid": "64o3ep1nchgjcb9i60r64b9k6di3ab9ocop38b9i60om4d1j69gm6dhjcg@google.com",
-      "recurrence_source_uid": "64o3ep1nchgjcb9i60r64b9k6di3ab9ocop38b9i60om4d1j69gm6dhjcg@google.com",
+      "original_uid": "cdhj4phn64o6cb9h64q3cb9k6gq38b9pcop3eb9g6dijidj374oj6c33co@google.com",
+      "recurrence_source_uid": "cdhj4phn64o6cb9h64q3cb9k6gq38b9pcop3eb9g6dijidj374oj6c33co@google.com",
       "creator": "UNKNOWN",
       "organizer": "UNKNOWN"
     },
@@ -985,8 +441,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1004,21 +460,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1032,6 +473,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1071,7 +527,7 @@
       "raw_properties": {
         "DTSTART": "20261224T051500Z",
         "DTEND": "20261225T050000Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "7hatudnsvviq3tc6tra3jhs5bq@google.com",
         "CREATED": "20261129T200239Z",
         "LAST-MODIFIED": "20261129T200239Z",
@@ -1112,8 +568,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1131,21 +587,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1159,6 +600,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1198,7 +654,7 @@
       "raw_properties": {
         "DTSTART": "20261225T051500Z",
         "DTEND": "20261226T050000Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "543brv7ls6ae5on6sc9977eomj@google.com",
         "CREATED": "20261129T200256Z",
         "LAST-MODIFIED": "20261129T200256Z",
@@ -1239,8 +695,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1258,21 +714,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1286,6 +727,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1325,7 +781,7 @@
       "raw_properties": {
         "DTSTART": "20261226T051500Z",
         "DTEND": "20261227T044500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "3jcoidp87v6kvubotmbq0f8jsp@google.com",
         "CREATED": "20261129T200339Z",
         "LAST-MODIFIED": "20261129T200356Z",
@@ -1366,8 +822,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1385,21 +841,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1413,6 +854,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1453,8 +909,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1472,21 +928,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1500,6 +941,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1540,8 +996,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1559,21 +1015,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1587,6 +1028,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1627,8 +1083,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1646,21 +1102,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1674,6 +1115,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1713,11 +1169,11 @@
       "raw_properties": {
         "DTSTART": "20261231T230000Z",
         "DTEND": "20270101T110000Z",
-        "DTSTAMP": "20261215T070629Z",
-        "UID": "6co38p9k6orjeb9lcgsmab9kckqj2bb2ccrj2b9p6ph66p9n6sq68d9hco@google.com",
-        "CREATED": "20261214T205737Z",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "c4rm8or26pi36bb56kp3ib9kcgpm6b9oc4rmcbb574s6ad1n6phj2d9pcg@google.com",
+        "CREATED": "20261217T211505Z",
         "DESCRIPTION": "EMT",
-        "LAST-MODIFIED": "20261214T205737Z",
+        "LAST-MODIFIED": "20261217T211505Z",
         "LOCATION": "Riegelwood\\, NC 28456",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1735,9 +1191,9 @@
       "end_raw": "20270101T110000Z",
       "end_params": {},
       "end": "2027-01-01T11:00:00+00:00",
-      "updated": "2026-12-14T20:57:37+00:00",
-      "event_id": "6co38p9k6orjeb9lcgsmab9kckqj2bb2ccrj2b9p6ph66p9n6sq68d9hco@google.com",
-      "created": "2026-12-14T20:57:37+00:00",
+      "updated": "2026-12-17T21:15:05+00:00",
+      "event_id": "c4rm8or26pi36bb56kp3ib9kcgpm6b9oc4rmcbb574s6ad1n6phj2d9pcg@google.com",
+      "created": "2026-12-17T21:15:05+00:00",
       "description": "EMT",
       "location": "Riegelwood\\, NC 28456",
       "status": "CONFIRMED",
@@ -1746,8 +1202,8 @@
       "transparency": "OPAQUE",
       "recurrence_source": "explicit_event",
       "generated_from_rrule": false,
-      "original_uid": "6co38p9k6orjeb9lcgsmab9kckqj2bb2ccrj2b9p6ph66p9n6sq68d9hco@google.com",
-      "recurrence_source_uid": "6co38p9k6orjeb9lcgsmab9kckqj2bb2ccrj2b9p6ph66p9n6sq68d9hco@google.com",
+      "original_uid": "c4rm8or26pi36bb56kp3ib9kcgpm6b9oc4rmcbb574s6ad1n6phj2d9pcg@google.com",
+      "recurrence_source_uid": "c4rm8or26pi36bb56kp3ib9kcgpm6b9oc4rmcbb574s6ad1n6phj2d9pcg@google.com",
       "creator": "UNKNOWN",
       "organizer": "UNKNOWN"
     },
@@ -1756,8 +1212,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1775,21 +1231,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1803,6 +1244,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1843,8 +1299,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1862,21 +1318,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1890,6 +1331,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1930,8 +1386,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -1949,21 +1405,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -1977,6 +1418,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2017,8 +1473,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2036,21 +1492,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2064,6 +1505,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2103,7 +1559,7 @@
       "raw_properties": {
         "DTSTART": "20270106T223000Z",
         "DTEND": "20270106T224500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270106T200000Z",
@@ -2120,7 +1576,7 @@
       "end_raw": "20270106T224500Z",
       "end_params": {},
       "end": "2027-01-06T22:45:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270106T200000Z",
       "recurrence_id_params": {},
@@ -2143,8 +1599,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2162,21 +1618,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2190,6 +1631,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2230,8 +1686,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2249,21 +1705,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2277,6 +1718,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2317,8 +1773,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2336,21 +1792,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2364,6 +1805,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2404,8 +1860,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2423,21 +1879,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2451,6 +1892,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2491,8 +1947,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2510,21 +1966,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2538,6 +1979,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2578,8 +2034,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2597,21 +2053,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2625,6 +2066,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2664,7 +2120,7 @@
       "raw_properties": {
         "DTSTART": "20270114T213000Z",
         "DTEND": "20270114T214500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270114T200000Z",
@@ -2681,7 +2137,7 @@
       "end_raw": "20270114T214500Z",
       "end_params": {},
       "end": "2027-01-14T21:45:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270114T200000Z",
       "recurrence_id_params": {},
@@ -2704,8 +2160,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2723,21 +2179,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2751,6 +2192,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2791,8 +2247,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2810,21 +2266,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2838,6 +2279,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2877,7 +2333,7 @@
       "raw_properties": {
         "DTSTART": "20270118T203000Z",
         "DTEND": "20270118T210000Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "d4fa2c846eaa4e5385873b368fb131fc@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "SUMMARY": "Busy"
@@ -2893,7 +2349,7 @@
       "end_raw": "20270118T210000Z",
       "end_params": {},
       "end": "2027-01-18T21:00:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "d4fa2c846eaa4e5385873b368fb131fc@google.com",
       "title": "Busy",
       "summary": "Busy",
@@ -2913,8 +2369,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -2932,21 +2388,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -2960,6 +2401,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3000,8 +2456,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3019,21 +2475,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3047,6 +2488,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3086,7 +2542,7 @@
       "raw_properties": {
         "DTSTART": "20270120T223000Z",
         "DTEND": "20270120T224500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270120T200000Z",
@@ -3103,7 +2559,7 @@
       "end_raw": "20270120T224500Z",
       "end_params": {},
       "end": "2027-01-20T22:45:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270120T200000Z",
       "recurrence_id_params": {},
@@ -3126,8 +2582,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3145,21 +2601,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3173,6 +2614,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3213,8 +2669,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3232,21 +2688,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3260,6 +2701,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3300,8 +2756,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3319,21 +2775,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3347,6 +2788,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3386,7 +2842,7 @@
       "raw_properties": {
         "DTSTART": "20270125T223000Z",
         "DTEND": "20270125T224500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270125T200000Z",
@@ -3403,7 +2859,7 @@
       "end_raw": "20270125T224500Z",
       "end_params": {},
       "end": "2027-01-25T22:45:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270125T200000Z",
       "recurrence_id_params": {},
@@ -3426,8 +2882,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3445,21 +2901,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3473,6 +2914,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3513,8 +2969,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3532,21 +2988,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3560,6 +3001,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3599,7 +3055,7 @@
       "raw_properties": {
         "DTSTART": "20270127T213000Z",
         "DTEND": "20270127T214500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270127T200000Z",
@@ -3616,7 +3072,7 @@
       "end_raw": "20270127T214500Z",
       "end_params": {},
       "end": "2027-01-27T21:45:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270127T200000Z",
       "recurrence_id_params": {},
@@ -3639,8 +3095,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3658,21 +3114,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3686,6 +3127,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3726,8 +3182,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3745,21 +3201,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3773,6 +3214,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3813,8 +3269,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3832,21 +3288,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3860,6 +3301,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3900,8 +3356,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -3919,21 +3375,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -3947,6 +3388,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3987,8 +3443,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4006,21 +3462,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4034,6 +3475,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4074,8 +3530,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4093,21 +3549,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4121,6 +3562,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4161,8 +3617,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4180,21 +3636,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4208,6 +3649,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4248,8 +3704,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4267,21 +3723,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4295,6 +3736,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4335,8 +3791,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4354,21 +3810,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4382,6 +3823,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4422,8 +3878,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4441,21 +3897,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4469,6 +3910,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4509,8 +3965,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4528,21 +3984,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4556,6 +3997,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4596,8 +4052,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4615,21 +4071,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4643,6 +4084,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4683,8 +4139,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4702,21 +4158,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4730,6 +4171,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4769,7 +4225,7 @@
       "raw_properties": {
         "DTSTART": "20270215T124500Z",
         "DTEND": "20270215T201500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "6ks36c9jcco3ebb3c5ij8b9k6op6ab9oc8q34b9i68qj0e3360s38phn60@google.com",
         "CREATED": "20261004T175609Z",
         "LAST-MODIFIED": "20261004T175609Z",
@@ -4810,8 +4266,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4829,21 +4285,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4857,6 +4298,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4896,7 +4352,7 @@
       "raw_properties": {
         "DTSTART": "20270216T143000Z",
         "DTEND": "20270216T161500Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "17a3c4cc641e4cad9c7667c3c151f4e5@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "SUMMARY": "Busy"
@@ -4912,7 +4368,7 @@
       "end_raw": "20270216T161500Z",
       "end_params": {},
       "end": "2027-02-16T16:15:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "17a3c4cc641e4cad9c7667c3c151f4e5@google.com",
       "title": "Busy",
       "summary": "Busy",
@@ -4932,8 +4388,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -4951,21 +4407,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -4979,6 +4420,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5018,7 +4474,7 @@
       "raw_properties": {
         "DTSTART": "20270217T123000Z",
         "DTEND": "20270217T130000Z",
-        "DTSTAMP": "20261215T070629Z",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "9a527c4e62d94ed6abe8f5a5bcd99ee4@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "SUMMARY": "Busy"
@@ -5034,7 +4490,7 @@
       "end_raw": "20270217T130000Z",
       "end_params": {},
       "end": "2027-02-17T13:00:00+00:00",
-      "updated": "2026-12-15T07:06:29+00:00",
+      "updated": "2026-12-18T16:07:10+00:00",
       "event_id": "9a527c4e62d94ed6abe8f5a5bcd99ee4@google.com",
       "title": "Busy",
       "summary": "Busy",
@@ -5054,8 +4510,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5073,21 +4529,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5101,6 +4542,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5141,8 +4597,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5160,21 +4616,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5188,6 +4629,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5228,8 +4684,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5247,21 +4703,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5275,6 +4716,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5315,8 +4771,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5334,21 +4790,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5362,6 +4803,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5402,8 +4858,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5421,21 +4877,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5449,6 +4890,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5489,8 +4945,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5508,21 +4964,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5536,6 +4977,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5576,8 +5032,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5595,21 +5051,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5623,6 +5064,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5663,8 +5119,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5682,21 +5138,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5710,6 +5151,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5750,8 +5206,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5769,21 +5225,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5797,6 +5238,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5837,8 +5293,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5856,21 +5312,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5884,6 +5325,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5924,8 +5380,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -5943,21 +5399,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -5971,6 +5412,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6011,8 +5467,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -6030,21 +5486,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -6058,6 +5499,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6098,8 +5554,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -6117,21 +5573,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -6145,6 +5586,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6185,8 +5641,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -6204,21 +5660,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -6232,6 +5673,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6272,8 +5728,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -6291,21 +5747,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -6319,6 +5760,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6359,8 +5815,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -6378,21 +5834,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -6406,6 +5847,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6446,8 +5902,8 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261225T063000",
-        "DTSTAMP": "20261215T070629Z",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
         "LAST-MODIFIED": "20261205T204013Z",
@@ -6465,21 +5921,6 @@
           "exdate": "20261023T063000"
         },
         {
-          "exdate": "20261123T063000"
-        },
-        {
-          "exdate": "20261124T063000"
-        },
-        {
-          "exdate": "20261125T063000"
-        },
-        {
-          "exdate": "20261126T063000"
-        },
-        {
-          "exdate": "20261127T063000"
-        },
-        {
           "exdate": "20261221T063000"
         },
         {
@@ -6493,6 +5934,21 @@
         },
         {
           "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6527,11 +5983,359 @@
       "occurrence_start": "2027-03-12T06:30:00-05:00",
       "occurrence_end": "2027-03-12T07:30:00-05:00",
       "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
+    },
+    {
+      "raw_properties": {
+        "DTSTART": "20261020T063000",
+        "DTEND": "20261020T073000",
+        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
+        "CREATED": "20261019T204804Z",
+        "LAST-MODIFIED": "20261205T204013Z",
+        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+        "SEQUENCE": "0",
+        "STATUS": "CONFIRMED",
+        "SUMMARY": "CFA Drop Off",
+        "TRANSP": "OPAQUE"
+      },
+      "recurrence": [
+        {
+          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
+        },
+        {
+          "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261221T063000"
+        },
+        {
+          "exdate": "20261222T063000"
+        },
+        {
+          "exdate": "20261223T063000"
+        },
+        {
+          "exdate": "20261224T063000"
+        },
+        {
+          "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        }
+      ],
+      "start_raw": "20261020T063000",
+      "start_params": {
+        "TZID": "America/New_York"
+      },
+      "start": "2027-03-15T06:30:00-04:00",
+      "calendar_source_id": "brian_do_not_schedule",
+      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
+      "source_type": "inverse_google_calendar",
+      "read_only_snapshot": true,
+      "end_raw": "20261020T073000",
+      "end_params": {
+        "TZID": "America/New_York"
+      },
+      "end": "2027-03-15T07:30:00-04:00",
+      "updated": "2026-12-05T20:40:13+00:00",
+      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270315T0630000400",
+      "created": "2026-10-19T20:48:04+00:00",
+      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "status": "CONFIRMED",
+      "title": "CFA Drop Off",
+      "summary": "CFA Drop Off",
+      "transparency": "OPAQUE",
+      "recurrence_source": "recurring_expanded_instance",
+      "generated_from_rrule": true,
+      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "description": "",
+      "creator": "UNKNOWN",
+      "organizer": "UNKNOWN",
+      "occurrence_start": "2027-03-15T06:30:00-04:00",
+      "occurrence_end": "2027-03-15T07:30:00-04:00",
+      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
+    },
+    {
+      "raw_properties": {
+        "DTSTART": "20261020T063000",
+        "DTEND": "20261020T073000",
+        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
+        "CREATED": "20261019T204804Z",
+        "LAST-MODIFIED": "20261205T204013Z",
+        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+        "SEQUENCE": "0",
+        "STATUS": "CONFIRMED",
+        "SUMMARY": "CFA Drop Off",
+        "TRANSP": "OPAQUE"
+      },
+      "recurrence": [
+        {
+          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
+        },
+        {
+          "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261221T063000"
+        },
+        {
+          "exdate": "20261222T063000"
+        },
+        {
+          "exdate": "20261223T063000"
+        },
+        {
+          "exdate": "20261224T063000"
+        },
+        {
+          "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        }
+      ],
+      "start_raw": "20261020T063000",
+      "start_params": {
+        "TZID": "America/New_York"
+      },
+      "start": "2027-03-16T06:30:00-04:00",
+      "calendar_source_id": "brian_do_not_schedule",
+      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
+      "source_type": "inverse_google_calendar",
+      "read_only_snapshot": true,
+      "end_raw": "20261020T073000",
+      "end_params": {
+        "TZID": "America/New_York"
+      },
+      "end": "2027-03-16T07:30:00-04:00",
+      "updated": "2026-12-05T20:40:13+00:00",
+      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270316T0630000400",
+      "created": "2026-10-19T20:48:04+00:00",
+      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "status": "CONFIRMED",
+      "title": "CFA Drop Off",
+      "summary": "CFA Drop Off",
+      "transparency": "OPAQUE",
+      "recurrence_source": "recurring_expanded_instance",
+      "generated_from_rrule": true,
+      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "description": "",
+      "creator": "UNKNOWN",
+      "organizer": "UNKNOWN",
+      "occurrence_start": "2027-03-16T06:30:00-04:00",
+      "occurrence_end": "2027-03-16T07:30:00-04:00",
+      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
+    },
+    {
+      "raw_properties": {
+        "DTSTART": "20261020T063000",
+        "DTEND": "20261020T073000",
+        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
+        "CREATED": "20261019T204804Z",
+        "LAST-MODIFIED": "20261205T204013Z",
+        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+        "SEQUENCE": "0",
+        "STATUS": "CONFIRMED",
+        "SUMMARY": "CFA Drop Off",
+        "TRANSP": "OPAQUE"
+      },
+      "recurrence": [
+        {
+          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
+        },
+        {
+          "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261221T063000"
+        },
+        {
+          "exdate": "20261222T063000"
+        },
+        {
+          "exdate": "20261223T063000"
+        },
+        {
+          "exdate": "20261224T063000"
+        },
+        {
+          "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        }
+      ],
+      "start_raw": "20261020T063000",
+      "start_params": {
+        "TZID": "America/New_York"
+      },
+      "start": "2027-03-17T06:30:00-04:00",
+      "calendar_source_id": "brian_do_not_schedule",
+      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
+      "source_type": "inverse_google_calendar",
+      "read_only_snapshot": true,
+      "end_raw": "20261020T073000",
+      "end_params": {
+        "TZID": "America/New_York"
+      },
+      "end": "2027-03-17T07:30:00-04:00",
+      "updated": "2026-12-05T20:40:13+00:00",
+      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270317T0630000400",
+      "created": "2026-10-19T20:48:04+00:00",
+      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "status": "CONFIRMED",
+      "title": "CFA Drop Off",
+      "summary": "CFA Drop Off",
+      "transparency": "OPAQUE",
+      "recurrence_source": "recurring_expanded_instance",
+      "generated_from_rrule": true,
+      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "description": "",
+      "creator": "UNKNOWN",
+      "organizer": "UNKNOWN",
+      "occurrence_start": "2027-03-17T06:30:00-04:00",
+      "occurrence_end": "2027-03-17T07:30:00-04:00",
+      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
+    },
+    {
+      "raw_properties": {
+        "DTSTART": "20261020T063000",
+        "DTEND": "20261020T073000",
+        "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
+        "EXDATE": "20261126T063000",
+        "DTSTAMP": "20261218T160710Z",
+        "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
+        "CREATED": "20261019T204804Z",
+        "LAST-MODIFIED": "20261205T204013Z",
+        "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+        "SEQUENCE": "0",
+        "STATUS": "CONFIRMED",
+        "SUMMARY": "CFA Drop Off",
+        "TRANSP": "OPAQUE"
+      },
+      "recurrence": [
+        {
+          "rrule": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE"
+        },
+        {
+          "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261221T063000"
+        },
+        {
+          "exdate": "20261222T063000"
+        },
+        {
+          "exdate": "20261223T063000"
+        },
+        {
+          "exdate": "20261224T063000"
+        },
+        {
+          "exdate": "20261225T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261127T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        }
+      ],
+      "start_raw": "20261020T063000",
+      "start_params": {
+        "TZID": "America/New_York"
+      },
+      "start": "2027-03-18T06:30:00-04:00",
+      "calendar_source_id": "brian_do_not_schedule",
+      "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
+      "source_type": "inverse_google_calendar",
+      "read_only_snapshot": true,
+      "end_raw": "20261020T073000",
+      "end_params": {
+        "TZID": "America/New_York"
+      },
+      "end": "2027-03-18T07:30:00-04:00",
+      "updated": "2026-12-05T20:40:13+00:00",
+      "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270318T0630000400",
+      "created": "2026-10-19T20:48:04+00:00",
+      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "status": "CONFIRMED",
+      "title": "CFA Drop Off",
+      "summary": "CFA Drop Off",
+      "transparency": "OPAQUE",
+      "recurrence_source": "recurring_expanded_instance",
+      "generated_from_rrule": true,
+      "original_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "recurrence_source_uid": "75a00s0e8lhgfkppes3g16lr93@google.com",
+      "description": "",
+      "creator": "UNKNOWN",
+      "organizer": "UNKNOWN",
+      "occurrence_start": "2027-03-18T06:30:00-04:00",
+      "occurrence_end": "2027-03-18T07:30:00-04:00",
+      "recurring_master_event_id": "75a00s0e8lhgfkppes3g16lr93@google.com"
     }
   ],
   "warnings": [],
   "skipped": {
-    "outside_export_window": 219
+    "outside_export_window": 225
   },
   "public_site_affected": false,
   "enrollware_called": false,

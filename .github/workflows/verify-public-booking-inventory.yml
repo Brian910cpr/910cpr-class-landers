@@ -14,16 +14,19 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: public-booking-observation
-  cancel-in-progress: false
 jobs:
   observe:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Keep periodic direct probes independent of refresh waits and deployment events.
+    # Skip unsuccessful upstream runs before they enter an observation queue.
+    concurrency:
+      group: public-booking-observation-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Refresh admin availability' && 'refresh' || 'pages') || 'direct' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        id: source_checkout
         with:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
@@ -31,17 +34,28 @@ jobs:
             scripts/audit_family_publication_coverage.py
             scripts/wait_for_pages_publication.py
       - name: Wait for matching successful Pages deployment after refresh
+        id: pages_wait
         if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Refresh admin availability' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/wait_for_pages_publication.py
+      # A failed deployment wait must remain a job failure, but must not suppress
+      # the independent read-only public probe. Its provenance is recorded separately.
       - name: Check all public families and BLS/Heartsaver continuity
-        run: python scripts/audit_family_publication_coverage.py --live --continuity --output public-booking-observation.json
+        if: ${{ !cancelled() && steps.source_checkout.outcome == 'success' }}
+        env:
+          PAGES_WAIT_OUTCOME: ${{ steps.pages_wait.outcome }}
+          OBSERVATION_EVENT: ${{ github.event_name }}
+        run: |
+          printf '{"event":"%s","pagesWaitOutcome":"%s"}\n' "$OBSERVATION_EVENT" "$PAGES_WAIT_OUTCOME" > public-booking-observation-context.json
+          python scripts/audit_family_publication_coverage.py --live --continuity --output public-booking-observation.json
       - name: Preserve timestamped public evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: public-booking-observation-${{ github.run_id }}
-          path: public-booking-observation.json
+          path: |
+            public-booking-observation.json
+            public-booking-observation-context.json
           if-no-files-found: warn
           retention-days: 7
