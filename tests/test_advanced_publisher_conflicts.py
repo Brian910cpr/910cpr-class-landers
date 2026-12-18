@@ -42,6 +42,26 @@ class AdvancedPublisherTests(unittest.TestCase):
         allowed = project([self.acls], self.sources, "acls")
         self.assertEqual(allowed["offers"], [self.acls])
 
+    def test_pals_first_seat_preserves_nonoverlapping_skills_consumption_edges(self):
+        # Owner doctrine: the planted PALS seat wins against competing full
+        # advanced choices; skills are eligible only if actual consumption fits.
+        # This is the imported-choice publisher boundary, not payment proof.
+        winner = offer("pals-renewal", "PALS", "pals-winner")
+        source = canonical("pals-winner", end="16:00")
+        rivals = [offer("acls-initial", "ACLS", "rival-a"),
+                  offer("acls-renewal", "ACLS", "rival-b"),
+                  offer("pals-initial", "PALS", "rival-c")]
+        def skills(cid, family, identity, start, minutes):
+            return dict(offer(cid, family, identity, start=start),
+                        durationMinutes=45, schedulerConsumptionMinutes=minutes)
+        before = skills("acls-skills", "ACLS", "before", "13:00", 60)
+        after = skills("pals-skills", "PALS", "after", "16:00", 60)
+        spill = skills("pals-skills", "PALS", "spill", "13:00", 75)
+        result = project([winner, *rivals, before, after, spill], [source])
+        self.assertCountEqual(result["offers"], [winner, before, after])
+        self.assertIn("advanced_overlap_with_verified_seat",
+                      result["rejectionReasonCounts"])
+
     def test_unknown_or_zero_count_does_not_assert_occupied(self):
         for row in (canonical("winner", count=0), canonical("winner", available=False),
                     dict(canonical("winner"), source_file="legacy")):
@@ -79,6 +99,48 @@ class AdvancedPublisherTests(unittest.TestCase):
         result = project([skills], [private])
         self.assertEqual(result["offers"], [])
         self.assertNotIn("native-private", repr(result["dates"]))
+
+
+    def test_unverified_positive_is_hold_not_second_verified_seat(self):
+        for change in (
+            {"explicit_canonical_provenance": False},
+            {"instructor_unassigned": True},
+            {"normalization_issue": "fixture_uncertain"},
+            {"source_event_id": "", "external_class_id": "winner"},
+            {"count_available": True, "active_registration_count": 0,
+             "native_occupied_lower_bound": True},
+            {"count_available": False, "active_registration_count": 1,
+             "native_occupied_lower_bound": True},
+        ):
+            with self.subTest(change=change):
+                row = dict(canonical("winner"), **change)
+                result = project([self.pals], [row, canonical("legacy-a")])
+                self.assertEqual(result["offers"], [])
+                self.assertIn("advanced_overlap_with_unverified_occupancy",
+                              result["rejectionReasonCounts"])
+                self.assertNotIn(dict(date=DAY, reason="multiple_verified_advanced_seats"),
+                                 result["reconciliationIssues"])
+
+    def test_unverified_own_alias_cannot_retain_conflicting_choice(self):
+        own = dict(canonical("legacy-a"), explicit_canonical_provenance=False)
+        result = project([self.pals, self.acls], [own, canonical("winner")])
+        self.assertEqual(result["offers"], [])
+        self.assertIn("advanced_overlap_with_verified_seat", result["rejectionReasonCounts"])
+        self.assertIn("advanced_overlap_with_unverified_occupancy", result["rejectionReasonCounts"])
+        self.assertNotIn(dict(date=DAY, reason="multiple_verified_advanced_seats"),
+                         result["reconciliationIssues"])
+
+    def test_independent_explicit_hold_blocks_only_intersecting_instructor(self):
+        hold = dict(canonical("hold", count=None, available=False),
+                    source_file="blocked_calendar", kind="hold")
+        result = project([self.pals], [hold])
+        self.assertEqual(result["offers"], [])
+        self.assertIn("advanced_overlap_with_unverified_occupancy",
+                      result["rejectionReasonCounts"])
+        for other in (dict(hold, instructor="Other Instructor"),
+                      dict(hold, end=f"{DAY}T14:00:00-05:00",
+                           start=f"{DAY}T13:00:00-05:00")):
+            self.assertEqual(project([self.pals], [other])["offers"], [self.pals])
 
 
 if __name__ == "__main__":

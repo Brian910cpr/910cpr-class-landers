@@ -2,9 +2,10 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from tests.test_layered_publication_adapter import LayeredPublicationTests
-from scripts.layered_day_cache import cached_calculate, pack
+from scripts.layered_day_cache import cached_calculate, pack, unpack
 from scripts.layered_selector_adapter import aware
 
 
@@ -20,6 +21,22 @@ class DayCacheTests(unittest.TestCase):
         return cached_calculate(f.windows,f.sources,f.courses,f.policy,f.resources,f.now,
             lambda w:(w['start'],w['end']),lambda w,c:True,f.coverage,
             cache_dir=Path(self.directory.name),horizon_days=90)
+
+    def test_cache_timestamp_roundtrip_preserves_offsets_and_repeated_hour(self):
+        zone = ZoneInfo('America/New_York')
+        values = [
+            datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc),
+            datetime(2026, 11, 1, 1, 30, tzinfo=zone, fold=0),
+            datetime(2026, 11, 1, 1, 30, tzinfo=zone, fold=1),
+            datetime(2026, 11, 1, 1, 30, tzinfo=timezone(timedelta(hours=-5))),
+        ]
+        restored = unpack(pack(values))
+        for original, replay in zip(values, restored):
+            self.assertEqual(original.isoformat(), replay.isoformat())
+            self.assertEqual(original.astimezone(timezone.utc), replay.astimezone(timezone.utc))
+            self.assertEqual(original.tzinfo, replay.tzinfo)
+            self.assertEqual(original.fold, replay.fold)
+        self.assertEqual(pack(values), pack(restored))
 
     def test_unchanged_reuses_and_paid_growth_rebuilds_only_affected_scope(self):
         f=self.f;f.add(11,'12:00','13:00',count=1)

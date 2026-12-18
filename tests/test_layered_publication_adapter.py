@@ -60,6 +60,212 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_known_full_canonical_seat_keeps_occupancy_but_never_join_action(self):
+        for count, capacity, full in ((1, 1, True), (12, 12, True), (1, 12, False),
+                                      (1, None, False), (1, True, False), (1, "1", False)):
+            with self.subTest(count=count, capacity=capacity):
+                self.sources.clear()
+                source = self.add(11, "09:00", "11:30", cid="209809",
+                                  count=count, visibility="public", max_students=capacity,
+                                  external_class_id="synthetic-full-alias")
+                seat = dict(session_id="synthetic-full-alias", courseId="209809",
+                            courseName="Synthetic class", date="2026-10-11", startTime="09:00",
+                            offerType="seated_class", instructor="Brian Ennis")
+                calc = self.calculation()
+                self.assertTrue(any(row["source_event_id"] == source["source_event_id"]
+                                    for row in calc["projected_sources"]))
+                # Projection may contain several independent windows; all must
+                # retain the occupied interval even when no seat can be joined.
+                before = copy.deepcopy(calc)
+                result = publish(calc, self.page, self.courses, self.windows, self.now,
+                                 lambda *args: ("day", "container", "https://example.invalid/request", None),
+                                 lambda *args: [], [seat])
+                self.assertEqual(before, calc)
+                self.assertEqual(any(o["offerType"] == "seated_class" for o in result["offers"]), not full)
+                if full:
+                    self.assertEqual(result["rejectionReasonCounts"]["known_full_existing_booking_choice_retired"], 1)
+                    self.assertNotIn("synthetic-full-alias", json.dumps(public_selector_availability_payload(result)))
+                self.assertTrue(all(o["startTime"] != "09:00" for o in result["offers"]
+                                    if o["offerType"] == "dynamic_appointment"))
+
+    def test_canonical_capacity_survives_actual_occupancy_producer(self):
+        from scripts.block_start_time_selector import build_occupancy
+        for count, available, capacity, expected in (
+            (1, True, 1, 1), (12, True, 12, 12), (1, True, 12, 12),
+            (1, False, 12, None), (None, True, 12, None),
+            (True, True, 12, None), (-1, True, 12, None),
+            (1, True, True, None), (1, True, "12", None),
+            (1, True, 0, None), (1, True, None, None),
+        ):
+            with self.subTest(count=count, available=available, capacity=capacity):
+                raw = dict(session_status="scheduled", canonical_session_id="synthetic-canonical",
+                    external_class_id="synthetic-alias", external_course_id="209809",
+                    start_at=self.at(11, "09:00").isoformat(),
+                    end_at=self.at(11, "11:30").isoformat(),
+                    location_name=self.room, lead_instructor_name="Brian Ennis",
+                    visibility="public", course_name="Synthetic class",
+                    count_available=available, active_registration_count=count,
+                    max_students=capacity)
+                loaded = dict(canonical_demand={"sessions": [raw]},
+                    location_resource_map=self.resources, sessions_current={"sessions": []},
+                    schedule_future={"sessions": []}, live_availability_snapshot={})
+                self.sources = build_occupancy(loaded, {}, allow_unresolved=True)
+                self.assertEqual(1, len(self.sources))
+                self.assertEqual(expected, self.sources[0]["max_students"])
+                self.assertEqual("synthetic-canonical", self.sources[0]["source_event_id"])
+                if expected is None:
+                    continue
+                seat = dict(session_id="synthetic-alias", courseId="209809",
+                    courseName="Synthetic class", date="2026-10-11", startTime="09:00",
+                    offerType="seated_class", instructor="Brian Ennis")
+                calc = self.calculation()
+                self.assertEqual(expected, calc["projected_sources"][0]["max_students"])
+                result = self.payload([seat])
+                self.assertEqual(count < expected,
+                    any(o["offerType"] == "seated_class" for o in result["offers"]))
+                self.assertFalse(any(o["startTime"] == "09:00"
+                    for o in result["offers"] if o["offerType"] == "dynamic_appointment"))
+
+    def test_explicit_registration_status_denial_survives_occupancy_producer(self):
+        from scripts.block_start_time_selector import build_occupancy
+        for status, denied in (("open", False), (None, False), ("closed", True),
+                               ("full", True), ("unverified", True), (" CLOSED ", True)):
+            with self.subTest(status=status):
+                raw = dict(session_status="scheduled", canonical_session_id="synthetic-status",
+                    external_class_id="synthetic-status-alias", external_course_id="209809",
+                    start_at=self.at(11, "09:00").isoformat(),
+                    end_at=self.at(11, "11:30").isoformat(), location_name=self.room,
+                    lead_instructor_name="Brian Ennis", visibility="public",
+                    course_name="Synthetic class", count_available=True,
+                    active_registration_count=1, max_students=12, registration_status=status)
+                loaded = dict(canonical_demand={"sessions": [raw]},
+                    location_resource_map=self.resources, sessions_current={"sessions": []},
+                    schedule_future={"sessions": []}, live_availability_snapshot={})
+                self.sources = build_occupancy(loaded, {}, allow_unresolved=True)
+                self.assertEqual(status, self.sources[0]["registration_status"])
+                seat = dict(session_id="synthetic-status-alias", courseId="209809",
+                    courseName="Synthetic class", date="2026-10-11", startTime="09:00",
+                    offerType="seated_class", instructor="Brian Ennis")
+                calc = self.calculation()
+                self.assertTrue(calc["reports"])
+                self.assertTrue(any(b["kind"] == "paid" for report in calc["reports"]
+                                    for b in report["normalized_occupancy"]))
+                self.assertEqual(not denied, any(report["seated_offers"] for report in calc["reports"]))
+                result = self.payload([seat])
+                self.assertEqual(not denied,
+                    any(o["offerType"] == "seated_class" for o in result["offers"]))
+                self.assertFalse(any(o["startTime"] == "09:00"
+                    for o in result["offers"] if o["offerType"] == "dynamic_appointment"))
+                if denied:
+                    self.assertEqual(1, result["rejectionReasonCounts"]["closed_existing_booking_choice_retired"])
+                    self.assertNotIn("synthetic-status-alias",
+                        json.dumps(public_selector_availability_payload(result)))
+
+    def test_secondary_exact_identity_cannot_mask_restricted_retained_seat(self):
+        for restriction, reason in (
+            (dict(visibility="unlisted", max_students=12), "private_occupancy_not_public_anchor"),
+            (dict(visibility="public", max_students=1), "known_full_existing_booking_choice_retired"),
+            (dict(visibility="public", max_students=12, registration_status="closed"),
+             "closed_existing_booking_choice_retired"),
+        ):
+            for field in ("sourceSessionId", "sourceAvailabilityBlock", "availabilityBlockId"):
+                with self.subTest(restriction=restriction, field=field):
+                    self.sources.clear()
+                    source = self.add(11, "09:00", "11:30", cid="209809", count=1,
+                                      external_class_id="restricted-exact-alias", **restriction)
+                    seat = dict(session_id="stale-public-alias", courseId="209809",
+                                courseName="Synthetic class", date="2026-10-11",
+                                startTime="09:00", offerType="seated_class", instructor="Brian Ennis")
+                    seat[field] = ({"sessionId": "restricted-exact-alias"}
+                                   if field == "sourceAvailabilityBlock" else
+                                   "seated:restricted-exact-alias" if field == "availabilityBlockId"
+                                   else "restricted-exact-alias")
+                    calc = self.calculation()
+                    self.assertTrue(any(row["source_event_id"] == source["source_event_id"]
+                                        for row in calc["projected_sources"]))
+                    result = self.payload([seat])
+                    self.assertFalse(any(o["offerType"] == "seated_class" for o in result["offers"]))
+                    self.assertEqual(1, result["rejectionReasonCounts"][reason])
+                    self.assertNotIn("restricted-exact-alias",
+                                     json.dumps(public_selector_availability_payload(result)))
+
+    def test_disputed_legacy_route_withheld_without_changing_source_occupancy(self):
+        # Synthetic fixture: explicit public source and a second unresolved
+        # occupancy source share a legacy alias. Default-open is not proof.
+        from scripts.layered_publication_adapter import disputed_legacy_seated_route
+        identity = "synthetic-legacy-alias"
+        url = "https://coastalcprtraining.enrollware.com/enroll?id=" + identity
+        seat = dict(session_id=identity, availabilityBlockId="seated:" + identity,
+                    registrationUrl=url, appointmentUrl=url, offerType="seated_class",
+                    date="2026-10-11", startTime="09:00", courseId="209809",
+                    courseName="Synthetic class", instructor="Brian Ennis")
+        canonical = self.add(11, "09:00", "11:30", cid="209809", count=1,
+                             visibility="public", external_class_id=identity)
+        self.assertFalse(disputed_legacy_seated_route(seat, [canonical]))
+        unknown = dict(canonical, visibility=None, source_file="legacy_projection")
+        self.assertTrue(disputed_legacy_seated_route(seat, [canonical, unknown]))
+        self.assertTrue(disputed_legacy_seated_route(seat, [unknown]))
+        self.assertFalse(disputed_legacy_seated_route(seat, [dict(unknown,
+                         source_event_id="other", external_class_id="other")]))
+        other = "https://example.invalid/enroll?id=" + identity
+        self.assertFalse(disputed_legacy_seated_route(
+            dict(seat, registrationUrl=other, appointmentUrl=other), [unknown]))
+        calc = self.calculation()
+        baseline = copy.deepcopy(calc)
+        clean = publish(calc, self.page, self.courses, self.windows, self.now,
+                        lambda *args: ("day", "container", "https://example.invalid/request", None),
+                        lambda *args: [], [seat])
+        self.assertTrue(any(o["offerType"] == "seated_class" for o in clean["offers"]))
+        calc["projected_sources"].append(unknown)
+        before = copy.deepcopy(calc)
+        held = publish(calc, self.page, self.courses, self.windows, self.now,
+                       lambda *args: ("day", "container", "https://example.invalid/request", None),
+                       lambda *args: [], [seat])
+        self.assertEqual(before, calc)
+        self.assertEqual(baseline["reports"], calc["reports"])
+        self.assertFalse(any(o["offerType"] == "seated_class" for o in held["offers"]))
+        self.assertEqual(1, held["rejectionReasonCounts"]["unverified_legacy_seated_route"])
+        self.assertIn({"reasons": ["unverified_legacy_seated_route"]},
+                      held["rejectedCourseStartTimes"])
+        wire = public_selector_availability_payload(held)
+        self.assertNotIn(identity, json.dumps(wire))
+        self.assertEqual(
+            [(o["date"], o["startTime"], o["courseId"]) for o in clean["offers"]
+             if o["offerType"] != "seated_class"],
+            [(o["date"], o["startTime"], o["courseId"]) for o in held["offers"]
+             if o["offerType"] != "seated_class"])
+
+    def test_legacy_seated_wire_ambiguity_and_known_canonical_mismatch(self):
+        from scripts.layered_publication_adapter import disputed_legacy_seated_route
+        identity = "synthetic-typed-target"
+        url = "https://coastalcprtraining.enrollware.com/enroll?id=" + identity
+        seat = dict(session_id=identity, availabilityBlockId="seated:" + identity,
+                    registrationUrl=url, appointmentUrl=url, offerType="seated_class",
+                    date="2026-10-11", startTime="09:00", courseId="209809")
+        canonical = self.add(11, "09:00", "11:30", cid="209809", count=1,
+                             visibility="public", external_class_id=identity)
+        self.assertFalse(disputed_legacy_seated_route(seat, [canonical]))
+        for changes in (
+            dict(registrationUrl=url + "&id=" + identity),
+            dict(appointmentUrl=url + "&classId=other"),
+            dict(appointmentUrl=url + "&id="),
+            dict(appointmentUrl=url + "#fragment"),
+            dict(appointmentUrl=url + "&source=other"),
+            dict(appointmentUrl="https://example.invalid/enroll?id=" + identity),
+            dict(appointmentUrl=None),
+            dict(sourceAvailabilityBlock={"sessionId": "other"}),
+            dict(availabilityBlockId="seated:other"),
+            dict(startTime="09:30"), dict(date="2026-10-12"), dict(courseId="359474"),
+        ):
+            with self.subTest(changes=changes):
+                self.assertTrue(disputed_legacy_seated_route(dict(seat, **changes), [canonical]))
+        unrelated = dict(canonical, source_event_id="other", external_class_id="other",
+                         visibility=None)
+        self.assertFalse(disputed_legacy_seated_route(seat, [unrelated]))
+        nonlegacy = dict(seat, registrationUrl="https://example.invalid/request",
+                         appointmentUrl="https://example.invalid/request")
+        self.assertFalse(disputed_legacy_seated_route(nonlegacy, [canonical]))
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public
@@ -88,6 +294,31 @@ class LayeredPublicationTests(unittest.TestCase):
                 'courseName', 'offerType', 'scheduleRole', 'reasons'}))
         self.assertNotIn(sentinel, json.dumps(public['rejectedCourseStartTimes']))
         self.assertEqual(payload['rejectedCourseStartTimes'][0]['sessionId'], sentinel)
+
+    def test_advanced_publication_requires_both_qualified_person_and_allowed_window(self):
+        # Approved availability is not a substitute for qualifications, and
+        # a qualified instructor does not override a restricted window.
+        # Synthetic names and dates; no real instructor availability implied.
+        self.courses = [dict(course_id=cid, course_family=family, kind='full',
+                             clean_course_name=family, blended_classroom_skills='classroom')
+                        for cid, family in [('241108', 'ACLS'), ('251496', 'PALS')]]
+        for qualified, allowed, expected in (
+                (True, ['ACLS', 'PALS'], {'241108', '251496'}),
+                (True, ['ACLS'], {'241108'}),
+                (True, ['PALS'], {'251496'}),
+                (False, ['ACLS', 'PALS'], set())):
+            with self.subTest(qualified=qualified, allowed=allowed):
+                self.windows, self.coverage, self.sources = [], [], []
+                window = self.window(11, '13:00', '18:00', name='Synthetic Advanced Instructor',
+                                     next_day=False)
+                window['allowed_course_families'] = allowed
+                calculation = calculate(self.windows, self.sources, self.courses, self.policy,
+                    self.resources, self.now, lambda w: (w['start'], w['end']),
+                    lambda w, c: qualified, self.coverage, self.policy.get('travel_minutes'))
+                with patch.object(self, 'calculation', return_value=calculation):
+                    offers = self.payload()['offers']
+                self.assertEqual({o['courseId'] for o in offers if o['startTime'] == '14:00'},
+                                 expected)
 
     def test_repeated_skills_growth_and_full_class_enlarges_block(self):
         self.add(11,'12:00','13:00')
@@ -130,7 +361,15 @@ class LayeredPublicationTests(unittest.TestCase):
             courseId='210549',courseName='existing',offerType='seated_class')
         row['active_registration_count']=0
         self.assertFalse(any(o.get('offerType')=='seated_class' for o in self.payload([seated])['offers']))
-        self.assertEqual(self.starts('329495'),before)
+        # Explicit zero retains the interval but must not force every course to its edges.
+        zero = self.payload()
+        starts = self.starts('329495')
+        self.assertIn('08:00', starts)
+        self.assertNotIn('12:00', starts)
+        self.assertTrue(before < starts)
+        report = zero['layeredDiagnostics']['reports'][0]
+        self.assertTrue(any(o['id'] == row['source_event_id'] for o in report['normalized_occupancy']))
+        self.assertFalse(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
         row['count_available']=False
         self.assertTrue(any(o.get('offerType')=='seated_class' for o in self.payload([seated])['offers']))
         self.assertIsNone(self.calculation()['projected_sources'][0]['active_registration_count'])
@@ -208,7 +447,26 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(any(o.get('scheduleRole')=='open_day' and o['date']=='2026-10-12' for o in payload['offers']))
         self.assertIn('anchored_day_requires_attached_offer',payload['rejectionReasonCounts'])
 
-    def test_private_occupied_interval_keeps_same_course_available_elsewhere(self):
+    def test_verified_source_assignment_prevents_retained_seat_wildcard(self):
+        self.windows=[]; self.coverage=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.window(11, '20:00', '00:00')
+        self.window(11, '20:00', '00:00', name='Michelle')
+        row=self.add(11, '12:00', '14:30', '209809', count=1)
+        seated=dict(session_id=row['source_event_id'], date='2026-10-11',
+                    startTime='12:00', courseId='209809', offerType='seated_class')
+        for projected_instructor in (None, 'Michelle', 'Brian Ennis'):
+            with self.subTest(projected_instructor=projected_instructor):
+                payload=self.payload([dict(seated, instructor=projected_instructor)])
+                late=[o for o in payload['offers'] if o['date']=='2026-10-11'
+                      and o['startTime'] >= '20:00' and o['scheduleRole']=='open_day']
+                self.assertFalse(any(o['instructor']=='Brian Ennis' for o in late))
+                self.assertTrue(any(o['instructor']=='Michelle' for o in late))
+                self.assertTrue(any(o['offerType']=='seated_class' for o in payload['offers']))
+                self.assertTrue(any(row['source_event_id'] in b['source_ids']
+                                    for b in payload['layeredDiagnostics']['reports'][0]['blocks']))
+
+    def test_private_occupied_interval_creates_nonjoinable_operational_anchor(self):
         self.windows=[]; self.coverage=[]
         self.window(11, '08:00', '18:00', next_day=False)
         self.window(11, '20:00', '00:00')
@@ -220,10 +478,203 @@ class LayeredPublicationTests(unittest.TestCase):
         stale_seated=dict(session_id='exact-private-alias', date='2026-10-11', startTime='12:00',
                           courseId='209809', offerType='seated_class', instructor='Brian Ennis')
         day=[o for o in self.payload([stale_seated])['offers'] if o['courseId']=='209809']
-        self.assertTrue(any(o['startTime']<'12:00' for o in day))
-        self.assertTrue(any(o['startTime']>='20:00' for o in day))
-        self.assertFalse(any(o['offerType']=='seated_class' for o in day))
-        self.assertFalse(any('12:00'<=o['startTime']<'14:30' for o in day))
+        self.assertFalse(day)  # Same full course is anchored, but not publicly joinable.
+        report = self.calculation()['reports'][0]
+        self.assertTrue(any(row['source_event_id'] == 'exact-private-alias'
+                            for row in self.calculation()['projected_sources']))
+        self.assertTrue(any(self.sources[0]['source_event_id'] in b['source_ids']
+                            for b in report['blocks']))
+        self.assertFalse(any(o['source_id'] == self.sources[0]['source_event_id']
+                             for o in report['seated_offers']))
+        different = [o for o in self.payload([stale_seated])['offers']
+                     if o['courseId'] == '210549' and o['scheduleRole'] == 'barnacle']
+        self.assertTrue(any(o['startTime'] in {'11:00','14:30'} for o in different))
+        public = public_selector_availability_payload(self.payload([stale_seated]))
+        self.assertNotIn(self.sources[0]['source_event_id'], json.dumps(public))
+        self.assertNotIn('exact-private-alias', json.dumps(public))
+        rejected = [r for r in self.payload([stale_seated])['rejectedCourseStartTimes']
+                    if 'private_occupancy_not_public_anchor' in r.get('reasons', [])]
+        self.assertEqual(rejected, [{'reasons': ['private_occupancy_not_public_anchor']}])
+
+    def test_restricted_key_only_anchor_keeps_gravity_across_split_windows(self):
+        self.windows=[]; self.coverage=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        self.window(11, '20:00', '00:00')
+        self.window(11, '20:00', '00:00', name='Michelle')
+        self.window(12)
+        for visibility in ('private', 'unlisted'):
+            for count in (1, 0, None):
+                with self.subTest(visibility=visibility, count=count):
+                    self.sources=[]
+                    row=self.add(11, '12:00', '14:30', '', count=count,
+                                 visibility=visibility, course_key='fixture-key-only')
+                    payload=self.payload()
+                    day=[o for o in payload['offers'] if o['date']=='2026-10-11']
+                    late=[o for o in day if o['startTime'] >= '20:00'
+                          and o['scheduleRole']=='open_day']
+                    self.assertEqual(any(o['instructor']=='Brian Ennis' for o in late),
+                                     count != 1)
+                    self.assertTrue(any(o['instructor']=='Michelle' for o in late))
+                    self.assertTrue(any(o['date']=='2026-10-12' for o in payload['offers']))
+                    self.assertTrue(any(x['id']==row['source_event_id']
+                                        for x in payload['layeredDiagnostics']['reports'][0]['normalized_occupancy']))
+                    self.assertFalse(any(o['offerType']=='seated_class' for o in day))
+                    self.assertNotIn(row['source_event_id'],
+                                     json.dumps(public_selector_availability_payload(payload)))
+
+    def test_cache_scope_cold_warm_preserves_relevant_private_occupancy(self):
+        from tempfile import TemporaryDirectory
+        from scripts import layered_day_cache as cache
+
+        self.policy.update(automatic_travel_buffers=False, adr_lead_minutes=90)
+        outside = self.add(8, '12:00', '13:00', count=1, visibility='private')
+        transition = self.add(10, '23:15', '23:30', count=1, visibility='private')
+        matching = self.add(11, '12:00', '13:00', count=1, visibility='private')
+        original = copy.deepcopy(self.sources)
+        ids = {r['source_event_id'] for r in self.sources}
+        with TemporaryDirectory() as directory:
+            def run():
+                return cache.cached_calculate(
+                    self.windows, self.sources, self.courses, self.policy,
+                    self.resources, self.now, lambda w: (w['start'], w['end']),
+                    lambda w, c: True, self.coverage, cache_dir=directory)
+            with patch.object(cache, 'calculate', wraps=cache.calculate) as trace:
+                cold = run()
+                self.assertEqual(trace.call_count, 1)
+                scoped = trace.call_args.args[1]
+                self.assertEqual({r['source_event_id'] for r in scoped},
+                                 {transition['source_event_id'], matching['source_event_id']})
+                warm = run()
+                self.assertEqual(trace.call_count, 1)
+        self.assertEqual(warm['incremental_cache']['hits'], 1)
+        self.assertEqual(cold['counts']['evaluated_windows'], 1)
+        self.assertEqual(cold['counts']['failed_windows'], 0)
+        for key in ('reports', 'issues', 'projected_sources', 'counts', 'selected_windows'):
+            self.assertEqual(cache.pack(cold[key]), cache.pack(warm[key]))
+        self.assertEqual({r['source_event_id'] for r in cold['projected_sources']}, ids)
+        report = cold['reports'][0]
+        hard = {r['id'] for r in report['normalized_occupancy']}
+        self.assertIn(matching['source_event_id'], hard)
+        self.assertNotIn(outside['source_event_id'], hard)
+        # Global projection is not proof of admission or of a blocked intersection.
+        self.assertTrue(report['accepted'])
+        for candidate in report['accepted']:
+            self.assertFalse(aware(candidate['start']) < aware(matching['end'])
+                             and aware(matching['start']) < aware(candidate['end']))
+        def public(result):
+            payload = publish(result, self.page, self.courses, self.windows, self.now,
+                lambda w,s,c: ('fixture-day','fixture-container',
+                    f'https://fixture.test/enroll?appointmentDayId=fixture-day&courseId={c}&startTime={s:%H:%M}',None),
+                lambda s,c: [])
+            return public_selector_availability_payload(payload)
+        public_cold, public_warm = public(cold), public(warm)
+        self.assertEqual(public_cold, public_warm)
+        for identity in ids:
+            self.assertNotIn(identity, json.dumps(public_cold))
+        self.assertEqual(self.sources, original)
+
+    def test_restricted_gravity_requires_explicit_positive_canonical_demand(self):
+        for visibility in ('private', 'internal', 'unlisted'):
+            for count, provenance, expected in ((1, True, True), (0, True, False),
+                                               (None, True, False), (1, False, False)):
+                with self.subTest(visibility=visibility, count=count, provenance=provenance):
+                    self.sources = []
+                    row = self.add(11, '12:00', '13:00', count=count, visibility=visibility)
+                    if not provenance:
+                        del row['source_file']
+                    for replay in range(2):
+                        report = self.calculation()['reports'][0]
+                        self.assertTrue(any(x['id'] == row['source_event_id']
+                                            for x in report['normalized_occupancy']))
+                        self.assertEqual(any(row['source_event_id'] in b['source_ids']
+                                             for b in report['blocks']), expected)
+                        self.assertFalse(any(x['source_id'] == row['source_event_id']
+                                             for x in report['seated_offers']))
+
+    def test_direct_booking_denial_rejects_exact_stale_alias(self):
+        row = self.add(11, '12:00', '14:30', '209809', count=1,
+                       visibility='public', public_direct_booking=False,
+                       external_class_id='fixture-denied-alias')
+        self.sources.append(dict(row, source_file='legacy_projection',
+                                 source_event_id='fixture-denied-alias',
+                                 visibility='public', public_direct_booking=True))
+        stale = dict(session_id='fixture-denied-alias', date='2026-10-11',
+                     startTime='12:00', courseId='209809', offerType='seated_class',
+                     instructor='Brian Ennis',
+                     registrationUrl='https://fixture.test/fixture-denied-alias')
+        payload = self.payload([stale])
+        self.assertFalse(any(o['offerType'] == 'seated_class' for o in payload['offers']))
+        self.assertIn('private_occupancy_not_public_anchor', payload['rejectionReasonCounts'])
+        rejected = [r for r in payload['rejectedCourseStartTimes']
+                    if 'private_occupancy_not_public_anchor' in r.get('reasons', [])]
+        self.assertEqual(rejected, [{'reasons': ['private_occupancy_not_public_anchor']}])
+        report = self.calculation()['reports'][0]
+        self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
+        self.assertNotIn('fixture-denied-alias', json.dumps(public_selector_availability_payload(payload)))
+
+    def test_explicit_provenance_precedes_defaulted_same_geometry_mirror(self):
+        row = self.add(11, '12:00', '14:30', '209809', count=1, visibility='private')
+        mirror = dict(row, source_event_id='fixture-missing-provenance')
+        del mirror['source_file']
+        for sources in ([mirror, row], [row, mirror]):
+            self.sources = sources
+            result = self.calculation()
+            self.assertTrue(result['projected_sources'][0]['explicit_canonical_provenance'])
+            report = result['reports'][0]
+            self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
+            self.assertFalse(any(mirror['source_event_id'] in b['source_ids'] for b in report['blocks']))
+
+    def test_distinct_verified_canonical_ids_survive_coincident_geometry(self):
+        first = self.add(11, '12:00', '14:30', '209809', count=1, visibility='private')
+        second = dict(first, source_event_id='fixture-distinct-canonical')
+        exact_duplicate = dict(first)
+        legacy_mirror = dict(first, source_file='legacy_projection',
+                             source_event_id='fixture-legacy-mirror')
+        for sources in ([first, second, exact_duplicate, legacy_mirror],
+                        [legacy_mirror, second, first, exact_duplicate]):
+            with self.subTest(order=[row['source_event_id'] for row in sources]):
+                self.sources = sources
+                before = copy.deepcopy(sources)
+                payload = self.payload()
+                report = payload['layeredDiagnostics']['reports'][0]
+                hard = [row['id'] for row in report['normalized_occupancy']]
+                block_ids = {identity for block in report['blocks']
+                             for identity in block['source_ids']}
+                for row in (first, second):
+                    self.assertEqual(hard.count(row['source_event_id']), 1)
+                    self.assertIn(row['source_event_id'], block_ids)
+                self.assertNotIn(legacy_mirror['source_event_id'], hard)
+                self.assertFalse(any(o['offerType']=='seated_class' for o in payload['offers']))
+                self.assertNotIn('12:00', self.starts('329495'))
+                public = json.dumps(public_selector_availability_payload(payload))
+                for row in sources:
+                    self.assertNotIn(row['source_event_id'], public)
+                self.assertEqual(self.sources, before)
+
+    def test_instructor_only_occupancy_uses_exact_owner_alias_in_both_directions(self):
+        for selected, existing, person_is_owner, expected in (
+                ('Brian', 'Brian Ennis', True, True),
+                ('Brian Ennis', 'Brian', True, True),
+                ('Brian Synthetic', 'Brian', False, False),
+                ('Brian', 'Brian Ennis', False, False)):
+            with self.subTest(selected=selected, existing=existing, owner=person_is_owner):
+                self.windows, self.coverage, self.sources = [], [], []
+                window = self.window(11, name=selected)
+                if not person_is_owner:
+                    window['person_id'] = 'fixture-other-person'
+                row = self.add(11, '12:00', '13:00', name=existing,
+                               count=1, visibility='private',
+                               availability_location_mode='instructor_time_only')
+                before = copy.deepcopy(self.sources)
+                result = self.payload()
+                report = result['layeredDiagnostics']['reports'][0]
+                self.assertEqual(any(x['id'] == row['source_event_id']
+                                     for x in report['normalized_occupancy']), expected)
+                if expected:
+                    self.assertNotIn('12:00', self.starts('329495'))
+                self.assertNotIn(row['source_event_id'],
+                                 json.dumps(public_selector_availability_payload(result)))
+                self.assertEqual(self.sources, before)
 
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
@@ -286,32 +737,165 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(payload['offers'])
         self.assertIn('missing_owned_appointment_url',payload['rejectionReasonCounts'])
 
-    def test_regular_bls_initial_and_renewal_use_separate_canonical_day_anchors(self):
+    def test_regular_bls_family_anchor_uses_canonical_key_without_legacy_id(self):
+        candidate = dict(course='359474', start=self.at(11, '14:30'),
+            end=self.at(11, '17:00'), instruction_end=self.at(11, '16:30'),
+            duration_minutes=150, instructor='Brian Ennis', location='Shipyard',
+            mode='barnacle', source_ids=[], edge_ids=[])
+        source = dict(course_id='', course_key='aha-bls-provider',
+            source_file='canonical_class_sessions', start=self.at(11, '10:00'),
+            end=self.at(11, '12:00'), instructor='Brian Ennis',
+            visibility='public', count_available=True, active_registration_count=1,
+            source_event_id='fixture-regular-anchor')
+        seated = dict(session_id='fixture-regular-anchor', courseId='209806', courseName='Existing BLS Provider',
+            date='2026-10-11', startTime='10:00', offerType='seated_class',
+            instructor='Brian Ennis')
+        for override, expected_block in (
+            ({}, True),
+            ({'visibility': 'private'}, True),
+            ({'visibility': 'unlisted'}, True),
+            ({'visibility': 'internal'}, True),
+            ({'source_event_id': None}, False),
+            ({'count_available': False}, False),
+            ({'count_available': False, 'active_registration_count': None,
+              'native_occupied_lower_bound': True}, True),
+            ({'active_registration_count': 0, 'native_occupied_lower_bound': True}, False),
+            ({'explicit_canonical_provenance': False}, False),
+            ({'instructor_unassigned': True}, False),
+            ({'source_file': 'legacy_projection'}, False),
+            ({'instructor': 'Michelle'}, False),
+            ({'course_key': 'aha-heartsaver-fa-cpr-aed'}, False),
+        ):
+            with self.subTest(override=override):
+                calculation = dict(reports=[dict(accepted=[candidate],
+                    rejected=[], availability_window='one',
+                    valid_until=self.now + timedelta(days=2))],
+                    projected_sources=[dict(source, **override)], issues=[], counts={})
+                result = publish(calculation, self.page, self.courses,
+                    [dict(source_availability_window='one', location_name='Shipyard')],
+                    self.now, lambda *args: ('fixture-day', 'fixture-room',
+                        'https://example.test/request', None), lambda *args: [],
+                    seated_offers=[seated])
+                self.assertEqual(any(row['offerType'] == 'dynamic_appointment'
+                    for row in result['offers']), not expected_block)
+                restricted = override.get('visibility') in {'private', 'unlisted', 'internal'}
+                # A stale matching seated projection must not expose a restricted commitment.
+                # An explicitly empty canonical row is also not a seated choice.
+                self.assertEqual(any(row['offerType'] == 'seated_class'
+                    for row in result['offers']), not restricted and override.get('active_registration_count') != 0)
+
+    def test_exact_course_consolidation_is_verified_and_instructor_scoped(self):
+        source = dict(course_id='209809', source_file='canonical_class_sessions',
+            start=self.at(11, '09:00'), end=self.at(11, '11:30'),
+            instructor='Brian Ennis', count_available=True,
+            active_registration_count=1, source_event_id='fixture-confirmed')
+        seated = dict(session_id='fixture-confirmed', date='2026-10-11',
+            startTime='09:00', courseId='209809', courseName='Existing',
+            offerType='seated_class', instructor='Brian Ennis')
+        candidates = [dict(course='209809', start=self.at(11, '14:00'),
+            end=self.at(11, '16:30'), instruction_end=self.at(11, '16:00'),
+            duration_minutes=150, instructor=name, location='Shipyard',
+            mode='barnacle', source_ids=[], edge_ids=[])
+            for name in ('Brian Ennis', 'Michelle')]
+        for overrides, expected, retained_seat in (
+            ({}, {'Michelle'}, True),
+            ({'visibility': 'private'}, {'Michelle'}, False),
+            ({'visibility': 'unlisted'}, {'Michelle'}, False),
+            ({'count_available': False, 'active_registration_count': None},
+             {'Brian Ennis', 'Michelle'}, True),
+        ):
+            with self.subTest(overrides=overrides):
+                calculation = dict(reports=[dict(accepted=candidates, rejected=[],
+                    availability_window='one', valid_until=self.now+timedelta(days=2))],
+                    projected_sources=[dict(source, **overrides)], issues=[], counts={})
+                result = publish(calculation, self.page, self.courses,
+                    [dict(source_availability_window='one', location_name='Shipyard')],
+                    self.now, lambda *args: ('fixture-day', 'fixture-room',
+                        'https://example.test/request', None), lambda *args: [],
+                    seated_offers=[seated])
+                self.assertEqual({o['instructor'] for o in result['offers']
+                    if o['offerType']=='dynamic_appointment'}, expected)
+                self.assertEqual(any(o['offerType']=='seated_class'
+                    for o in result['offers']), retained_seat)
+
+    def test_distinct_regular_bls_bookend_requires_real_attached_edge(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        for visibility in ('public', 'private', 'unlisted'):
+            with self.subTest(visibility=visibility):
+                self.sources = []
+                # Instruction 11:30–13:30, then 30 minutes cleanup.
+                row = self.add(11, '11:30', '14:00', '209806', count=1,
+                               visibility=visibility)
+                payload = self.payload()
+                offers = [o for o in payload['offers'] if o['date'] == '2026-10-11']
+                renewals = [o for o in offers if o['courseId'] == '359474']
+                self.assertIn('14:00', {o['startTime'] for o in renewals})
+                self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
+                                    row['source_event_id'] in o['sourceSessionIds']
+                                    for o in renewals))
+                self.assertFalse(any(o['courseId'] == '209806' for o in offers))
+                if visibility != 'public':
+                    self.assertNotIn(row['source_event_id'],
+                                     json.dumps(public_selector_availability_payload(payload)))
+
+    def test_initial_bookend_before_verified_renewal(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+                                 clean_course_name='BLS Initial'))
+        for anchor_start, anchor_end, expected_start in (
+                ('12:00', '14:30', '09:30'),
+                ('14:00', '16:30', '11:30')):
+            for visibility in ('public', 'private', 'unlisted'):
+                with self.subTest(visibility=visibility, anchor_start=anchor_start):
+                    self.sources = []
+                    row = self.add(11, anchor_start, anchor_end, '359474',
+                                   count=1, visibility=visibility)
+                    payload = self.payload()
+                    initial = [o for o in payload['offers']
+                               if o['date'] == '2026-10-11' and o['courseId'] == '209806']
+                    self.assertIn(expected_start, {o['startTime'] for o in initial})
+                    self.assertTrue(all(o['scheduleRole'] == 'barnacle' and
+                                        row['source_event_id'] in o['sourceSessionIds']
+                                        for o in initial))
+                    before = next(o for o in initial if o['startTime'] == expected_start)
+                    self.assertLessEqual(aware(before['occupiedUntil']),
+                                         self.at(11, anchor_start))
+                    if visibility != 'public':
+                        self.assertNotIn(row['source_event_id'],
+                                         json.dumps(public_selector_availability_payload(payload)))
+
+    def test_regular_bls_exact_course_merge_preserves_attached_proof(self):
         self.courses.append(dict(course_id='209806', course_family='BLS',
             kind='full', clean_course_name='BLS Initial', blended_classroom_skills='classroom'))
         for seated_id, seated_key, other_id in (
                 ('209806', 'aha-bls-provider', '359474'),
                 ('359474', 'aha-bls-provider-renewal', '209806')):
-            with self.subTest(seated_id=seated_id):
-                # Canonical source has no legacy course ID and no matching seated offer.
-                source = dict(course_id='', course_key=seated_key,
-                    source_file='canonical_class_sessions', start=self.at(11, '10:00'),
-                    end=self.at(11, '12:00'), instructor='Brian Ennis',
-                    visibility='public', count_available=True, active_registration_count=1)
-                candidates = [dict(course=cid, start=self.at(11, '14:30'),
-                    end=self.at(11, '17:00'), instruction_end=self.at(11, '16:30'),
-                    duration_minutes=150, instructor='Brian Ennis', location='Shipyard',
-                    mode='barnacle', source_ids=[], edge_ids=[]) for cid in (seated_id, other_id)]
-                calculation = dict(reports=[dict(accepted=candidates,
-                    rejected=[], availability_window='one',
-                    valid_until=self.now + timedelta(days=2))],
-                    projected_sources=[source], issues=[], counts={})
-                result = publish(calculation, self.page, self.courses,
-                    [dict(source_availability_window='one', location_name='Shipyard')],
-                    self.now, lambda *args: ('fixture-day', 'fixture-room',
-                        'https://example.test/request', None), lambda *args: [])
-                self.assertEqual({row['courseId'] for row in result['offers']}, {other_id})
-                self.assertIn('existing_course_day_anchor', result['rejectionReasonCounts'])
+            for attached in (False, True):
+                with self.subTest(seated_id=seated_id, attached=attached):
+                    source = dict(course_id='', course_key=seated_key,
+                        source_file='canonical_class_sessions', start=self.at(11, '10:00'),
+                        end=self.at(11, '12:00'), instructor='Brian Ennis',
+                        visibility='public', count_available=True, active_registration_count=1,
+                        source_event_id='fixture-merge-anchor')
+                    candidates = [dict(course=cid, start=self.at(11, '14:30'),
+                        end=self.at(11, '17:00'), instruction_end=self.at(11, '16:30'),
+                        duration_minutes=150, instructor='Brian Ennis', location='Shipyard',
+                        mode='barnacle',
+                        source_ids=['fixture-merge-anchor'] if attached else [],
+                        edge_ids=['fixture-merge-edge'] if attached else [])
+                        for cid in (seated_id, other_id)]
+                    calculation = dict(reports=[dict(accepted=candidates,
+                        rejected=[], availability_window='one',
+                        valid_until=self.now + timedelta(days=2))],
+                        projected_sources=[source], issues=[], counts={})
+                    result = publish(calculation, self.page, self.courses,
+                        [dict(source_availability_window='one', location_name='Shipyard')],
+                        self.now, lambda *args: ('fixture-day', 'fixture-room',
+                            'https://example.test/request', None), lambda *args: [])
+                    self.assertEqual({row['courseId'] for row in result['offers']},
+                                     {other_id} if attached else set())
+                    self.assertIn('existing_regular_bls_family_anchor',
+                                  result['rejectionReasonCounts'])
 
     def test_bls_renewal_does_not_overlap_seated_initial(self):
         self.courses.append(dict(self.courses[-1], course_id='209806',
@@ -345,7 +929,7 @@ class LayeredPublicationTests(unittest.TestCase):
         row['duration_minutes']=60
         self.assertEqual(self.starts('329495'),{'11:00','13:00'})
 
-    def test_overnight_full_offer_preserves_next_date_end_and_free_day_thinning(self):
+    def test_overnight_full_offer_preserves_next_date_end_and_clear_day_grid(self):
         self.add(11,'20:00','21:30','359474')
         self.windows[0]['end']=self.at(12,'06:00').isoformat()
         self.coverage[0]['end']=self.windows[0]['end']
@@ -353,7 +937,8 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(full['occupiedUntil'].startswith('2026-10-12T00:00'))
         self.sources=[]
         self.assertIn('00:00',self.starts('210549'))
-        self.assertNotIn('00:30',self.starts('210549'))
+        self.assertIn('00:30',self.starts('210549'))
+        self.assertIn('23:30',self.starts('210549'))
         self.windows=[];self.coverage=[];self.window(11,'03:00','05:00',next_day=False)
         self.assertEqual(self.starts('210549'),{'03:00','03:30','04:00'})
 
@@ -563,6 +1148,40 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(self.payload()['offers'])
         self.now=aware('2027-03-14T03:10:00-04:00')
         self.assertFalse(self.payload()['offers'])
+
+
+class AdvancedInstructorIdentityTests(unittest.TestCase):
+    def test_existing_exact_alias_applies_to_advanced_overlap(self):
+        from scripts.layered_publication_adapter import _advanced_session_conflict
+        offer = dict(courseFamily='ACLS', date='2027-01-05', startTime='14:00',
+                     schedulerConsumptionMinutes=60)
+        occupied = dict(source_file='canonical_class_sessions', source_event_id='fixture-other',
+                        start='2027-01-05T14:00:00-05:00', end='2027-01-05T15:00:00-05:00',
+                        count_available=True, active_registration_count=1)
+        cases = (
+            ('Brian', 'Brian Ennis', 'advanced_overlap_with_verified_seat'),
+            ('Brian Ennis', ' Brian ', 'advanced_overlap_with_verified_seat'),
+            ('Brian Ennis', 'Brian Ennis', 'advanced_overlap_with_verified_seat'),
+            ('Brian', 'Brian Synthetic', None),
+            ('unknown', 'Brian Ennis', None),
+            ('Amy Synthetic', 'Brian Ennis', None),
+        )
+        for selected, existing, expected in cases:
+            with self.subTest(selected=selected, existing=existing):
+                self.assertEqual(_advanced_session_conflict(
+                    dict(offer, instructor=selected), 'fixture-selected',
+                    [dict(occupied, instructor=existing)]), expected)
+        self.assertIsNone(_advanced_session_conflict(
+            dict(offer, instructor='Brian'), 'fixture-selected',
+            [dict(occupied, instructor='Brian Ennis', source_event_id='fixture-selected')]))
+        self.assertEqual(_advanced_session_conflict(
+            dict(offer, instructor='Brian'), 'fixture-selected',
+            [dict(occupied, instructor='Brian Ennis', source_event_id='fixture-selected'),
+             dict(occupied, instructor='Brian')]), 'multiple_verified_advanced_seats')
+        self.assertIsNone(_advanced_session_conflict(
+            dict(offer, instructor='Brian'), 'fixture-selected',
+            [dict(occupied, instructor='Brian Ennis',
+                  start='2027-01-05T13:00:00-05:00', end='2027-01-05T14:00:00-05:00')]))
 
 
 if __name__=='__main__':unittest.main()

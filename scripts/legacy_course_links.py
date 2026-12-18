@@ -56,8 +56,17 @@ def repaired_links(html, configs, native_ids):
         if u.hostname not in OWN or u.scheme not in {"", "http", "https"}:
             return None
         if u.path.rstrip("/") == "/register":
-            ids = parse_qs(u.query).get("session", [])
-            if ids and (len(ids) != 1 or ids[0] not in native_ids):
+            query = parse_qs(u.query, keep_blank_values=True)
+            ids = query.get("session", [])
+            identity_values = [
+                value for key, values in query.items()
+                if key.lower() in {"session", "session_id", "sessionid", "id",
+                                   "classid", "classschedid", "class_id"}
+                for value in values
+            ]
+            if (booking or identity_values) and (
+                len(ids) != 1 or identity_values != ids or ids[0] not in native_ids
+            ):
                 return calendar
         detail = DETAIL.fullmatch(u.path)
         if detail and (booking or u.fragment == "ForwardToEnrollware"):
@@ -100,8 +109,6 @@ def repaired_links(html, configs, native_ids):
     # destination is no longer verified, do not present a general calendar as
     # a buyable offer. Keep the class description, canonical and robots intact.
     def update_structured(match):
-        if "enrollware.com" not in match[2]:
-            return match[0]
         try:
             data = json.loads(match[2])
         except ValueError:
@@ -127,11 +134,23 @@ def repaired_links(html, configs, native_ids):
                 if not isinstance(offer, dict) or not isinstance(offer.get("url"), str):
                     return offer
                 raw = offer["url"]
-                if replacement(raw) is None:
+                if replacement(raw, booking=True) is None:
                     return offer
-                target = parse_qs(urlsplit(raw).query).get("id", [""])[0]
-                if target in native_ids:
-                    return dict(offer, url="https://www.910cpr.com/register/?session=" + target)
+                # Only a uniquely typed legacy destination may be translated.
+                # Never resurrect an obsolete native or detail URL from a
+                # coincidental query parameter or duplicate legacy identity.
+                try:
+                    parsed = urlsplit(unescape(raw))
+                    ids = [v for k, values in parse_qs(parsed.query, keep_blank_values=True).items()
+                           if k.lower() in {"id", "classid", "classschedid", "class_id"} for v in values]
+                except ValueError:
+                    return None
+                if (parsed.scheme == "https"
+                        and parsed.netloc == "coastalcprtraining.enrollware.com"
+                        and parsed.path == "/enroll" and not parsed.fragment
+                        and len(ids) == 1 and ids[0] in native_ids
+                        and parse_qs(parsed.query, keep_blank_values=True).get("id") == ids):
+                    return dict(offer, url="https://www.910cpr.com/register/?session=" + ids[0])
                 return None
             if isinstance(offers, list):
                 offered = [v for item in offers if (v := clean_offer(item)) is not None]
@@ -147,7 +166,10 @@ def repaired_links(html, configs, native_ids):
                     updated["offers"] = candidate
             return updated
 
-        safe = json.dumps(clean(data), ensure_ascii=False, indent=2).replace("<", "\\u003c")
+        updated = clean(data)
+        if updated == data:
+            return match[0]
+        safe = json.dumps(updated, ensure_ascii=False, indent=2).replace("<", "\\u003c")
         return match[1] + "\n" + safe + "\n" + match[3]
 
     return re.sub(

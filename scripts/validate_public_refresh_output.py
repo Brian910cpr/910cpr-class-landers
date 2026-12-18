@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 from scripts.canonical_scheduling_demand import load_publication_demand, resolve_canonical_demand
+from scripts.public_selector_boundary import parse_public_selector
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,10 +16,17 @@ CURRENT_SESSIONS_PATH = ROOT / "data" / "sessions_current.json"
 ADMIN_SCHEDULE_PATH = ROOT / "docs" / "data" / "admin_schedule.json"
 SELECTOR_DIR = ROOT / "docs" / "data" / "block-selector-availability"
 REQUIRED_SELECTORS = ("bls", "heartsaver", "acls", "pals")
+PUBLIC_BOUNDARY_SELECTORS = REQUIRED_SELECTORS + ("arc", "hsi", "uscg_first_aid_cpr_aed", "family_cpr")
 
 
 def load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_public_selectors() -> dict[str, dict]:
+    """Read every configured family once; missing or invalid bytes block release."""
+    return {page_key: parse_public_selector((SELECTOR_DIR / f"{page_key}.json").read_bytes())
+            for page_key in PUBLIC_BOUNDARY_SELECTORS}
 
 
 def require(condition: bool, message: str) -> None:
@@ -121,9 +129,11 @@ def explicit_advanced_orphans(rows: list[dict[str, Any]]) -> set[tuple[str, str]
 
 def validate_selector(page_key: str, public_session_ids: set[str],
                       seated_requests: dict[str, dict] | None = None,
-                      advanced_orphans: set[tuple[str, str]] | None = None) -> dict[str, int]:
-    path = SELECTOR_DIR / f"{page_key}.json"
-    payload = load_json(path)
+                      advanced_orphans: set[tuple[str, str]] | None = None,
+                      *, payload: dict | None = None) -> dict[str, int]:
+    if payload is None:
+        path = SELECTOR_DIR / f"{page_key}.json"
+        payload = load_json(path)
     require(payload.get("schemaVersion") == "selector-resolved-availability.v1", f"{page_key}: invalid schema")
     require((payload.get("anchor_policy") or {}).get("finalized") is True, f"{page_key}: selector has not passed final policy")
     validate_selector_lease(payload, page_key)
@@ -330,7 +340,11 @@ def main() -> int:
 
     seated_requests = request_publication_proofs(ROOT, rows, demand)
     advanced_orphans = explicit_advanced_orphans(rows)
-    results = {page_key: validate_selector(page_key, public_session_ids, seated_requests, advanced_orphans)
+    # Inspect the serialized output of every configured public family before publication.
+    # Keep the existing four full semantic validators and their individual fixtures intact.
+    selectors = load_public_selectors()
+    results = {page_key: validate_selector(page_key, public_session_ids, seated_requests, advanced_orphans,
+                                           payload=selectors[page_key])
                for page_key in REQUIRED_SELECTORS}
     print(f"Validated public sessions: {len(public_session_ids)}")
     print(f"Validated admin sessions: {len(admin_ids)}")
