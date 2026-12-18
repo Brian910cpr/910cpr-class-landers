@@ -1,0 +1,34 @@
+name: Verify student confirmation copy
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/landerware-registration/**'
+      - 'supabase/functions/maxim-portal/**'
+      - 'supabase/migrations/20260827220000_landerware_unified_registration.sql'
+      - 'tests/corporate-student-confirmation-copy.test.mjs'
+      - 'tests/student-payer-message.test.mjs'
+      - 'tests/student-confirmation-handler.test.mjs'
+      - '.github/workflows/verify-student-confirmation-copy.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/landerware-registration/**'
+      - 'supabase/functions/maxim-portal/**'
+      - 'supabase/migrations/20260827220000_landerware_unified_registration.sql'
+      - 'tests/corporate-student-confirmation-copy.test.mjs'
+      - 'tests/student-payer-message.test.mjs'
+      - 'tests/student-confirmation-handler.test.mjs'
+      - '.github/workflows/verify-student-confirmation-copy.yml'
+permissions:
+  contents: read
+jobs:
+  student-confirmation-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify student and internal confirmation copy
+        run: node --test tests/corporate-student-confirmation-copy.test.mjs tests/student-payer-message.test.mjs tests/student-confirmation-handler.test.mjs

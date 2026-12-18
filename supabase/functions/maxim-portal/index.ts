@@ -255,7 +255,7 @@ function buildMaximSimulatedEmails(input: {
       bcc: [],
       subject: `Your ${input.courseName} training with 910CPR`,
       body:
-        `Hi ${firstName},\n\nYou are scheduled for ${input.courseName} on ${input.displayDateTime} at ${input.locationLabel}.\n\nYour class is billed to ${input.billingAccount}; no payment or promo code is needed at registration.\n\nIf you need to change this class, contact 910CPR or your Maxim office.\n\nThank you,\n910CPR`,
+        `Hi ${firstName},\n\nYou are scheduled for ${input.courseName} on ${input.displayDateTime} at ${input.locationLabel}.\n\nIf you need to change this class, contact 910CPR or your Maxim office.\n\nThank you,\n910CPR`,
       registrationId: input.registrationId,
       createdAt: new Date().toISOString(),
     },
@@ -866,7 +866,8 @@ async function registerEmployee(req: Request, actorSource: ActorSource = "maxim_
     first_name: String(body?.person?.firstName || "there"), display_name: courseName,
     session_message: `${canonical.day.date} ${canonical.slot.startTime}; ${locationLabelForRegistration(canonical.locationKey)}; ${deliveryMethod}`,
     requirement_message: "Please follow the preparation requirements assigned to this registration.",
-    payer_message: "Your registration uses the payer policy assigned by the registration profile.",
+    // Student-facing confirmation must not describe billing, even when no payment is due.
+    payer_message: "",
   };
   const renderConfirmation = (value: string) => value.replace(/\{\{([a-z_]+)\}\}/g, (_match: string, key: string) => confirmationValues[key] || "");
   const confirmationKey = `registration-confirmation:${durableRegistration.registrationId}`;
