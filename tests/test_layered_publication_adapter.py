@@ -225,6 +225,21 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(any(o['offerType']=='seated_class' for o in day))
         self.assertFalse(any('12:00'<=o['startTime']<'14:30' for o in day))
 
+    def test_unlisted_occupied_interval_and_alias_are_never_joinable(self):
+        self.windows=[]; self.coverage=[]
+        self.window(11, '08:00', '18:00', next_day=False)
+        row=self.add(11, '12:00', '14:30', '209809', count=1,
+                     visibility='unlisted', external_class_id='fixture-unlisted-alias')
+        self.sources.append(dict(row, source_file='legacy_projection',
+                                 source_event_id='fixture-unlisted-alias', visibility=None))
+        projected=project_sources(self.sources,{})
+        self.assertEqual([source['visibility'] for source in projected], ['private','private'])
+        stale_seated=dict(session_id='fixture-unlisted-alias', date='2026-10-11', startTime='12:00',
+                          courseId='209809', offerType='seated_class', instructor='Brian Ennis')
+        offers=self.payload([stale_seated])['offers']
+        self.assertFalse(any(o['offerType']=='seated_class' for o in offers))
+        self.assertFalse(any('12:00'<=o['startTime']<'14:30' for o in offers))
+
     def test_unknown_offsite_travel_affects_only_own_instructor(self):
         self.window(11,name='Michelle')
         self.sources.append(dict(source_event_id='offsite',start=self.at(11,'09:00').isoformat(),
