@@ -115,13 +115,16 @@
     if (!["www.910cpr.com", "910cpr.com"].includes(location.hostname)) return;
     if (destination.protocol !== "mailto:" || destination.pathname.toLowerCase() !== "brian@910cpr.com" ||
         !PUBLIC_REQUEST_PATH.test(location.pathname)) return;
-    const subject = /^Class request(?: (\d{1,12}))?$/.exec(destination.searchParams.get("subject") || "");
-    if (!subject) return;
+    const rawSubject = destination.searchParams.get("subject") || "";
+    const legacySubject = /^Class request(?: (\d{1,12}))?$/.exec(rawSubject);
+    const timedSubject = /^(?:BLS|ACLS|PALS|Heartsaver|USCG Heartsaver Total|Red Cross|HSI|Family & Friends CPR) class request: (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(rawSubject);
+    if (!legacySubject && !timedSubject) return;
     const body = (destination.searchParams.get("body") || "").slice(0, 3000);
-    const sessionId = subject[1] || (/^Class reference: (\d{1,12})\r?$/m.exec(body) || [])[1];
+    const sessionId = legacySubject && (legacySubject[1] || (/^Class reference: (\d{1,12})\r?$/m.exec(body) || [])[1]);
     const courseId = (/^Course ID: (\d{1,12})\r?$/m.exec(body) || [])[1];
     const appointment = (/^Date: (\d{4}-\d{2}-\d{2})\r?$/m.exec(body) || [])[1];
-    const time = (/^Start: ((?:[01]\d|2[0-3]):[0-5]\d)\r?$/m.exec(body) || [])[1];
+    const time = (/^Start: ((?:[01]\d|2[0-3]):[0-5]\d)(?: Eastern)?\r?$/m.exec(body) || [])[1];
+    if (timedSubject && (timedSubject[1] !== appointment || timedSubject[2] !== time)) return;
     if (!sessionId && !(courseId && appointment && time)) return;
     const sourcePath = location.pathname.toLowerCase();
     const key = sessionId ? "s:" + sessionId : [sourcePath, courseId, appointment, time].join("|");
