@@ -45,7 +45,19 @@
   $('adminKey').addEventListener('keydown',event=>{if(event.key==='Enter')$('unlock').click()});
   $('lock').addEventListener('click',()=>{LanderWareAdminAuth.clear();$('authGate').classList.remove('hidden');$('summary').innerHTML='';$('sessions').innerHTML='';$('status').className='status error';$('status').textContent='Admin Port is locked.'});
   const requestedDate = new URLSearchParams(location.search).get('date');
-  if (/^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '')) $('datePick').value = requestedDate;
+  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '')
+    && value.slice(0, 4) !== '0000'
+    && new Date(`${value}T12:00:00Z`).toJSON()?.slice(0, 10) === value;
+  const easternToday = () => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    const get = type => parts.find(part => part.type === type).value;
+    return `${get('year')}-${get('month')}-${get('day')}`;
+  };
+  const initialDate = validDate(requestedDate) ? requestedDate : easternToday();
+  $('datePick').value = initialDate;
+  $('dayTitle').textContent = day(initialDate);
   $('reload').addEventListener('click',load); $('datePick').addEventListener('change',load); load();
 LanderWareAdminAuth.onLock(()=>{ $('authGate').classList.remove('hidden');['summary','sessions','missing','conflicts','provenance'].forEach(id=>$(id).replaceChildren());$('dayTitle').textContent='Admin Port';$('status').textContent='Enter your LanderWare owner key.'; });window.addEventListener('admin-auth-refresh',load);
 })();
