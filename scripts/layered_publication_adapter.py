@@ -393,11 +393,20 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for original in seated_offers:
         identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
         source = counts.get(identity)
-        if _private(original) or identity in private_ids:
+        # Any explicit exact source identity can carry a negative admission
+        # restriction. A stale primary alias must not mask a restricted
+        # secondary identity; this does not positively authorize any route.
+        block = str(original.get("availabilityBlockId") or "")
+        identities = {str(value) for value in (
+            original.get("session_id"), original.get("sourceSessionId"),
+            (original.get("sourceAvailabilityBlock") or {}).get("sessionId"),
+            block.removeprefix("seated:") if block.startswith("seated:") else None)
+            if value is not None and str(value).strip()}
+        if _private(original) or identities & private_ids:
             rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
-        elif identity in full_ids:
+        elif identities & full_ids:
             rejected.append(dict(original, reasons=["known_full_existing_booking_choice_retired"]))
-        elif explicit_registration_denial(original) or identity in denied_ids:
+        elif explicit_registration_denial(original) or identities & denied_ids:
             rejected.append(dict(original, reasons=["closed_existing_booking_choice_retired"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))

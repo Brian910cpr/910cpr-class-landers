@@ -161,6 +161,34 @@ class LayeredPublicationTests(unittest.TestCase):
                     self.assertNotIn("synthetic-status-alias",
                         json.dumps(public_selector_availability_payload(result)))
 
+    def test_secondary_exact_identity_cannot_mask_restricted_retained_seat(self):
+        for restriction, reason in (
+            (dict(visibility="unlisted", max_students=12), "private_occupancy_not_public_anchor"),
+            (dict(visibility="public", max_students=1), "known_full_existing_booking_choice_retired"),
+            (dict(visibility="public", max_students=12, registration_status="closed"),
+             "closed_existing_booking_choice_retired"),
+        ):
+            for field in ("sourceSessionId", "sourceAvailabilityBlock", "availabilityBlockId"):
+                with self.subTest(restriction=restriction, field=field):
+                    self.sources.clear()
+                    source = self.add(11, "09:00", "11:30", cid="209809", count=1,
+                                      external_class_id="restricted-exact-alias", **restriction)
+                    seat = dict(session_id="stale-public-alias", courseId="209809",
+                                courseName="Synthetic class", date="2026-10-11",
+                                startTime="09:00", offerType="seated_class", instructor="Brian Ennis")
+                    seat[field] = ({"sessionId": "restricted-exact-alias"}
+                                   if field == "sourceAvailabilityBlock" else
+                                   "seated:restricted-exact-alias" if field == "availabilityBlockId"
+                                   else "restricted-exact-alias")
+                    calc = self.calculation()
+                    self.assertTrue(any(row["source_event_id"] == source["source_event_id"]
+                                        for row in calc["projected_sources"]))
+                    result = self.payload([seat])
+                    self.assertFalse(any(o["offerType"] == "seated_class" for o in result["offers"]))
+                    self.assertEqual(1, result["rejectionReasonCounts"][reason])
+                    self.assertNotIn("restricted-exact-alias",
+                                     json.dumps(public_selector_availability_payload(result)))
+
     def test_disputed_legacy_route_withheld_without_changing_source_occupancy(self):
         # Synthetic fixture: explicit public source and a second unresolved
         # occupancy source share a legacy alias. Default-open is not proof.
