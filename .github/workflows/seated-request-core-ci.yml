@@ -1,5 +1,8 @@
 name: Seated request core
 on:
+  push:
+    branches:
+      - 'dot-seated-request-core-20261211'
   pull_request:
     paths:
       - 'docs/assets/resolved-selector-availability.js'
