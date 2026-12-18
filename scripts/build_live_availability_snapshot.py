@@ -177,6 +177,49 @@ def event_time_validation(source: dict[str, Any], event: dict[str, Any]) -> tupl
     raw_end = event.get("end") or event.get("end_at") or event.get("end_datetime")
     start = parse_dt(raw_start)
     end = parse_dt(raw_end)
+    # The selector consumes naive Eastern wall-clock bounds. During the
+    # fall-back hour two different physical instants have the same clock
+    # label. A hard interval may even appear reversed after normalization.
+    # Reserve the full repeated hour at affected hard-block endpoints;
+    # never turn that ambiguous clock label into affirmative availability.
+    if start and end and not is_all_day_event(event):
+        # A floating wall-clock timestamp in the spring-forward gap has no
+        # physical instant. Do not infer a replacement interval.
+        def nonexistent_wall_time(value: datetime) -> bool:
+            first = value.replace(tzinfo=LOCAL_TZ, fold=0)
+            second = value.replace(tzinfo=LOCAL_TZ, fold=1)
+            return first.utcoffset() < second.utcoffset()
+
+        if nonexistent_wall_time(start) or nonexistent_wall_time(end):
+            reason = "nonexistent_local_time"
+            return start, end, reason, [reason]
+
+        def repeated_hour(value: datetime) -> bool:
+            first = value.replace(tzinfo=LOCAL_TZ, fold=0)
+            second = value.replace(tzinfo=LOCAL_TZ, fold=1)
+            return first.utcoffset() > second.utcoffset()
+
+        start_repeated, end_repeated = repeated_hour(start), repeated_hour(end)
+        if start_repeated or end_repeated:
+            hard = (
+                source_type(source) in {"inverse_google_calendar", "blocking_calendar", "occupancy_calendar"}
+                or is_blocking_event(event) or is_confirmed_training_class(source, event)
+                or event.get("recurrence_revision_conflict") is True
+            )
+            if not hard:
+                reason = "ambiguous_repeated_hour_availability"
+                return start, end, reason, [reason]
+            # Reject physically reversed offset-aware input before widening.
+            # Floating bounds have no independent instant identity.
+            original_start = datetime.fromisoformat(clean_text(raw_start).replace("Z", "+00:00"))
+            original_end = datetime.fromisoformat(clean_text(raw_end).replace("Z", "+00:00"))
+            if original_start.tzinfo and original_end.tzinfo and original_end <= original_start:
+                reason = "invalid_time_range"
+                return start, end, reason, [reason]
+            if start_repeated:
+                start = start.replace(minute=0, second=0, microsecond=0)
+            if end_repeated:
+                end = end.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     reasons = event_policy_reason_codes(source, event, start, end)
     return start, end, reasons[0] if reasons else None, reasons
 
@@ -614,7 +657,12 @@ def normalize_event_block(source: dict[str, Any], event: dict[str, Any], person:
     stype = source_type(source)
     confirmed_training_class = is_confirmed_training_class(source, event)
     matched_course = confirmed_training_course(event, course_catalog) if confirmed_training_class else None
-    blocking = confirmed_training_class or is_blocking_event(event) or stype in {"blocking_calendar", "occupancy_calendar"}
+    blocking = (
+        confirmed_training_class
+        or event.get("recurrence_revision_conflict") is True
+        or is_blocking_event(event)
+        or stype in {"blocking_calendar", "occupancy_calendar"}
+    )
     status = "blocked" if blocking else "available"
     location_key = source.get("default_location_key")
     source_location = clean_text(event.get("location"))
@@ -817,7 +865,7 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
             for source in sources:
                 key = str(source.get("calendar_source_key") or UNKNOWN)
                 item = evidence[key]
-                if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
+                if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "cancelled_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
                     raise ValueError("incomplete_export")
                 observed = datetime.fromisoformat(item["generated_at"].replace("Z", "+00:00"))
                 start = datetime.fromisoformat(item["date_range"]["start"].replace("Z", "+00:00"))
