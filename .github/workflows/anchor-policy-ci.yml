@@ -104,6 +104,134 @@ jobs:
         run: python -B -m unittest tests.test_block_selector_advanced_orphans
       - name: Test calendar snapshot boundaries
         run: python -B -m unittest tests.test_export_calendar_snapshots
+      - name: Compare configured public calendar input without publication
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'supervisor/calendar-envelope-validation-20261215'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          python - <<'PY'
+          import json, os, re, subprocess, types
+          from collections import Counter
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from urllib.parse import urlparse
+          from urllib.request import Request, urlopen
+
+          def show(sha, path):
+              return subprocess.check_output(["git", "show", f"{sha}:{path}"], text=True)
+
+          def module(sha, path, name):
+              m = types.ModuleType(name)
+              m.__file__ = str(Path(path).resolve())
+              exec(compile(show(sha, path), path, "exec"), m.__dict__)
+              return m
+
+          def intervals(exporter, rows):
+              result = set()
+              for row in rows:
+                  if str(row.get("status", "")).upper() == "CANCELLED" or str(row.get("transparency", "")).upper() == "TRANSPARENT":
+                      continue
+                  a, b = (datetime.fromisoformat(row[k].replace("Z", "+00:00")) for k in ("start", "end"))
+                  if a.tzinfo is None:
+                      a = a.replace(tzinfo=exporter.LOCAL_TZ)
+                  if b.tzinfo is None:
+                      b = b.replace(tzinfo=exporter.LOCAL_TZ)
+                  result.add((a.astimezone(timezone.utc), b.astimezone(timezone.utc)))
+              return result
+
+          def raw_event_shape(exporter, raw):
+              # Aggregate format evidence only. Never return identifiers,
+              # titles, recurrence expressions, dates, URLs, or event text.
+              counts = Counter()
+              event = None
+              for line in exporter.unfold_ics_lines(raw):
+                  upper = line.upper()
+                  if upper == "BEGIN:VEVENT":
+                      event = set()
+                  elif upper == "END:VEVENT" and event is not None:
+                      counts["events"] += 1
+                      if "RECURRENCE-ID" in event:
+                          counts["overrides"] += 1
+                      elif "RRULE" in event:
+                          counts["rrule_masters"] += 1
+                      elif "RDATE" in event:
+                          counts["rdate_only_masters"] += 1
+                      else:
+                          counts["standalone"] += 1
+                      if "CLASS:PRIVATE" in event:
+                          counts["private_class"] += 1
+                      event = None
+                  elif event is not None:
+                      name, _, value = exporter.split_ical_property(line)
+                      event.add(name)
+                      if name == "CLASS" and value.upper() == "PRIVATE":
+                          event.add("CLASS:PRIVATE")
+              return dict(sorted(counts.items()))
+
+          def snapshot_counts(snapshot, source, rows, skipped, status, now, end, people, courses, containers):
+              key = source["calendar_source_key"]
+              payload = {"events_by_source": {key: rows}, "source_evidence": {key: {
+                  "export_status": status, "warnings": [], "skipped": skipped,
+                  "generated_at": now.isoformat(), "date_range": {"start": now.isoformat(), "end": end.isoformat()}}}}
+              blocks, reasons, _ = snapshot.build_snapshot({"calendar_sources": [source]}, people, courses, payload, containers)
+              return {"available": sum(b.get("availability_status") == "available" for b in blocks),
+                      "blocked": sum(b.get("availability_status") == "blocked" for b in blocks),
+                      "coverage": len(snapshot.layered_calendar_coverage({"calendar_sources": [source]}, people, payload, blocks, now=now)),
+                      "incomplete": sum(r.get("reason_code") == "calendar_export_incomplete" for r in reasons)}
+
+          def run():
+              base, head = (os.environ[k] for k in ("BASE_SHA", "HEAD_SHA"))
+              if not all(re.fullmatch(r"[0-9a-f]{40}", s) for s in (base, head)):
+                  raise ValueError("invalid commit reference")
+              path = "scripts/export_calendar_snapshots.py"
+              old, new = (module(s, path, n) for s, n in ((base, "baseline_exporter"), (head, "candidate_exporter")))
+              spath = "scripts/build_live_availability_snapshot.py"
+              old_snap, new_snap = (module(s, spath, n) for s, n in ((base, "baseline_snapshot"), (head, "candidate_snapshot")))
+              config, people, courses, containers = (json.loads(show(head, p)) for p in (
+                  "data/config/calendar_sources.json", "data/config/people_catalog.json",
+                  "data/config/course_catalog.json", "data/inventory/appointment_containers.json"))
+              now = datetime.now(timezone.utc)
+              end = now + timedelta(days=new.EXPORT_DAYS)
+              results = []
+              for source in new.calendar_sources(config):
+                  url, origin = new.ics_url_for_source(source, {})
+                  parsed = urlparse(url or "")
+                  if (parsed.scheme, parsed.hostname) != ("https", "calendar.google.com") or not parsed.path.startswith("/calendar/ical/") or not parsed.path.endswith("/public/basic.ics") or parsed.query:
+                      raise ValueError("nonpublic feed excluded")
+                  # Fetch once, never persist input or log URL/event details.
+                  with urlopen(Request(url, headers={"User-Agent": "calendar-coverage-replay"}), timeout=30) as response:
+                      final = urlparse(response.geturl())
+                      if final.hostname != "calendar.google.com" or final.scheme != "https":
+                          raise ValueError("unexpected redirect")
+                      raw = response.read(16 * 1024 * 1024 + 1)
+                  if len(raw) > 16 * 1024 * 1024:
+                      raise ValueError("feed exceeds replay bound")
+                  raw = raw.decode("utf-8")
+                  a, sa = old.parse_ics_events(raw, source, now, end)
+                  b, sb = new.parse_ics_events(raw, source, now, end)
+                  ia, ib = intervals(old, a), intervals(new, b)
+                  incomplete = new.incomplete_event_coverage(sb)
+                  prior_incomplete = getattr(old, "incomplete_event_coverage", lambda s: False)(sa)
+                  aa = snapshot_counts(old_snap, source, a, sa, "failed" if prior_incomplete else "ok", now, end, people, courses, containers)
+                  bb = snapshot_counts(new_snap, source, b, sb, "failed" if incomplete else "ok", now, end, people, courses, containers)
+                  results.append({"mode": new.source_type(source), "raw_event_shape": raw_event_shape(new, raw),
+                      "base_intervals": len(ia),
+                      "candidate_intervals": len(ib), "retained_intervals": len(ia & ib),
+                      "base_only_intervals": len(ia - ib), "candidate_only_intervals": len(ib - ia),
+                      "base_snapshot": aa, "candidate_snapshot": bb,
+                      "candidate_incomplete": incomplete, "orphan_override_count": sb.get("inverse_orphan_recurrence_override", 0)})
+              print(json.dumps({"read_only_replay": results}, sort_keys=True))
+              if not results or any(r["candidate_incomplete"] and (r["candidate_snapshot"]["available"] or r["candidate_snapshot"]["coverage"]) for r in results):
+                  raise ValueError("coverage hold not enforced")
+          try:
+              run()
+          except Exception as exc:
+              # Exception messages can embed feed contents, paths, or identifiers.
+              print("Read-only calendar replay blocked:", type(exc).__name__)
+              raise SystemExit(1) from None
+          PY
       - name: Run anchor regressions
         run: python -B -m unittest tests.test_anchor_state tests.test_apply_anchor_policy tests.test_canonical_scheduling_demand tests.test_fetch_canonical_scheduling_demand tests.test_demand_publication tests.test_selector_clock tests.test_enrollware_roster_reconciliation tests.test_enrollware_registration_probe_gate tests.test_validate_public_refresh_output tests.test_scheduling_reconciliation tests.test_publish_scheduling_landscape tests.test_layered_publication_adapter tests.test_advanced_publisher_conflicts tests.test_layered_location_aliases tests.test_layered_selector_adapter tests.test_zero_duration_pipeline tests.test_family_publication_coverage tests.test_published_selector_lead_policy tests.test_wait_for_pages_publication
       - name: Test expired static class lifecycle and validated-build order

@@ -196,7 +196,8 @@ def parse_ics_datetime(value: str, params: dict[str, str] | None = None) -> date
                 try:
                     return parsed.replace(tzinfo=ZoneInfo(tzid))
                 except Exception:
-                    return parsed.replace(tzinfo=LOCAL_TZ)
+                    # Unknown timezone geometry cannot establish availability.
+                    return None
             return parsed
         except ValueError:
             continue
@@ -228,10 +229,15 @@ def in_export_window(start: datetime, window_start: datetime, window_end: dateti
 
 
 def recurrence_key(uid: Any, start: datetime | None) -> tuple[str, str]:
-    return clean_text(uid), start.isoformat() if start else ""
+    # Aware recurrence IDs identify an instant, not a timezone spelling.
+    # Keep floating values distinct from explicitly zoned instants.
+    if start is None:
+        return clean_text(uid), ""
+    stamp = start.astimezone(timezone.utc).isoformat() if start.tzinfo is not None else start.isoformat()
+    return clean_text(uid), stamp
 
 
-def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
+def parse_recurrence_values(event: dict[str, Any], name: str, skipped: Counter | None = None) -> list[datetime]:
     values: list[datetime] = []
     raw_items = event.get("recurrence", [])
     if not isinstance(raw_items, list):
@@ -240,10 +246,18 @@ def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
         if not isinstance(item, dict) or name.lower() not in item:
             continue
         raw_value = clean_text(item.get(name.lower()))
+        params = item.get("params") or {}
         for part in raw_value.split(","):
-            parsed = parse_ics_datetime(part)
+            parsed = parse_ics_datetime(part, params)
+            if parsed and params.get("TZID"):
+                try:
+                    ZoneInfo(params["TZID"])
+                except Exception:
+                    parsed = None
             if parsed:
                 values.append(parsed)
+            elif skipped is not None:
+                skipped["recurrence_value_parse_error"] += 1
     return values
 
 
@@ -253,6 +267,11 @@ def recurrence_rules(event: dict[str, Any]) -> list[str]:
         if isinstance(item, dict) and item.get("rrule"):
             rules.append(clean_text(item["rrule"]))
     return [rule for rule in rules if rule]
+
+
+def has_recurrence_set(event: dict[str, Any]) -> bool:
+    return any(isinstance(item, dict) and any(key in item for key in ("rrule", "rdate", "exdate"))
+               for item in event.get("recurrence", []))
 
 
 def normalize_rrule_for_dtstart(rule: str, dtstart: datetime) -> str:
@@ -310,22 +329,42 @@ def expand_recurring_event(
         skipped["recurring_invalid_duration"] += 1
         return [], skipped
 
-    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE")}
-    rdates = parse_recurrence_values(event, "RDATE")
+    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE", skipped)}
+    rdates = parse_recurrence_values(event, "RDATE", skipped)
     occurrence_starts: list[datetime] = []
-    bounded_start, bounded_end = rrule_window_bounds(start_dt, window_start, window_end)
+    # A recurring inverse block may begin before the poll instant and still
+    # occupy instructor time. Search back one occurrence duration, then retain
+    # only intervals that actually overlap the export window.
+    inverse = event.get("source_type") == "inverse_google_calendar"
+    search_start = window_start - duration if inverse else window_start
+    bounded_start, bounded_end = rrule_window_bounds(start_dt, search_start, window_end)
+
+    def overlaps_window(value: datetime) -> bool:
+        return in_export_window(value, window_start, window_end) or (
+            inverse and comparable_dt(value) < comparable_dt(window_start)
+            and comparable_dt(value + duration) > comparable_dt(window_start)
+        )
+
+    # DTSTART is an occurrence of an RDATE-only recurrence set.
+    # Keep the existing RRULE behavior for rule-based sets.
+    if not recurrence_rules(event):
+        occurrence_starts.append(start_dt)
+        if any("rrule" in item for item in event.get("recurrence", []) if isinstance(item, dict)):
+            skipped["recurrence_value_parse_error"] += 1
     for rule in recurrence_rules(event):
         try:
             rule_set = rrulestr(normalize_rrule_for_dtstart(rule, start_dt), dtstart=start_dt)
             occurrence_starts.extend(rule_set.between(bounded_start, bounded_end, inc=True))
         except (ValueError, TypeError) as exc:
             skipped[f"rrule_parse_error:{type(exc).__name__}"] += 1
-    occurrence_starts.extend(value for value in rdates if in_export_window(value, window_start, window_end))
+    occurrence_starts.extend(value for value in rdates if overlaps_window(value))
 
     expanded: list[dict[str, Any]] = []
     seen_occurrences: set[str] = set()
     uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
     for occurrence_start in sorted(occurrence_starts, key=comparable_dt):
+        if not overlaps_window(occurrence_start):
+            continue
         comparable_start = comparable_dt(occurrence_start)
         occurrence_key = comparable_start.isoformat()
         if occurrence_key in seen_occurrences:
@@ -348,7 +387,37 @@ def expand_recurring_event(
 
 
 def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: datetime, window_end: datetime) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    lines = unfold_ics_lines(ics_text)
+    # An HTTP success is not proof of calendar coverage. Reject error pages,
+    # truncated responses and unbalanced components before interpreting an
+    # empty event list (especially for inverse blocking sources).
+    lines = unfold_ics_lines(ics_text.lstrip("\ufeff"))
+    # Component names are case-insensitive in iCalendar; the event parser
+    # below uses canonical uppercase markers.
+    lines = [line.upper() if line.upper().startswith(("BEGIN:", "END:")) else line for line in lines]
+    nonempty = [line for line in lines if line.strip()]
+    if not nonempty or nonempty[0] != "BEGIN:VCALENDAR" or nonempty[-1] != "END:VCALENDAR":
+        raise ValueError("invalid calendar envelope")
+    components: list[str] = []
+    for index, line in enumerate(nonempty):
+        if line.startswith("BEGIN:"):
+            component = line[6:]
+            if not component or (component == "VCALENDAR" and index != 0):
+                raise ValueError("invalid calendar component")
+            if not components and component != "VCALENDAR":
+                raise ValueError("component outside calendar")
+            if component == "VEVENT" and components != ["VCALENDAR"]:
+                raise ValueError("invalid event nesting")
+            components.append(component)
+        elif line.startswith("END:"):
+            if not components or components[-1] != line[4:]:
+                raise ValueError("unbalanced calendar component")
+            components.pop()
+            if not components and index != len(nonempty) - 1:
+                raise ValueError("unexpected content after calendar")
+        elif not components:
+            raise ValueError("content outside calendar")
+    if components:
+        raise ValueError("unclosed calendar component")
     parsed_events: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     skipped = Counter()
@@ -377,7 +446,19 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
             if not start_dt:
                 skipped["missing_parseable_start"] += 1
             else:
-                if event_in_window(current, start_dt) or recurrence_rules(current):
+                # A moved exception can be outside the window while its original
+                # occurrence is inside. Retain it for override matching; the
+                # normalization pass still excludes out-of-window event geometry.
+                if (stype == "inverse_google_calendar"
+                        and comparable_dt(start_dt) < comparable_dt(window_start)
+                        and not has_recurrence_set(current)
+                        and clean_text(current.get("status")).upper() != "CANCELLED"):
+                    # An event already underway is not proven ended just
+                    # because its end is absent, invalid, or reversed.
+                    end_dt = parse_ics_datetime(current.get("end_raw", ""), current.get("end_params"))
+                    if end_dt is None or comparable_dt(end_dt) <= comparable_dt(start_dt):
+                        skipped["prewindow_inverse_geometry_incomplete"] += 1
+                if event_in_window(current, start_dt) or has_recurrence_set(current) or "recurrence_id_raw" in current:
                     parsed_events.append(current)
                 else:
                     skipped["outside_export_window"] += 1
@@ -420,7 +501,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         elif name == "CREATED":
             current["created"] = ics_datetime_to_iso(value) or value
         elif name in {"RRULE", "RDATE", "EXDATE"}:
-            current.setdefault("recurrence", []).append({name.lower(): value})
+            current.setdefault("recurrence", []).append({name.lower(): value, "params": params})
 
         current["calendar_source_id"] = source_id
         current["calendar_id"] = calendar_id
@@ -432,16 +513,44 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     for event in parsed_events:
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
         uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
-        if event_start and not recurrence_rules(event):
+        if event_start and not has_recurrence_set(event):
             duplicate_keys.add(recurrence_key(uid, event_start))
         recurrence_id = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
         if recurrence_id:
             override_keys.add(recurrence_key(uid, recurrence_id))
+        elif "recurrence_id_raw" in event:
+            skipped["recurrence_value_parse_error"] += 1
+
+    # A detached, active inverse-calendar exception does not establish
+    # coverage of the remaining instances of its recurring series. Keep
+    # its known occupied geometry, but mark source coverage incomplete.
+    # This cannot detect a series omitted in its entirety.
+    if stype == "inverse_google_calendar":
+        master_uids = {
+            clean_text(event.get("event_id"))
+            for event in parsed_events
+            if has_recurrence_set(event) and "recurrence_id_raw" not in event
+        }
+        for event in parsed_events:
+            if "recurrence_id_raw" not in event:
+                continue
+            if clean_text(event.get("status")).upper() == "CANCELLED":
+                continue
+            if clean_text(event.get("transparency")).upper() == "TRANSPARENT":
+                continue
+            uid = clean_text(event.get("event_id"))
+            if uid and uid in master_uids:
+                continue
+            actual = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
+            original = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
+            if ((actual and event_in_window(event, actual))
+                    or (original and in_export_window(original, window_start, window_end))):
+                skipped["inverse_orphan_recurrence_override"] += 1
 
     normalized_events = []
     for index, event in enumerate(parsed_events, start=1):
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
-        has_rrule = bool(recurrence_rules(event))
+        has_rrule = has_recurrence_set(event)
         has_override = bool(event.get("recurrence_id"))
         if not has_rrule and event_start and not event_in_window(event, event_start):
             skipped["outside_export_window"] += 1
@@ -549,6 +658,24 @@ def render_report(summary: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def incomplete_event_coverage(skipped: dict[str, Any]) -> bool:
+    """Distinguish lost/unparseable occurrences from intentional exclusions."""
+    return any(
+        count and (
+            reason in {
+                "missing_parseable_start",
+                "recurring_missing_parseable_start_or_end",
+                "recurring_invalid_duration",
+                "recurrence_value_parse_error",
+                "prewindow_inverse_geometry_incomplete",
+                "inverse_orphan_recurrence_override",
+            }
+            or reason.startswith("rrule_parse_error:")
+        )
+        for reason, count in skipped.items()
+    )
+
+
 def export_calendar_snapshots(fetcher: Callable[[str], str] = fetch_ics) -> dict[str, Any]:
     calendar_payload, calendar_error = read_json(CALENDAR_SOURCES_PATH)
     _people_payload, people_error = read_json(PEOPLE_CATALOG_PATH)
@@ -575,6 +702,12 @@ def export_calendar_snapshots(fetcher: Callable[[str], str] = fetch_ics) -> dict
             try:
                 ics_text = fetcher(ics_url)
                 events, skipped = parse_ics_events(ics_text, source, window_start, window_end)
+                if incomplete_event_coverage(skipped):
+                    # Keep successfully parsed events for known hard blocks,
+                    # but downstream must not infer free time from partial coverage.
+                    export_status = "failed"
+                    failure_reason = "calendar event coverage incomplete"
+                    warnings.append(f"{source_id}: {failure_reason}")
             except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
                 export_status = "failed"
                 failure_reason = f"calendar export failed ({type(exc).__name__})"
