@@ -369,6 +369,14 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         for identity in [source.get("source_event_id"), source.get("external_class_id")]:
             if identity is not None and str(identity) not in counts:
                 counts[str(identity)] = source
+    # Exact, canonical, known-full seats deny join actions independently of
+    # the engine. Never infer spare seats from unknown or malformed capacity.
+    full_ids = {identity for row in calculation["projected_sources"]
+                if verified_canonical_demand(row) and row.get("count_available") is True
+                and type(row.get("max_students")) is int and row["max_students"] > 0
+                and type(row.get("active_registration_count")) is int
+                and row["active_registration_count"] >= row["max_students"]
+                for identity in _identities(row)}
     advanced_issues = set()
     withheld_seated = []
     for original in seated_offers:
@@ -376,6 +384,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         source = counts.get(identity)
         if _private(original) or identity in private_ids:
             rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
+        elif identity in full_ids:
+            rejected.append(dict(original, reasons=["known_full_existing_booking_choice_retired"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
         else:

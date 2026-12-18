@@ -188,9 +188,14 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                 cid = ""
         elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
+        capacity = busy.get("max_students")
+        if not (verified_canonical_demand(busy) and busy.get("count_available") is True
+                and type(capacity) is int and capacity > 0):
+            capacity = None
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
             course=cid if cid in fixture["courses"] else None, kind=kind, headcount=count,
+            capacity=capacity,
             evidence=busy.get("source_file"),
             seated_projection_eligible=not restricted,
             resource_uncertain=busy.get("resource_uncertain", False),

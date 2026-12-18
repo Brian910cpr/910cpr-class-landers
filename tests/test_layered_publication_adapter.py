@@ -60,6 +60,34 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_known_full_canonical_seat_keeps_occupancy_but_never_join_action(self):
+        for count, capacity, full in ((1, 1, True), (12, 12, True), (1, 12, False),
+                                      (1, None, False), (1, True, False), (1, "1", False)):
+            with self.subTest(count=count, capacity=capacity):
+                self.sources.clear()
+                source = self.add(11, "09:00", "11:30", cid="209809",
+                                  count=count, visibility="public", max_students=capacity,
+                                  external_class_id="synthetic-full-alias")
+                seat = dict(session_id="synthetic-full-alias", courseId="209809",
+                            courseName="Synthetic class", date="2026-10-11", startTime="09:00",
+                            offerType="seated_class", instructor="Brian Ennis")
+                calc = self.calculation()
+                self.assertTrue(any(row["source_event_id"] == source["source_event_id"]
+                                    for row in calc["projected_sources"]))
+                # Projection may contain several independent windows; all must
+                # retain the occupied interval even when no seat can be joined.
+                before = copy.deepcopy(calc)
+                result = publish(calc, self.page, self.courses, self.windows, self.now,
+                                 lambda *args: ("day", "container", "https://example.invalid/request", None),
+                                 lambda *args: [], [seat])
+                self.assertEqual(before, calc)
+                self.assertEqual(any(o["offerType"] == "seated_class" for o in result["offers"]), not full)
+                if full:
+                    self.assertEqual(result["rejectionReasonCounts"]["known_full_existing_booking_choice_retired"], 1)
+                    self.assertNotIn("synthetic-full-alias", json.dumps(public_selector_availability_payload(result)))
+                self.assertTrue(all(o["startTime"] != "09:00" for o in result["offers"]
+                                    if o["offerType"] == "dynamic_appointment"))
+
     def test_disputed_legacy_route_withheld_without_changing_source_occupancy(self):
         # Synthetic fixture: explicit public source and a second unresolved
         # occupancy source share a legacy alias. Default-open is not proof.
