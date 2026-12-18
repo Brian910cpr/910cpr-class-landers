@@ -139,6 +139,35 @@ def public_reconciliation_issues(issues: list[dict[str, Any]]) -> list[dict[str,
     return safe
 
 
+def public_live_availability_guard(raw: Any, dates: list[dict[str, Any]]) -> dict[str, Any]:
+    """Publish only existing guard proof for rows that survived projection.
+
+    Never synthesize proof from visible offers: the browser requires both
+    source block and date membership in the actual publisher guard. Raw
+    suppressed offers, calendar IDs and internal file paths are not proof.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    days = {day["date"] for day in dates if isinstance(day.get("date"), str)}
+    blocks = {
+        course["availabilityBlockId"]
+        for day in dates for slot in day["startTimes"] for course in slot["courses"]
+        if isinstance(course.get("availabilityBlockId"), str)
+    }
+
+    def admitted(field: str, allowed: set[str]) -> list[str]:
+        values = raw.get(field)
+        if not isinstance(values, list):
+            return []
+        return sorted({v for v in values if isinstance(v, str) and v in allowed})
+
+    return {
+        "enabled": raw.get("enabled") is True,
+        "renderedDates": admitted("renderedDates", days),
+        "sourceBlocksUsed": admitted("sourceBlocksUsed", blocks),
+    }
+
+
 def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, Any]:
     # The public observer needs the actual publisher policy to distinguish a
     # legitimate lead-time cutoff from unexplained missing inventory. Do not
@@ -209,8 +238,8 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
         "sourceArtifacts": {
             "hotSyncCurrentOccupancy": "data/sessions_current.json",
             "publicScheduleFuture": "docs/data/schedule_future.json",
-            "liveAvailabilitySnapshot": payload.get("inputFiles", {}).get("liveAvailabilitySnapshot"),
-            "courseConsumptionRules": payload.get("inputFiles", {}).get("courseConsumptionRules"),
+            "liveAvailabilitySnapshot": "data/audit/live_availability_snapshot_preview.json",
+            "courseConsumptionRules": "data/inventory/course_consumption_rules.json",
         },
         "authority": {
             "name": "block_start_time_selector.build_block_schedule_page",
@@ -221,7 +250,8 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
             ),
         },
         "counts": payload.get("counts", {}),
-        "liveAvailabilityGuard": payload.get("liveAvailabilityGuard", {}),
+        "liveAvailabilityGuard": public_live_availability_guard(
+            payload.get("liveAvailabilityGuard"), compact_dates),
         "anchor_policy": payload.get("anchor_policy", {}),
         "synthesisBlockedDates": payload.get("synthesisBlockedDates", []),
         "occupiedDates": payload.get("occupiedDates", []),
@@ -268,56 +298,62 @@ def delivery_label_for_config(value: Any) -> str:
 
 
 def render_report(payload: dict[str, Any]) -> str:
-    counts = payload["counts"]
-    sample_offers = payload["offers"][:10]
-    guard = payload.get("liveAvailabilityGuard", {})
-    page_title = payload.get("pageConfig", {}).get("title") or "Block-Based Schedule Page"
+    """Write a public-safe Markdown summary; raw diagnostics stay in memory."""
+    audit = persisted_schedule_audit(payload)
+    counts = audit["counts"]
+    sample_offers = audit["offers"][:10]
+    guard = payload.get("liveAvailabilityGuard") or {}
+    reasons = payload.get("rejectionReasonCounts") or {}
+
+    def count_items(key: str) -> int:
+        value = guard.get(key)
+        return len(value) if isinstance(value, (list, tuple)) else 0
+
     lines = [
-        f"# {page_title}",
+        "# Block-Based Schedule Audit",
         "",
-        "Local build artifact for a customer-facing block schedule page. Enrollware was not called, course IDs were not changed, and appointment URL behavior uses the existing URL builder.",
+        "Public projection only. Internal source details and route diagnostics are not persisted here.",
         "",
         "## Summary",
         "",
-        f"- Availability source used: `{payload['availability_source_used']}`",
-        f"- Availability fallback used: `{payload['availability_fallback_used']}`",
-        f"- Horizon days: `{payload['horizonDays']}`",
-        f"- Minimum lead hours: `{payload['minimumLeadHours']}`",
-        f"- Whole block presented as class: `{payload['whole_block_presented_as_class']}`",
-        f"- Public-selectable offers: `{counts['publicSelectableOfferCount']}`",
-        f"- Public-selectable dates: `{counts['publicSelectableDateCount']}`",
-        f"- Public-selectable start times: `{counts['publicSelectableStartTimeCount']}`",
+        f"- Minimum lead hours: `{audit['minimumLeadHours']}`",
+        f"- Public-selectable offers: `{counts.get('publicSelectableOfferCount', 0)}`",
+        f"- Public-selectable dates: `{counts.get('publicSelectableDateCount', 0)}`",
+        f"- Public-selectable start times: `{counts.get('publicSelectableStartTimeCount', 0)}`",
         f"- Rejected course/start evaluations: `{counts.get('rejectedOfferCount', 0)}`",
         f"- Suppressed stale/orphaned offers: `{counts.get('suppressedStaleOrOrphanedOfferCount', 0)}`",
         "",
-        "## Sample Public-Selectable URLs",
+        "## Sample Public-Selectable Starts",
         "",
     ]
     if sample_offers:
-        lines.extend(["| Date | Start | Course | appointmentDayId | URL |", "| --- | --- | --- | ---: | --- |"])
+        lines.extend(["| Date | Start | Course ID |", "| --- | --- | --- |"])
         for offer in sample_offers:
             lines.append(
-                f"| {offer['date']} | {offer['displayStartTime']} | {offer['courseName']} "
-                f"(`{offer['courseId']}`) | {offer['appointmentDayId']} | `{offer['appointmentUrl']}` |"
+                f"| {offer.get('date', '')} | {offer.get('startTime', '')} | {offer.get('courseId', '')} |"
             )
     else:
         lines.append("- None")
-    lines.extend(["", "## Top Rejection Reasons", ""])
-    reasons = payload.get("rejectionReasonCounts", {})
-    if reasons:
-        lines.extend(f"- `{reason}`: {count}" for reason, count in list(reasons.items())[:20])
-    else:
-        lines.append("- None")
-    lines.extend(["", "## Final Live Availability Guard", ""])
     lines.extend([
+        "",
+        "## Rejection Summary",
+        "",
+        f"- Reason categories: `{len(reasons)}`",
+        f"- Counted rejections: `{sum(v for v in reasons.values() if type(v) is int and v >= 0)}`",
+        "",
+        "## Final Live Availability Guard",
+        "",
         f"- Enabled: `{guard.get('enabled') is True}`",
-        f"- Rendered dates: `{', '.join(guard.get('renderedDates', [])) or 'none'}`",
-        f"- Source blocks used: `{len(guard.get('sourceBlocksUsed', []))}`",
-        f"- Suppressed available block dates: `{', '.join(guard.get('suppressedAvailableBlockDates', [])) or 'none'}`",
-        f"- Suppressed stale/orphaned offer dates: `{', '.join(guard.get('suppressedDates', [])) or 'none'}`",
+        f"- Rendered date count: `{count_items('renderedDates')}`",
+        f"- Source block count: `{count_items('sourceBlocksUsed')}`",
+        f"- Suppressed available block date count: `{count_items('suppressedAvailableBlockDates')}`",
+        f"- Suppressed stale/orphaned date count: `{count_items('suppressedDates')}`",
+        "",
+        "## Source Coverage",
+        "",
+        f"- Projected source count: `{audit['layeredDiagnostics']['projectedSourceCount']}`",
+        f"- Calculation report count: `{audit['layeredDiagnostics']['calculationReportCount']}`",
     ])
-    lines.extend(["", "## Source Files", ""])
-    lines.extend(f"- `{name}`: `{path}`" for name, path in payload["inputFiles"].items())
     return "\n".join(lines) + "\n"
 
 
@@ -2659,6 +2695,35 @@ def run() -> dict[str, Any]:
     return write_page_outputs(payload, REPORT_JSON_PATH, REPORT_MD_PATH, HTML_PATH)
 
 
+def persisted_schedule_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    """Persist a public-safe summary, not the internal scheduling calculation.
+
+    Audit files are in a public repository even when not staged by the usual
+    refresh job. Keep the detailed calculation in memory for protected tests.
+    """
+    public = public_selector_availability_payload(payload)
+    result = {key: public[key] for key in (
+        "schemaVersion", "schedulingModel", "generatedAt", "validUntil",
+        "pageKey", "publicPage", "minimumLeadHours", "dates",
+        "layeredLandscape", "reconciliationIssues",
+    )}
+    result["auditSchemaVersion"] = "public-schedule-audit.v1"
+    result["offers"] = [
+        course for day in result["dates"] for slot in day["startTimes"]
+        for course in slot["courses"]
+    ]
+    result["counts"] = {
+        key: value for key, value in payload.get("counts", {}).items()
+        if type(value) is int
+    }
+    result["layeredDiagnostics"] = {
+        "detailPersisted": False,
+        "projectedSourceCount": len((payload.get("layeredDiagnostics") or {}).get("projected_sources", [])),
+        "calculationReportCount": len((payload.get("layeredDiagnostics") or {}).get("reports", [])),
+    }
+    return result
+
+
 def write_page_outputs(payload: dict[str, Any], report_json_path: Path, report_md_path: Path, html_path: Path) -> dict[str, Any]:
     payload = apply_final_live_availability_guard(payload)
     page_config = payload.get("pageConfig", {})
@@ -2666,7 +2731,7 @@ def write_page_outputs(payload: dict[str, Any], report_json_path: Path, report_m
     report_json_path.parent.mkdir(parents=True, exist_ok=True)
     report_md_path.parent.mkdir(parents=True, exist_ok=True)
     availability_path.parent.mkdir(parents=True, exist_ok=True)
-    report_json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_json_path.write_text(json.dumps(persisted_schedule_audit(payload), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     report_md_path.write_text(render_report(payload), encoding="utf-8")
     availability_path.write_text(
         json.dumps(public_selector_availability_payload(payload), separators=(",", ":"), ensure_ascii=False) + "\n",
