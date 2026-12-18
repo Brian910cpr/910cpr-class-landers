@@ -16,6 +16,13 @@ def aware(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
+def explicit_registration_denial(source):
+    """A known negative status can deny joining, never grant admission."""
+    return str(source.get("registration_status") or "").strip().lower() in {
+        "closed", "full", "unverified", "cancelled", "canceled", "deleted",
+    }
+
+
 def confirmed_empty_canonical(source):
     """Explicit canonical zero cannot create gravity; retain the hard interval."""
     return (source.get("explicit_canonical_provenance",
@@ -174,7 +181,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         count = busy.get("active_registration_count")
         restricted = (str(busy.get("visibility") or "").strip().lower()
                       in {"private", "internal", "unlisted"}
-                      or busy.get("public_direct_booking") is False)
+                      or busy.get("public_direct_booking") is False
+                      or explicit_registration_denial(busy))
         if confirmed_empty_canonical(busy) and kind in {"paid", "seated", "planted", "commitment"}:
             # Zero is not an anchor, even if a stale source labels it paid.
             # Do not remove the physical reservation or its transition buffers.

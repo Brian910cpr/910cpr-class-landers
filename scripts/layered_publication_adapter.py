@@ -9,7 +9,8 @@ from collections import Counter
 from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 from urllib.parse import parse_qsl, urlsplit
-from scripts.layered_selector_adapter import aware, build_shadow, verified_canonical_demand, confirmed_empty_canonical
+from scripts.layered_selector_adapter import (aware, build_shadow, verified_canonical_demand,
+    confirmed_empty_canonical, explicit_registration_denial)
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
 
@@ -74,7 +75,8 @@ def disputed_legacy_seated_route(offer, projected_sources):
     for row in projected_sources:
         if identity not in _identities(row):
             continue
-        if row.get("visibility") != "public" or row.get("public_direct_booking") is False:
+        if (row.get("visibility") != "public" or row.get("public_direct_booking") is False
+                or explicit_registration_denial(row)):
             return True
         if (row.get("source_file") != "canonical_class_sessions"
                 or row.get("explicit_canonical_provenance") is False):
@@ -107,10 +109,17 @@ def project_sources(rows, course_metadata):
     private_ids = {ident for row in rows
                    if row.get("source_file") == "canonical_class_sessions" and _private(row)
                    for ident in _identities(row)}
+    denied_ids = {ident for row in rows
+                  if row.get("source_file") == "canonical_class_sessions"
+                  and explicit_registration_denial(row)
+                  for ident in _identities(row)}
     for original in rows:
         row = deepcopy(original)
         if _identities(row) & private_ids:
             row["visibility"] = "private"
+        if _identities(row) & denied_ids and not explicit_registration_denial(row):
+            # A stale mirror cannot override a known exact-identity denial.
+            row["registration_status"] = "closed"
         row["course_id"] = str(row.get("course_id") or row.get("courseId") or "")
         cid = row["course_id"]
         try:
@@ -377,6 +386,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 and type(row.get("active_registration_count")) is int
                 and row["active_registration_count"] >= row["max_students"]
                 for identity in _identities(row)}
+    denied_ids = {identity for row in calculation["projected_sources"]
+                  if explicit_registration_denial(row) for identity in _identities(row)}
     advanced_issues = set()
     withheld_seated = []
     for original in seated_offers:
@@ -386,6 +397,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             rejected.append(dict(original, reasons=["private_occupancy_not_public_anchor"]))
         elif identity in full_ids:
             rejected.append(dict(original, reasons=["known_full_existing_booking_choice_retired"]))
+        elif explicit_registration_denial(original) or identity in denied_ids:
+            rejected.append(dict(original, reasons=["closed_existing_booking_choice_retired"]))
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
         else:

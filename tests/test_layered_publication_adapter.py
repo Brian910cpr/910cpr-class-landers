@@ -126,6 +126,41 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertFalse(any(o["startTime"] == "09:00"
                     for o in result["offers"] if o["offerType"] == "dynamic_appointment"))
 
+    def test_explicit_registration_status_denial_survives_occupancy_producer(self):
+        from scripts.block_start_time_selector import build_occupancy
+        for status, denied in (("open", False), (None, False), ("closed", True),
+                               ("full", True), ("unverified", True), (" CLOSED ", True)):
+            with self.subTest(status=status):
+                raw = dict(session_status="scheduled", canonical_session_id="synthetic-status",
+                    external_class_id="synthetic-status-alias", external_course_id="209809",
+                    start_at=self.at(11, "09:00").isoformat(),
+                    end_at=self.at(11, "11:30").isoformat(), location_name=self.room,
+                    lead_instructor_name="Brian Ennis", visibility="public",
+                    course_name="Synthetic class", count_available=True,
+                    active_registration_count=1, max_students=12, registration_status=status)
+                loaded = dict(canonical_demand={"sessions": [raw]},
+                    location_resource_map=self.resources, sessions_current={"sessions": []},
+                    schedule_future={"sessions": []}, live_availability_snapshot={})
+                self.sources = build_occupancy(loaded, {}, allow_unresolved=True)
+                self.assertEqual(status, self.sources[0]["registration_status"])
+                seat = dict(session_id="synthetic-status-alias", courseId="209809",
+                    courseName="Synthetic class", date="2026-10-11", startTime="09:00",
+                    offerType="seated_class", instructor="Brian Ennis")
+                calc = self.calculation()
+                self.assertTrue(calc["reports"])
+                self.assertTrue(any(b["kind"] == "paid" for report in calc["reports"]
+                                    for b in report["normalized_occupancy"]))
+                self.assertEqual(not denied, any(report["seated_offers"] for report in calc["reports"]))
+                result = self.payload([seat])
+                self.assertEqual(not denied,
+                    any(o["offerType"] == "seated_class" for o in result["offers"]))
+                self.assertFalse(any(o["startTime"] == "09:00"
+                    for o in result["offers"] if o["offerType"] == "dynamic_appointment"))
+                if denied:
+                    self.assertEqual(1, result["rejectionReasonCounts"]["closed_existing_booking_choice_retired"])
+                    self.assertNotIn("synthetic-status-alias",
+                        json.dumps(public_selector_availability_payload(result)))
+
     def test_disputed_legacy_route_withheld_without_changing_source_occupancy(self):
         # Synthetic fixture: explicit public source and a second unresolved
         # occupancy source share a legacy alias. Default-open is not proof.
