@@ -242,6 +242,30 @@ test("no results stay empty; clear restores the original family projection witho
   assert.equal(JSON.stringify(week), original);
 });
 
+// Test the filter contract independently of whether the live advanced-course feed
+// currently has eligible inventory. Keep the actual artifact continuity gate below.
+test("advanced-course filtering preserves existing routes and never invents availability", () => {
+  const first = {courseId: "fixture-acls-provider", registerUrl: "/fixture/provider"};
+  const renewal = {courseId: "fixture-acls-renewal", registerUrl: "/fixture/renewal"};
+  const later = {courseId: "fixture-acls-provider", registerUrl: "/fixture/later"};
+  const source = [{date: referenceDate, startTimes: [
+    {startTime: "09:00", courses: [first, renewal]},
+    {startTime: "19:00", courses: [later]},
+  ]}];
+  const original = JSON.stringify(source);
+  const family = shared.filterDatesByCourse(source, first.courseId);
+  assert.deepEqual(starts(family), ["09:00", "19:00"]);
+  assert.strictEqual(family[0].startTimes[0].courses[0], first);
+  const filtered = applyTiming(family, "after 6pm");
+  assert.deepEqual(starts(filtered), ["19:00"]);
+  assert.strictEqual(filtered[0].startTimes[0].courses[0], later);
+  assert.equal(filtered[0].startTimes[0].courses[0].registerUrl, "/fixture/later");
+  assert.deepEqual(shared.filterDatesByCourse(source, "fixture-unknown"), []);
+  assert.deepEqual(shared.filterDatesByCourse([], first.courseId), []);
+  assert.deepEqual(applyTiming([], "after 6pm"), []);
+  assert.equal(JSON.stringify(source), original);
+});
+
 test("BLS and ACLS real artifacts are only narrowed, preserving course IDs and registration URLs", () => {
   for (const key of ["bls", "acls"]) {
     const source = payload(key);
