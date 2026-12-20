@@ -888,6 +888,8 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
         start = (clock + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
         public, private, historical = "900000001", "900000002", "900000003"
         alias = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        nonnumeric = "appointment-private-1"
+        nonnumeric_alias = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
         def row(sid, **extra):
             return {
@@ -905,7 +907,9 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
 
         self.write_source([row(public, visibility="public"),
                            row(private, visibility="unlisted",
-                               canonical_session_id=alias)], when=clock)
+                               canonical_session_id=alias),
+                           row(nonnumeric, visibility="unlisted",
+                               canonical_session_id=nonnumeric_alias)], when=clock)
         classes = self.root / "docs/classes"
         classes.mkdir(parents=True)
         index = classes / "index.html"
@@ -928,7 +932,8 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             + private + '&amp;course=old">Restricted legacy CTA</a>'
             + '<a href="https://coastalcprtraining.enrollware.com/enroll?id=999999999">Unproven alias</a>'
             + '<script>const oldContext={register_url: "/register/?session='
-            + alias + '"};</script>',
+            + alias + '"};</script>'
+            + '<a href="/register/?session=' + nonnumeric_alias + '">Restricted appointment</a>',
             encoding="utf-8",
         )
         sitemap = self.root / "docs/sitemap.xml"
@@ -950,7 +955,7 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             self.assertEqual(privacy.verify(self.root), {
                 "public_detail_count": 1,
                 "retained_detail_count": 2,
-                "rejected_source_identity_count": 1,
+                "rejected_source_identity_count": 2,
                 "redacted_numeric_detail_count": 1,
                 "redacted_uuid_detail_count": 0,
             })
@@ -962,7 +967,9 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
                 + '<a href="/classes/">Browse bookable classes</a>'
                 + '<a href="https://coastalcprtraining.enrollware.com/enroll?id=999999999">Unproven alias</a>'
                 + '<script>const oldContext={register_url: "/classes/"};</script>'
+                + '<a href="/classes/">Browse bookable classes</a>'
             )
+            self.assertFalse((classes / (nonnumeric + ".html")).exists())
             self.assertEqual(retained.read_text(encoding="utf-8"), expected_retained)
             bundle.refresh(root=self.root)
             self.assertEqual(retained.read_text(encoding="utf-8"), expected_retained)

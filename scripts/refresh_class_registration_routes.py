@@ -79,11 +79,17 @@ def refresh(root=ROOT, retired_previous_ids=None):
     # selected source. Do not delete internal bookings, alter source rows, or
     # assume missing identity/legacy inventory is safe to de-list.
     rejected_public_ids=set()
+    rejected_route_ids=set()
     for row in rows:
         sid=str(row.get('session_id') or row.get('id') or '').strip()
-        if not DETAIL_ID.fullmatch(sid) or sid in verified_ids:
+        if not sid or sid in verified_ids:
             continue
         if class_index.schedule_future_to_public_session(row) is not None:
+            continue
+        # All rejected source identities contribute route denial evidence.
+        # Only validated detail IDs may ever be used as filesystem names.
+        rejected_route_ids.add(sid)
+        if not DETAIL_ID.fullmatch(sid):
             continue
         rejected_public_ids.add(sid)
         file=root/'docs/classes'/(sid+'.html')
@@ -258,11 +264,12 @@ def refresh(root=ROOT, retired_previous_ids=None):
     # Final negative-only pass: historical route repair must not restore a
     # denied destination on a retained page or archive. Use pending HTML so
     # earlier redactions and whole-card removals are never undone.
-    blocked_routes = {('native', sid) for sid in rejected_public_ids}
+    denied_route_ids = rejected_route_ids | rejected_public_ids
+    blocked_routes = {('native', sid) for sid in denied_route_ids}
     public_routes = {('native', sid) for sid in verified_ids}
     for row in rows:
         sid = str(row.get('session_id') or row.get('id') or '').strip()
-        if sid in rejected_public_ids:
+        if sid in denied_route_ids:
             blocked_routes.update(row_denial_targets(row))
         elif sid in verified_ids:
             public_routes.update(row_denial_targets(row))
