@@ -106,14 +106,49 @@ def restricted_native_ids(session):
     return ids
 
 
+def registration_denial_targets(value):
+    """Typed negative-only targets; never grants registration eligibility."""
+    targets = {('native', sid) for sid in owned_registration_targets(value)}
+    try:
+        url = urlsplit(value)
+        if (url.scheme in ('', 'http', 'https') and
+                url.hostname == 'coastalcprtraining.enrollware.com' and
+                url.path == '/enroll'):
+            targets.update(('legacy', sid) for sid in
+                           parse_qs(url.query, keep_blank_values=True).get('id', []))
+    except (ValueError, TypeError):
+        pass
+    return targets
+
+
+def row_denial_targets(row):
+    """A legacy alias requires exact numeric source identity, not geometry."""
+    sid = str(row.get('session_id') or row.get('id') or '').strip()
+    if not sid:
+        return set()
+    targets = {('native', sid)}
+    canonical = str(row.get('canonical_session_id') or '').strip()
+    if re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', canonical):
+        targets.add(('native', canonical))
+    legacy = registration_denial_targets(str(row.get('registration_url') or row.get('register_url') or ''))
+    if re.fullmatch(r'[0-9]+', sid) and legacy == {('legacy', sid)}:
+        targets.update(legacy)
+    return targets
+
+
 def withhold_restricted_owned_routes(html, restricted_ids):
+    """Compatibility wrapper for existing native-only callers."""
+    return withhold_restricted_routes(html, {('native', sid) for sid in restricted_ids})
+
+
+def withhold_restricted_routes(html, restricted_targets):
     """Remove known denied destinations without regenerating historical pages."""
-    restricted = set(restricted_ids)
+    restricted = set(restricted_targets)
     if not restricted:
         return html
 
     def denied(url):
-        return bool(restricted & owned_registration_targets(unescape(url)))
+        return bool(restricted & registration_denial_targets(unescape(url)))
 
     def anchor(match):
         tag = match.group(0)

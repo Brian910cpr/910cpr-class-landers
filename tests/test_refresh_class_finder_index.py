@@ -922,7 +922,15 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
         hidden = classes / (private + ".html")
         hidden.write_text("Synthetic restricted detail", encoding="utf-8")
         retained = classes / (historical + ".html")
-        retained.write_text("Unrelated historical content", encoding="utf-8")
+        retained.write_text(
+            "Unrelated historical content"
+            + '<a href="https://coastalcprtraining.enrollware.com/enroll?id='
+            + private + '&amp;course=old">Restricted legacy CTA</a>'
+            + '<a href="https://coastalcprtraining.enrollware.com/enroll?id=999999999">Unproven alias</a>'
+            + '<script>const oldContext={register_url: "/register/?session='
+            + alias + '"};</script>',
+            encoding="utf-8",
+        )
         sitemap = self.root / "docs/sitemap.xml"
         sitemap.write_text(
             '<urlset>\n'
@@ -949,8 +957,15 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             self.assertIn("session=" + public, index.read_text(encoding="utf-8"))
             self.assertNotIn(alias, detail.read_text(encoding="utf-8"))
             self.assertNotIn(private, sitemap.read_text(encoding="utf-8"))
-            self.assertEqual(retained.read_text(encoding="utf-8"),
-                             "Unrelated historical content")
+            expected_retained = (
+                "Unrelated historical content"
+                + '<a href="/classes/">Browse bookable classes</a>'
+                + '<a href="https://coastalcprtraining.enrollware.com/enroll?id=999999999">Unproven alias</a>'
+                + '<script>const oldContext={register_url: "/classes/"};</script>'
+            )
+            self.assertEqual(retained.read_text(encoding="utf-8"), expected_retained)
+            bundle.refresh(root=self.root)
+            self.assertEqual(retained.read_text(encoding="utf-8"), expected_retained)
             self.assertEqual(self.path.read_bytes(), source_before)
             # Prove the oracle would fail if a known denied route escaped.
             detail.write_text(detail.read_text(encoding="utf-8") +

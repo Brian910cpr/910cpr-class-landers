@@ -2,7 +2,10 @@
 import json
 import re
 from pathlib import Path
-from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes, restricted_native_ids
+from scripts.class_registration_routing import (
+    registration_action, rewrite_detail_routes, rewrite_directory_routes,
+    restricted_native_ids, row_denial_targets, withhold_restricted_routes,
+)
 from scripts.legacy_course_links import repaired_links
 from scripts import build_index_and_sitemap as class_index
 from scripts import refresh_class_finder_index as finder
@@ -251,6 +254,42 @@ def refresh(root=ROOT, retired_previous_ids=None):
             repaired = repaired_links(original_detail, calendar_configs, native_ids)
             if repaired != original_detail:
                 changes[detail] = repaired
+
+    # Final negative-only pass: historical route repair must not restore a
+    # denied destination on a retained page or archive. Use pending HTML so
+    # earlier redactions and whole-card removals are never undone.
+    blocked_routes = {('native', sid) for sid in rejected_public_ids}
+    public_routes = {('native', sid) for sid in verified_ids}
+    for row in rows:
+        sid = str(row.get('session_id') or row.get('id') or '').strip()
+        if sid in rejected_public_ids:
+            blocked_routes.update(row_denial_targets(row))
+        elif sid in verified_ids:
+            public_routes.update(row_denial_targets(row))
+    if blocked_routes & public_routes:
+        raise ValueError('conflicting public and restricted registration identity')
+    if blocked_routes:
+        route_paths = {index}
+        route_paths.update(
+            detail for detail in (root / 'docs/classes').glob('*.html')
+            if detail.is_file() and DETAIL_ID.fullmatch(detail.stem)
+            and detail.stem not in rejected_public_ids
+        )
+        for directory in class_index.STALE_CLASS_INDEX_DIRS:
+            archive_dir = root / directory.relative_to(class_index.ROOT)
+            if archive_dir.is_dir():
+                route_paths.update(archive_dir.rglob('*.html'))
+        for file in class_index.STALE_CLASS_INDEX_FILES:
+            archive_file = root / file.relative_to(class_index.ROOT)
+            if archive_file.is_file():
+                route_paths.add(archive_file)
+        for path in sorted(route_paths):
+            pending = changes.get(path)
+            if pending is None:
+                pending = path.read_text(encoding='utf8')
+            cleaned = withhold_restricted_routes(pending, blocked_routes)
+            if cleaned != pending:
+                changes[path] = cleaned
 
     # Build every replacement before writing; never partially apply invalid identities.
     for file,content in changes.items():file.write_bytes(content.encode('utf8'))
