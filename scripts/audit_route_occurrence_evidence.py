@@ -8,6 +8,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from hashlib import sha256
 from html.parser import HTMLParser
 from io import StringIO
+import html
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ import sys
 from urllib.parse import urlsplit, unquote, parse_qsl, urljoin
 
 from scripts.audit_generated_public_routes import (
-    ROUTE, DETAIL, LOCAL, LEGACY, references, route_ids, TOMBSTONE,
+    ROUTE, DETAIL, LOCAL, LEGACY, KEYS, references, route_ids, TOMBSTONE,
 )
 
 INPUTS = (
@@ -49,9 +50,14 @@ def state(row):
     return "unknown"
 
 
+# A recognized but ambiguous booking route must remain in diagnostic
+# inventories; returning [] would make callers mistake it for a non-route.
+AMBIGUOUS_TARGET = ("ambiguous", "")
+
+
 def typed_target(raw):
     try:
-        u = urlsplit(raw)
+        u = urlsplit(html.unescape(raw))
         host = (u.hostname or "").lower()
     except ValueError:
         return []
@@ -64,8 +70,20 @@ def typed_target(raw):
         return [("detail", match.group(1))]
     else:
         return []
-    return [(ns, v) for k, v in parse_qsl(u.query, keep_blank_values=True)
-            if k.lower() in keys]
+    if u.scheme not in {"", "http", "https"} or u.username or u.password or u.fragment:
+        return [AMBIGUOUS_TARGET]
+    # Collect the entire flat identity-key union before choosing a namespace.
+    # Aliases that decode to an identity key but are not literally spelled as
+    # a supported key are unresolved; do not infer server key precedence.
+    pairs = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True)
+             if k.lower() in KEYS]
+    if len(pairs) != 1:
+        return [AMBIGUOUS_TARGET]
+    k, v = pairs[0]
+    raw_keys = [part.split("=", 1)[0] for part in u.query.split("&")]
+    if k not in keys or raw_keys.count(k) != 1 or not v or v != v.strip():
+        return [AMBIGUOUS_TARGET]
+    return [(ns, v)]
 
 
 def occurrence_index(rows):
@@ -155,6 +173,8 @@ class DetailEvidence:
         if len(targets) != 1:
             return "ambiguous_or_unknown"
         ns, identity = targets[0]
+        if ns == "ambiguous":
+            return "ambiguous_or_unknown"
         if ns == "detail":
             return "detail_chain"
         rows = self.index.get((ns, identity), set())
@@ -477,6 +497,9 @@ def classify(root, old_ids, index, private_receipt=None):
                     continue
                 contexts.add(context)
                 for ns, identity in typed_target(target):
+                    if ns == "ambiguous":
+                        counts[kind + "_ambiguous_typed_target"] += 1
+                        continue
                     if identity not in old_ids:
                         continue
                     if ns == "detail":
@@ -530,9 +553,35 @@ def classify(root, old_ids, index, private_receipt=None):
     return dict(sorted(counts.items()))
 
 
-def self_test():
+def typed_target_self_test():
+    legacy = "https://coastalcprtraining.enrollware.com/enroll?"
     assert typed_target("/register/?session=synthetic") == [("native", "synthetic")]
-    assert typed_target("https://coastalcprtraining.enrollware.com/enroll?id=synthetic") == [("legacy", "synthetic")]
+    assert typed_target(legacy + "id=synthetic") == [("legacy", "synthetic")]
+    assert typed_target("/register/?session=%73ynthetic&utm_source=test") == [("native", "synthetic")]
+    assert typed_target(legacy + "class_id=synthetic") == [("legacy", "synthetic")]
+    for route in (
+        "/register/?session=synthetic&id=held",
+        legacy + "id=synthetic&session=held",
+        "/register/?session=synthetic&amp;id=held",
+        "/register/?session=synthetic&session=synthetic",
+        "/register/?session=synthetic&session_id=",
+        "/register/?session=synthetic&%69d=held",
+        "/register/?Session=synthetic",
+        "/register/?%73ession=synthetic",
+        "/register/?session=",
+        "/register/?session=%20synthetic",
+        "/register/?session=synthetic#other",
+    ):
+        assert typed_target(route) == [AMBIGUOUS_TARGET], route
+        assert DetailEvidence(Path("."), {}).typed_evidence(route) == "ambiguous_or_unknown"
+    assert route_ids("/register/?session=synthetic&id=held") == {"synthetic", "held"}
+    assert typed_target("https://example.invalid/register/?session=synthetic") == []
+    assert legacy_document_candidate("synthetic", {}, {},
+                                     [legacy + "id=synthetic", "/register/?session=good&id=held"], {})[0] == "conflicting_typed_destinations"
+
+
+def self_test():
+    typed_target_self_test()
     idx = occurrence_index([
         dict(external_class_id="synthetic", visibility="private", start="a"),
         dict(canonical_session_id="synthetic", visibility="public", public_direct_booking=True, start="b"),
@@ -913,9 +962,11 @@ def legacy_document_candidate(identity, context, event, actions, index):
     offers = event.get("offers")
     offers = offers if isinstance(offers, dict) else {}
     metadata = [context.get("register_url"), offers.get("url")]
-    targets = {(ns, token) for raw in [*actions, *metadata]
-               if isinstance(raw, str) for ns, token in typed_target(raw)
-               if ns in {"legacy", "native"}}
+    all_targets = [target for raw in [*actions, *metadata]
+                   if isinstance(raw, str) for target in typed_target(raw)]
+    if AMBIGUOUS_TARGET in all_targets:
+        return "conflicting_typed_destinations", {}
+    targets = {(ns, token) for ns, token in all_targets if ns in {"legacy", "native"}}
     legacy = ("legacy", identity)
     if legacy not in targets:
         return "no_explicit_legacy_destination", {}
