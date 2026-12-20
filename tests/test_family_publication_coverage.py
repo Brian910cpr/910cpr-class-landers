@@ -272,24 +272,43 @@ class CoverageCheckpointTests(unittest.TestCase):
 
 class SourceCoverageProofTests(unittest.TestCase):
     def test_source_coverage_is_independent_of_evaluated_windows(self):
-        stamp = '2026-12-17T09:00:00Z'
-        feed = {'generatedAt': stamp, 'counts': {'failed_windows': 0}, 'dates': []}
-        for proof in (None, {}, {'generatedAt': stamp, 'status': 'unknown'},
-                      {'generatedAt': '2026-12-17T08:59:00Z', 'status': 'verified'},
-                      {'generatedAt': stamp, 'status': 'verified', 'private': 'SENTINEL'},
-                      {'generatedAt': stamp, 'status': ['verified']}):
-            with self.subTest(proof=proof):
-                result = summarize({**feed, 'sourceCoverageProof': proof}, '2026-12-17')
+        now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+        stamp = now.isoformat()
+        feed = {'generatedAt': stamp, 'pageKey': 'acls', 'horizonDays': 90,
+                'counts': {'failed_windows': 0}, 'dates': []}
+        proof = {'generatedAt': stamp, 'pageKey': 'acls', 'status': 'verified_empty',
+                 'observedAt': '2026-12-17T08:59:00Z', 'validUntil': '2026-12-17T09:14:00Z',
+                 'coverageStart': '2026-12-17T00:00:00-05:00',
+                 'coverageEnd': '2027-03-17T00:00:00-04:00', 'authorizedWindowCount': 0}
+        for bad in (None, {}, {'generatedAt': stamp, 'status': 'verified_empty'},
+                    {**proof, 'generatedAt': '2026-12-17T08:59:00Z'},
+                    {**proof, 'pageKey': 'pals'}, {**proof, 'private': 'SENTINEL'},
+                    {**proof, 'status': ['verified']}, {**proof, 'authorizedWindowCount': True},
+                    {**proof, 'authorizedWindowCount': 1}, {**proof, 'status': 'verified'},
+                    {**proof, 'validUntil': stamp}, {**proof, 'validUntil': '2026-12-17T10:00:00Z'},
+                    {**proof, 'observedAt': '2026-12-17T09:01:00Z'},
+                    {**proof, 'coverageEnd': '2027-03-16T00:00:00-04:00'}):
+            with self.subTest(proof=bad):
+                result = summarize({**feed, 'sourceCoverageProof': bad}, '2026-12-17', now=now)
                 self.assertFalse(result['coverageAlert'])
                 self.assertTrue(result['sourceCoverageAlert'])
                 self.assertEqual(result['sourceCoverageStatus'], 'unproven')
                 self.assertNotIn('SENTINEL', json.dumps(result))
-        for status in ('verified', 'verified_empty'):
-            result = summarize({**feed, 'sourceCoverageProof': {
-                'generatedAt': stamp, 'status': status}}, '2026-12-17')
-            self.assertFalse(result['sourceCoverageAlert'])
-            self.assertEqual(result['sourceCoverageStatus'], status)
-            self.assertEqual(result['actualOffers'], 0)
+        result = summarize({**feed, 'sourceCoverageProof': proof}, '2026-12-17', now=now)
+        self.assertEqual(result['sourceCoverageStatus'], 'verified_empty')
+        self.assertFalse(result['sourceCoverageAlert'])
+        self.assertEqual(result['actualOffers'], 0)
+        # The independent empty-family gate is intentionally unchanged until
+        # the producer and route proof are wired; a label cannot waive it.
+        self.assertEqual(audit.unverified_empty_families({'acls': result}), ['acls'])
+        nonempty = {**feed, 'dates': [{'date': '2026-12-18', 'startTimes': [
+            {'startTime': '09:30', 'courses': [{'courseId': 'fixture',
+                                               'offerType': 'dynamic_appointment'}]}]}]}
+        self.assertEqual(summarize({**nonempty, 'sourceCoverageProof': proof},
+                                   '2026-12-17', now=now)['sourceCoverageStatus'], 'unproven')
+        self.assertEqual(summarize({**nonempty, 'sourceCoverageProof': {
+            **proof, 'status': 'verified', 'authorizedWindowCount': 1}},
+            '2026-12-17', now=now)['sourceCoverageStatus'], 'verified')
 
     def test_continuity_gate_requires_source_proof_even_with_nonempty_inventory(self):
         now = datetime(2026, 12, 17, 9, tzinfo=timezone.utc)
@@ -307,11 +326,18 @@ class SourceCoverageProofTests(unittest.TestCase):
         for status, expected in ((None, 1), ('verified', 0)):
             with self.subTest(status=status), TemporaryDirectory() as folder:
                 current = dict(feed)
-                if status:
-                    current['sourceCoverageProof'] = {'generatedAt': stamp, 'status': status}
                 def read_fixture(url, timeout):
-                    return io.BytesIO(json.dumps(landscape if 'scheduling_landscape.json' in url
-                                                  else current).encode())
+                    if 'scheduling_landscape.json' in url:
+                        return io.BytesIO(json.dumps(landscape).encode())
+                    family = url.split('/')[-1].split('.')[0]
+                    item = {**current, 'pageKey': family, 'horizonDays': 90}
+                    if status:
+                        item['sourceCoverageProof'] = {
+                            'generatedAt': stamp, 'pageKey': family, 'status': status,
+                            'observedAt': '2026-12-17T08:59:00Z', 'validUntil': '2026-12-17T09:14:00Z',
+                            'coverageStart': '2026-12-17T00:00:00-05:00',
+                            'coverageEnd': '2027-03-17T00:00:00-04:00', 'authorizedWindowCount': 1}
+                    return io.BytesIO(json.dumps(item).encode())
                 output = Path(folder) / 'observation.json'
                 argv = ['audit', '--live', '--continuity', '--output', str(output)]
                 with patch('sys.argv', argv), patch.object(audit, 'datetime', FixedClock), \

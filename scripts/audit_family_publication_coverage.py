@@ -187,26 +187,56 @@ def lead_window_status(day, cutoff):
     return 'partly_inside_lead_window'
 
 
-def source_coverage_status(payload):
-    """A zero failed-window count does not establish source completeness.
+def source_coverage_status(payload, now=None):
+    """Reject coarse or contradictory claims until a bounded producer exists.
 
-    Only a generation-bound, coarse producer attestation is accepted. The
-    producer must independently establish configured-source parity; this
-    observer does not infer it from an empty or nonempty selector.
+    The source lease is separate from the offer lease: a genuinely empty
+    publication has no dynamic offer expiry. This observer must not infer
+    source completeness from the offer count or a matching generation string.
     """
     proof = payload.get('sourceCoverageProof')
     generation = payload.get('generatedAt')
-    if not isinstance(proof, dict) or set(proof) != {'generatedAt', 'status'}:
+    fields = {'generatedAt', 'pageKey', 'status', 'observedAt', 'validUntil',
+              'coverageStart', 'coverageEnd', 'authorizedWindowCount'}
+    if not isinstance(proof, dict) or set(proof) != fields:
         return 'unproven'
-    if not isinstance(generation, str) or proof['generatedAt'] != generation:
+    if (not isinstance(generation, str) or proof['generatedAt'] != generation
+            or payload.get('pageKey') not in FAMILIES
+            or proof['pageKey'] != payload.get('pageKey')):
         return 'unproven'
+    now = now or datetime.now(timezone.utc)
     try:
-        if datetime.fromisoformat(generation.replace('Z', '+00:00')).tzinfo is None:
+        generated, observed, expires, start, end = [
+            datetime.fromisoformat(value.replace('Z', '+00:00'))
+            for value in (generation, proof['observedAt'], proof['validUntil'],
+                          proof['coverageStart'], proof['coverageEnd'])
+        ]
+        if any(value.tzinfo is None for value in (generated, observed, expires, start, end)):
             return 'unproven'
-    except ValueError:
+    except (ValueError, TypeError, AttributeError):
+        return 'unproven'
+    horizon = payload.get('horizonDays')
+    count = proof['authorizedWindowCount']
+    if (type(horizon) is not int or not 0 < horizon <= 366
+            or type(count) is not int or count < 0
+            or not observed <= generated <= now < expires
+            or not timedelta(0) < expires - observed <= timedelta(minutes=15)
+            or start > generated or end <= start):
+        return 'unproven'
+    eastern = ZoneInfo('America/New_York')
+    horizon_end = datetime.combine(generated.astimezone(eastern).date()
+                                   + timedelta(days=horizon), datetime.min.time(), tzinfo=eastern)
+    if end < horizon_end:
         return 'unproven'
     status = proof['status']
-    return status if status in ('verified', 'verified_empty') else 'unproven'
+    has_dynamic = any(c.get('offerType') != 'seated_class'
+                      for d in payload.get('dates', [])
+                      for t in d.get('startTimes', []) for c in t.get('courses', []))
+    if status == 'verified_empty' and count == 0 and not has_dynamic:
+        return status
+    if status == 'verified' and count > 0:
+        return status
+    return 'unproven'
 
 
 def summarize(payload, day, now=None):
@@ -275,8 +305,8 @@ def summarize(payload, day, now=None):
         'dayFailedWindows': day_failed_windows,
         'dayCoverageAlert': bool(day_failed_windows),
         'coverageAlert': global_coverage_alert,
-        'sourceCoverageStatus': source_coverage_status(payload),
-        'sourceCoverageAlert': source_coverage_status(payload) == 'unproven',
+        'sourceCoverageStatus': source_coverage_status(payload, now),
+        'sourceCoverageAlert': source_coverage_status(payload, now) == 'unproven',
         'coverageAlertScope': coverage_alert_scope,
         'publicDiagnosticsSafe': diagnostics_safe,
         'publicShipyardAliasSafe': shipyard_alias_safe,
