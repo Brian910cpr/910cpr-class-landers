@@ -515,7 +515,16 @@ def load_runtime_snapshots() -> tuple[Path | None, Any | None, dict[str, str]]:
         valid_count = type(declared_count) is int and valid_events and declared_count == len(raw_events)
         # Keep the existing defensive event projection, but never certify an
         # empty/complete export after filtering malformed or ambiguous input.
-        events_by_source[source_key] = [event for event in raw_events if isinstance(event, dict)] if isinstance(raw_events, list) else []
+        parsed_events = [event for event in raw_events if isinstance(event, dict)] if isinstance(raw_events, list) else []
+        if duplicate_source:
+            # An invalid duplicate cannot erase already observed commitments.
+            # Keep conflicting occurrences as well as distinct events; no
+            # positive availability may be projected from this envelope.
+            for event in parsed_events:
+                if event not in events_by_source[source_key]:
+                    events_by_source[source_key].append(event)
+        else:
+            events_by_source[source_key] = parsed_events
         source_evidence[source_key] = {key: payload.get(key) for key in
             ("generated_at", "date_range", "export_status", "warnings", "skipped")}
         if duplicate_source or not valid_events or not valid_count:
@@ -682,6 +691,16 @@ def build_snapshot(
             })
         events = events_for_source(local_snapshot_payload, source_key)
         snapshot_present = source_snapshot_present(local_snapshot_payload, source_key)
+        evidence = local_snapshot_payload.get("source_evidence", {}) if isinstance(local_snapshot_payload, dict) else {}
+        source_evidence = evidence.get(source_key, {}) if isinstance(evidence, dict) else {}
+        invalid_envelope = isinstance(source_evidence, dict) and source_evidence.get("export_status") == "invalid_event_envelope"
+        if invalid_envelope:
+            blocked.append({
+                "calendar_source_key": source_key,
+                "source_type": source_type(source),
+                "reason_code": "invalid_event_envelope",
+                "message": "Malformed or duplicate runtime export; positive availability withheld.",
+            })
         if not events and not snapshot_present:
             blocked.append({
                 "calendar_source_key": source_key,
@@ -698,7 +717,8 @@ def build_snapshot(
                 course_payload,
                 appointment_payload or {},
             )
-            blocks.extend(inverse_blocks)
+            blocks.extend(block for block in inverse_blocks
+                          if not invalid_envelope or block.get("availability_status") == "blocked")
             blocked.extend(inverse_blocked)
             dns_markers += inverse_dns_markers
             continue
@@ -724,7 +744,8 @@ def build_snapshot(
                 continue
             if "dns" in event_text(event) or "do not schedule" in event_text(event):
                 dns_markers += 1
-            blocks.append(block)
+            if not invalid_envelope or block.get("availability_status") == "blocked":
+                blocks.append(block)
     stats = {
         "configured_calendar_sources_found": len(sources),
         "instructors_mapped": instructors_mapped,

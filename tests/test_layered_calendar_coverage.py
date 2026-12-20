@@ -161,3 +161,56 @@ class CoverageTests(unittest.TestCase):
                 with self.subTest(bad=bad):
                     self.assertEqual(proofs(bad), ({}, []))
             self.assertEqual(proofs(good, duplicate=True), ({}, []))
+
+
+    def test_invalid_runtime_envelopes_keep_commitments_but_never_project_free_time(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from scripts.build_live_availability_snapshot import build_snapshot, load_runtime_snapshots
+
+        busy = dict(id="busy-event", summary="Do not schedule",
+                    start="2026-10-07T10:00:00-04:00", end="2026-10-07T11:00:00-04:00")
+        available = dict(id="available-event", summary="Teaching",
+                         start="2026-10-07T12:00:00-04:00", end="2026-10-07T15:00:00-04:00")
+        good = dict(self.evidence, calendar_source_id="busy", events=[busy], event_count=1)
+        empty = dict(good, events=[], event_count=0)
+        self.config["calendar_sources"][0].update(
+            inverse_expansion_require_active_appointment_container=False,
+            inverse_expansion_start_datetime="2026-10-07T08:00:00-04:00",
+            inverse_expansion_horizon_days=1)
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = root / "a.json"
+            second = root / "z.json"
+            def project(payload, duplicate=None):
+                first.write_text(json.dumps(payload), encoding="utf-8")
+                if duplicate is not None:
+                    second.write_text(json.dumps(duplicate), encoding="utf-8")
+                elif second.exists():
+                    second.unlink()
+                with patch("scripts.build_live_availability_snapshot.RUNTIME_CALENDAR_SNAPSHOT_DIR", root):
+                    _, snapshot, _ = load_runtime_snapshots()
+                blocks, blocked, _ = build_snapshot(self.config, self.people, {"courses": []}, snapshot)
+                return snapshot, blocks, blocked
+
+            _, blocks, _ = project(good)
+            self.assertTrue(any(b["availability_status"] == "available" for b in blocks))
+            for first_payload, second_payload in ((good, empty), (empty, good), (dict(good, event_count=2), None)):
+                with self.subTest(first=first_payload, second=second_payload):
+                    snapshot, blocks, blocked = project(first_payload, second_payload)
+                    self.assertIn(busy, snapshot["events_by_source"]["busy"])
+                    self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
+                    self.assertFalse(any(b["availability_status"] == "available" for b in blocks))
+                    self.assertIn("invalid_event_envelope", [b["reason_code"] for b in blocked])
+
+            self.config["calendar_sources"][0]["calendar_mode"] = "explicit_availability"
+            explicit = dict(good, events=[busy, available], event_count=2)
+            _, blocks, _ = project(explicit)
+            self.assertTrue(any(b["availability_status"] == "available" for b in blocks))
+            _, blocks, blocked = project(explicit, empty)
+            self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
+            self.assertFalse(any(b["availability_status"] == "available" for b in blocks))
+            self.assertIn("invalid_event_envelope", [b["reason_code"] for b in blocked])
