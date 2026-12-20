@@ -18,13 +18,13 @@ except ModuleNotFoundError:
         return iterable
 
 try:
-    from scripts.class_registration_routing import registration_action, rewrite_detail_routes, public_location_display
+    from scripts.class_registration_routing import registration_action, rewrite_detail_routes, public_location_display, explicit_nonpublic_visibility
     from scripts.title_cleaner import normalize_course_title, seo_title_for_session
     from scripts.build_metadata import apply_build_metadata, current_build_metadata
     from scripts.public_class_eligibility import session_has_public_class_location
     from scripts.ensure_analytics_tags import ATTRIBUTION_SCRIPT_SNIPPET, GTM_HEAD_SNIPPET, GTM_NOSCRIPT_SNIPPET
 except ModuleNotFoundError:
-    from class_registration_routing import registration_action, rewrite_detail_routes, public_location_display
+    from class_registration_routing import registration_action, rewrite_detail_routes, public_location_display, explicit_nonpublic_visibility
     from title_cleaner import normalize_course_title, seo_title_for_session
     from build_metadata import apply_build_metadata, current_build_metadata
     from public_class_eligibility import session_has_public_class_location
@@ -245,9 +245,7 @@ def load_sessions_from_file(path: Path, *, include_non_candidates=False) -> list
 
 def explicitly_nonpublic_session(session: dict) -> bool:
     """Match the existing class-finder privacy exclusions, not seat counts."""
-    return str(session.get("visibility") or "").strip().casefold() in {
-        "private", "unlisted", "internal",
-    }
+    return explicit_nonpublic_visibility(session)
 
 
 def is_privacy_tombstone(html_doc: str) -> bool:

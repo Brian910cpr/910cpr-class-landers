@@ -1,4 +1,6 @@
 import json,re,unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from pathlib import Path
 from urllib.parse import parse_qs,urlsplit
 from scripts.class_registration_routing import registration_action,owned_registration,rewrite_detail_routes,CAPABILITIES,public_location_display
@@ -134,4 +136,127 @@ class ClassRoutingTests(unittest.TestCase):
   native_output=rewrite_detail_routes(native_html,native,{sid:native})
   self.assertIn('with direct registration after the class details below',native_output)
   self.assertIn('Continue to Registration',native_output)
+class ExplicitVisibilityRoutingTests(unittest.TestCase):
+ def setUp(self):
+  temp=TemporaryDirectory()
+  self.addCleanup(temp.cleanup)
+  path=Path(temp.name)/'capabilities.json'
+  self.cap_id='900001'
+  self.other_id='900002'
+  self.base=dict(course_id='900003',course_number='900003',
+                 start_at='2030-02-03T10:00:00-05:00',
+                 location_display=':: Example training room',
+                 session_status='active',registration_status='open',
+                 visibility='public',public_direct_booking=True)
+  path.write_text(json.dumps({'sessions':{self.cap_id:{
+      'course_id':self.base['course_id'],'starts_at':self.base['start_at'],
+      'location':self.base['location_display']}}}))
+  active=patch('scripts.class_registration_routing.CAPABILITIES',path)
+  active.start()
+  self.addCleanup(active.stop)
+
+ def row(self,sid):
+  return dict(self.base,session_id=sid,registration_url='/register/?session='+sid)
+
+ def test_capability_and_standalone_both_honor_explicit_restriction(self):
+  changes=({'visibility':'private'},{'visibility':' UNLISTED '},
+           {'visibility':'internal'},{'public_direct_booking':False},
+           {'public_direct_booking':' FALSE '},
+           {'status':{'visibility':'private'}},
+           {'status':{'public_direct_booking':False}})
+  for sid in (self.cap_id,self.other_id):
+   row=self.row(sid)
+   self.assertEqual(registration_action(row)['mode'],'native')
+   for verified in (False,True):
+    if verified and sid==self.other_id:
+     self.assertEqual(registration_action(row,verified_only=True)['mode'],'unavailable')
+    for change in changes:
+     with self.subTest(sid=sid,verified=verified,change=change):
+      result=registration_action(dict(row,**change),verified_only=verified)
+      self.assertEqual(result['mode'],'unavailable')
+      self.assertEqual(result['href'],'/classes/')
+   # Incumbent capability/matching owned route behavior is unchanged when
+   # legacy flags are absent; absence alone is not affirmative admission proof.
+   legacy={k:v for k,v in row.items() if k not in {'visibility','public_direct_booking'}}
+   self.assertEqual(registration_action(legacy)['mode'],'native')
+
+ def test_detail_rewrite_blocks_known_native_alias_and_preserves_public_control(self):
+  private=dict(self.row(self.cap_id),visibility='private')
+  public=self.row(self.other_id)
+  html=('<a href="/register/?session='+self.cap_id+'">Restricted</a>'
+        '<a href="https://www.910cpr.com/register/?session='+self.cap_id+'">Alias</a>'
+        '<a href="/register/?session='+self.other_id+'">Public control</a>'
+        '<a href="https://example.invalid/register/?session='+self.cap_id+'">External</a>')
+  result=rewrite_detail_routes(html,public,{self.cap_id:private,self.other_id:public})
+  self.assertIn('href="/classes/"',result)
+  self.assertNotIn('href="/register/?session='+self.cap_id+'"',result)
+  self.assertNotIn('href="https://www.910cpr.com/register/?session='+self.cap_id+'"',result)
+  self.assertIn('href="/register/?session='+self.other_id+'"',result)
+  self.assertIn('href="https://example.invalid/register/?session='+self.cap_id+'"',result)
+  self.assertEqual(rewrite_detail_routes(result,public,{self.cap_id:private,self.other_id:public}),result)
+
+ def test_denial_ignores_stale_course_fragment_and_duplicate_sessions(self):
+  private=dict(self.row(self.cap_id),status={'visibility':'private'})
+  public=self.row(self.other_id)
+  links=[
+   '/register/?session='+self.cap_id+'&amp;course=wrong',
+   'https://910cpr.com/register/?session='+self.cap_id+'#stale',
+   '//www.910cpr.com/register/?session='+self.cap_id,
+   '/register/?%73ession='+self.cap_id+'&amp;session='+self.other_id,
+   '/register/?session='+self.other_id+'&amp;session='+self.cap_id,
+   '/register/?session='+self.cap_id+'&amp;course=x&amp;course=y',
+   '/register/?session='+self.cap_id+'&amp;session='+self.cap_id,
+  ]
+  for href in links:
+   with self.subTest(href=href):
+    original='<a href="'+href+'">Old registration</a>'
+    self.assertEqual(rewrite_detail_routes(original,public,{self.cap_id:private}),
+                     '<a href="/classes/">Browse bookable classes</a>')
+    self.assertEqual(rewrite_detail_routes(original,public,restricted_ids={self.cap_id}),
+                     '<a href="/classes/">Browse bookable classes</a>')
+  for href in ('/register/?session='+self.other_id,
+               'https://www.910cpr.com.evil.invalid/register/?session='+self.cap_id,
+               'https://external.invalid/register/?session='+self.cap_id):
+   original='<a href="'+href+'">Control</a>'
+   self.assertEqual(rewrite_detail_routes(original,public,{self.cap_id:private}),original)
+
+ def test_explicit_canonical_alias_denial_on_other_detail(self):
+  from scripts.class_registration_routing import restricted_native_ids,withhold_restricted_owned_routes
+  from scripts.verify_replayed_public_privacy import _assert_no_blocked_registration
+  canonical='11111111-2222-4333-8444-555555555555'
+  private=dict(self.row(self.cap_id),visibility='private',canonical_session_id=canonical)
+  public=self.row(self.other_id)
+  control='<a href="/register/?session='+self.other_id+'">Public control</a>'
+  external='<a href="https://example.invalid/register/?session='+canonical+'">External</a>'
+  html=("<a href='/register/?session="+canonical+"'>Restricted alias</a>"
+        '<script>const pageContext={register_url: "/register/?session='+self.other_id+'"};'
+        "const oldContext={register_url: '/register/?session="+canonical+"'};</script>"
+        +control+external)
+  blocked={('native',canonical)}
+  with self.assertRaisesRegex(ValueError,'restricted registration destination'):
+   _assert_no_blocked_registration(html,blocked)
+  self.assertEqual(restricted_native_ids(private),{self.cap_id,canonical})
+  self.assertEqual(restricted_native_ids(dict(private,visibility='public')),set())
+  self.assertEqual(restricted_native_ids(dict(private,canonical_session_id=self.other_id)),{self.cap_id})
+  for result in (rewrite_detail_routes(html,public,{self.cap_id:private}),
+                 rewrite_detail_routes(html,public,restricted_ids=restricted_native_ids(private)),
+                 withhold_restricted_owned_routes(html,restricted_native_ids(private))):
+   _assert_no_blocked_registration(result,blocked)
+   self.assertIn(control,result)
+   self.assertIn(external,result)
+   self.assertIn("href='/classes/'",result)
+   self.assertIn("register_url: '/classes/'",result)
+
+ def test_seated_legacy_generator_does_not_grant_private_visibility(self):
+  from scripts.build_landers import is_session_lander_candidate,public_registration_url
+  row=dict(self.row(self.cap_id),registered_count=1,enrolled_count=1,
+           registration_url='https://coastalcprtraining.enrollware.com/enroll?id='+self.cap_id)
+  self.assertTrue(is_session_lander_candidate(row))
+  for change in ({'visibility':'private'},{'visibility':'unlisted'},{'visibility':'internal'},
+                 {'status':{'visibility':'private'}}):
+   restricted=dict(row,**change)
+   self.assertFalse(is_session_lander_candidate(restricted))
+   self.assertEqual(public_registration_url(restricted),'/classes/')
+  self.assertEqual(public_registration_url(row),'https://www.910cpr.com/register/?session='+self.cap_id)
+
 if __name__=='__main__':unittest.main()

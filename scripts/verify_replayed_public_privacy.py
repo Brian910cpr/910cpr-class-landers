@@ -8,6 +8,9 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from pathlib import Path
+from html import unescape
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlsplit
 
 from scripts import build_index_and_sitemap as catalog
 from scripts.refresh_class_registration_routes import DETAIL_ID
@@ -15,6 +18,48 @@ from scripts.refresh_class_registration_routes import DETAIL_ID
 ROOT = Path(__file__).resolve().parents[1]
 DETAIL_LINK = re.compile(r'class="class-finder-secondary" href="/classes/(\d+)\.html"')
 NUMERIC_ID = re.compile(r"\d+")
+
+
+class _AnchorDestinations(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.urls.extend(value for name, value in attrs if name == "href" and value)
+
+
+def _registration_targets(url):
+    """Independent negative-only destination parser, not the publisher helper."""
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("", "http", "https"):
+            return set()
+        host = parsed.hostname
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        if parsed.path == "/register/" and (
+            host in ("910cpr.com", "www.910cpr.com")
+            or (not parsed.netloc and not parsed.scheme and url.startswith("/") and not url.startswith("//"))
+        ):
+            return {("native", value) for value in query.get("session", [])}
+        if parsed.path == "/enroll" and host == "coastalcprtraining.enrollware.com":
+            return {("legacy", value) for value in query.get("id", [])}
+    except ValueError:
+        pass
+    return set()
+
+
+def _assert_no_blocked_registration(html, blocked):
+    parser = _AnchorDestinations()
+    parser.feed(html)
+    parser.close()
+    # Generated pageContext is a JS object with quoted registration URL.
+    # Only inspect the URL literal, not arbitrary prose or customer details.
+    context_urls = re.findall(r"""\bregister_url\s*:\s*["']([^"'\r\n]*)["']""", html)
+    for url in parser.urls + [unescape(value) for value in context_urls]:
+        if _registration_targets(url) & blocked:
+            raise ValueError("Public replay privacy gate: restricted registration destination")
 
 
 def verify(root: Path = ROOT) -> dict[str, int]:
@@ -94,9 +139,11 @@ def verify(root: Path = ROOT) -> dict[str, int]:
     # redacted direct page. Include those tombstone IDs in discovery checks:
     # source-row rejection alone misses withdrawn/expired historical aliases.
     tombstoned_ids = set()
-    for detail in (root / "docs/classes").glob("*.html"):
-        if not DETAIL_ID.fullmatch(detail.stem):
-            continue
+    detail_paths = sorted(
+        detail for detail in (root / "docs/classes").glob("*.html")
+        if DETAIL_ID.fullmatch(detail.stem) and detail.is_file()
+    )
+    for detail in detail_paths:
         page = detail.read_text(encoding="utf-8")
         if (
             'name="robots" content="noindex,nofollow"' in page
@@ -106,6 +153,46 @@ def verify(root: Path = ROOT) -> dict[str, int]:
     blocked_ids = rejected | tombstoned_ids
     if public_ids & blocked_ids:
         raise ValueError("Public replay privacy gate: tombstoned identity in finder")
+
+    # A native session ID is a typed destination; a legacy provider ID is
+    # added only when its exact source URL independently identifies that same
+    # numeric row. Never assume a UUID or unknown external alias is equivalent.
+    blocked_routes = {("native", sid) for sid in blocked_ids}
+    public_routes = {("native", sid) for sid in public_ids}
+    for row in rows:
+        sid = str(row.get("session_id") or row.get("id") or "").strip()
+        canonical = str(row.get("canonical_session_id") or "").strip()
+        targets = {("native", sid)}
+        if canonical and DETAIL_ID.fullmatch(canonical) and not NUMERIC_ID.fullmatch(canonical):
+            targets.add(("native", canonical))
+        legacy = _registration_targets(str(row.get("registration_url") or row.get("register_url") or ""))
+        if NUMERIC_ID.fullmatch(sid) and legacy == {("legacy", sid)}:
+            targets.update(legacy)
+        if sid in blocked_ids:
+            blocked_routes.update(targets)
+        elif sid in public_ids:
+            public_routes.update(targets)
+    if blocked_routes & public_routes:
+        raise ValueError("Public replay privacy gate: conflicting registration identity")
+    for page in [html, *published_details]:
+        _assert_no_blocked_registration(page, blocked_routes)
+
+    # Retained detail pages remain directly addressable even when absent from
+    # the finder. Audit known denied destinations, not inferred eligibility of
+    # historical classes. Read one page at a time; never print paths or IDs.
+    retained_detail_count = 0
+    for detail in detail_paths:
+        if detail.stem in public_ids:
+            continue
+        retained_detail_count += 1
+        try:
+            _assert_no_blocked_registration(
+                detail.read_text(encoding="utf-8"), blocked_routes
+            )
+        except ValueError:
+            raise ValueError(
+                "Public replay privacy gate: restricted registration destination in retained detail"
+            ) from None
 
     for sid in blocked_ids:
         if re.search(
@@ -150,6 +237,7 @@ def verify(root: Path = ROOT) -> dict[str, int]:
     )
     for path in sorted(archive_paths):
         archive_html = path.read_text(encoding="utf-8")
+        _assert_no_blocked_registration(archive_html, blocked_routes)
         if any(
             (match.group(1) or match.group(2)) in blocked_ids
             for match in blocked_link.finditer(archive_html)
@@ -158,6 +246,7 @@ def verify(root: Path = ROOT) -> dict[str, int]:
 
     return {
         "public_detail_count": len(public_ids),
+        "retained_detail_count": retained_detail_count,
         "rejected_source_identity_count": len(rejected),
         "redacted_numeric_detail_count": tombstoned,
         "redacted_uuid_detail_count": uuid_tombstoned,
