@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-20T05:10:54.492590+00:00",
+  "generated_at": "2026-12-20T05:16:43.638312+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,7 +8,7 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-20T05:10:53.892539+00:00",
+      "generated_at": "2026-12-20T05:16:43.143251+00:00",
       "event_count": 0
     },
     {
@@ -16,7 +16,7 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-20T05:10:54.492590+00:00",
+      "generated_at": "2026-12-20T05:16:43.638312+00:00",
       "event_count": 81
     },
     {
@@ -24,7 +24,7 @@
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-20T05:10:54.119387+00:00",
+      "generated_at": "2026-12-20T05:16:43.316903+00:00",
       "event_count": 0
     }
   ],
