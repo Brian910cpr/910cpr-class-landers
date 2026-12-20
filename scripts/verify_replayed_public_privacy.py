@@ -38,11 +38,14 @@ def _registration_targets(url):
             return set()
         host = parsed.hostname
         query = parse_qs(parsed.query, keep_blank_values=True)
-        if parsed.path == "/register/" and (
+        if parsed.path in ("/register", "/register/") and (
             host in ("910cpr.com", "www.910cpr.com")
             or (not parsed.netloc and not parsed.scheme and url.startswith("/") and not url.startswith("//"))
         ):
-            return {("native", value) for value in query.get("session", [])}
+            # Independently recognize denied aliases, including ambiguous query keys.
+            aliases = ("session", "session_id", "sessionid", "id", "classid", "classschedid", "class_id")
+            return {("native", value) for key, values in query.items()
+                    if key.lower() in aliases for value in values if value}
         if parsed.path == "/enroll" and host == "coastalcprtraining.enrollware.com":
             return {("legacy", value) for value in query.get("id", [])}
     except ValueError:

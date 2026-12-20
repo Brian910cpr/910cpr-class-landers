@@ -64,14 +64,18 @@ def owned_registration_targets(value):
         return set()
     try:
         u = urlsplit(value)
-        if u.path != '/register/':
+        if u.path not in {'/register', '/register/'}:
             return set()
         if u.netloc:
             if u.scheme not in ('', 'http', 'https') or u.hostname not in {'www.910cpr.com', '910cpr.com'}:
                 return set()
         elif u.scheme or not value.startswith('/') or value.startswith('//'):
             return set()
-        return set(parse_qs(u.query, keep_blank_values=True).get('session', []))
+        # Denial recognizes historical identity spellings and ambiguous
+        # query strings. This does not change the strict admission parser.
+        keys = {'session', 'session_id', 'sessionid', 'id', 'classid', 'classschedid', 'class_id'}
+        return {value for key, values in parse_qs(u.query, keep_blank_values=True).items()
+                if key.lower() in keys for value in values if value}
     except ValueError:
         return set()
 

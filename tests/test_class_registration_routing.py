@@ -220,6 +220,25 @@ class ExplicitVisibilityRoutingTests(unittest.TestCase):
    original='<a href="'+href+'">Control</a>'
    self.assertEqual(rewrite_detail_routes(original,public,{self.cap_id:private}),original)
 
+ def test_historical_native_alias_denial_is_not_admission(self):
+  from scripts.class_registration_routing import owned_registration,withhold_restricted_owned_routes
+  from scripts.verify_replayed_public_privacy import _assert_no_blocked_registration
+  blocked={('native',self.cap_id)}
+  control='<a href="/register/?session='+self.other_id+'">Public control</a>'
+  for key in ('id','classid','classschedid','class_id','session_id','sessionid','SESSION','%73ession_id'):
+   for path in ('/register','/register/'):
+    href=path+'?session='+self.other_id+'&amp;'+key+'='+self.cap_id
+    original='<a href="'+href+'">Old registration</a>'+control
+    with self.subTest(href=href):
+     with self.assertRaisesRegex(ValueError,'restricted registration destination'):
+      _assert_no_blocked_registration(original,blocked)
+     output=withhold_restricted_owned_routes(original,{self.cap_id})
+     self.assertEqual(output,'<a href="/classes/">Browse bookable classes</a>'+control)
+     _assert_no_blocked_registration(output,blocked)
+     self.assertEqual(owned_registration(href.replace('&amp;','&'),self.other_id),'')
+  external='<a href="https://example.invalid/register?id='+self.cap_id+'">External</a>'
+  self.assertEqual(withhold_restricted_owned_routes(external+control,{self.cap_id}),external+control)
+
  def test_explicit_canonical_alias_denial_on_other_detail(self):
   from scripts.class_registration_routing import restricted_native_ids,withhold_restricted_owned_routes
   from scripts.verify_replayed_public_privacy import _assert_no_blocked_registration
