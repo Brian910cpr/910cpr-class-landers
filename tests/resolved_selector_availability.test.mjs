@@ -274,6 +274,7 @@ test("BLS and ACLS real artifacts are only narrowed, including legitimately empt
     const source = payload(key);
     assert.equal(source.schemaVersion, "selector-resolved-availability.v1");
     assert.equal(source.pageKey, key);
+    if (key === "bls") assert.ok(source.dates.some(day => day.startTimes.some(slot => slot.courses.length > 0)), "BLS must retain real offers");
     assertTimingOnlyNarrows(source, key);
   }
 });
