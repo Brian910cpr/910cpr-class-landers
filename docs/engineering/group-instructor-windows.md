@@ -47,3 +47,34 @@ The deployment proof must bind each candidate to the exact operational course
 and group profile. Family & Friends is non-certifying: use an exact operational
 native group program mapping, never an unverified imported certificate course.
 The client rechecks program, setting, duration, capacity and feed freshness.
+
+## Private source join (draft; no live reader or publisher)
+
+Run `python -m scripts.project_group_availability <trusted-time>` with one
+private JSON document on stdin. Do not store that document under `docs/`.
+The normalized input is keyed by exact internal instructor identity:
+
+- `proposals`: approved candidate program, group profile key, setting, instructor,
+  and exact ISO UTC start. A proposal is not authorization or occupancy evidence.
+- `eligibility`: one exact instructor/profile/setting record with explicit
+  qualification, an authorized availability source, and the exact canonical
+  course or native non-certifying program key.
+- `onsite_plans`: one exact instructor/profile/setting/start record with
+  site/policy clearance, actual staffed capacity, and any stricter lead/cleanup.
+- `sources`: one calendar, one canonical commitment, and one hold record per
+  instructor, each with a complete interval list. Any unresolved applicable
+  commitment must block its range or make the source incomplete.
+
+Each eligibility, onsite, and source row requires `state: "complete"`,
+`observed_at`, `valid_until`, `start`, and `end`; the last two bound the
+exact scope read. Readers must independently verify identity, permissions,
+overlapping intervals, pagination, and freshness. The projection fails closed
+on stale, incomplete, ambiguous, different-instructor, or overlapping evidence.
+Separate reads shorten the public lease to the oldest/earliest proof. The output
+is the existing request-only feed schema and omits private identities and
+source metadata. No arbitrary write path or credentials are introduced.
+
+Next gate: connect verified private readers for each input and a scoped
+publication destination, then prove a real eligible start is withdrawn by a
+canonical conflicting hold. The current suite is isolated; leave production on
+the existing request form until that proof succeeds.
