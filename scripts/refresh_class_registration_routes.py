@@ -154,9 +154,15 @@ def refresh(root=ROOT, retired_previous_ids=None):
         def detail_refs(text):
             return {m.group(1) or m.group(2) for m in detail_ref.finditer(text)}
 
-        for sid in ids:
-            public_detail = root / 'docs/classes' / (sid + '.html')
-            html = changes[public_detail]
+        # Retained detail pages outside the finder are still directly accessible.
+        # Apply the same exact negative-only card rule to those pages, too.
+        for public_detail in sorted((root / 'docs/classes').glob('*.html')):
+            if (not public_detail.is_file() or not DETAIL_ID.fullmatch(public_detail.stem)
+                    or public_detail.stem in rejected_public_ids):
+                continue
+            html = changes.get(public_detail)
+            if html is None:
+                html = public_detail.read_text(encoding='utf8')
             def remove_private_related_item(match):
                 targets = detail_refs(match.group(0))
                 if not targets & rejected_public_ids:
@@ -195,7 +201,8 @@ def refresh(root=ROOT, retired_previous_ids=None):
                     cleaned = cleaned[:opening.start()] + cleaned[end:]
             if detail_refs(cleaned) & rejected_public_ids:
                 raise ValueError('ambiguous public detail reference to nonpublic class')
-            changes[public_detail] = cleaned
+            if cleaned != html:
+                changes[public_detail] = cleaned
 
     # Remove only *whole isolated archive cards* for explicitly rejected IDs.
     # Changing just the href would leave the private class date visible nearby.

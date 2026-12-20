@@ -710,6 +710,12 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             '</ul></aside>'
         )
         detail.write_text(original, encoding="utf-8")
+        # Retained details are not finder members, but their related cards
+        # must obey the identical explicit negative disposition.
+        retained = index.parent / (historic + ".html")
+        retained.write_text(original, encoding="utf-8")
+        unrelated = index.parent / "15000888.html"
+        unrelated.write_text("<p>Unrelated historical class</p>", encoding="utf-8")
         with (
             patch.object(finder, "render_current_class_finder",
                          return_value=(listing, {current})),
@@ -724,6 +730,10 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             self.assertIn("/classes/" + historic + ".html", clean)
             self.assertIn("noindex,nofollow",
                           private_detail.read_text(encoding="utf-8"))
+
+            self.assertEqual(retained.read_text(encoding="utf-8"), clean)
+            self.assertEqual(unrelated.read_text(encoding="utf-8"),
+                             "<p>Unrelated historical class</p>")
 
             # Legacy detail templates use nested div upcoming cards, not
             # list items. Retire the whole card, including its date/location.
@@ -741,6 +751,7 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
                 '</div>'
             )
             detail.write_text(nested, encoding="utf-8")
+            retained.write_text(nested, encoding="utf-8")
             routes.refresh(root=self.root)
             clean = detail.read_text(encoding="utf-8")
             self.assertNotIn("Private appointment date", clean)
@@ -748,14 +759,17 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             self.assertNotIn("/classes/" + private + ".html", clean)
             self.assertIn("Historic public date", clean)
             self.assertIn("/classes/" + historic + ".html", clean)
+            self.assertEqual(retained.read_text(encoding="utf-8"), clean)
 
             # Never hide an entire card containing a legitimate public link.
             mixed = ('<li><a href="/classes/' + private + '.html">Hidden</a>'
                      '<a href="/classes/' + historic + '.html">Public</a></li>')
-            detail.write_text(mixed, encoding="utf-8")
+            retained.write_text(mixed, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "mixed public detail"):
                 routes.refresh(root=self.root)
-            self.assertEqual(detail.read_text(encoding="utf-8"), mixed)
+            self.assertEqual(retained.read_text(encoding="utf-8"), mixed)
+            self.assertEqual(detail.read_text(encoding="utf-8"), clean)
+            retained.write_text(clean, encoding="utf-8")
 
             # An unstructured private link must fail closed, not be silently
             # left in a public detail by the refresh.
