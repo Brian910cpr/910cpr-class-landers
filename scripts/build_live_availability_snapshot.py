@@ -17,6 +17,9 @@ COURSE_CATALOG_PATH = ROOT / "data" / "config" / "course_catalog.json"
 APPOINTMENT_CONTAINERS_PATH = ROOT / "data" / "inventory" / "appointment_containers.json"
 RECHECK_REQUIREMENTS_PATH = AUDIT_DIR / "live_availability_recheck_requirements.json"
 SNAPSHOT_PATH = AUDIT_DIR / "live_availability_snapshot_preview.json"
+# Runtime-only source attestation. The legacy audit snapshot is tracked;
+# do not add instructor-level proof to it or to docs/data.
+PRIVATE_EXPORT_PROOF_PATH = ROOT / "data" / "private" / "calendar_export_completeness.json"
 REPORT_PATH = AUDIT_DIR / "live_availability_snapshot_report.md"
 RUNTIME_CALENDAR_SNAPSHOT_DIR = ROOT / "data" / "runtime" / "calendar_snapshots"
 
@@ -827,10 +830,12 @@ def _validated_calendar_export_bounds(sources, snapshot_payload, current):
     if not isinstance(evidence, dict) or not isinstance(envelopes, dict):
         raise ValueError("missing_export_envelope")
     observations, starts, ends = [], [], []
+    seen_keys = set()
     for source in sources:
         key = source.get("calendar_source_key")
-        if not isinstance(key, str) or not key.strip():
-            raise ValueError("invalid_source_key")
+        if not isinstance(key, str) or not key.strip() or key in seen_keys:
+            raise ValueError("invalid_or_duplicate_source_key")
+        seen_keys.add(key)
         events = envelopes.get(key)
         if not isinstance(events, list) or any(not isinstance(event, dict) for event in events):
             raise ValueError("malformed_event_envelope")
@@ -871,6 +876,8 @@ def configured_instructor_export_completeness(calendar_payload, people_payload, 
         if owner and owner.get("person_id"):
             groups.setdefault(owner["person_id"], []).append(source)
     result = {}
+    if not isinstance(snapshot_payload, dict):
+        return result
     envelopes = snapshot_payload.get("events_by_source")
     if not isinstance(envelopes, dict):
         return result
@@ -975,8 +982,9 @@ def run() -> dict[str, Any]:
         local_snapshot_payload or {},
         appointment_payload or {},
     )
+    captured_at = datetime.now(LOCAL_TZ)
     payload = {
-        "generated_at": datetime.now().astimezone().isoformat(),
+        "generated_at": captured_at.isoformat(),
         "read_only": True,
         "public_site_affected": False,
         "google_calendar_called": False,
@@ -988,12 +996,26 @@ def run() -> dict[str, Any]:
         "stats": stats,
         "availability_blocks": blocks,
         "layered_commitment_coverage": layered_calendar_coverage(
-            calendar_payload or {}, people_payload or {}, local_snapshot_payload or {}, blocks),
+            calendar_payload or {}, people_payload or {}, local_snapshot_payload or {}, blocks,
+            now=captured_at),
         "blocked_or_placeholder_sources": blocked,
     }
     AUDIT_DIR.mkdir(parents=True, exist_ok=True)
     SNAPSHOT_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     REPORT_PATH.write_text(render_report(stats, blocked, local_snapshot_path, missing), encoding="utf-8")
+    # The downstream consumer must match generated_at to this exact snapshot
+    # and verify qualification, commitments and routing before publishing any
+    # aggregate family proof. Missing/failed inputs yield no positive claim.
+    private_proof = {
+        "generated_at": payload["generated_at"],
+        "configured_instructor_export_completeness": configured_instructor_export_completeness(
+            calendar_payload or {}, people_payload or {}, local_snapshot_payload or {},
+            now=captured_at),
+    }
+    PRIVATE_EXPORT_PROOF_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary_proof = PRIVATE_EXPORT_PROOF_PATH.with_suffix(".tmp")
+    temporary_proof.write_text(json.dumps(private_proof, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary_proof.replace(PRIVATE_EXPORT_PROOF_PATH)
     return {"stats": stats, "missing": missing, "output_paths": [SNAPSHOT_PATH, REPORT_PATH]}
 
 

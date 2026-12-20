@@ -214,3 +214,49 @@ class CoverageTests(unittest.TestCase):
             self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
             self.assertFalse(any(b["availability_status"] == "available" for b in blocks))
             self.assertIn("invalid_event_envelope", [b["reason_code"] for b in blocked])
+
+    def test_duplicate_configured_source_never_attests_teaching_coverage(self):
+        self.config["calendar_sources"].append(dict(self.config["calendar_sources"][0]))
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now), {})
+
+    def test_run_emits_generation_bound_proof_only_to_private_sidecar(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from scripts import build_live_availability_snapshot as builder
+
+        current = datetime.now(timezone.utc)
+        self.config["calendar_sources"][0]["calendar_mode"] = "explicit_availability"
+        self.evidence.update(generated_at=current.isoformat(),
+            date_range=dict(start=current.isoformat(),
+                            end=(current+timedelta(days=90)).isoformat()))
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            audit = root / "audit"
+            snapshot = audit / "snapshot.json"
+            report = audit / "report.md"
+            private = root / "private" / "proof.json"
+            values = {builder.CALENDAR_SOURCES_PATH: self.config,
+                      builder.PEOPLE_CATALOG_PATH: self.people}
+            with patch.multiple(builder, AUDIT_DIR=audit, SNAPSHOT_PATH=snapshot,
+                                REPORT_PATH=report, PRIVATE_EXPORT_PROOF_PATH=private), \
+                    patch.object(builder, "read_json", side_effect=lambda path: (values.get(path, {}), None)), \
+                    patch.object(builder, "find_local_snapshot", return_value=(None, self.snapshot, {})), \
+                    patch.object(builder, "build_snapshot", return_value=([], [], {})), \
+                    patch.object(builder, "render_report", return_value="synthetic"):
+                builder.run()
+                output = json.loads(snapshot.read_text())
+                proof = json.loads(private.read_text())
+                self.assertEqual(output["generated_at"], proof["generated_at"])
+                self.assertNotIn("configured_instructor_export_completeness", output)
+                self.assertEqual(output["layered_commitment_coverage"], [])
+                self.assertEqual(proof["configured_instructor_export_completeness"]["brian"]
+                                 ["explicit_availability_event_count"], 0)
+                self.evidence["export_status"] = "invalid_event_envelope"
+                builder.run()
+                proof = json.loads(private.read_text())
+                self.assertEqual(proof["generated_at"], json.loads(snapshot.read_text())["generated_at"])
+                self.assertEqual(proof["configured_instructor_export_completeness"], {})
