@@ -791,6 +791,74 @@ def render_report(stats: dict[str, Any], blocked: list[dict[str, Any]], local_sn
     return "\n".join(lines)
 
 
+def _validated_calendar_export_bounds(sources, snapshot_payload, current):
+    """Shared export validation; bounds prove export coverage, not teaching time."""
+    evidence = snapshot_payload.get("source_evidence", {})
+    observations, starts, ends = [], [], []
+    for source in sources:
+        key = str(source.get("calendar_source_key") or UNKNOWN)
+        item = evidence[key]
+        if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
+            raise ValueError("incomplete_export")
+        observed = datetime.fromisoformat(item["generated_at"].replace("Z", "+00:00"))
+        start = datetime.fromisoformat(item["date_range"]["start"].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(item["date_range"]["end"].replace("Z", "+00:00"))
+        if any(value.tzinfo is None for value in (observed, start, end)) or not timedelta(0) <= current-observed < timedelta(minutes=15) or end <= start:
+            raise ValueError("invalid_export_bounds_or_clock")
+        if any(event_time_validation(source, event)[2] for event in events_for_source(snapshot_payload, key)):
+            raise ValueError("unresolved_event")
+        observations.append(observed); starts.append(start); ends.append(end)
+    start, end = max(starts), min(ends)
+    if end <= start:
+        raise ValueError("nonoverlapping_exports")
+    return start, end, min(observations)
+
+
+def configured_instructor_export_completeness(calendar_payload, people_payload, snapshot_payload, *, now=None):
+    """Private producer seam, independent of generated available blocks.
+
+    A complete export with zero explicit events is not an availability window.
+    This is not family-level admission proof and must not be published directly.
+    """
+    current = now or datetime.now(LOCAL_TZ)
+    people = people_lookup(people_payload)
+    groups = {}
+    for source in calendar_sources(calendar_payload):
+        owner = people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key")))
+        if owner and owner.get("person_id"):
+            groups.setdefault(owner["person_id"], []).append(source)
+    result = {}
+    envelopes = snapshot_payload.get("events_by_source")
+    if not isinstance(envelopes, dict):
+        return result
+    for person_id, sources in groups.items():
+        try:
+            keys = [source["calendar_source_key"] for source in sources]
+            if len(set(keys)) != len(keys) or any(
+                not isinstance(envelopes.get(key), list)
+                or any(not isinstance(event, dict) for event in envelopes[key])
+                for key in keys
+            ):
+                continue
+            modes = [source_type(source) for source in sources]
+            if any(mode not in MODE_TO_SOURCE_TYPE.values() for mode in modes):
+                continue
+            start, end, observed = _validated_calendar_export_bounds(sources, snapshot_payload, current)
+            result[person_id] = dict(
+                status="export_complete",
+                start=start.isoformat(), end=end.isoformat(),
+                observed_at=observed.isoformat(),
+                valid_until=(observed+timedelta(minutes=15)).isoformat(),
+                source_modes=sorted(modes),
+                explicit_availability_event_count=sum(
+                    len(envelopes[key]) for key, mode in zip(keys, modes) if mode == "google_calendar"
+                ),
+            )
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+    return result
+
+
 def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload, blocks, *, now=None):
     """Bound calendar coverage to complete successful exports, never room hours.
 
@@ -800,7 +868,6 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
     """
     current = now or datetime.now(LOCAL_TZ)
     people = people_lookup(people_payload)
-    evidence = snapshot_payload.get("source_evidence", {})
     result = []
     for block in blocks:
         if block.get("availability_status") != "available":
@@ -812,22 +879,8 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
                    if people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key"))) == owner]
         if not sources:
             continue
-        observations, starts, ends = [], [], []
         try:
-            for source in sources:
-                key = str(source.get("calendar_source_key") or UNKNOWN)
-                item = evidence[key]
-                if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
-                    raise ValueError("incomplete_export")
-                observed = datetime.fromisoformat(item["generated_at"].replace("Z", "+00:00"))
-                start = datetime.fromisoformat(item["date_range"]["start"].replace("Z", "+00:00"))
-                end = datetime.fromisoformat(item["date_range"]["end"].replace("Z", "+00:00"))
-                if any(value.tzinfo is None for value in (observed, start, end)) or not timedelta(0) <= current-observed < timedelta(minutes=15) or end <= start:
-                    raise ValueError("invalid_export_bounds_or_clock")
-                if any(event_time_validation(source, event)[2] for event in events_for_source(snapshot_payload, key)):
-                    raise ValueError("unresolved_event")
-                observations.append(observed); starts.append(start); ends.append(end)
-            start, end = max(starts), min(ends)
+            start, end, observed = _validated_calendar_export_bounds(sources, snapshot_payload, current)
             if not any(source_type(source) == "inverse_google_calendar" for source in sources):
                 # Explicit availability proves only its actual teaching interval,
                 # never the empty remainder of an export's horizon.
@@ -845,7 +898,7 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
                 continue
             result.append(dict(status="known_complete", instructor=owner["display_name"],
                 location=block["location_name"], start=start.isoformat(), end=end.isoformat(),
-                observed_at=min(observations).isoformat(), valid_until=(min(observations)+timedelta(minutes=15)).isoformat(),
+                observed_at=observed.isoformat(), valid_until=(observed+timedelta(minutes=15)).isoformat(),
                 freshness_minutes=15, source="configured_calendar_exports", source_ids=[source["calendar_source_key"] for source in sources]))
         except (KeyError, ValueError, TypeError):
             continue

@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
-from scripts.build_live_availability_snapshot import layered_calendar_coverage, normalize_event_block
+from scripts.build_live_availability_snapshot import layered_calendar_coverage, normalize_event_block, configured_instructor_export_completeness
 
 class CoverageTests(unittest.TestCase):
     def setUp(self):
@@ -66,3 +66,34 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]["start"],"2026-10-07T09:00:00-04:00")
         self.assertEqual(rows[0]["end"],"2026-10-07T12:00:00-04:00")
+
+    def test_export_completeness_is_independent_of_available_blocks(self):
+        self.config["calendar_sources"][0]["calendar_mode"] = "explicit_availability"
+        self.blocks = []
+        proof = configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now)["brian"]
+        self.assertEqual(proof["source_modes"], ["google_calendar"])
+        self.assertEqual(proof["explicit_availability_event_count"], 0)
+        self.assertEqual(self.rows(), [])
+        self.config["calendar_sources"][0]["calendar_mode"] = "inverse_blocking"
+        proof = configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now)["brian"]
+        self.assertEqual(proof["source_modes"], ["inverse_google_calendar"])
+
+    def test_export_completeness_requires_actual_event_envelope_and_all_sources(self):
+        def proof():
+            return configured_instructor_export_completeness(
+                self.config, self.people, self.snapshot, now=self.now)
+        self.assertIn("brian", proof())
+        for bad in (None, {}, [None]):
+            self.snapshot["events_by_source"]["busy"] = bad
+            self.assertEqual(proof(), {})
+        self.snapshot["events_by_source"]["busy"] = []
+        self.config["calendar_sources"].append(
+            dict(calendar_source_key="other", calendar_mode="blocking", owner_instructor_key="brian"))
+        self.assertEqual(proof(), {})
+        self.snapshot["events_by_source"]["other"] = []
+        self.snapshot["source_evidence"]["other"] = dict(self.evidence)
+        self.assertIn("brian", proof())
+        self.snapshot["source_evidence"]["other"]["warnings"] = ["partial"]
+        self.assertEqual(proof(), {})
