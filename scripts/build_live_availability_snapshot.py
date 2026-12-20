@@ -793,11 +793,25 @@ def render_report(stats: dict[str, Any], blocked: list[dict[str, Any]], local_sn
 
 def _validated_calendar_export_bounds(sources, snapshot_payload, current):
     """Shared export validation; bounds prove export coverage, not teaching time."""
-    evidence = snapshot_payload.get("source_evidence", {})
+    evidence = snapshot_payload.get("source_evidence")
+    envelopes = snapshot_payload.get("events_by_source")
+    if not isinstance(evidence, dict) or not isinstance(envelopes, dict):
+        raise ValueError("missing_export_envelope")
     observations, starts, ends = [], [], []
     for source in sources:
-        key = str(source.get("calendar_source_key") or UNKNOWN)
+        key = source.get("calendar_source_key")
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("invalid_source_key")
+        events = envelopes.get(key)
+        if not isinstance(events, list) or any(not isinstance(event, dict) for event in events):
+            raise ValueError("malformed_event_envelope")
         item = evidence[key]
+        if not isinstance(item, dict) or not isinstance(item.get("warnings"), list) or not isinstance(item.get("skipped"), dict):
+            raise ValueError("malformed_export_evidence")
+        if any(type(count) is not int or count < 0 for count in item["skipped"].values()):
+            raise ValueError("malformed_export_counts")
+        if source_type(source) not in MODE_TO_SOURCE_TYPE.values():
+            raise ValueError("unknown_source_mode")
         if item.get("export_status") != "ok" or item.get("warnings") or any(count for reason, count in item.get("skipped", {}).items() if reason not in {"outside_export_window", "excluded_by_exdate", "suppressed_by_recurrence_override", "duplicate_generated_occurrence", "duplicate_explicit_event_same_uid_start"}):
             raise ValueError("incomplete_export")
         observed = datetime.fromisoformat(item["generated_at"].replace("Z", "+00:00"))
@@ -805,7 +819,7 @@ def _validated_calendar_export_bounds(sources, snapshot_payload, current):
         end = datetime.fromisoformat(item["date_range"]["end"].replace("Z", "+00:00"))
         if any(value.tzinfo is None for value in (observed, start, end)) or not timedelta(0) <= current-observed < timedelta(minutes=15) or end <= start:
             raise ValueError("invalid_export_bounds_or_clock")
-        if any(event_time_validation(source, event)[2] for event in events_for_source(snapshot_payload, key)):
+        if any(event_time_validation(source, event)[2] for event in events):
             raise ValueError("unresolved_event")
         observations.append(observed); starts.append(start); ends.append(end)
     start, end = max(starts), min(ends)
@@ -900,7 +914,7 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
                 location=block["location_name"], start=start.isoformat(), end=end.isoformat(),
                 observed_at=observed.isoformat(), valid_until=(observed+timedelta(minutes=15)).isoformat(),
                 freshness_minutes=15, source="configured_calendar_exports", source_ids=[source["calendar_source_key"] for source in sources]))
-        except (KeyError, ValueError, TypeError):
+        except (KeyError, ValueError, TypeError, AttributeError):
             continue
     unique = {json.dumps(row, sort_keys=True): row for row in result}
     return list(unique.values())

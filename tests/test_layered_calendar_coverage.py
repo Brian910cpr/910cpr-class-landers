@@ -97,3 +97,26 @@ class CoverageTests(unittest.TestCase):
         self.assertIn("brian", proof())
         self.snapshot["source_evidence"]["other"]["warnings"] = ["partial"]
         self.assertEqual(proof(), {})
+
+    def test_teaching_coverage_rejects_missing_or_malformed_export_envelopes(self):
+        for bad in (None, {}, [None], "not a list"):
+            with self.subTest(events=bad):
+                self.snapshot["events_by_source"]["busy"] = bad
+                self.assertEqual(self.rows(), [])
+        del self.snapshot["events_by_source"]["busy"]
+        self.assertEqual(self.rows(), [])
+        self.snapshot["events_by_source"]["busy"] = []
+        self.assertEqual(len(self.rows()), 1)
+        for field, bad in (("warnings", None), ("skipped", []),
+                           ("skipped", {"outside_export_window": -1}),
+                           ("skipped", {"outside_export_window": True}),
+                           ("date_range", None), ("generated_at", 123)):
+            with self.subTest(field=field, bad=bad):
+                original = self.evidence[field]
+                self.evidence[field] = bad
+                self.assertEqual(self.rows(), [])
+                self.assertEqual(configured_instructor_export_completeness(
+                    self.config, self.people, self.snapshot, now=self.now), {})
+                self.evidence[field] = original
+        self.config["calendar_sources"][0]["calendar_mode"] = "unknown"
+        self.assertEqual(self.rows(), [])
