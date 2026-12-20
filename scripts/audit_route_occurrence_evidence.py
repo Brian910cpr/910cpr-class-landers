@@ -1119,6 +1119,75 @@ def stage_self_test():
     assert not selector_annotation_matches(before, dict(after, unexpected=True), 2)
 
 
+def proven_anchor_annotation(pre, final, stages, proof):
+    """Accept only the independently reconstructed, geometry-neutral annotation.
+
+    The final manifest must match every later stage, and the selector hashes
+    must remain fixed after the verified annotation. No other input may drift.
+    This is provenance evidence only; the static route gate is independent.
+    """
+    if set(pre) != set(INPUTS) or set(final) != set(INPUTS):
+        return False
+    if set(stages) != set(STAGES):
+        return False
+    if any(set(packet.get("inputs", {})) != set(INPUTS)
+           or len(packet.get("selectors", {})) != 8
+           for packet in stages.values()):
+        return False
+    anchor = stages["anchor_policy"]
+    landscape = stages["landscape"]
+    initial = stages["before_refresh"]
+    if initial["inputs"] != pre or landscape["inputs"] != pre:
+        return False
+    if initial["selectors"] != landscape["selectors"]:
+        return False
+    if anchor["inputs"] != final:
+        return False
+    if {k for k in INPUTS if pre[k] != final[k]} != {SCHEDULE}:
+        return False
+    if set(anchor["selectors"]) != set(landscape["selectors"]):
+        return False
+    for stage in STAGES[STAGES.index("anchor_policy"):]:
+        if (stages[stage]["inputs"] != final
+                or stages[stage]["selectors"] != anchor["selectors"]):
+            return False
+    deltas = proof.get("deltas", {})
+    expected = {kind + "_" + direction for kind in ("projected", "occupancy", "offers")
+                for direction in ("added", "removed")}
+    return (proof.get("schedule_exact") is True
+            and type(proof.get("selectors_exact")) is int
+            and proof["selectors_exact"] == 8
+            and proof.get("other_inputs_immutable") is True
+            and set(deltas) == expected
+            and all(type(v) is int and v == 0 for v in deltas.values()))
+
+
+def anchor_annotation_self_test():
+    from copy import deepcopy
+    pre = dict.fromkeys(INPUTS, "before")
+    final = dict(pre, **{SCHEDULE: "annotated"})
+    old_selectors = {str(i): "before" for i in range(8)}
+    new_selectors = dict.fromkeys(old_selectors, "annotated")
+    stages = {stage: dict(inputs=dict(final if i >= STAGES.index("anchor_policy") else pre),
+                          selectors=dict(new_selectors if i >= STAGES.index("anchor_policy") else old_selectors))
+              for i, stage in enumerate(STAGES)}
+    proof = dict(schedule_exact=True, selectors_exact=8, other_inputs_immutable=True,
+                 deltas={kind + "_" + direction: 0
+                         for kind in ("projected", "occupancy", "offers")
+                         for direction in ("added", "removed")})
+    assert proven_anchor_annotation(pre, final, stages, proof)
+    for key, value in (("schedule_exact", False), ("selectors_exact", 7),
+                       ("other_inputs_immutable", False), ("deltas", {})):
+        assert not proven_anchor_annotation(pre, final, stages, dict(proof, **{key: value}))
+    assert not proven_anchor_annotation(pre, final, stages,
+                                        dict(proof, deltas=dict(proof["deltas"], offers_added=1)))
+    for key in ("inputs", "selectors"):
+        drift = deepcopy(stages)
+        drift[STAGES[-1]][key][next(iter(drift[STAGES[-1]][key]))] = "drift"
+        assert not proven_anchor_annotation(pre, final, drift, proof)
+    assert not proven_anchor_annotation(pre, dict(final, **{INPUTS[0]: "drift"}), stages, proof)
+
+
 def main():
     self_test()
     stage_self_test()
@@ -1127,6 +1196,7 @@ def main():
     route_stage_self_test()
     lifecycle_coverage_self_test()
     inherited_document_self_test()
+    anchor_annotation_self_test()
     root = Path.cwd()
     mode, manifest_path = sys.argv[1:3]
     path = Path(manifest_path)
@@ -1189,7 +1259,17 @@ def main():
     print(json.dumps(dict(input_files_changed_since_pre_refresh=changed,
                           typed_occurrence_projection_rows=len(rows), **counts), sort_keys=True))
     if changed:
-        raise ValueError("pre/post generation provenance mismatch")
+        stages = {stage: json.loads((stage_dir / (stage + ".json")).read_bytes())
+                  for stage in STAGES}
+        proof = json.loads((stage_dir / "anchor-proof.json").read_bytes())
+        final_selectors = {p.name: sha256(p.read_bytes()).hexdigest()
+                           for p in (root / "docs/data/block-selector-availability").glob("*.json")}
+        accepted = (proven_anchor_annotation(pre, before, stages, proof)
+                    and manifest(root) == before
+                    and final_selectors == stages[STAGES[-1]]["selectors"])
+        print(json.dumps({"proven_anchor_annotation_only": accepted}, sort_keys=True))
+        if not accepted:
+            raise ValueError("pre/post generation provenance mismatch")
 
 
 if __name__ == "__main__":
