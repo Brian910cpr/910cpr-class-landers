@@ -190,6 +190,13 @@ def calendar_sources(payload: Any) -> list[dict[str, Any]]:
     return [source for source in payload["calendar_sources"] if isinstance(source, dict)]
 
 
+def duplicate_calendar_source_keys(sources):
+    """One export key cannot prove two configured sources or owners."""
+    counts = Counter(source.get("calendar_source_key") for source in sources
+                     if isinstance(source.get("calendar_source_key"), str))
+    return {key for key, count in counts.items() if count > 1}
+
+
 def people_lookup(payload: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(payload, dict) or not isinstance(payload.get("people"), list):
         return {}
@@ -677,6 +684,7 @@ def build_snapshot(
     appointment_payload: Any | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     sources = calendar_sources(calendar_payload)
+    duplicate_keys = duplicate_calendar_source_keys(sources)
     people = people_lookup(people_payload)
     blocks: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
@@ -697,6 +705,13 @@ def build_snapshot(
         evidence = local_snapshot_payload.get("source_evidence", {}) if isinstance(local_snapshot_payload, dict) else {}
         source_evidence = evidence.get(source_key, {}) if isinstance(evidence, dict) else {}
         invalid_envelope = isinstance(source_evidence, dict) and source_evidence.get("export_status") == "invalid_event_envelope"
+        if source_key in duplicate_keys:
+            blocked.append({
+                "calendar_source_key": source_key,
+                "source_type": source_type(source),
+                "reason_code": "duplicate_configured_source_key",
+                "message": "Ambiguous configured source; positive availability withheld.",
+            })
         if invalid_envelope:
             blocked.append({
                 "calendar_source_key": source_key,
@@ -704,6 +719,7 @@ def build_snapshot(
                 "reason_code": "invalid_event_envelope",
                 "message": "Malformed or duplicate runtime export; positive availability withheld.",
             })
+        invalid_envelope = invalid_envelope or source_key in duplicate_keys
         if not events and not snapshot_present:
             blocked.append({
                 "calendar_source_key": source_key,
@@ -871,7 +887,9 @@ def configured_instructor_export_completeness(calendar_payload, people_payload, 
     current = now or datetime.now(LOCAL_TZ)
     people = people_lookup(people_payload)
     groups = {}
-    for source in calendar_sources(calendar_payload):
+    configured_sources = calendar_sources(calendar_payload)
+    duplicate_keys = duplicate_calendar_source_keys(configured_sources)
+    for source in configured_sources:
         owner = people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key")))
         if owner and owner.get("person_id"):
             groups.setdefault(owner["person_id"], []).append(source)
@@ -884,7 +902,7 @@ def configured_instructor_export_completeness(calendar_payload, people_payload, 
     for person_id, sources in groups.items():
         try:
             keys = [source["calendar_source_key"] for source in sources]
-            if len(set(keys)) != len(keys) or any(
+            if any(key in duplicate_keys for key in keys) or len(set(keys)) != len(keys) or any(
                 not isinstance(envelopes.get(key), list)
                 or any(not isinstance(event, dict) for event in envelopes[key])
                 for key in keys
@@ -919,17 +937,21 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
     current = now or datetime.now(LOCAL_TZ)
     people = people_lookup(people_payload)
     result = []
+    configured_sources = calendar_sources(calendar_payload)
+    duplicate_keys = duplicate_calendar_source_keys(configured_sources)
     for block in blocks:
         if block.get("availability_status") != "available":
             continue
         owner = people.get(normalize_key(block.get("person_id")))
         if not owner:
             continue
-        sources = [source for source in calendar_sources(calendar_payload)
+        sources = [source for source in configured_sources
                    if people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key"))) == owner]
         if not sources:
             continue
         try:
+            if any(source.get("calendar_source_key") in duplicate_keys for source in sources):
+                continue
             start, end, observed = _validated_calendar_export_bounds(sources, snapshot_payload, current)
             if not any(source_type(source) == "inverse_google_calendar" for source in sources):
                 # Explicit availability proves only its actual teaching interval,

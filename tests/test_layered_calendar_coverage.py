@@ -260,3 +260,31 @@ class CoverageTests(unittest.TestCase):
                 proof = json.loads(private.read_text())
                 self.assertEqual(proof["generated_at"], json.loads(snapshot.read_text())["generated_at"])
                 self.assertEqual(proof["configured_instructor_export_completeness"], {})
+
+    def test_duplicate_source_key_across_owners_withholds_proof_and_free_time(self):
+        from scripts.build_live_availability_snapshot import build_snapshot
+        self.people["people"].append(dict(person_id="other", display_name="Other Instructor"))
+        self.blocks[0].update(start_datetime="2026-10-07T09:00:00-04:00",
+                              end_datetime="2026-10-07T12:00:00-04:00")
+        self.blocks.append(dict(self.blocks[0], person_id="other"))
+        self.config["calendar_sources"][0].update(
+            calendar_mode="explicit_availability")
+        self.snapshot["events_by_source"]["busy"] = [
+            dict(id="positive", summary="Teaching",
+                 start="2026-10-07T09:00:00-04:00", end="2026-10-07T12:00:00-04:00"),
+            dict(id="negative", summary="Do not schedule",
+                 start="2026-10-07T13:00:00-04:00", end="2026-10-07T14:00:00-04:00"),
+        ]
+        self.assertIn("brian", configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now))
+        self.assertEqual(len(self.rows()), 1)
+        self.config["calendar_sources"].append(dict(
+            self.config["calendar_sources"][0], owner_instructor_key="other"))
+        self.assertEqual(configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now), {})
+        self.assertEqual(self.rows(), [])
+        blocks, blocked, _ = build_snapshot(
+            self.config, self.people, {"courses": []}, self.snapshot)
+        self.assertFalse(any(b["availability_status"] == "available" for b in blocks))
+        self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
+        self.assertIn("duplicate_configured_source_key", [b["reason_code"] for b in blocked])
