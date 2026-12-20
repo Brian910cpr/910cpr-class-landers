@@ -508,10 +508,18 @@ def load_runtime_snapshots() -> tuple[Path | None, Any | None, dict[str, str]]:
             missing[str(path)] = "invalid_snapshot_shape"
             continue
         source_key = str(payload.get("calendar_source_id") or path.stem)
-        raw_events = payload.get("events", [])
+        raw_events = payload.get("events")
+        duplicate_source = source_key in source_evidence
+        valid_events = isinstance(raw_events, list) and all(isinstance(event, dict) for event in raw_events)
+        declared_count = payload.get("event_count")
+        valid_count = type(declared_count) is int and valid_events and declared_count == len(raw_events)
+        # Keep the existing defensive event projection, but never certify an
+        # empty/complete export after filtering malformed or ambiguous input.
         events_by_source[source_key] = [event for event in raw_events if isinstance(event, dict)] if isinstance(raw_events, list) else []
         source_evidence[source_key] = {key: payload.get(key) for key in
             ("generated_at", "date_range", "export_status", "warnings", "skipped")}
+        if duplicate_source or not valid_events or not valid_count:
+            source_evidence[source_key]["export_status"] = "invalid_event_envelope"
         loaded_files.append(str(path))
 
     if not loaded_files:

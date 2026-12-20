@@ -120,3 +120,44 @@ class CoverageTests(unittest.TestCase):
                 self.evidence[field] = original
         self.config["calendar_sources"][0]["calendar_mode"] = "unknown"
         self.assertEqual(self.rows(), [])
+
+    def test_runtime_loader_does_not_certify_filtered_or_duplicate_envelopes(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from scripts.build_live_availability_snapshot import load_runtime_snapshots
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "busy.json"
+            good = dict(self.evidence, calendar_source_id="busy", events=[], event_count=0)
+
+            def proofs(payload, duplicate=False):
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                extra = root / "duplicate.json"
+                if duplicate:
+                    extra.write_text(json.dumps(good), encoding="utf-8")
+                elif extra.exists():
+                    extra.unlink()
+                with patch("scripts.build_live_availability_snapshot.RUNTIME_CALENDAR_SNAPSHOT_DIR", root):
+                    _, snapshot, _ = load_runtime_snapshots()
+                return (
+                    configured_instructor_export_completeness(
+                        self.config, self.people, snapshot, now=self.now),
+                    layered_calendar_coverage(
+                        self.config, self.people, snapshot, self.blocks, now=self.now),
+                )
+
+            complete, intervals = proofs(good)
+            self.assertIn("brian", complete)
+            self.assertEqual(len(intervals), 1)
+            absent = dict(good)
+            del absent["events"]
+            for bad in (absent, dict(good, events=None), dict(good, events={}),
+                        dict(good, events=[None], event_count=1),
+                        dict(good, events=[], event_count=1),
+                        dict(good, event_count=True), dict(good, event_count=None)):
+                with self.subTest(bad=bad):
+                    self.assertEqual(proofs(bad), ({}, []))
+            self.assertEqual(proofs(good, duplicate=True), ({}, []))
