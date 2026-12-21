@@ -197,11 +197,11 @@ def duplicate_calendar_source_keys(sources):
     return {key for key, count in counts.items() if count > 1}
 
 
-def people_lookup(payload: Any) -> dict[str, dict[str, Any]]:
+def people_alias_candidates(payload: Any) -> dict[str, list[dict[str, Any]]]:
+    """Strong aliases take precedence over first-name fallbacks, never last row wins."""
     if not isinstance(payload, dict) or not isinstance(payload.get("people"), list):
         return {}
-    out: dict[str, dict[str, Any]] = {}
-    first_names: dict[str, list[dict[str, Any]]] = {}
+    strong, first_names = {}, {}
     for person in payload["people"]:
         if not isinstance(person, dict):
             continue
@@ -213,16 +213,36 @@ def people_lookup(payload: Any) -> dict[str, dict[str, Any]]:
             normalize_key(email),
             normalize_key(email.split("@", 1)[0] if "@" in email else ""),
         }
+        for key in keys:
+            if key:
+                strong.setdefault(key, []).append(person)
         first = normalize_key(display.split(" ")[0]) if display else ""
         if first:
             first_names.setdefault(first, []).append(person)
-        for key in keys:
-            if key:
-                out[key] = person
-    for first, matches in first_names.items():
-        if len(matches) == 1 and first not in out:
-            out[first] = matches[0]
-    return out
+    return {**first_names, **strong}
+
+
+def people_lookup(payload: Any) -> dict[str, dict[str, Any]]:
+    return {key: matches[0] for key, matches in people_alias_candidates(payload).items()
+            if len(matches) == 1}
+
+
+def calendar_source_ownership(sources, people_payload):
+    """Return resolved owners, plausible owners, and owners with uncertain source coverage."""
+    aliases = people_alias_candidates(people_payload)
+    bindings, uncertain_ids = [], set()
+    for source in sources:
+        keys = {normalize_key(source.get(field)) for field in ("owner_instructor_key", "instructor_key")} - {""}
+        matches = [aliases.get(key, []) for key in keys]
+        candidates = {id(person): person for rows in matches for person in rows}
+        plausible = list(candidates.values())
+        owner = (plausible[0] if matches and all(len(rows) == 1 for rows in matches)
+                 and len(plausible) == 1 and plausible[0].get("person_id") else None)
+        if owner is None:
+            uncertain_ids.update(normalize_key(person.get("person_id")) for person in plausible
+                                 if person.get("person_id"))
+        bindings.append((source, owner, plausible))
+    return bindings, uncertain_ids
 
 
 def allowed_families_for_person(person: dict[str, Any] | None, course_catalog: Any) -> list[str]:
@@ -686,15 +706,36 @@ def build_snapshot(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     sources = calendar_sources(calendar_payload)
     duplicate_keys = duplicate_calendar_source_keys(sources)
-    people = people_lookup(people_payload)
+    ownership, uncertain_ids = calendar_source_ownership(sources, people_payload)
     blocks: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
     dns_markers = 0
     instructors_mapped = []
-    for source in sources:
+    for source, person, plausible in ownership:
         source_key = str(source.get("calendar_source_key") or UNKNOWN)
-        instructor_key = source.get("owner_instructor_key") or source.get("instructor_key")
-        person = people.get(normalize_key(instructor_key))
+        uncertain_owner = person is None or normalize_key(person.get("person_id")) in uncertain_ids
+        if uncertain_owner:
+            blocked.append({
+                "calendar_source_key": source_key,
+                "source_type": source_type(source),
+                "reason_code": "ambiguous_calendar_owner",
+                "message": "Instructor binding is uncertain; positive availability withheld.",
+            })
+
+        def retain(block):
+            if block.get("availability_status") != "blocked":
+                if not invalid_envelope:
+                    blocks.append(block)
+                return
+            if person is None and plausible:
+                # Preserve negative commitments for every plausible resource;
+                # never create teaching time from an ambiguous alias.
+                for candidate in plausible:
+                    blocks.append(dict(block, person_id=candidate.get("person_id", UNKNOWN),
+                                       instructor_name=candidate.get("display_name", UNKNOWN)))
+            else:
+                blocks.append(block)
+
         if person:
             instructors_mapped.append({
                 "calendar_source_key": source_key,
@@ -720,7 +761,7 @@ def build_snapshot(
                 "reason_code": "invalid_event_envelope",
                 "message": "Malformed or duplicate runtime export; positive availability withheld.",
             })
-        invalid_envelope = invalid_envelope or source_key in duplicate_keys
+        invalid_envelope = invalid_envelope or source_key in duplicate_keys or uncertain_owner
         if not events and not snapshot_present:
             blocked.append({
                 "calendar_source_key": source_key,
@@ -737,8 +778,8 @@ def build_snapshot(
                 course_payload,
                 appointment_payload or {},
             )
-            blocks.extend(block for block in inverse_blocks
-                          if not invalid_envelope or block.get("availability_status") == "blocked")
+            for block in inverse_blocks:
+                retain(block)
             blocked.extend(inverse_blocked)
             dns_markers += inverse_dns_markers
             continue
@@ -764,8 +805,7 @@ def build_snapshot(
                 continue
             if "dns" in event_text(event) or "do not schedule" in event_text(event):
                 dns_markers += 1
-            if not invalid_envelope or block.get("availability_status") == "blocked":
-                blocks.append(block)
+            retain(block)
     stats = {
         "configured_calendar_sources_found": len(sources),
         "instructors_mapped": instructors_mapped,
@@ -886,13 +926,12 @@ def configured_instructor_export_completeness(calendar_payload, people_payload, 
     This is not family-level admission proof and must not be published directly.
     """
     current = now or datetime.now(LOCAL_TZ)
-    people = people_lookup(people_payload)
     groups = {}
     configured_sources = calendar_sources(calendar_payload)
     duplicate_keys = duplicate_calendar_source_keys(configured_sources)
-    for source in configured_sources:
-        owner = people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key")))
-        if owner and owner.get("person_id"):
+    ownership, uncertain_ids = calendar_source_ownership(configured_sources, people_payload)
+    for source, owner, _plausible in ownership:
+        if owner and normalize_key(owner.get("person_id")) not in uncertain_ids:
             groups.setdefault(owner["person_id"], []).append(source)
     result = {}
     if not isinstance(snapshot_payload, dict):
@@ -940,14 +979,14 @@ def layered_calendar_coverage(calendar_payload, people_payload, snapshot_payload
     result = []
     configured_sources = calendar_sources(calendar_payload)
     duplicate_keys = duplicate_calendar_source_keys(configured_sources)
+    ownership, uncertain_ids = calendar_source_ownership(configured_sources, people_payload)
     for block in blocks:
         if block.get("availability_status") != "available":
             continue
         owner = people.get(normalize_key(block.get("person_id")))
-        if not owner:
+        if not owner or normalize_key(owner.get("person_id")) in uncertain_ids:
             continue
-        sources = [source for source in configured_sources
-                   if people.get(normalize_key(source.get("owner_instructor_key") or source.get("instructor_key"))) == owner]
+        sources = [source for source, resolved, _plausible in ownership if resolved is owner]
         if not sources:
             continue
         try:

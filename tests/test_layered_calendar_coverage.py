@@ -319,3 +319,51 @@ class CoverageTests(unittest.TestCase):
             {"containers": []})
         self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
         self.assertTrue(any(b["availability_status"] == "available" for b in blocks))
+
+
+    def test_ambiguous_aliases_preserve_negative_commitments_without_positive_coverage(self):
+        from scripts.build_live_availability_snapshot import build_snapshot, people_lookup
+        self.people = {"people": [
+            dict(person_id="alpha", display_name="Alex One", email="shared@example.invalid"),
+            dict(person_id="beta", display_name="Alex Two", email="shared@other.invalid"),
+            dict(person_id="gamma", display_name="Independent Person"),
+        ]}
+        self.config["calendar_sources"] = [
+            dict(calendar_source_key=key, calendar_mode="explicit_availability",
+                 owner_instructor_key=owner)
+            for key, owner in (("ambiguous", "shared"), ("alpha", "alpha"),
+                               ("beta", "beta"), ("gamma", "gamma"))
+        ]
+        positive = dict(id="positive", summary="Teaching",
+                        start="2026-10-07T09:00:00-04:00", end="2026-10-07T12:00:00-04:00")
+        negative = dict(id="negative", summary="Do not schedule",
+                        start="2026-10-07T13:00:00-04:00", end="2026-10-07T14:00:00-04:00")
+        self.snapshot = dict(source_evidence={s["calendar_source_key"]: self.evidence
+                                              for s in self.config["calendar_sources"]},
+                             events_by_source={s["calendar_source_key"]: [positive, negative]
+                                               for s in self.config["calendar_sources"]})
+        for owner in ("shared", "alex"):
+            self.config["calendar_sources"][0]["owner_instructor_key"] = owner
+            self.assertNotIn(owner, people_lookup(self.people))
+            blocks, diagnostics, _ = build_snapshot(
+                self.config, self.people, {"courses": []}, self.snapshot)
+            self.assertEqual({b["person_id"] for b in blocks if b["availability_status"] == "available"},
+                             {"gamma"})
+            self.assertEqual({b["person_id"] for b in blocks if b["source_calendar_id"] == "ambiguous"
+                              and b["availability_status"] == "blocked"}, {"alpha", "beta"})
+            self.assertIn("ambiguous_calendar_owner", [d["reason_code"] for d in diagnostics])
+            self.assertEqual(set(configured_instructor_export_completeness(
+                self.config, self.people, self.snapshot, now=self.now)), {"gamma"})
+            self.assertEqual({b["instructor"] for b in layered_calendar_coverage(
+                self.config, self.people, self.snapshot, blocks, now=self.now)}, {"Independent Person"})
+        # Contradictory explicit keys are no more authoritative than a collision.
+        self.config["calendar_sources"][0].update(owner_instructor_key="alpha", instructor_key="beta")
+        blocks, _, _ = build_snapshot(self.config, self.people, {"courses": []}, self.snapshot)
+        self.assertEqual({b["person_id"] for b in blocks if b["availability_status"] == "available"}, {"gamma"})
+        self.assertEqual(set(configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now)), {"gamma"})
+        # Consistent strong alias and canonical ID still bind normally.
+        self.config["calendar_sources"][0].update(owner_instructor_key="alpha",
+                                                  instructor_key="shared@example.invalid")
+        self.assertEqual(set(configured_instructor_export_completeness(
+            self.config, self.people, self.snapshot, now=self.now)), {"alpha", "beta", "gamma"})
