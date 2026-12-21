@@ -160,10 +160,17 @@ def project_sources(rows, course_metadata):
             votes.setdefault(identity, set()).add(verified_canonical_demand(row))
     conflicts.update(identity for identity, states in votes.items()
                      if states == {True, False})
+    conflict_aliases = set()
     for row in result:
         if str(row.get("source_event_id") or "").strip() in conflicts:
             row["canonical_demand_conflict"] = True
             row["public_direct_booking"] = False
+            conflict_aliases.update(_identities(row))
+    # Apply the existing exact-alias restriction on this pass, not only
+    # when a later projection notices the new explicit booking denial.
+    for row in result:
+        if _identities(row) & conflict_aliases:
+            row["visibility"] = "private"
     return result
 
 
