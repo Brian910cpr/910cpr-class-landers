@@ -288,3 +288,34 @@ class CoverageTests(unittest.TestCase):
         self.assertFalse(any(b["availability_status"] == "available" for b in blocks))
         self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
         self.assertIn("duplicate_configured_source_key", [b["reason_code"] for b in blocked])
+
+    def test_inverse_calendar_preserves_commitments_without_appointment_container(self):
+        from scripts.build_live_availability_snapshot import build_snapshot
+
+        self.config["calendar_sources"][0].update(
+            inverse_expansion_require_active_appointment_container=True,
+            inverse_expansion_start_datetime="2026-10-07T08:00:00-04:00",
+            inverse_expansion_horizon_days=1)
+        event = dict(id="busy-event", summary="Do not schedule",
+                     start="2026-10-07T10:00:00-04:00",
+                     end="2026-10-07T11:00:00-04:00")
+        self.snapshot["events_by_source"]["busy"] = [event]
+        blocks, blocked, _ = build_snapshot(
+            self.config, self.people, {"courses": []}, self.snapshot,
+            {"containers": []})
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0]["availability_status"], "blocked")
+        self.assertEqual(blocks[0]["person_id"], "brian")
+        self.assertEqual(blocks[0]["start_datetime"], "2026-10-07T10:00:00")
+        self.assertEqual(blocks[0]["end_datetime"], "2026-10-07T11:00:00")
+        self.assertIn("no_active_appointment_container_coverage",
+                      [b["reason_code"] for b in blocked])
+        self.assertEqual(layered_calendar_coverage(
+            self.config, self.people, self.snapshot, blocks, now=self.now), [])
+
+        self.config["calendar_sources"][0]["inverse_expansion_require_active_appointment_container"] = False
+        blocks, _, _ = build_snapshot(
+            self.config, self.people, {"courses": []}, self.snapshot,
+            {"containers": []})
+        self.assertTrue(any(b["availability_status"] == "blocked" for b in blocks))
+        self.assertTrue(any(b["availability_status"] == "available" for b in blocks))

@@ -423,24 +423,6 @@ def expand_inverse_availability(
     blocked: list[dict[str, Any]] = []
     container_ranges = appointment_container_date_ranges(source, person, appointment_payload)
     require_container = bool(source.get("inverse_expansion_require_active_appointment_container", True))
-    if require_container and not container_ranges:
-        blocked.append({
-            "calendar_source_key": source_key,
-            "source_type": source_type(source),
-            "reason_code": "no_active_appointment_container_coverage",
-            "message": "Inverse availability expansion requires active appointment container coverage for this instructor.",
-        })
-        return blocks, blocked, 0
-
-    horizon_start, horizon_end = inverse_expansion_horizon(source, container_ranges)
-    day_start_time = parse_hhmm(source.get("inverse_expansion_day_start_time"), time.min)
-    day_end_text = clean_text(source.get("inverse_expansion_day_end_time") or "24:00")
-    day_end_time = time.max if day_end_text == "24:00" else parse_hhmm(day_end_text, time.max)
-    min_gap_minutes = int_or_default(
-        source.get("inverse_expansion_min_gap_minutes"),
-        shortest_course_consumption_minutes(person, course_catalog),
-    )
-
     blocking_intervals: list[tuple[datetime, datetime]] = []
     dns_markers = 0
     for event in events:
@@ -460,6 +442,25 @@ def expand_inverse_availability(
             dns_markers += 1
         blocking_intervals.append((start, end))
         blocks.append(make_blocking_event_block(source, event, person, start, end))
+
+    # Appointment containers restrict positive openings, never observed commitments.
+    if require_container and not container_ranges:
+        blocked.append({
+            "calendar_source_key": source_key,
+            "source_type": source_type(source),
+            "reason_code": "no_active_appointment_container_coverage",
+            "message": "Inverse availability expansion requires active appointment container coverage for this instructor.",
+        })
+        return blocks, blocked, dns_markers
+
+    horizon_start, horizon_end = inverse_expansion_horizon(source, container_ranges)
+    day_start_time = parse_hhmm(source.get("inverse_expansion_day_start_time"), time.min)
+    day_end_text = clean_text(source.get("inverse_expansion_day_end_time") or "24:00")
+    day_end_time = time.max if day_end_text == "24:00" else parse_hhmm(day_end_text, time.max)
+    min_gap_minutes = int_or_default(
+        source.get("inverse_expansion_min_gap_minutes"),
+        shortest_course_consumption_minutes(person, course_catalog),
+    )
 
     open_intervals: list[tuple[datetime, datetime]] = []
     cursor_day = horizon_start.date()
