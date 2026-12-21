@@ -93,6 +93,23 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(blocked(dict(seat('fixture-target'),
                          appointmentUrl=seat('other')['appointmentUrl']), [canonical]))
 
+    def test_named_canonical_visibility_without_typed_legacy_target(self):
+        from scripts.layered_publication_adapter import _restricted_seated_route
+        canonical = dict(source_file='canonical_class_sessions',
+                         source_event_id='fixture-canonical', visibility='public')
+        offer = dict(session_id='fixture-canonical',
+                     registrationUrl='https://fixture.test/registration')
+        for candidate in (offer, dict(session_id='fixture-canonical')):
+            self.assertFalse(_restricted_seated_route(candidate, [canonical], set()))
+            for visibility in (None, '', 'unknown', 'unlisted', 'private', 'internal'):
+                self.assertTrue(_restricted_seated_route(
+                    candidate, [dict(canonical, visibility=visibility)], set()))
+            self.assertTrue(_restricted_seated_route(
+                candidate, [dict(canonical, public_direct_booking=False)], set()))
+        unrelated = dict(offer, session_id='fixture-unrelated')
+        self.assertFalse(_restricted_seated_route(
+            unrelated, [dict(canonical, visibility=None)], set()))
+
     def test_narrow_seated_route_containment_in_publication(self):
         row = self.add(11, '14:00', '16:30', '359474', count=1,
                        visibility='private', external_class_id='fixture-route')

@@ -77,6 +77,11 @@ def _restricted_seated_route(offer, sources, restricted_ids):
     named = [row for row in canonical if ids & _identities(row)]
     if len(named) > 1:
         return True
+    # A named canonical record requires affirmative visibility even when the
+    # route is not a typed legacy destination. This does not admit a new route.
+    if named and (str(named[0].get("visibility") or "").strip().lower() != "public"
+                  or _route_restricted(named[0])):
+        return True
     for target in targets:
         matched = [row for row in canonical if target in _identities(row)]
         if len(matched) > 1:
