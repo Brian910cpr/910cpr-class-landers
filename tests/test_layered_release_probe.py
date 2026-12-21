@@ -5,6 +5,25 @@ from unittest.mock import patch
 from scripts import run_layered_release_probe as probe
 
 class ProbeTests(unittest.TestCase):
+    def test_duration_generation_gate_summary_is_distinct_and_public_safe(self):
+        reports = [
+            {"withheld_prospective_duration_courses": ["a", "a", "private-id"],
+             "accepted": [], "rejected": []},
+            {"withheld_prospective_duration_courses": ["a", "b"]},
+            {"withheld_prospective_duration_courses": []},
+            {},
+            {"withheld_prospective_duration_courses": ["b", None]},
+        ]
+        summary = probe.calculation_summary(
+            {"layeredDiagnostics": {"reports": reports}}, configured_course_ids=["a", "b", "c"])
+        self.assertEqual(summary["pre_route_rejected"], 0)
+        self.assertEqual(summary["prospective_generation"], {
+            "reports_with_unverified_duration_by_course": {"a": 2, "b": 1, "c": 0},
+            "reports_without_valid_duration_gate_evidence": 2,
+            "unknown_course_report_pairs": 1,
+        })
+        self.assertNotIn("private-id", json.dumps(summary))
+
     def test_legacy_rehearsal_occupancy_binds_each_source_before_aggregation(self):
         from scripts import block_start_time_selector as selector
         from scripts import generate_dynamic_offers as normalizer

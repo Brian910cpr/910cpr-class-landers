@@ -158,6 +158,30 @@ def course_rejection_summary(reports, configured_course_ids):
     return {"by_course": by_course, "unknown_course_rows": unknown}
 
 
+def prospective_generation_summary(reports, configured_course_ids):
+    """Count generation gates separately from rejected generated candidates.
+
+    Only configured course IDs and fixed reason keys leave the protected probe.
+    Report counts are not unique dates, windows, or offers.
+    """
+    counts = dict.fromkeys(sorted({str(cid) for cid in configured_course_ids}), 0)
+    missing = 0
+    unknown = 0
+    for report in reports:
+        withheld = report.get("withheld_prospective_duration_courses")
+        if not isinstance(withheld, list) or any(not isinstance(cid, str) for cid in withheld):
+            missing += 1
+            continue
+        for cid in set(withheld):
+            if cid in counts:
+                counts[cid] += 1
+            else:
+                unknown += 1
+    return {"reports_with_unverified_duration_by_course": counts,
+            "reports_without_valid_duration_gate_evidence": missing,
+            "unknown_course_report_pairs": unknown}
+
+
 def calculation_summary(payload, reference_time=None, configured_course_ids=()):
     """Fixed-schema counts only: no raw source, route, date or identity."""
     diagnostics = payload.get("layeredDiagnostics")
@@ -180,6 +204,7 @@ def calculation_summary(payload, reference_time=None, configured_course_ids=()):
         "pre_route_rejected": sum(len(report.get("rejected", [])) for report in reports),
         "pre_route_rejection_reason_candidate_counts": classify_rejections(reports),
         "pre_route_by_course": course_rejection_summary(reports, configured_course_ids),
+        "prospective_generation": prospective_generation_summary(reports, configured_course_ids),
         "failed_windows": count(diagnostics.get("counts", {}).get("failed_windows")),
         "classified_closed_windows": closed,
     }
