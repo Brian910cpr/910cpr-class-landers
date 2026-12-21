@@ -1736,7 +1736,7 @@ def render_retained_course_lander_page(
 <meta name="description" content="{escape(meta_description)}">
 <meta name="robots" content="noindex,follow">
 <link rel="canonical" href="{escape(canonical_url)}">
-<link rel="icon" type="image/png" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{LANDER_CSS_URL}">
 {render_gtm_head()}
 </head>
@@ -2395,8 +2395,7 @@ TEMPLATE = """<!DOCTYPE html>
 <meta name="twitter:title" content="{page_title}">
 <meta name="twitter:description" content="{meta_description}">
 <meta name="twitter:image" content="{social_image_url}">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 <link rel="stylesheet" href="{LANDER_CSS_URL}">
 {gtm_head}

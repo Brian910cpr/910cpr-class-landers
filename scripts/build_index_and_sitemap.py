@@ -1515,8 +1515,7 @@ def page_template(
 <meta name="description" content="{html_escape(description)}">
 <meta name="robots" content="{html_escape(robots_content)}">
 <link rel="canonical" href="{SITE_BASE}{canonical_path}">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 {render_gtm_head()}
 <style>
@@ -1764,8 +1763,7 @@ def render_homepage() -> str:
 <meta name="description" content="CPR, First Aid, BLS, ACLS, PALS, Red Cross, HSI, and USCG training classes in Wilmington, NC for work, school, licensing, and healthcare requirements.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="{SITE_BASE}/">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 <link rel="stylesheet" href="/css/lander.css?v=20260926-home-mobile-tiles">
 {render_gtm_head()}
