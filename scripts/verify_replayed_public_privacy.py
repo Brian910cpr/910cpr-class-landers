@@ -46,8 +46,10 @@ def _registration_targets(url):
             aliases = ("session", "session_id", "sessionid", "id", "classid", "classschedid", "class_id")
             return {("native", value) for key, values in query.items()
                     if key.lower() in aliases for value in values if value}
-        if parsed.path == "/enroll" and host == "coastalcprtraining.enrollware.com":
-            return {("legacy", value) for value in query.get("id", [])}
+        if parsed.path in ("/enroll", "/enroll/") and host == "coastalcprtraining.enrollware.com":
+            aliases = ("id", "classid", "classschedid", "class_id", "session", "session_id", "sessionid")
+            return {("legacy", value) for key, values in query.items()
+                    if key.lower() in aliases for value in values if value}
     except ValueError:
         pass
     return set()
@@ -168,9 +170,19 @@ def verify(root: Path = ROOT) -> dict[str, int]:
         targets = {("native", sid)}
         if canonical and DETAIL_ID.fullmatch(canonical) and not NUMERIC_ID.fullmatch(canonical):
             targets.add(("native", canonical))
-        legacy = _registration_targets(str(row.get("registration_url") or row.get("register_url") or ""))
-        if NUMERIC_ID.fullmatch(sid) and legacy == {("legacy", sid)}:
-            targets.update(legacy)
+        raw = str(row.get("registration_url") or row.get("register_url") or "")
+        try:
+            parsed = urlsplit(raw)
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            identity_keys = {"id", "classid", "classschedid", "class_id", "session", "session_id", "sessionid"}
+            if (NUMERIC_ID.fullmatch(sid) and parsed.scheme == "https"
+                    and parsed.netloc == "coastalcprtraining.enrollware.com"
+                    and parsed.path == "/enroll" and not parsed.fragment
+                    and query.get("id") == [sid]
+                    and not any(key.lower() in identity_keys and key != "id" for key in query)):
+                targets.add(("legacy", sid))
+        except ValueError:
+            pass
         if sid in blocked_ids:
             blocked_routes.update(targets)
         elif sid in public_ids:

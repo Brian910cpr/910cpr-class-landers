@@ -239,6 +239,32 @@ class ExplicitVisibilityRoutingTests(unittest.TestCase):
   external='<a href="https://example.invalid/register?id='+self.cap_id+'">External</a>'
   self.assertEqual(withhold_restricted_owned_routes(external+control,{self.cap_id}),external+control)
 
+ def test_historical_legacy_alias_denial_is_not_alias_evidence(self):
+  from scripts.class_registration_routing import withhold_restricted_routes,row_denial_targets
+  from scripts.verify_replayed_public_privacy import _assert_no_blocked_registration
+  blocked={('legacy',self.cap_id)}
+  base='https://coastalcprtraining.enrollware.com/enroll'
+  control='<a href="'+base+'?id='+self.other_id+'">Public control</a>'
+  for key in ('id','classid','CLASSID','classschedid','class_id','session','session_id','sessionid','%69d'):
+   for path in ('','/'):
+    href=base+path+'?'+key+'='+self.cap_id
+    original='<a href="'+href+'">Old registration</a>'+control
+    with self.subTest(href=href):
+     with self.assertRaisesRegex(ValueError,'restricted registration destination'):
+      _assert_no_blocked_registration(original,blocked)
+     output=withhold_restricted_routes(original,blocked)
+     self.assertEqual(output,'<a href="/classes/">Browse bookable classes</a>'+control)
+     _assert_no_blocked_registration(output,blocked)
+  for suffix in ('?classid='+self.cap_id,'?id='+self.cap_id+'&id='+self.cap_id,
+                 '?id='+self.cap_id+'&classid='+self.cap_id,'?id='+self.cap_id+'#old',
+                 '/?id='+self.cap_id):
+   self.assertEqual(row_denial_targets(dict(session_id=self.cap_id,registration_url=base+suffix)),
+                    {('native',self.cap_id)})
+  self.assertEqual(row_denial_targets(dict(session_id=self.cap_id,registration_url=base+'?id='+self.cap_id)),
+                   {('native',self.cap_id),('legacy',self.cap_id)})
+  external='<a href="https://example.invalid/enroll?id='+self.cap_id+'">External</a>'
+  self.assertEqual(withhold_restricted_routes(external+control,blocked),external+control)
+
  def test_explicit_canonical_alias_denial_on_other_detail(self):
   from scripts.class_registration_routing import restricted_native_ids,withhold_restricted_owned_routes
   from scripts.verify_replayed_public_privacy import _assert_no_blocked_registration

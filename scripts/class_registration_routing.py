@@ -120,9 +120,11 @@ def registration_denial_targets(value):
         url = urlsplit(value)
         if (url.scheme in ('', 'http', 'https') and
                 url.hostname == 'coastalcprtraining.enrollware.com' and
-                url.path == '/enroll'):
-            targets.update(('legacy', sid) for sid in
-                           parse_qs(url.query, keep_blank_values=True).get('id', []))
+                url.path in ('/enroll', '/enroll/')):
+            keys = {'id', 'classid', 'classschedid', 'class_id', 'session', 'session_id', 'sessionid'}
+            targets.update(('legacy', sid)
+                           for key, values in parse_qs(url.query, keep_blank_values=True).items()
+                           if key.lower() in keys for sid in values if sid)
     except (ValueError, TypeError):
         pass
     return targets
@@ -137,9 +139,20 @@ def row_denial_targets(row):
     canonical = str(row.get('canonical_session_id') or '').strip()
     if re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', canonical):
         targets.add(('native', canonical))
-    legacy = registration_denial_targets(str(row.get('registration_url') or row.get('register_url') or ''))
-    if re.fullmatch(r'[0-9]+', sid) and legacy == {('legacy', sid)}:
-        targets.update(legacy)
+    # Keep alias evidence separate from the broader negative-only URL matcher.
+    try:
+        raw = str(row.get('registration_url') or row.get('register_url') or '')
+        url = urlsplit(raw)
+        if (re.fullmatch(r'[0-9]+', sid) and url.scheme == 'https'
+                and url.netloc == 'coastalcprtraining.enrollware.com'
+                and url.path == '/enroll' and not url.fragment
+                and parse_qs(url.query, keep_blank_values=True).get('id') == [sid]
+                and registration_denial_targets(raw) == {('legacy', sid)}
+                and not any(k.lower() in {'id', 'classid', 'classschedid', 'class_id', 'session', 'session_id', 'sessionid'}
+                            and k != 'id' for k in parse_qs(url.query, keep_blank_values=True))):
+            targets.add(('legacy', sid))
+    except ValueError:
+        pass
     return targets
 
 
