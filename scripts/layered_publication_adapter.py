@@ -136,7 +136,10 @@ def project_sources(rows, course_metadata):
             row["count_available"] = False
             row["active_registration_count"] = None
         # Do not grant verified operational demand using the legacy default.
-        row["explicit_canonical_provenance"] = original.get("source_file") == "canonical_class_sessions"
+        row["explicit_canonical_provenance"] = (
+            original.get("source_file") == "canonical_class_sessions"
+            and original.get("explicit_canonical_provenance", True) is True
+        )
         row.setdefault("source_file", "canonical_class_sessions")
         result.append(row)
     return result
