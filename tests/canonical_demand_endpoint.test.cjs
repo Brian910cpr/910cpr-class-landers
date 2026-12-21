@@ -192,6 +192,7 @@ test('HTTP endpoint uses DST bounds, paginates, and excludes participant fields'
   assert.equal(calls[0].get('and'),'(or(start_at.lt.2026-11-02T05:00:00.000Z,consumption_start_at.lt.2026-11-02T05:00:00.000Z),or(start_at.gte.2026-11-01T04:00:00.000Z,consumption_end_at.gt.2026-11-01T04:00:00.000Z,end_at.gt.2026-11-01T04:00:00.000Z))');
   assert.equal(calls[1].get('offset'),'500');
   assert.doesNotMatch(calls[0].get('select'),/customers|email|phone/);
+  assert.ok(calls[0].get('select').split(',').includes('max_students'));
   assert.match(calls[0].get('select'), /courses!class_sessions_course_id_fkey\(course_key,name,enrollware_course_id\)/);
   assert.equal(body.sessions[0].external_course_id,'359474');
   assert.equal(body.sessions[0].catalog_course_id,null);
@@ -214,7 +215,7 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
     if (String(url).includes('/rpc/')) return Response.json({sessions:[]});
     return demandPage([{
       id:'synthetic-intake', status:'scheduled', source:'confirmed_booking_intake',
-      registration_backend:'landerware', visibility:'private', registration_status:'closed',
+      registration_backend:'landerware', visibility:'private', registration_status:'closed', max_students:6,
       external_class_id:'80003', courses:{course_key:'fixture-bls',enrollware_course_id:209806}, start_at:'2026-11-01T15:00:00Z', end_at:'2026-11-01T16:00:00Z',
       consumption_start_at:'2026-11-01T15:00:00Z', consumption_end_at:'2026-11-01T16:00:00Z',
       location_id:'facility', lead_instructor_id:null, email:privateEmail,
@@ -235,10 +236,12 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
   assert.equal(row.external_course_id,null);
   assert.equal(row.catalog_course_id,'209806');
   assert.equal(row.course_key,'fixture-bls');
+  assert.equal(row.max_students,6);
+  assert.equal(api.projectDemand({}).max_students,null);
   assert.deepEqual(Object.keys(row).sort(), [
     'canonical_session_id','external_class_id','external_course_id','catalog_course_id','course_key','start_at','end_at',
     'consumption_start_at','consumption_end_at','location_id','location_name','canonical_location_name','lead_instructor_id','lead_instructor_identity',
-    'lead_instructor_name','course_name','visibility','registration_backend','registration_status',
+    'lead_instructor_name','course_name','visibility','registration_backend','registration_status','max_students',
     'workspace_projection_status','workspace_session_id','operational_has_active_seat','operational_has_stale_commitment',
     'operational_commitment_state','pending_payment_registration_count',
     'canonical_recorded_registration_count','source','session_status','active_registration_count',
