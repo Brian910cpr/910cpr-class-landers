@@ -624,6 +624,40 @@ class LayeredPublicationTests(unittest.TestCase):
             self.assertTrue(any(row['source_event_id'] in b['source_ids'] for b in report['blocks']))
             self.assertFalse(any(mirror['source_event_id'] in b['source_ids'] for b in report['blocks']))
 
+    def test_repeated_projection_cannot_upgrade_missing_or_denied_provenance(self):
+        from scripts.layered_selector_adapter import verified_canonical_demand
+        for visibility in ('private', 'unlisted'):
+            canonical = self.add(11, '12:00', '14:30', '209809',
+                                 count=1, visibility=visibility)
+            missing = dict(canonical)
+            del missing['source_file']
+            explicit_false = dict(canonical, explicit_canonical_provenance=False)
+            for unverified in (missing, explicit_false):
+                with self.subTest(visibility=visibility, source=unverified):
+                    once = project_sources([unverified], {})
+                    twice = project_sources(once, {})
+                    self.assertEqual(once, twice)
+                    self.assertIs(twice[0]['explicit_canonical_provenance'], False)
+                    self.assertFalse(verified_canonical_demand(twice[0]))
+                    self.sources = twice
+                    report = self.calculation()['reports'][0]
+                    identity = canonical['source_event_id']
+                    self.assertTrue(any(x['id'] == identity
+                                        for x in report['normalized_occupancy']))
+                    self.assertFalse(any(identity in b['source_ids']
+                                         for b in report['blocks']))
+                    self.assertFalse(report['seated_offers'])
+                    for sources in ([twice[0], canonical], [canonical, twice[0]]):
+                        self.sources = sources
+                        result = self.calculation()
+                        report = result['reports'][0]
+                        self.assertTrue(result['projected_sources'][0]['explicit_canonical_provenance'])
+                        self.assertEqual(sum(x['id'] == identity
+                                             for x in report['normalized_occupancy']), 1)
+                        self.assertTrue(any(identity in b['source_ids']
+                                            for b in report['blocks']))
+                        self.assertFalse(report['seated_offers'])
+
     def test_distinct_verified_canonical_ids_survive_coincident_geometry(self):
         first = self.add(11, '12:00', '14:30', '209809', count=1, visibility='private')
         second = dict(first, source_event_id='fixture-distinct-canonical')
