@@ -96,6 +96,41 @@ test('cancel timestamp wins over active status without removing live manual or r
   }
 });
 
+test('local appointment and restricted intake retain occupied time without a legacy course ID', () => {
+  const base={id:'synthetic-local-appointment',status:'scheduled',registration_backend:'landerware',
+    external_course_id:null, courses:{enrollware_course_id:209806},
+    max_students:6, visibility:'public',registration_status:'open',
+    source:'landerware_public_offer',external_class_id:'lw-00000000-0000-4000-8000-000000000001',
+    registrations:[{status:'registered',registration_source:'manual',external_registration_id:null}]};
+  const cases=[
+    base,
+    {...base,visibility:'unlisted',registration_status:'closed'},
+    {...base,source:'manual',external_class_id:null,visibility:'private',registration_status:'closed'},
+    {...base,source:'confirmed_booking_intake',external_class_id:null,visibility:'private',registration_status:'closed',
+      registrations:[{status:'confirmed',registration_source:'gmail_customer_acceptance',external_registration_id:null}]},
+  ];
+  for(const row of cases) {
+    const projected=api.projectDemand(row);
+    assert.equal(projected.operational_has_active_seat,true);
+    assert.equal(projected.operational_commitment_state,'attested_active');
+    assert.equal(projected.active_registration_count,1);
+    assert.equal(projected.external_course_id,null);
+    assert.equal(projected.catalog_course_id,'209806');
+    assert.equal(projected.visibility,row.visibility);
+    assert.equal(projected.registration_status,row.registration_status);
+    assert.equal(Object.hasOwn(projected,'registrations'),false);
+    for(const registrations of [[],[{...row.registrations[0],canceled_at:'2026-01-01T00:00:00Z'}],
+      [{...row.registrations[0],status:'payment_pending'}]]) {
+      assert.equal(api.projectDemand({...row,registrations}).operational_has_active_seat,false);
+    }
+  }
+  // A local-looking slug on a different source is not itself roster authority.
+  const unknown=api.projectDemand({...base,source:'verified_email_reschedule'});
+  assert.equal(unknown.operational_has_active_seat,false);
+  assert.equal(unknown.operational_commitment_state,'unverified_external_hard_only');
+  assert.equal(unknown.active_registration_count,null);
+});
+
 test('numeric legacy identity with native active seats signals occupied demand without inventing a known external roster', () => {
   // Synthetic numeric/legacy source shape: LanderWare-owned active rows
   // can coexist with a numeric legacy ID and absent external reconciliation.
