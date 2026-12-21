@@ -3389,8 +3389,7 @@ def render_heartsaver_split_course_page(
 <meta name="description" content="{escape(description)}">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://www.910cpr.com/courses/{escape(group_id)}.html">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 <link rel="stylesheet" href="/css/lander.css">
 </head>
@@ -3710,8 +3709,7 @@ def render_ecosystem_page(
 <meta name="description" content="{escape(page['description'])}">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://www.910cpr.com/{escape(page['slug'])}.html">
-<link rel="icon" type="image/png" href="images/logo.png">
-<link rel="shortcut icon" href="images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="images/logo.png">
 <link rel="stylesheet" href="/css/lander.css">
 </head>
@@ -3897,8 +3895,7 @@ def render_page(
 <meta name="description" content="{escape(page['description'])}">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://www.910cpr.com/{escape(page['slug'])}.html">
-<link rel="icon" type="image/png" href="images/logo.png">
-<link rel="shortcut icon" href="images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="images/logo.png">
 <link rel="stylesheet" href="/css/lander.css{'?v=20260923-group1' if group_mode else ''}">
 {render_group_training_schema(page)}
