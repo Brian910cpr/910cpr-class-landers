@@ -170,16 +170,12 @@ def verify(root: Path = ROOT) -> dict[str, int]:
         targets = {("native", sid)}
         if canonical and DETAIL_ID.fullmatch(canonical) and not NUMERIC_ID.fullmatch(canonical):
             targets.add(("native", canonical))
-        raw = str(row.get("registration_url") or row.get("register_url") or "")
         try:
-            parsed = urlsplit(raw)
+            parsed = urlsplit(str(row.get("registration_url") or row.get("register_url") or ""))
             query = parse_qs(parsed.query, keep_blank_values=True)
-            identity_keys = {"id", "classid", "classschedid", "class_id", "session", "session_id", "sessionid"}
-            if (NUMERIC_ID.fullmatch(sid) and parsed.scheme == "https"
-                    and parsed.netloc == "coastalcprtraining.enrollware.com"
-                    and parsed.path == "/enroll" and not parsed.fragment
-                    and query.get("id") == [sid]
-                    and not any(key.lower() in identity_keys and key != "id" for key in query)):
+            if (NUMERIC_ID.fullmatch(sid) and parsed.scheme in ("", "http", "https")
+                    and parsed.hostname == "coastalcprtraining.enrollware.com"
+                    and parsed.path == "/enroll" and set(query.get("id", [])) == {sid}):
                 targets.add(("legacy", sid))
         except ValueError:
             pass

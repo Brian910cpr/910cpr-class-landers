@@ -139,17 +139,14 @@ def row_denial_targets(row):
     canonical = str(row.get('canonical_session_id') or '').strip()
     if re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', canonical):
         targets.add(('native', canonical))
-    # Keep alias evidence separate from the broader negative-only URL matcher.
+    # Keep the incumbent exact-id negative evidence unchanged; alternate
+    # spellings are recognized only when comparing destinations to known denials.
     try:
-        raw = str(row.get('registration_url') or row.get('register_url') or '')
-        url = urlsplit(raw)
-        if (re.fullmatch(r'[0-9]+', sid) and url.scheme == 'https'
-                and url.netloc == 'coastalcprtraining.enrollware.com'
-                and url.path == '/enroll' and not url.fragment
-                and parse_qs(url.query, keep_blank_values=True).get('id') == [sid]
-                and registration_denial_targets(raw) == {('legacy', sid)}
-                and not any(k.lower() in {'id', 'classid', 'classschedid', 'class_id', 'session', 'session_id', 'sessionid'}
-                            and k != 'id' for k in parse_qs(url.query, keep_blank_values=True))):
+        url = urlsplit(str(row.get('registration_url') or row.get('register_url') or ''))
+        if (re.fullmatch(r'[0-9]+', sid) and url.scheme in ('', 'http', 'https')
+                and url.hostname == 'coastalcprtraining.enrollware.com'
+                and url.path == '/enroll'
+                and set(parse_qs(url.query, keep_blank_values=True).get('id', [])) == {sid}):
             targets.add(('legacy', sid))
     except ValueError:
         pass

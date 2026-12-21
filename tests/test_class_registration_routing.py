@@ -255,13 +255,13 @@ class ExplicitVisibilityRoutingTests(unittest.TestCase):
      output=withhold_restricted_routes(original,blocked)
      self.assertEqual(output,'<a href="/classes/">Browse bookable classes</a>'+control)
      _assert_no_blocked_registration(output,blocked)
-  for suffix in ('?classid='+self.cap_id,'?id='+self.cap_id+'&id='+self.cap_id,
-                 '?id='+self.cap_id+'&classid='+self.cap_id,'?id='+self.cap_id+'#old',
-                 '/?id='+self.cap_id):
+  for suffix in ('?classid='+self.cap_id,'/?id='+self.cap_id):
    self.assertEqual(row_denial_targets(dict(session_id=self.cap_id,registration_url=base+suffix)),
                     {('native',self.cap_id)})
-  self.assertEqual(row_denial_targets(dict(session_id=self.cap_id,registration_url=base+'?id='+self.cap_id)),
-                   {('native',self.cap_id),('legacy',self.cap_id)})
+  for suffix in ('?id='+self.cap_id,'?id='+self.cap_id+'&id='+self.cap_id,
+                 '?id='+self.cap_id+'&classid='+self.cap_id,'?id='+self.cap_id+'#old'):
+   self.assertEqual(row_denial_targets(dict(session_id=self.cap_id,registration_url=base+suffix)),
+                    {('native',self.cap_id),('legacy',self.cap_id)})
   external='<a href="https://example.invalid/enroll?id='+self.cap_id+'">External</a>'
   self.assertEqual(withhold_restricted_routes(external+control,blocked),external+control)
 
