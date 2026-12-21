@@ -98,7 +98,11 @@ class SkillsOnlyTests(unittest.TestCase):
             html=render_html(payload)
             self.assertIn('skills-session-choice',html)
             self.assertIn('selectedSkillsContext',html)
-            self.assertIn("link.href = '/register/skills-session/?'",html)
+            # The shared action resolver now owns native route admission.
+            self.assertIn('ResolvedSelectorAvailability.registrationAction(course,',html)
+            self.assertIn('if (action.href) link.href = action.href;',html)
+            self.assertIn('resolved-selector-availability.js?',html)
+            self.assertNotIn("link.href = '/register/skills-session/?'",html)
             self.assertNotIn('schedule#ct509474',html)
         pediatric=[o for o in self.pages['heartsaver']['course_options'] if o.get('family_group')=='pediatric-first-aid-cpr-aed']
         self.assertEqual({o['course_id'] for o in pediatric},{'351632','251545'})

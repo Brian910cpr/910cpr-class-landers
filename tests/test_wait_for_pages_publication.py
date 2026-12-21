@@ -82,6 +82,86 @@ class PagesPublicationWaitTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "bounded pagination"):
                 read_runs("example/repo", "test-token", SHA)
 
+    def test_empty_filtered_collection_uses_bounded_exact_fallback(self):
+        wrong_sha = run("2026-11-18T17:05:49Z", sha="wrong")
+        wrong_name = run("2026-11-18T17:05:49Z", name="Refresh admin availability")
+        early = run("2026-11-18T17:04:47Z")
+        failed = run("2026-11-18T17:05:47Z", conclusion="failure")
+        requests = []
+
+        def response(request, timeout):
+            requests.append(request.full_url)
+            rows = [] if len(requests) == 1 else [wrong_sha, wrong_name, early, failed]
+            return io.BytesIO(json.dumps({"workflow_runs": rows}).encode())
+
+        with patch("scripts.wait_for_pages_publication.urlopen", side_effect=response):
+            items = read_runs("example/repo", "test-token", SHA)
+        self.assertEqual(items, [early, failed])
+        self.assertIn("head_sha=", requests[0])
+        self.assertNotIn("head_sha=", requests[1])
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(matching_pages_run(items, SHA, REFRESH_DONE), failed)
+
+    def test_fallback_without_exact_match_stays_closed(self):
+        def response(request, timeout):
+            rows = [run("2026-11-18T17:05:47Z", sha="wrong")]
+            return io.BytesIO(json.dumps({"workflow_runs": rows}).encode())
+        with patch("scripts.wait_for_pages_publication.urlopen", side_effect=response):
+            self.assertEqual(read_runs("example/repo", "test-token", SHA), [])
+
+    def test_stale_filtered_exact_match_does_not_hide_recent_fallback(self):
+        stale = run("2026-11-18T16:52:00Z")
+        fresh = run("2026-11-18T17:05:47Z")
+        with patch("scripts.wait_for_pages_publication.urlopen", side_effect=[
+            io.BytesIO(json.dumps({"workflow_runs": [stale]}).encode()),
+            io.BytesIO(json.dumps({"workflow_runs": [fresh]}).encode()),
+        ]) as api:
+            items = read_runs("example/repo", "test-token", SHA, REFRESH_DONE)
+        self.assertEqual(api.call_count, 2)
+        self.assertEqual(matching_pages_run(items, SHA, REFRESH_DONE), fresh)
+
+    def test_equal_creation_times_choose_latest_attempt_then_run_id(self):
+        old = dict(run("2026-11-18T17:05:47Z"), id=4, run_attempt=1)
+        retry = dict(old, run_attempt=2, status="in_progress", conclusion=None)
+        newer = dict(old, id=5, run_attempt=1, conclusion="failure")
+        self.assertEqual(matching_pages_run([old, retry], SHA, REFRESH_DONE), retry)
+        self.assertEqual(matching_pages_run([newer, retry], SHA, REFRESH_DONE), newer)
+
+    def test_exact_deployment_completes_after_old_wait_bound(self):
+        event = {"workflow_run": {"name": "Refresh admin availability",
+                "conclusion": "success", "updated_at": REFRESH_DONE}}
+        pending = run("2026-11-18T17:04:47Z", status="in_progress", conclusion=None)
+        ready = run("2026-11-18T17:04:47Z")
+        with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8") as handle:
+            json.dump(event, handle)
+            handle.flush()
+            with patch.dict(os.environ, {"GITHUB_EVENT_PATH": handle.name,
+                    "GITHUB_REPOSITORY": "example/repo", "GITHUB_SHA": SHA,
+                    "GITHUB_TOKEN": "test-token"}):
+                with patch("scripts.wait_for_pages_publication.read_runs",
+                           side_effect=[[pending], [pending], [ready]]) as api, \
+                     patch("scripts.wait_for_pages_publication.time.monotonic",
+                           side_effect=[0, 210, 303]), \
+                     patch("scripts.wait_for_pages_publication.time.sleep"):
+                    self.assertEqual(main(), 0)
+                self.assertEqual(api.call_count, 3)
+
+    def test_wrong_commit_still_fails_after_extended_bound(self):
+        event = {"workflow_run": {"name": "Refresh admin availability",
+                "conclusion": "success", "updated_at": REFRESH_DONE}}
+        with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8") as handle:
+            json.dump(event, handle)
+            handle.flush()
+            with patch.dict(os.environ, {"GITHUB_EVENT_PATH": handle.name,
+                    "GITHUB_REPOSITORY": "example/repo", "GITHUB_SHA": SHA,
+                    "GITHUB_TOKEN": "test-token"}):
+                with patch("scripts.wait_for_pages_publication.read_runs",
+                           return_value=[run("2026-11-18T17:04:47Z", sha="wrong")]), \
+                     patch("scripts.wait_for_pages_publication.time.monotonic",
+                           side_effect=[0, 420]), \
+                     patch("scripts.wait_for_pages_publication.time.sleep"):
+                    self.assertEqual(main(), 1)
+
     def test_absent_run_fails_closed(self):
         self.assertIsNone(matching_pages_run([], SHA, REFRESH_DONE))
 

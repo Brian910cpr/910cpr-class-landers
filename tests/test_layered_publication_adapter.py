@@ -286,6 +286,44 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(payload['offers'])
         self.assertIn('missing_owned_appointment_url',payload['rejectionReasonCounts'])
 
+    def test_regular_bls_initial_and_renewal_use_separate_canonical_day_anchors(self):
+        self.courses.append(dict(course_id='209806', course_family='BLS',
+            kind='full', clean_course_name='BLS Initial', blended_classroom_skills='classroom'))
+        for seated_id, seated_key, other_id in (
+                ('209806', 'aha-bls-provider', '359474'),
+                ('359474', 'aha-bls-provider-renewal', '209806')):
+            with self.subTest(seated_id=seated_id):
+                # Canonical source has no legacy course ID and no matching seated offer.
+                source = dict(course_id='', course_key=seated_key,
+                    source_file='canonical_class_sessions', start=self.at(11, '10:00'),
+                    end=self.at(11, '12:00'), instructor='Brian Ennis',
+                    visibility='public', count_available=True, active_registration_count=1)
+                candidates = [dict(course=cid, start=self.at(11, '14:30'),
+                    end=self.at(11, '17:00'), instruction_end=self.at(11, '16:30'),
+                    duration_minutes=150, instructor='Brian Ennis', location='Shipyard',
+                    mode='barnacle', source_ids=[], edge_ids=[]) for cid in (seated_id, other_id)]
+                calculation = dict(reports=[dict(accepted=candidates,
+                    rejected=[], availability_window='one',
+                    valid_until=self.now + timedelta(days=2))],
+                    projected_sources=[source], issues=[], counts={})
+                result = publish(calculation, self.page, self.courses,
+                    [dict(source_availability_window='one', location_name='Shipyard')],
+                    self.now, lambda *args: ('fixture-day', 'fixture-room',
+                        'https://example.test/request', None), lambda *args: [])
+                self.assertEqual({row['courseId'] for row in result['offers']}, {other_id})
+                self.assertIn('existing_course_day_anchor', result['rejectionReasonCounts'])
+
+    def test_bls_renewal_does_not_overlap_seated_initial(self):
+        self.courses.append(dict(self.courses[-1], course_id='209806',
+            clean_course_name='BLS Initial'))
+        self.add(11, '10:30', '12:30', '209806', count=1,
+                 visibility='public', course_key='aha-bls-provider')
+        offers = [o for o in self.payload()['offers'] if o['courseId']=='359474']
+        self.assertTrue(offers)
+        self.assertTrue(all(aware(o['occupiedUntil']) <= self.at(11, '10:30')
+                            or o['startTime'] >= '12:30' for o in offers))
+        self.assertFalse(self.starts('209806'))
+
     def test_distinct_full_formats_share_family_without_daywide_suppression(self):
         alternative = dict(self.courses[2], course_id='fixture-distinct-full-format',
                            clean_course_name='Fixture distinct Heartsaver format')

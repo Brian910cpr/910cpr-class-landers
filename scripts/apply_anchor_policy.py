@@ -537,7 +537,7 @@ def finalize_selector_payload(payload: dict[str, Any], sessions: list[dict[str, 
     sessions, _ = exclude_non_session_sources(sessions, demand)
     rows = demand.get("sessions", [])
     issues = [*payload.get("reconciliationIssues", []), *reconciliation_issues(sessions, rows)]
-    resolved, _ = resolve_canonical_demand(sessions, rows)
+    resolved, _ = resolve_canonical_demand(sessions, rows, include_native_requests=True)
     anchors = promote_seated_sessions(resolved)
     original = [item for day in payload.get("dates", []) for slot in day.get("startTimes", []) for item in slot.get("courses", [])]
     payload = apply_selector_policy(deepcopy(payload), anchors, policy)

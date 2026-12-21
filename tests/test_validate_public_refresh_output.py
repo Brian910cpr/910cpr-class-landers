@@ -25,6 +25,57 @@ class ValidatePublicRefreshOutputTests(unittest.TestCase):
             validUntil=lease,dates=[dict(date=course['date'],startTimes=[dict(startTime='10:00',courses=[course])])],
             counts=dict(publicSelectableDateCount=1,publicSelectableStartTimeCount=1,publicSelectableOfferCount=1))
 
+
+    def test_request_only_seated_class_requires_exact_current_match(self):
+        from tests.test_native_seated_requests import monday, project
+        request, = project([], [monday()])[0]
+        sid = request["session_id"]
+        block = f"seated:{sid}"
+        day = "2026-12-14"
+        course = dict(courseId="359474", courseName="AHA BLS Provider Renewal",
+                      startTime="11:00", date=day, durationMinutes=120,
+                      location="Wilmington; Shipyard Blvd", instructor="Brian Ennis",
+                      availabilityBlockId=block, offerType="seated_class")
+        payload = self.native_payload()
+        payload.update(dates=[dict(date=day, startTimes=[dict(startTime="11:00", courses=[course])])],
+                       liveAvailabilityGuard=dict(enabled=True, renderedDates=[day], sourceBlocksUsed=[block]))
+        with patch.object(validator, "load_json", return_value=payload):
+            self.assertEqual(1, validator.validate_selector("bls", set(), {sid: request})["offers"])
+            with patch.object(validator, "request_publication_proofs", return_value={sid: request}):
+                self.assertEqual(1, validator.validate_selector("bls", set())["offers"])
+            with self.assertRaisesRegex(ValueError, "stale seated session"):
+                validator.validate_selector("bls", set(), {})
+            with self.assertRaisesRegex(ValueError, "failed exact source proof"):
+                validator.validate_selector("heartsaver", set(), {sid: request})
+            for field, wrong in [("registrationUrl", "https://example.invalid"), ("startTime", "13:30")]:
+                with self.subTest(field=field):
+                    course[field] = wrong
+                    with self.assertRaisesRegex(ValueError, "failed exact source proof"):
+                        validator.validate_selector("bls", set(), {sid: request})
+                    if field == "startTime":
+                        course[field] = "11:00"
+                    else:
+                        course.pop(field)
+
+    def test_bls_provider_seated_request_is_valid_only_on_its_family(self):
+        from tests.test_native_seated_requests import monday, project
+        request, = project([], [monday(course_key="aha-bls-provider", external_course_id=None)])[0]
+        sid = request["session_id"]
+        self.assertEqual("209806", request["course_id"])
+        block = f"seated:{sid}"
+        day = "2026-12-14"
+        course = dict(courseId="209806", courseName="AHA BLS Provider",
+                      startTime="11:00", date=day, durationMinutes=120,
+                      location=request["location_name"], instructor=request["lead_instructor_name"],
+                      availabilityBlockId=block, offerType="seated_class")
+        payload = self.native_payload()
+        payload.update(dates=[dict(date=day, startTimes=[dict(startTime="11:00", courses=[course])])],
+                       liveAvailabilityGuard=dict(enabled=True, renderedDates=[day], sourceBlocksUsed=[block]))
+        with patch.object(validator, "load_json", return_value=payload):
+            self.assertEqual(1, validator.validate_selector("bls", set(), {sid: request})["offers"])
+            with self.assertRaisesRegex(ValueError, "failed exact source proof"):
+                validator.validate_selector("heartsaver", set(), {sid: request})
+
     def test_native_skills_publish_without_enrollware_container(self):
         for key in ['heartsaver','arc','hsi']:
             with self.subTest(key=key), patch.object(validator,'load_json',return_value=self.native_payload()):
@@ -59,6 +110,29 @@ class ValidatePublicRefreshOutputTests(unittest.TestCase):
             with self.subTest(field=field, value=value), patch.object(validator, 'load_json', return_value=candidate):
                 with self.assertRaisesRegex(ValueError, 'public offer leaks internal source trace'):
                     validator.validate_selector('heartsaver', set())
+
+    def test_explicit_advanced_orphan_rejected_even_with_valid_legacy_url(self):
+        for page, course_id in (("acls", "241108"), ("acls", "209818"),
+                                ("pals", "209805"), ("pals", "251496")):
+            row = dict(session_id="legacy-fixture", course_id=course_id,
+                       demand_status="missing_canonical_session", canonical_session_id=None)
+            course = dict(courseId=course_id, courseName="Advanced fixture",
+                          startTime="10:00", location="Training room",
+                          offerType="seated_class", availabilityBlockId="seated:legacy-fixture",
+                          appointmentUrl="https://example.invalid/register")
+            payload = self.native_payload()
+            payload["dates"][0]["startTimes"][0]["courses"] = [course]
+            with self.subTest(page=page, course_id=course_id), patch.object(validator, "load_json", return_value=payload):
+                self.assertEqual(1, validator.validate_selector(page, {"legacy-fixture"})["offers"])
+                with self.assertRaisesRegex(ValueError, "explicit advanced orphan"):
+                    validator.validate_selector(page, {"legacy-fixture"}, {}, validator.explicit_advanced_orphans([row]))
+                for control in (dict(row, canonical_session_id="canonical-fixture"),
+                                dict(row, demand_status="external_reconciliation_required"),
+                                dict(row, course_id="359474"),
+                                dict(row, session_id="different-fixture")):
+                    self.assertEqual(1, validator.validate_selector(page, {"legacy-fixture"}, {},
+                                     validator.explicit_advanced_orphans([control]))["offers"])
+                self.assertEqual(set(), validator.explicit_advanced_orphans([row, row]))
 
     def test_expired_lease_preserves_existing_classes_but_rejects_calculated_offers(self):
         payload=dict(validUntil=(datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat(),

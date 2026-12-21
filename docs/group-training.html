@@ -120,6 +120,19 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
 <style>
+.group-planning-steps{display:flex;flex-wrap:wrap;gap:8px 24px;padding-left:24px;font-weight:700}
+.group-date-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+.group-calendar-panel{min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.group-calendar-panel h3{margin-top:0}
+.group-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:10px}
+.group-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.group-calendar-weekday{text-align:center;font-size:.8rem}
+.group-calendar-choice{font:inherit;min-width:0;min-height:44px;background:transparent;color:inherit;border:1px solid var(--line);border-radius:6px;cursor:pointer;padding:2px}
+.group-calendar-nav button{width:44px}
+.group-calendar-choice[aria-pressed=true]{background:#085eaa;color:#fff;border-color:#085eaa}
+.group-calendar-choice:disabled{opacity:.38;cursor:default}
+[data-group-date-selector] input{width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:640px){.group-date-layout{grid-template-columns:minmax(0,1fr)}}
 .group-price-options {min-width:0;border:1px solid var(--line);margin:12px 0;padding:12px}
 .group-price-options select {width:100%;font:inherit}
 .group-price-options dl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin:8px 0}
@@ -173,16 +186,17 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <section class="section-box" id="slug-tabs-group-training" aria-labelledby="group-paths-heading">
     <h2 id="group-paths-heading">Choose training for your team</h2>
-    <p><a href="#group-other">Ask about another program</a></p>
+    <ol class="group-planning-steps" aria-label="Group training steps"><li>Choose your course</li><li>Review your estimate</li><li>Request a date</li></ol>
+    <p><a href="#group-other">Ask about another program</a> · <a href="/schedule.html">Browse individual classes</a></p>
     <p>We come to you. We train groups of 12 at your facility or in the 910CPR mobile classroom. Larger teams are welcome.</p>
     <div class="training-option-grid">
-      <article class="training-option-card"><h3>AHA BLS Group</h3><p>For healthcare and dental teams. Compare fully in-person training with HeartCode online plus hands-on skills. See your estimate and choose a preferred start.</p><a class="button primary" href="#group-bls">Get BLS Group Quote</a></article>
-      <article class="training-option-card"><h3>First Aid, CPR &amp; AED</h3><p>For workplace, childcare and community teams. Tell us whether you need AHA Heartsaver, including pediatric training.</p><a class="button secondary" href="#group-heartsaver">Get Heartsaver Quote</a></article>
-      <article class="training-option-card"><h3>Family &amp; Friends CPR</h3><p>Hands-on CPR practice for families, friends, and community groups. Not a certification course.</p><a class="button secondary" href="#group-family-cpr">Get Family &amp; Friends Quote</a></article>
-      <article class="training-option-card"><h3>American Red Cross</h3><p>Compare group BLS formats or ask about First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-arc">Get Red Cross BLS Quote</a> <a href="?program=American%20Red%20Cross%20First%20Aid%20CPR%20AED#request-form">Ask about Red Cross First Aid</a></article>
-      <article class="training-option-card"><h3>HSI</h3><p>Compare group BLS formats or ask about First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-hsi">Get HSI BLS Quote</a> <a href="?program=HSI%20First%20Aid%20CPR%20AED#request-form">Ask about HSI First Aid</a></article>
-      <article class="training-option-card"><h3>ACLS</h3><p>Request training for your advanced cardiac life support team.</p><a class="button secondary" href="#group-acls">Request ACLS</a></article>
-      <article class="training-option-card"><h3>PALS</h3><p>Request pediatric advanced life support training for your clinical team.</p><a class="button secondary" href="#group-pals">Request PALS</a></article>
+      <article class="training-option-card"><h3>AHA BLS Group</h3><p>For healthcare and dental teams. Compare fully in-person training with HeartCode online plus hands-on skills. See your estimate and choose a preferred start.</p><a class="button primary" href="#group-bls">Quote &amp; calendar</a></article>
+      <article class="training-option-card"><h3>First Aid, CPR &amp; AED</h3><p>For workplace, childcare and community teams. Tell us whether you need AHA Heartsaver, including pediatric training.</p><a class="button secondary" href="#group-heartsaver">Quote &amp; calendar</a></article>
+      <article class="training-option-card"><h3>Family &amp; Friends CPR</h3><p>Hands-on CPR practice for families, friends, and community groups. Not a certification course.</p><a class="button secondary" href="#group-family-cpr">Quote &amp; calendar</a></article>
+      <article class="training-option-card"><h3>American Red Cross</h3><p>Compare group BLS formats or ask about First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-arc">Quote &amp; calendar</a> <a href="?program=American%20Red%20Cross%20First%20Aid%20CPR%20AED#request-form">Ask about Red Cross First Aid</a></article>
+      <article class="training-option-card"><h3>HSI</h3><p>Compare group BLS formats or ask about First Aid, CPR &amp; AED.</p><a class="button secondary" href="#group-hsi">Quote &amp; calendar</a> <a href="?program=HSI%20First%20Aid%20CPR%20AED#request-form">Ask about HSI First Aid</a></article>
+      <article class="training-option-card"><h3>ACLS</h3><p>Request training for your advanced cardiac life support team.</p><a class="button secondary" href="#group-acls">Request ACLS dates</a></article>
+      <article class="training-option-card"><h3>PALS</h3><p>Request pediatric advanced life support training for your clinical team.</p><a class="button secondary" href="#group-pals">Request PALS dates</a></article>
     </div>
   </section>
 
@@ -202,25 +216,27 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <span id="group-acls" class="group-bookmark" aria-hidden="true"></span>
       <span id="group-pals" class="group-bookmark" aria-hidden="true"></span>
       <div class="request-form-head">
-        <div><div class="eyebrow">Request details</div><h2>Tell us about your group</h2></div>
+        <div><div class="eyebrow">Plan your team training</div><h2>Course, estimate &amp; preferred date</h2></div>
         <p class="muted">Tell us what your team needs. A date is optional, and sending a request does not reserve a class.</p>
       </div>
       <form data-group-request>
         <label hidden aria-hidden="true">Website<input name="companyWebsite" tabindex="-1" autocomplete="off"></label>
         <input id="request_type" type="hidden" name="request_type" value="group">
-        <div class="grid-2">
-          <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" required></label>
-          <label class="field"><span>Organization</span><input type="text" name="organization" autocomplete="organization"></label>
-          <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required></label>
-          <label class="field"><span>Mobile</span><input type="tel" name="mobile" autocomplete="tel"></label>
-          <label class="field"><span>City</span><input type="text" name="city" autocomplete="address-level2"></label>
-          <label class="field"><span>On-site address</span><input type="text" name="address" autocomplete="street-address"></label>
-          <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" name="headcount"></label>
-        </div>
-        <label class="field"><span>What dates or times work for your team? (optional)</span><textarea name="preferred_times" rows="3" maxlength="500" placeholder="For example: Any Tuesday or Thursday after 2 p.m., or December 16 in the morning."></textarea></label>
-        <label class="field"><span>Program</span><input id="program" type="text" name="program" required maxlength="200" placeholder="Course or credential your team needs"></label>
+        <label class="field"><span>1. Course family</span><select data-group-family>
+          <option value="#group-other">Help me choose / another program</option>
+          <option value="#group-bls">AHA BLS</option>
+          <option value="#group-heartsaver">AHA Heartsaver First Aid, CPR &amp; AED</option>
+          <option value="#group-family-cpr">AHA Family &amp; Friends CPR</option>
+          <option value="#group-arc">American Red Cross BLS</option>
+          <option value="#group-hsi">HSI BLS</option>
+          <option value="#group-acls">AHA ACLS</option>
+          <option value="#group-pals">AHA PALS</option>
+        </select></label>
+        <p data-group-course-links></p>
+        <label class="field"><span>Program / accepted credential</span><input id="program" type="text" name="program" required maxlength="200" placeholder="Course or credential your team needs"></label>
+        <label class="field"><span>Estimated headcount</span><input type="number" min="1" max="10000" name="headcount"></label>
         <fieldset class="section-box group-price-options" data-group-price-options hidden>
-          <legend>Group quote</legend>
+          <legend>2. Review your group estimate</legend>
           <p class="muted">The standard group quote covers up to 15 people. Enter your full headcount for larger teams.</p>
           <label class="field"><span>Course option</span><select data-group-quote-variant></select></label>
           <div data-group-quote-addons></div>
@@ -237,12 +253,37 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <dl data-group-quote-lines></dl>
           <p><strong data-group-quote-total role="status" aria-live="polite"></strong></p>
           <div class="request-submit-row" data-group-quote-actions hidden>
-            <a class="button primary" href="tel:+19103955193">Call Brian · 910-395-5193</a>
+            <a class="button primary" href="#group-preferred-date">Choose a preferred date</a>
+            <a class="button secondary" href="tel:+19103955193">Call 910-395-5193</a>
             <button type="button" class="button secondary" data-group-print-quote>Print Quote</button>
             <button type="button" class="button secondary" data-group-download-quote>Download PDF</button>
           </div>
           <p class="muted">This is an estimate. Sending a request doesn’t reserve a time or charge you.</p>
         </fieldset>
+        <p data-group-custom-quote>We will confirm the price for this program after reviewing your team’s requirements.</p>
+        <section class="section-box" id="group-preferred-date" data-group-date-selector aria-labelledby="group-date-heading">
+          <h3 id="group-date-heading">3. Choose your preferred date &amp; time</h3>
+          <p>This calendar records your preference for any group course. It does not show confirmed availability or reserve a class. We confirm the instructor, location, course duration and price before booking.</p>
+          <div class="group-date-layout">
+            <div data-group-preference-calendar></div>
+            <div>
+              <label class="field"><span>Preferred date (optional)</span><input type="date" name="preferred_date" aria-describedby="group-preference-summary"></label>
+              <label class="field"><span>Preferred start time (Eastern, optional)</span><input type="time" name="preferred_time"></label>
+              <p id="group-preference-summary" role="status" aria-live="polite">No date selected. You can still send your request.</p>
+              <button class="button secondary" type="button" data-group-clear-date>Clear date &amp; time</button>
+              <label class="field"><span>Other dates / timing constraints (optional)</span><textarea name="preferred_times" rows="3" maxlength="400" placeholder="For example: Tuesday or Thursday afternoons, or a deadline your team needs to meet."></textarea></label>
+            </div>
+          </div>
+        </section>
+        <h3>4. Your contact &amp; location details</h3>
+        <div class="grid-2">
+          <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" required></label>
+          <label class="field"><span>Organization</span><input type="text" name="organization" autocomplete="organization"></label>
+          <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required></label>
+          <label class="field"><span>Mobile</span><input type="tel" name="mobile" autocomplete="tel"></label>
+          <label class="field"><span>City</span><input type="text" name="city" autocomplete="address-level2"></label>
+          <label class="field"><span>On-site address</span><input type="text" name="address" autocomplete="street-address"></label>
+        </div>
         <label class="field"><span>Comments / special requests</span><textarea name="comments" placeholder="Tell us about course requirements, staff roles, timing constraints, and anything else we should know."></textarea></label>
         <div class="request-submit-row">
           <button class="button primary" type="submit" disabled>Send Request</button>
@@ -308,7 +349,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="/assets/live-sessions.js"></script>
 <script src="/assets/session-expiry.js"></script>
 <script src="/assets/hybrid-inventory.js"></script>
-<script defer src="/assets/group-training-flow.js?v=5"></script><script defer src="/assets/group-quote-document.js?v=3"></script><script defer src="/assets/group-training-quotes.js?v=4"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
+<script defer src="/assets/group-training-flow.js?v=20261205-calendar"></script><script defer src="/assets/group-calendar-picker.js?v=20261205-preference"></script><script defer src="/assets/group-training-calendar.js?v=20261205-calendar"></script><script defer src="/assets/group-quote-document.js?v=3"></script><script defer src="/assets/group-training-quotes.js?v=20261205-calendar"></script><script defer src="/assets/group-request.js?v=20260913-1"></script>
 <article id="group-quote-printout" hidden aria-label="Printable group quote"></article>
 </body>
 </html>

@@ -7,6 +7,7 @@ missing bounds close the affected resource horizon. Existing records are immutab
 from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo
 from scripts.layered_selector_adapter import aware, build_shadow
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
@@ -180,6 +181,45 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
                     failed_windows=len(windows)-len(reports), uncertainty_issues=len(issues)))
 
 
+def _advanced_session_conflict(offer, identity, sources):
+    """Check imported ACLS/PALS choices against verified same-instructor seats."""
+    if str(offer.get("courseFamily") or "").strip().upper() not in {"ACLS", "PALS"}:
+        return None
+    instructor = str(offer.get("instructor") or "").strip().casefold()
+    if not instructor or instructor == "unknown":
+        return None
+    try:
+        start = aware(f"{offer['date']}T{offer['startTime']}").astimezone(timezone.utc)
+        length = int(offer.get("schedulerConsumptionMinutes") or offer.get("durationMinutes") or 0)
+        if length <= 0:
+            return None
+        end = start + timedelta(minutes=length)
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return None
+    own_verified_seat, other_verified_seat = False, False
+    for row in sources:
+        count = row.get("active_registration_count")
+        known_positive = row.get("count_available") is True and type(count) is int and count > 0
+        recorded_positive = row.get("native_occupied_lower_bound") is True
+        if (row.get("source_file") != "canonical_class_sessions"
+                or not (known_positive or recorded_positive) or not _identities(row)
+                or str(row.get("instructor") or "").strip().casefold() != instructor):
+            continue
+        try:
+            occupied_start, occupied_end = [aware(row[key]).astimezone(timezone.utc) for key in ("start", "end")]
+        except (KeyError, ValueError, TypeError, OverflowError):
+            continue
+        if not (occupied_start < occupied_end and start < occupied_end and occupied_start < end):
+            continue
+        if identity in _identities(row):
+            own_verified_seat = True
+        else:
+            other_verified_seat = True
+    if other_verified_seat:
+        return "multiple_verified_advanced_seats" if own_verified_seat else "advanced_overlap_with_verified_seat"
+    return None
+
+
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
             seated_offers=()):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
@@ -240,6 +280,7 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         for identity in [source.get("source_event_id"), source.get("external_class_id")]:
             if identity is not None and str(identity) not in counts:
                 counts[str(identity)] = source
+    advanced_issues = set()
     for original in seated_offers:
         identity = str(original.get("session_id") or original.get("sourceSessionId") or original.get("sourceAvailabilityBlock", {}).get("sessionId"))
         source = counts.get(identity)
@@ -248,6 +289,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         elif source and source.get("count_available") is True and source.get("active_registration_count") == 0:
             rejected.append(dict(original, reasons=["confirmed_zero_existing_booking_choice_retired"]))
         else:
+            conflict = _advanced_session_conflict(original, identity, calculation["projected_sources"])
+            if conflict == "advanced_overlap_with_verified_seat":
+                rejected.append(dict(original, reasons=[conflict]))
+                continue
+            if conflict == "multiple_verified_advanced_seats":
+                advanced_issues.add(original["date"])
             accepted.append(deepcopy(original))
     # Every retained existing class is that exact course's day anchor,
     # including when its roster count is unknown. Consolidate across separate
@@ -268,6 +315,32 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for offer in accepted:
         if offer.get('offerType') == 'seated_class':
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
+    # A verified BLS Initial or Renewal seat anchors only its exact course.
+    # The protected canonical feed may omit a legacy course ID.
+    regular_bls_courses = {
+        "aha-bls-provider": "209806",
+        "aha-bls-provider-renewal": "359474",
+    }
+    eastern = ZoneInfo("America/New_York")
+    seated_regular_bls = {
+        (aware(source["start"]).astimezone(eastern).date().isoformat(),
+         instructor_key(source["instructor"]),
+         regular_bls_courses.get(source.get("course_key"), str(source.get("course_id"))))
+        for source in calculation["projected_sources"]
+        if source.get("source_file") == "canonical_class_sessions"
+        and (source.get("course_key") in regular_bls_courses
+             or str(source.get("course_id")) in regular_bls_courses.values())
+        and str(source.get("visibility", "")).casefold() == "public"
+        and not _private(source)
+        and not source.get("instructor_unassigned")
+        and instructor_key(source.get("instructor"))
+        and source.get("count_available") is True
+        and type(source.get("active_registration_count")) is int
+        and source["active_registration_count"] > 0
+        and source.get("start") and source.get("end")
+        and not source.get("normalization_issue")
+        and aware(source["end"]) > aware(source["start"])
+    }
     retained = []
     for offer in accepted:
         course = catalog.get(str(offer['courseId']), {})
@@ -276,7 +349,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         # A retained skills seat occupies its actual interval; it does not consume
         # the whole day's eligible skills edges. Calculation already checks each
         # candidate's 45-minute instruction plus 15-minute cleanup and conflicts.
-        if offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
+        if (offer.get("offerType") == "dynamic_appointment"
+                and (offer["date"], instructor_key(offer.get("instructor")),
+                     str(offer["courseId"])) in seated_regular_bls
+                and not skills_edge):
+            rejected.append(dict(offer, reasons=["existing_course_day_anchor"]))
+        elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
                 (offer['date'], instructor_key(offer.get('instructor'))) in anchored_days or
@@ -295,7 +373,9 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         whole_block_presented_as_class=False, availability_source_used="explicit_layered_coverage",
         availability_fallback_used=False, horizonDays=0, minimumLeadHours=0,
         rejectedCourseStartTimes=rejected, rejectionReasonCounts=dict(Counter(reason for row in rejected for reason in row.get("reasons",[]))),
-        reconciliationIssues=calculation["issues"], layeredDiagnostics=encode(calculation),
+        reconciliationIssues=[*calculation["issues"], *(
+            dict(date=day, reason="multiple_verified_advanced_seats") for day in sorted(advanced_issues))],
+        layeredDiagnostics=encode(calculation),
         proof=dict(whole_block_presented_as_class=False, availability_windows_are_not_rendered_as_class_times=True))
     _rebuild_dates(payload,unique)
     payload["counts"].update(calculation["counts"])
@@ -340,4 +420,3 @@ def finalize(payload, now=None):
     result["rejectedCourseStartTimes"] = public_rejection_diagnostics(
         result.get("rejectedCourseStartTimes", []))
     return result
-

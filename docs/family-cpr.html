@@ -7,7 +7,7 @@
   <meta name="description" content="Hands-on CPR training for parents, grandparents, babysitters, caregivers, and community groups in Wilmington, North Carolina.">
   <link rel="canonical" href="https://www.910cpr.com/family-cpr.html">
   <link rel="stylesheet" href="/assets/interaction-motion.css">
-  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261128-shifts">
+  <link rel="stylesheet" href="/assets/calendar-time-filters.css?v=20261203-session-request1">
   <style>
     :root {
       color-scheme: light;
@@ -954,11 +954,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261202-email-requests-all1-uscg1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/family_cpr.json?v=2026-12-04T01%3A07%3A10.755517%2B00%3A00";
+    const availabilityUrl = "/data/block-selector-availability/family_cpr.json?v=2026-12-21T11%3A06%3A59.093446%2B00%3A00";
     const courseOptions = [{"courseId": "252737", "courseName": "Family & Friends CPR", "family": "Heartsaver", "variant": "family-cpr", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["family-cpr", "family", "family-friends", "family-and-friends", "friends"], "iconLabel": "CPR", "imageUrl": "/images/FF-CPR-2.jpg", "imageFit": "contain", "imageAlt": "Family CPR practice with an infant CPR manikin", "deliveryBadge": "IN-PERSON", "clarification": "Relaxed, hands-on CPR practice for families and community members. No certification card is included.", "familyGroup": "", "familyLabel": "", "optionLabel": "", "price": 45, "fullWidth": false, "skillsContexts": [], "details": {}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const showSchedulePreview = false;
@@ -1798,6 +1798,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           cue.className = 'schedule-cue';
           cue.textContent = 'Possible start time';
           summary.prepend(cue);
+        }
+        if (action.mode === 'schedule-email-request' || action.mode === 'schedule-preview') {
+          link.className = 'session-request-cta';
         }
         if (requestNotice) {
           requestNotice.className = 'registration-request-notice';

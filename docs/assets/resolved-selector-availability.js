@@ -92,7 +92,7 @@
         'Location: ' + clean(course.location), '', 'My name: '
       ].join('\r\n');
       return {mode:'schedule-preview',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
-        label:'Request by email',notice:'This sends a request, not a reservation. 910CPR will confirm availability.'};
+        label:'Request This Session',notice:'Opens an email draft. This is not a reservation. 910CPR will confirm availability.'};
     }
     // Temporary customer intake: accept only a publisher-owned public time.
     // Keep genuine native and skills actions above this fallback.
@@ -113,9 +113,9 @@
         '', 'My name: '
       ].join('\r\n');
       return {mode:'schedule-email-request',href:'mailto:brian@910cpr.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body),
-        label:'Request by email',notice:mariner ? '910CPR will confirm this time can cover the full Heartsaver Total course and AMERHA-216 documentation. This is not a reservation.'
+        label:'Request This Session',notice:mariner ? '910CPR will confirm this time can cover the full Heartsaver Total course and AMERHA-216 documentation. This is not a reservation.'
           : seated ? 'Scheduled class. Your seat is not reserved until 910CPR confirms.'
-          : 'Opens an email request. Your seat is not reserved until 910CPR confirms.'};
+          : 'Opens an email draft. Your seat is not reserved until 910CPR confirms.'};
     }
     if (scheduleViewEligible(course, date, time, context)) {
       return {mode:'schedule-view',href:'',label:'',

@@ -95,7 +95,33 @@ def validate_selector_lease(payload: dict, page_key: str) -> None:
         require(expiry > datetime.now(timezone.utc), f"{page_key}: expired publication")
 
 
-def validate_selector(page_key: str, public_session_ids: set[str]) -> dict[str, int]:
+def request_publication_proofs(root: Path, rows: list[dict], demand: dict | None = None) -> dict[str, dict]:
+    demand = demand if demand is not None else load_publication_demand(root)
+    with_requests, _ = resolve_canonical_demand(rows, demand["sessions"], include_native_requests=True)
+    return {row["session_id"]: row for row in with_requests
+            if row.get("public_request_only") is True and row.get("count_available") is True}
+
+
+def explicit_advanced_orphans(rows: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """Only uniquely reconciled legacy alternatives with explicit orphan status.
+
+    This does not change unknown occupancy or infer zero enrollment.
+    """
+    by_identity: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in rows:
+        sid = str(row.get("session_id") or "").strip()
+        cid = str(row.get("course_id") or "").strip()
+        if sid and cid in {"241108", "209818", "209805", "251496"}:
+            by_identity.setdefault((sid, cid), []).append(row)
+    return {key for key, matches in by_identity.items()
+            if len(matches) == 1
+            and str(matches[0].get("demand_status") or "").strip() == "missing_canonical_session"
+            and not str(matches[0].get("canonical_session_id") or "").strip()}
+
+
+def validate_selector(page_key: str, public_session_ids: set[str],
+                      seated_requests: dict[str, dict] | None = None,
+                      advanced_orphans: set[tuple[str, str]] | None = None) -> dict[str, int]:
     path = SELECTOR_DIR / f"{page_key}.json"
     payload = load_json(path)
     require(payload.get("schemaVersion") == "selector-resolved-availability.v1", f"{page_key}: invalid schema")
@@ -137,9 +163,35 @@ def validate_selector(page_key: str, public_session_ids: set[str]) -> dict[str, 
                     if not session_id and block_id.startswith("seated:"):
                         session_id = block_id.removeprefix("seated:").strip()
                     require(session_id, f"{page_key}: seated offer lacks session identity")
-                    require(session_id in public_session_ids, f"{page_key}: stale seated session {session_id}")
+                    if page_key in {"acls", "pals"}:
+                        require((session_id, str(course.get("courseId") or "").strip()) not in (advanced_orphans or set()),
+                                f"{page_key}: explicit advanced orphan cannot be a seated offer")
                     registration_url = course.get("registrationUrl") or course.get("appointmentUrl")
-                    require(registration_url, f"{page_key}: seated session {session_id} lacks registration URL")
+                    if seated_requests is None and session_id.startswith("request-"):
+                        seated_requests = request_publication_proofs(ROOT, session_rows(load_json(SCHEDULE_PATH)))
+                    if request := (seated_requests or {}).get(session_id):
+                        expected_page = {"209806": "bls", "359474": "bls", "209809": "heartsaver"}.get(request["course_id"])
+                        start = datetime.fromisoformat(request["start_at"])
+                        end = datetime.fromisoformat(request["end_at"])
+                        guard = payload.get("liveAvailabilityGuard") or {}
+                        require(
+                            expected_page == page_key
+                            and not registration_url
+                            and block_id == f"seated:{session_id}"
+                            and day["date"] == course.get("date") == start.date().isoformat()
+                            and slot["startTime"] == course.get("startTime") == start.strftime("%H:%M")
+                            and str(course.get("courseId")) == request["course_id"]
+                            and course.get("location") == request["location_name"]
+                            and course.get("instructor") == request["lead_instructor_name"]
+                            and course.get("durationMinutes") == int((end - start).total_seconds() // 60)
+                            and guard.get("enabled") is True
+                            and day["date"] in guard.get("renderedDates", [])
+                            and block_id in guard.get("sourceBlocksUsed", []),
+                            f"{page_key}: seated request failed exact source proof",
+                        )
+                    else:
+                        require(session_id in public_session_ids, f"{page_key}: stale seated session {session_id}")
+                        require(registration_url, f"{page_key}: seated session {session_id} lacks registration URL")
                 else:
                     require(day["date"] not in blocked, f"{page_key}: synthetic offer on unreconciled date {day['date']}")
                     require(day["date"] not in occupied or (
@@ -276,7 +328,10 @@ def main() -> int:
     validate_public_demand(rows, demand)
     validate_non_session_publication(ROOT, demand)
 
-    results = {page_key: validate_selector(page_key, public_session_ids) for page_key in REQUIRED_SELECTORS}
+    seated_requests = request_publication_proofs(ROOT, rows, demand)
+    advanced_orphans = explicit_advanced_orphans(rows)
+    results = {page_key: validate_selector(page_key, public_session_ids, seated_requests, advanced_orphans)
+               for page_key in REQUIRED_SELECTORS}
     print(f"Validated public sessions: {len(public_session_ids)}")
     print(f"Validated admin sessions: {len(admin_ids)}")
     for page_key, counts in results.items():
