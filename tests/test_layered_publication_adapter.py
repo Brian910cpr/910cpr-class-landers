@@ -169,6 +169,14 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertFalse(any(o['offerType']=='seated_class' for o in withheld['offers']))
         self.assertEqual(dynamic(withheld), dynamic(baseline))
         self.assertNotIn(url+'-bad', json.dumps(public_selector_availability_payload(withheld)))
+        # Missing canonical visibility must also withhold an alternate route
+        # without releasing the same-course consolidation hold.
+        calculation['projected_sources'] = [dict(row, visibility=None)]
+        alternate = 'https://fixture.test/alternate'
+        unknown = project([dict(seat, registrationUrl=alternate, appointmentUrl=alternate)])
+        self.assertFalse(any(o['offerType']=='seated_class' for o in unknown['offers']))
+        self.assertEqual(dynamic(unknown), dynamic(baseline))
+        self.assertNotIn(alternate, json.dumps(public_selector_availability_payload(unknown)))
 
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
@@ -233,7 +241,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(self.calculation()['reports'][0]['rejected'])
 
     def test_positive_count_changes_keep_occupied_edges_and_zero_does_not_free_room(self):
-        row=self.add(11,'12:00','13:00',count=1)
+        row=self.add(11,'12:00','13:00',count=1,visibility='public')
         before=self.starts('329495');row['active_registration_count']=2
         self.assertEqual(self.starts('329495'),before)
         seated=dict(session_id=row['source_event_id'],date='2026-10-11',startTime='12:00',
@@ -258,7 +266,7 @@ class LayeredPublicationTests(unittest.TestCase):
         for cid in ['210549','209809']:
             with self.subTest(course=cid):
                 self.sources=[]
-                row=self.add(11,'12:00','13:00',cid=cid)
+                row=self.add(11,'12:00','13:00',cid=cid,visibility='public')
                 self.window(12)
                 seated=dict(session_id=row['source_event_id'],date='2026-10-11',startTime='12:00',
                             courseId=cid,courseName='Existing class',offerType='seated_class')
@@ -277,7 +285,7 @@ class LayeredPublicationTests(unittest.TestCase):
     def test_oct14_skills_edges_preserve_canonical_two_hour_occupancy(self):
         self.windows=[];self.coverage=[];self.sources=[]
         self.window(14,'15:00','22:00',next_day=False)
-        row=self.add(14,'17:30','19:30',cid='329495',count=None)
+        row=self.add(14,'17:30','19:30',cid='329495',count=None,visibility='public')
         seated=dict(session_id=row['source_event_id'],date='2026-10-14',startTime='17:30',
                     courseId='329495',courseName='Existing skills',offerType='seated_class')
         payload=self.payload([seated])
@@ -305,7 +313,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.window(11,'20:00','00:00')
         self.window(11,'20:00','00:00',name='Michelle')
         self.window(12)
-        row=self.add(11,'11:45','13:45',cid='209806')
+        row=self.add(11,'11:45','13:45',cid='209806',visibility='public')
         # The BLS anchor is outside the Heartsaver page's course catalog.
         seated=dict(session_id=row['source_event_id'],date='2026-10-11',startTime='11:45',
                     courseId='209806',courseName='Existing BLS',offerType='seated_class',instructor='Brian Ennis')

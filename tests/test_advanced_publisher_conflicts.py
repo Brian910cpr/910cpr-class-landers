@@ -20,7 +20,7 @@ def canonical(alias, *, count=1, available=True, start="14:00", end="18:00",
     return dict(source_file="canonical_class_sessions", source_event_id="native-" + alias,
                 external_class_id=alias, instructor=instructor, count_available=available,
                 active_registration_count=count, start=f"{DAY}T{start}:00-05:00",
-                end=f"{DAY}T{end}:00-05:00", course_id="native-course")
+                end=f"{DAY}T{end}:00-05:00", course_id="native-course", visibility="public")
 
 
 def project(offers, sources, page_key="pals"):
@@ -41,6 +41,12 @@ class AdvancedPublisherTests(unittest.TestCase):
         self.assertEqual(denied["dates"], [])
         allowed = project([self.acls], self.sources, "acls")
         self.assertEqual(allowed["offers"], [self.acls])
+
+    def test_unknown_visibility_withholds_exact_seat_but_preserves_occupied_conflict(self):
+        row = dict(canonical("winner"), visibility=None)
+        self.assertEqual(project([self.acls], [row], "acls")["offers"], [])
+        self.assertEqual(project([self.pals], [row])["offers"], [])
+        self.assertEqual(row["active_registration_count"], 1)
 
     def test_unknown_or_zero_count_does_not_assert_occupied(self):
         for row in (canonical("winner", count=0), canonical("winner", available=False),
