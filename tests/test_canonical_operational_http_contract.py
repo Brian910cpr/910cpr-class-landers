@@ -186,6 +186,7 @@ class CanonicalOperationalHttpContractTests(unittest.TestCase):
         joined = "910CPR Office - Shipyard Blvd"
         for label in (
             "4018 Shipyard Blvd, Wilmington",
+            "4018 Shipyard Blvd, Room B, Wilmington, NC",
             "910CPR Office - Shipyard Blvd, 4018 Shipyard Blvd Room B, Wilmington, NC",
         ):
             with self.subTest(label=label):
