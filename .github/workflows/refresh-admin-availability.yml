@@ -462,6 +462,24 @@ jobs:
                       print(f"{mode} {family}: physical_pairs={pairs}; occupancy={totals}; "
                             f"audit_complete={audit.get('all_occupied_seen_by_engine') is True}; "
                             f"pre_route_accepted={safe_count(calculation.get('pre_route_accepted'))}")
+                      # Generation-gate evidence is not a candidate rejection or an availability count.
+                      generation = calculation.get("prospective_generation")
+                      if isinstance(generation, dict):
+                          by_course_gate = generation.get("reports_with_unverified_duration_by_course")
+                          missing_gate = generation.get("reports_without_valid_duration_gate_evidence")
+                          unknown_gate = generation.get("unknown_course_report_pairs")
+                          if (isinstance(by_course_gate, dict)
+                                  and all(type(value) is int and value >= 0 for value in by_course_gate.values())
+                                  and type(missing_gate) is int and missing_gate >= 0
+                                  and type(unknown_gate) is int and unknown_gate >= 0):
+                              print(f"{mode} {family}: duration_withheld_course_report_pairs={sum(by_course_gate.values())}; "
+                                    f"courses_with_duration_withheld={sum(value > 0 for value in by_course_gate.values())}; "
+                                    f"reports_without_valid_duration_gate_evidence={missing_gate}; "
+                                    f"unknown_course_report_pairs={unknown_gate}")
+                          else:
+                              print(f"{mode} {family}: duration_generation_evidence=unavailable")
+                      else:
+                          print(f"{mode} {family}: duration_generation_evidence=unavailable")
                       # Route shadow is a disjoint census of accepted candidate rows.
                       # Only fixed status names and integer totals leave the protected run.
                       shadow = page.get("route_shadow", {})
