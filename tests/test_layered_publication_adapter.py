@@ -658,6 +658,34 @@ class LayeredPublicationTests(unittest.TestCase):
                                             for b in report['blocks']))
                         self.assertFalse(report['seated_offers'])
 
+    def test_contradictory_exact_canonical_count_is_order_independent_hard_hold(self):
+        from scripts.layered_selector_adapter import verified_canonical_demand
+        for visibility in ('public', 'private', 'unlisted'):
+            self.sources = []
+            positive = self.add(11, '12:00', '14:30', '209809',
+                                count=1, visibility=visibility)
+            identity = positive['source_event_id']
+            for count in (0, None):
+                conflicting = dict(positive, count_available=count is not None,
+                                   active_registration_count=count,
+                                   native_occupied_lower_bound=False)
+                for sources in ([positive, conflicting], [conflicting, positive]):
+                    with self.subTest(visibility=visibility, count=count):
+                        once = project_sources(sources, {})
+                        twice = project_sources(once, {})
+                        self.assertEqual(once, twice)
+                        self.assertTrue(all(row['canonical_demand_conflict'] for row in twice))
+                        self.assertFalse(any(verified_canonical_demand(row) for row in twice))
+                        self.assertTrue(all(row['public_direct_booking'] is False for row in twice))
+                        self.sources = twice
+                        report = self.calculation()['reports'][0]
+                        self.assertTrue(any(row['id'] == identity
+                                            for row in report['normalized_occupancy']))
+                        self.assertFalse(any(identity in block['source_ids']
+                                             for block in report['blocks']))
+                        self.assertFalse(any(row['source_id'] == identity
+                                             for row in report['seated_offers']))
+
     def test_distinct_verified_canonical_ids_survive_coincident_geometry(self):
         first = self.add(11, '12:00', '14:30', '209809', count=1, visibility='private')
         second = dict(first, source_event_id='fixture-distinct-canonical')

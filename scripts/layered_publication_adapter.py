@@ -145,6 +145,25 @@ def project_sources(rows, course_metadata):
         )
         row.setdefault("source_file", "canonical_class_sessions")
         result.append(row)
+    # Exact canonical identity contradictions cannot be resolved by input order.
+    # Keep every physical interval, but withhold demand and join eligibility
+    # until authoritative evidence is consistent. Legacy mirrors do not vote.
+    votes = {}
+    conflicts = set()
+    for row in result:
+        identity = str(row.get("source_event_id") or "").strip()
+        if not identity:
+            continue
+        if row.get("canonical_demand_conflict") is True:
+            conflicts.add(identity)
+        if row.get("explicit_canonical_provenance") is True:
+            votes.setdefault(identity, set()).add(verified_canonical_demand(row))
+    conflicts.update(identity for identity, states in votes.items()
+                     if states == {True, False})
+    for row in result:
+        if str(row.get("source_event_id") or "").strip() in conflicts:
+            row["canonical_demand_conflict"] = True
+            row["public_direct_booking"] = False
     return result
 
 

@@ -43,6 +43,7 @@ def verified_canonical_demand(source):
                             source.get("source_file") == "canonical_class_sessions")
     count = source.get("active_registration_count")
     return bool(provenance is True
+                and source.get("canonical_demand_conflict") is not True
                 and source.get("source_file") == "canonical_class_sessions"
                 and str(source.get("source_event_id") or "").strip()
                 and str(source.get("instructor") or "").strip()
@@ -183,7 +184,10 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                       in {"private", "internal", "unlisted"}
                       or busy.get("public_direct_booking") is False
                       or explicit_registration_denial(busy))
-        if confirmed_empty_canonical(busy) and kind in {"paid", "seated", "planted", "commitment"}:
+        if busy.get("canonical_demand_conflict") is True:
+            # Contradictory canonical evidence is a hard interval, not demand.
+            kind, cid = "commitment", ""
+        elif confirmed_empty_canonical(busy) and kind in {"paid", "seated", "planted", "commitment"}:
             # Zero is not an anchor, even if a stale source labels it paid.
             # Do not remove the physical reservation or its transition buffers.
             kind, cid = "commitment", ""
