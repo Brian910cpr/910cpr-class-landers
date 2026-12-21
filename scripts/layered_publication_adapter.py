@@ -104,13 +104,16 @@ def project_sources(rows, course_metadata):
     does not reconcile source identities, infer headcounts, or write registrations.
     """
     result = []
-    # Reconcile privacy only by exact canonical IDs/aliases. Do not infer
-    # that another appointment is private from a similar time or location.
+    # Reconcile restrictive visibility by exact IDs/aliases only. Apply
+    # the legacy missing-source default here too, so a second projection
+    # cannot newly restrict an identity. This is a privacy/denial guard,
+    # not evidence of canonical demand (checked independently below).
     private_ids = {ident for row in rows
-                   if row.get("source_file") == "canonical_class_sessions" and _private(row)
+                   if row.get("source_file", "canonical_class_sessions") == "canonical_class_sessions"
+                   and _private(row)
                    for ident in _identities(row)}
     denied_ids = {ident for row in rows
-                  if row.get("source_file") == "canonical_class_sessions"
+                  if row.get("source_file", "canonical_class_sessions") == "canonical_class_sessions"
                   and explicit_registration_denial(row)
                   for ident in _identities(row)}
     for original in rows:
