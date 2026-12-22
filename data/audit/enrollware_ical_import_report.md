@@ -1,12 +1,12 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-22T11:56:25.258513-05:00`
+- Generated at: `2026-12-22T12:01:39.142570-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `136`
-- Public sessions created: `136`
+- iCal events read: `135`
+- Public sessions created: `135`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `122`
-- Unmapped sessions: `3`
+- Registration unavailable sessions marked not direct-bookable: `121`
+- Unmapped sessions: `2`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
 - Stale manual/Class Report sessions excluded: `0`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14344219` | enrollware_registration_closed | AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification | 2026-09-23T17:00:00-04:00 | Colchester Town Hall |
 | `14034158` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-23T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14083298` | enrollware_registration_closed | AHA PALS HeartCode® | 2026-09-24T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14083302` | enrollware_registration_closed | AHA ACLS HeartCode | 2026-09-24T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,9 +72,9 @@ They remain separate registration-signal/audit inputs only.
 | `14130382` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-10-22T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14794873` | enrollware_registration_closed | AHA PALS Provider | 2026-10-22T14:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14601690` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-24T10:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14690999` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-24T12:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
-- `14344219`: AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification (2026-09-23T17:00:00-04:00)
 - `11341058`: AHA - BLS Instructor Renewal (2026-12-01T00:00:00-05:00)
 - `15137765`: AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification (2026-12-01T17:00:00-05:00)
