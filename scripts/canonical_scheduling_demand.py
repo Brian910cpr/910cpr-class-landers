@@ -143,6 +143,7 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
         and demand.get("registration_backend") == "landerware"
         and demand.get("session_status") in ("scheduled", "active")
         and demand.get("visibility") == "public"
+        and demand.get("public_direct_booking") is not False
         and demand.get("registration_status") == "open"
         and demand.get("workspace_projection_status") == "current"
         and demand.get("demand_basis") == "canonical_active_registrations"
@@ -199,6 +200,7 @@ def resolve_canonical_demand(
                 and demand.get("registration_backend") == "landerware"
                 and demand.get("session_status") in ("scheduled", "active")
                 and demand.get("visibility") == "public"
+                and demand.get("public_direct_booking") is not False
                 and demand.get("registration_status") == "open"
                 and demand.get("workspace_projection_status") == "current"
                 and demand.get("count_available") is True):
@@ -258,6 +260,11 @@ def resolve_canonical_demand(
             resolved[index].pop("canonical_session_id", None)
             resolved[index].pop("demand_match_basis", None)
             resolved[index]["demand_status"] = "ambiguous"
+            # Conflicting canonical claims cannot authorize an existing route.
+            # Keep the occurrence and its physical bounds for reconciliation.
+            resolved[index].update(visibility="unknown", public_direct_booking=False,
+                                   registration_status="closed",
+                                   registration_status_source="canonical_class_sessions")
             for prior in audits:
                 if prior.get("canonical_session_id") == claimed[index]:
                     prior["result"] = "ambiguous"
@@ -278,7 +285,9 @@ def resolve_canonical_demand(
         visibility = _text(demand.get("visibility")).casefold()
         if visibility:
             resolved[index]["visibility"] = visibility
-        if (visibility and visibility != "public") or demand.get("registration_status") == "closed":
+        if ((visibility and visibility != "public")
+                or demand.get("public_direct_booking") is False
+                or demand.get("registration_status") == "closed"):
             resolved[index]["public_direct_booking"] = False
             resolved[index]["registration_status"] = "closed"
             resolved[index]["registration_status_source"] = "canonical_class_sessions"
