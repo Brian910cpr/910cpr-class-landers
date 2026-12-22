@@ -231,6 +231,23 @@ def resolve_canonical_demand(
         if external_id := _external_class_id(occurrence):
             exact.setdefault(external_id, []).append(index)
 
+    # One externally identified class cannot authorize two source routes.
+    # Quarantine only explicitly claimed duplicate external IDs; do not
+    # discard either occurrence or infer that its physical interval is free.
+    ambiguous_exact = {
+        index
+        for demand in demand_rows
+        if (external_id := _text(demand.get("external_class_id")))
+        and len(exact.get(external_id, ())) > 1
+        for index in exact[external_id]
+    }
+    for index in ambiguous_exact:
+        resolved[index].update(
+            demand_status="ambiguous", visibility="unknown",
+            public_direct_booking=False, registration_status="closed",
+            registration_status_source="canonical_class_sessions",
+        )
+
     audits: list[dict[str, Any]] = []
     claimed: dict[int, str] = {}
     conflicted: set[int] = set()
@@ -243,7 +260,7 @@ def resolve_canonical_demand(
             match_basis = "strict_occurrence_identity"
             candidates = [index for index, row in enumerate(resolved) if _strict_occurrence_match(demand, row)]
 
-        if len(candidates) != 1:
+        if len(candidates) != 1 or candidates[0] in ambiguous_exact:
             audits.append({
                 "canonical_session_id": canonical_id,
                 "external_class_id": external_id or None,
