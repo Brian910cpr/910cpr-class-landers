@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -23,6 +24,32 @@ def artifact_offers(artifact):
 
 
 class BlockStartTimeSelectorTests(unittest.TestCase):
+    def test_builder_projects_same_canonical_packet_in_both_modes(self):
+        class StopAfterProjection(Exception):
+            pass
+
+        for rehearsal in (False, True):
+            with self.subTest(rehearsal=rehearsal):
+                canonical = {"sessions": [{"canonical_session_id": "synthetic"}],
+                             "non_session_sources": []}
+                source_rows = [{"session_id": "synthetic-source"}]
+                schedule = {"sessions": source_rows}
+                def read_input(path):
+                    return schedule if path == block_start_time_selector.SCHEDULE_FUTURE_PATH else {}
+                with patch.object(block_start_time_selector, "require_current_live_availability_snapshot", return_value={}), \
+                     patch.object(block_start_time_selector, "read_required_json", side_effect=read_input), \
+                     patch.object(block_start_time_selector, "load_publication_demand", return_value=canonical) as load, \
+                     patch.object(block_start_time_selector, "apply_demand_projection", return_value=([], [])) as project, \
+                     patch.object(block_start_time_selector, "course_rules_by_id", side_effect=StopAfterProjection):
+                    with self.assertRaises(StopAfterProjection):
+                        block_start_time_selector.build_block_schedule_page(
+                            {"page_key": "bls", "allowed_course_ids": ["359474"]},
+                            canonical_operational_probe=rehearsal)
+                load.assert_called_once()
+                project.assert_called_once()
+                self.assertIs(project.call_args.args[0], source_rows)
+                self.assertIs(project.call_args.args[1], canonical)
+
     def test_existing_inventory_unknown_enrollment_is_visible_across_families(self):
         fixtures = [
             ("13850189", "359474", "BLS", "2026-08-10T13:00:00-04:00", "AHA BLS Provider Renewal"),

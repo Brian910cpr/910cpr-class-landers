@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from scripts import generate_dynamic_offers
 from scripts.anchor_state import anchor_promotion_reason
-from scripts.apply_anchor_policy import apply_demand_projection, sessions_with_canonical_demand, resolve_selector_payload
+from scripts.apply_anchor_policy import apply_demand_projection, resolve_selector_payload
 from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand
 from scripts.build_seed_appointment_url_preview import (
     active_containers,
@@ -1302,14 +1302,10 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         "schedule_future": read_required_json(SCHEDULE_FUTURE_PATH),
         "canonical_demand": load_publication_demand(ROOT),
     }
-    # Candidate consolidation and final daily_anchor_stack_v1 must read the same
-    # canonical demand snapshot. Legacy seat snapshots cannot create anchors here.
-    if canonical_operational_probe:
-        loaded["schedule_future"]["sessions"], _demand_audit = apply_demand_projection(
-            loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"])
-    else:
-        loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
-            loaded["schedule_future"].get("sessions", []))
+    # Projection and occupancy must consume the same validated canonical packet.
+    # A concurrent refresh must not substitute a second generation mid-build.
+    loaded["schedule_future"]["sessions"], _demand_audit = apply_demand_projection(
+        loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"])
     course_rules = course_rules_by_id(read_required_json(COURSE_RULES_PATH))
     course_catalog = courses_by_id(loaded["course_catalog"])
     people = people_lookup(loaded["people_catalog"])
