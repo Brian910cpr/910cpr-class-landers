@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-21T06:06:20.823728-05:00`
+- Generated at: `2026-12-22T02:06:16.984649-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `138`
-- Public sessions created: `138`
+- iCal events read: `136`
+- Public sessions created: `136`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `120`
+- Registration unavailable sessions marked not direct-bookable: `122`
 - Unmapped sessions: `3`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,8 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14174299` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-09-22T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14039891` | enrollware_registration_closed | AHA Heartsaver® Pediatric First Aid CPR AED Online | 2026-09-22T18:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14344219` | enrollware_registration_closed | AHA Heartsaver First Aid CPR AED In-person training for workplace, OSHA, and general public certification | 2026-09-23T17:00:00-04:00 | Colchester Town Hall |
 | `14034158` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-23T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14083298` | enrollware_registration_closed | AHA PALS HeartCode® | 2026-09-24T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,6 +71,8 @@ They remain separate registration-signal/audit inputs only.
 | `14771823` | enrollware_registration_closed | AHA Heartsaver® CPR AED | 2026-10-21T00:45:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14721759` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-21T12:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14130382` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-10-22T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14794873` | enrollware_registration_closed | AHA PALS Provider | 2026-10-22T14:15:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14601690` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-24T10:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
