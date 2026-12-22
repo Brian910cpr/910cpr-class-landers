@@ -409,7 +409,6 @@ class LayeredPublicationTests(unittest.TestCase):
                 read_required_json=read_without_routes,
                 load_publication_demand=lambda _: {"sessions": []},
                 apply_demand_projection=lambda *_: ([], {}),
-                sessions_with_canonical_demand=lambda *_: ([], {}),
                 course_rules_by_id=lambda _: {"209809": course},
                 courses_by_id=lambda _: {"209809": course},
                 people_lookup=lambda _: {},
