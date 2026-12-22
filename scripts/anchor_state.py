@@ -28,8 +28,9 @@ def _count(session: dict[str, Any]) -> int | None:
 
 
 def _promotion_reason(session: dict[str, Any], count: int | None) -> str:
-    if _text(session.get("visibility")).lower() in {"private", "internal"}:
-        return ""  # Occupancy is real; the class is not a public anchor.
+    visibility = _text(session.get("visibility")).casefold()
+    if visibility and visibility != "public":
+        return ""  # Explicit nonpublic visibility cannot authorize public promotion.
     if session.get("demand_status") in {"stale_anchor", "ambiguous"}:
         return ""
     if count is not None and count > 0 and _text(session.get("demand_basis")) == "canonical_active_registrations":
