@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-23T07:56:22.731705-05:00`
+- Generated at: `2026-12-23T08:01:23.661850-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `134`
-- Public sessions created: `134`
+- iCal events read: `132`
+- Public sessions created: `132`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `120`
+- Registration unavailable sessions marked not direct-bookable: `118`
 - Unmapped sessions: `2`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,8 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14083298` | enrollware_registration_closed | AHA PALS HeartCode® | 2026-09-24T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
-| `14083302` | enrollware_registration_closed | AHA ACLS HeartCode | 2026-09-24T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `13963992` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-09-24T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14332848` | enrollware_registration_closed | AHA Heartsaver® Pediatric First Aid CPR AED Online | 2026-09-24T19:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14186199` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-09-25T19:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,6 +71,8 @@ They remain separate registration-signal/audit inputs only.
 | `14601690` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-24T10:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14690999` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-24T12:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14743045` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-24T14:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14800431` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-25T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14794788` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-26T08:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
