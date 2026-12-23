@@ -1,6 +1,6 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-22T19:21:18.033160-05:00`
+- Generated at: `2026-12-22T19:26:18.085822-05:00`
 - Source: `enrollware_ical`
 - iCal events read: `134`
 - Public sessions created: `134`
