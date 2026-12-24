@@ -8,10 +8,10 @@
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="color-scheme" content="dark">
   <title>NOW | LanderWare</title>
-  <link rel="stylesheet" href="/admin/now.css?v=20261214-now1">
+  <link rel="stylesheet" href="/admin/now.css?v=20261224-trends1">
   <script defer src="/admin/admin-auth.js?v=20260914-session1"></script>
   <script defer src="/admin/admin-nav.js?v=20260914-session1"></script>
-  <script defer src="/admin/now.js?v=20261214-now1"></script>
+  <script defer src="/admin/now.js?v=20261224-trends1"></script>
   <link rel="stylesheet" href="/assets/site-theme.css?v=20260818.5">
   <script defer src="/assets/site-theme.js"></script>
 <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
@@ -39,6 +39,11 @@
     <section class="schedule panel" id="schedule-panel">
       <div class="section-head"><div><span class="eyebrow">CLASS RECORDS</span><h2>Coming up</h2></div><a href="/admin/all-classes.html">Full calendar ↗</a></div>
       <div id="next-classes"></div><div id="class-focus" class="class-focus" hidden aria-live="polite"></div><p class="micro">Select a class for names and details here. Permanent records for the next seven days; external calendar coverage is separate.</p>
+    </section>
+    <section class="panel production-trends" aria-labelledby="production-trends-title">
+      <div class="section-head"><div><span class="eyebrow">PRODUCTION REPAIR</span><h2 id="production-trends-title">Top 5 failure trends</h2></div><a href="/admin/production.html">Repair board ↗</a></div>
+      <p class="micro" id="production-trends-status" aria-live="polite">Waiting for authenticated production data.</p>
+      <ol id="production-trends-list"></ol>
     </section>
     <section class="activity panel" id="handoffs-panel">
       <div class="section-head"><div><span class="eyebrow">FILE MAILBOX</span><h2>Work in motion</h2></div><a href="/admin/production.html">Board ↗</a></div>
