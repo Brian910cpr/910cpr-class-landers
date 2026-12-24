@@ -1,5 +1,6 @@
 import {authorizedOwner as authorized} from '../_shared/owner-auth.ts';
 import { financeWindow, boardPrompts, reportDigest } from './core.mjs';
+import {buildProductionTrends} from './production-trends.mjs';
 const ORIGINS = new Set(['https://www.910cpr.com','https://910cpr.com']);
 const REPO = 'Brian910cpr/910cpr-class-landers';
 let mailboxCache: { at:number; value:any } | null = null;
@@ -32,6 +33,23 @@ async function snapshot(rpc:'owner_dashboard_snapshot'|'owner_now_timeline'='own
   return (await get(`${url}/rest/v1/rpc/${rpc}`,{
     method:'POST',headers:{apikey:key,authorization:`Bearer ${key}`,'content-type':'application/json'},body:'{}'
   })).json();
+}
+async function readProductionTrends() {
+  const url=Deno.env.get('SUPABASE_URL');
+  const configured=Deno.env.get('SUPABASE_SECRET_KEYS');
+  const key=configured?JSON.parse(configured).default:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if(!url||!key) throw new Error('database_configuration_missing');
+  const params=new URLSearchParams({
+    'context_manifest->>source_key':'eq.github_reply_to_910cpr_class_landers_mail',
+    select:'recent_failure_incidents:context_manifest->recent_failure_incidents,mail_backfill:context_manifest->mail_backfill->workflows',
+    order:'updated_at.desc',limit:'1'
+  });
+  const result=await (await get(`${url}/rest/v1/production_board_cards?${params}`,{
+    headers:{apikey:key,authorization:`Bearer ${key}`}
+  })).json();
+  if(!Array.isArray(result))throw new Error('production_intake_unavailable');
+  const row=result[0];
+  return buildProductionTrends(row?{recent_failure_incidents:row.recent_failure_incidents,mail_backfill:{workflows:row.mail_backfill}}:null);
 }
 async function readMailbox() {
   if(mailboxCache && Date.now()-mailboxCache.at<300000) return mailboxCache.value;
@@ -99,12 +117,12 @@ Deno.serve(async(req:Request)=>{
   try {
     if(!await authorized(req)) return response(req,{error:'Admin key not accepted'},401);
   } catch { return response(req,{error:'Admin access check is unavailable. Try again shortly.'},503); }
-  const [db,mailbox,reports,timeline]=await Promise.allSettled([snapshot(),readMailbox(),readReports(),snapshot('owner_now_timeline')]);
+  const [db,mailbox,reports,timeline,trends]=await Promise.allSettled([snapshot(),readMailbox(),readReports(),snapshot('owner_now_timeline'),readProductionTrends()]);
   const data=db.status==='fulfilled'?db.value:null;
   const handoffs=mailbox.status==='fulfilled'?mailbox.value:{state:'unavailable',messages:[],blockers:[]};
   const finance=financeWindow(data?.finance);
   const prompts=[...(data?boardPrompts(data.board):[]),...finance.prompts];
   return response(req,{generated_at:new Date().toISOString(),operations_state:data?'connected':'unavailable',
     timeline:timeline.status==='fulfilled'?timeline.value:null,ecards:data?.ecards||null,products:data?.products||null,upcoming:data?.upcoming||[],board:data?.board||[],finance,mailbox:handoffs,
-    reports:reports.status==='fulfilled'?reports.value:{checked_at:null,entries:REPORT_FILES.map(f=>({path:f.path,label:f.label,state:'unavailable',reason:'Report reader unavailable'}))},prompts});
+    production_trends:trends.status==='fulfilled'?trends.value:{state:'unavailable',topics:[]},reports:reports.status==='fulfilled'?reports.value:{checked_at:null,entries:REPORT_FILES.map(f=>({path:f.path,label:f.label,state:'unavailable',reason:'Report reader unavailable'}))},prompts});
 });
