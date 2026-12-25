@@ -47,6 +47,15 @@ class AnchorStateTests(unittest.TestCase):
         self.assertEqual(promote_seated_sessions([session(session_status="cancelled")]), [])
         self.assertEqual(promote_seated_sessions([session(public_direct_booking=False)]), [])
 
+    def test_restricted_visibility_cannot_escape_through_stale_public_flag(self):
+        for visibility in ("private", "unlisted", "internal", " UNLISTED "):
+            for basis in ("", "manual_override", "committed_public_session"):
+                with self.subTest(visibility=visibility, basis=basis):
+                    row = session(visibility=visibility, public_direct_booking=True, anchor_basis=basis)
+                    self.assertEqual([], promote_seated_sessions([row]))
+                    self.assertEqual(1, row["active_registration_count"])
+        self.assertEqual(1, len(promote_seated_sessions([session(visibility="public", public_direct_booking=True)])))
+
     def test_full_public_class_with_active_demand_remains_anchor(self):
         self.assertEqual(1, len(promote_seated_sessions([session(registration_status="full")])))
 

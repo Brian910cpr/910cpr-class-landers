@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from scripts.layered_selector_adapter import aware, build_shadow
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
+from urllib.parse import urlsplit, parse_qsl
 
 
 def encode(value):
@@ -30,6 +31,76 @@ def _private(source):
 def _identities(source):
     return {str(value) for value in (source.get("source_event_id"), source.get("external_class_id"))
             if value is not None and str(value).strip()}
+
+
+def _route_restricted(source):
+    return (str(source.get("visibility") or "").strip().lower()
+            in {"private", "internal", "unlisted"}
+            or source.get("public_direct_booking") is False)
+
+
+def _seated_identity_evidence(offer):
+    """Exact identities and typed legacy destinations, not time or name guesses."""
+    block = offer.get("sourceAvailabilityBlock") or {}
+    ids = {str(v).strip() for v in (offer.get("session_id"),
+        offer.get("sourceSessionId"), block.get("sessionId")) if v is not None and str(v).strip()}
+    block_id = str(offer.get("availabilityBlockId") or "")
+    if block_id.startswith("seated:") and block_id[7:].strip():
+        ids.add(block_id[7:].strip())
+    targets = set()
+    for field in ("registrationUrl", "appointmentUrl"):
+        url = urlsplit(str(offer.get(field) or ""))
+        if (url.scheme, url.netloc, url.path) != (
+                "https", "coastalcprtraining.enrollware.com", "/enroll"):
+            continue
+        values = [v for k, v in parse_qsl(url.query, keep_blank_values=True)
+                  if k.lower() in {"id", "classid", "classschedid", "class_id"}]
+        if len(values) != 1 or not values[0].strip():
+            return ids, targets, False
+        targets.add(values[0])
+    return ids, targets, len(targets) <= 1
+
+
+def _restricted_seated_route(offer, sources, restricted_ids):
+    """Contain restricted and inconsistent existing routes; no new admission."""
+    if _route_restricted(offer):
+        return True
+    try:
+        ids, targets, valid = _seated_identity_evidence(offer)
+    except (AttributeError, TypeError, ValueError):
+        return True
+    if not valid or (ids | targets) & restricted_ids:
+        return True
+    canonical = [row for row in sources
+                 if row.get("source_file") == "canonical_class_sessions"
+                 and row.get("explicit_canonical_provenance") is not False]
+    named = [row for row in canonical if ids & _identities(row)]
+    if len(named) > 1:
+        return True
+    # A named canonical record requires affirmative visibility even when the
+    # route is not a typed legacy destination. This does not admit a new route.
+    if named and (str(named[0].get("visibility") or "").strip().lower() != "public"
+                  or _route_restricted(named[0])):
+        return True
+    for target in targets:
+        matched = [row for row in canonical if target in _identities(row)]
+        if len(matched) > 1:
+            return True
+        if named and (not matched or matched[0] is not named[0]):
+            # A known canonical identity cannot authorize an unrelated target.
+            return True
+        if matched:
+            row = matched[0]
+            if (str(row.get("visibility") or "").strip().lower() != "public"
+                    or _route_restricted(row)):
+                return True
+        elif any(target in _identities(row)
+                 and (str(row.get("visibility") or "").strip().lower() != "public"
+                      or _route_restricted(row)) for row in sources):
+            return True
+        # Unrelated legacy-only routes retain their existing admission path.
+        # This containment check is not positive proof of external bookability.
+    return False
 
 
 def project_sources(rows, course_metadata):
@@ -63,6 +134,9 @@ def project_sources(rows, course_metadata):
         if row.get("count_available") is not True or not isinstance(count, int) or isinstance(count, bool) or count < 0:
             row["count_available"] = False
             row["active_registration_count"] = None
+        row["explicit_canonical_provenance"] = (
+            original.get("source_file") == "canonical_class_sessions"
+            and original.get("explicit_canonical_provenance") is not False)
         row.setdefault("source_file", "canonical_class_sessions")
         result.append(row)
     return result
@@ -276,6 +350,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     counts = {}
     private_ids = {identity for source in calculation["projected_sources"] if _private(source)
                    for identity in _identities(source)}
+    restricted_route_ids = {identity for source in calculation["projected_sources"]
+                            if _route_restricted(source) for identity in _identities(source)}
     for source in calculation["projected_sources"]:
         for identity in [source.get("source_event_id"), source.get("external_class_id")]:
             if identity is not None and str(identity) not in counts:
@@ -362,7 +438,16 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             rejected.append(dict(offer, reasons=['anchored_day_requires_attached_offer']))
         else:
             retained.append(offer)
-    accepted = retained
+    # Withholding an existing registration route is not permission to release
+    # its prior consolidation hold. Apply the additional containment at the
+    # publication boundary, after the incumbent day-anchor rules have run.
+    accepted = []
+    for offer in retained:
+        if (offer.get("offerType") == "seated_class"
+                and _restricted_seated_route(offer, calculation["projected_sources"], restricted_route_ids)):
+            rejected.append(dict(offer, reasons=["private_occupancy_not_public_anchor"]))
+        else:
+            accepted.append(offer)
     seen = set(); unique=[]
     for offer in accepted:
         key = (offer["date"],offer["startTime"],offer["courseId"],offer.get("instructor"),offer.get("offerType"))

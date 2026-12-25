@@ -60,6 +60,124 @@ class LayeredPublicationTests(unittest.TestCase):
     def starts(self,cid='209809',day=None):
         return {o['startTime'] for o in self.payload()['offers'] if o['courseId']==cid and (day is None or o['date']==f'2026-10-{day:02d}')}
 
+    def test_narrow_seated_route_containment(self):
+        from scripts.layered_publication_adapter import _restricted_seated_route
+        from scripts.block_start_time_selector import public_direct_bookable_session
+        canonical = dict(source_file='canonical_class_sessions',
+                         source_event_id='fixture-canonical', external_class_id='fixture-target',
+                         visibility='public')
+        legacy = dict(source_file='schedule_future', source_event_id='fixture-legacy-row',
+                      external_class_id='fixture-legacy', visibility='public')
+        def seat(target, identity='fixture-canonical'):
+            url = 'https://coastalcprtraining.enrollware.com/enroll?classid=' + target
+            return dict(session_id=identity, registrationUrl=url, appointmentUrl=url)
+        def blocked(offer, sources):
+            return _restricted_seated_route(offer, sources, set())
+        self.assertFalse(blocked(seat('fixture-target'), [canonical]))
+        self.assertTrue(blocked(seat('unmatched'), [canonical]))
+        self.assertTrue(blocked(seat('fixture-legacy'), [canonical, legacy]))
+        self.assertTrue(blocked(seat('fixture-target'), [canonical, dict(canonical)]))
+        other = dict(canonical, source_event_id='other', external_class_id='other-target')
+        self.assertTrue(blocked(seat('other-target'), [canonical, other]))
+        self.assertFalse(blocked(seat('fixture-legacy', 'fixture-legacy-row'), [canonical, legacy]))
+        for visibility in ('private', 'internal', 'unlisted', None):
+            restricted = dict(canonical, visibility=visibility)
+            self.assertTrue(blocked(seat('fixture-target', 'different-row'), [restricted]))
+            if visibility:
+                self.assertFalse(public_direct_bookable_session(dict(visibility=visibility,
+                                                                   public_direct_booking=True)))
+        self.assertTrue(public_direct_bookable_session(dict(visibility='public')))
+        self.assertTrue(blocked(seat('fixture-target'),
+                                [dict(canonical, public_direct_booking=False)]))
+        self.assertTrue(blocked(seat('fixture-target&id=other'), [canonical]))
+        self.assertTrue(blocked(dict(seat('fixture-target'),
+                         appointmentUrl=seat('other')['appointmentUrl']), [canonical]))
+
+    def test_named_canonical_visibility_without_typed_legacy_target(self):
+        from scripts.layered_publication_adapter import _restricted_seated_route
+        canonical = dict(source_file='canonical_class_sessions',
+                         source_event_id='fixture-canonical', visibility='public')
+        offer = dict(session_id='fixture-canonical',
+                     registrationUrl='https://fixture.test/registration')
+        for candidate in (offer, dict(session_id='fixture-canonical')):
+            self.assertFalse(_restricted_seated_route(candidate, [canonical], set()))
+            for visibility in (None, '', 'unknown', 'unlisted', 'private', 'internal'):
+                self.assertTrue(_restricted_seated_route(
+                    candidate, [dict(canonical, visibility=visibility)], set()))
+            self.assertTrue(_restricted_seated_route(
+                candidate, [dict(canonical, public_direct_booking=False)], set()))
+        unrelated = dict(offer, session_id='fixture-unrelated')
+        self.assertFalse(_restricted_seated_route(
+            unrelated, [dict(canonical, visibility=None)], set()))
+
+    def test_narrow_seated_route_containment_in_publication(self):
+        row = self.add(11, '14:00', '16:30', '359474', count=1,
+                       visibility='private', external_class_id='fixture-route')
+        url = 'https://coastalcprtraining.enrollware.com/enroll?classid=fixture-route'
+        seat = dict(session_id='fixture-other', date='2026-10-11', startTime='14:00',
+                    courseId='359474', courseFamily='BLS', offerType='seated_class',
+                    instructor='Brian Ennis', registrationUrl=url, appointmentUrl=url)
+        for visibility in ('private', 'unlisted', 'internal', None):
+            self.sources = [dict(row, visibility=visibility)]
+            payload = self.payload([seat])
+            self.assertFalse(any(o['offerType']=='seated_class' for o in payload['offers']))
+            self.assertNotIn(url, json.dumps(public_selector_availability_payload(payload)))
+        self.sources = [dict(row, visibility='public')]
+        self.assertTrue(any(o['offerType']=='seated_class' and o['registrationUrl']==url
+                            for o in self.payload([seat])['offers']))
+        mismatched = dict(seat, session_id=row['source_event_id'],
+                          registrationUrl=url+'-other', appointmentUrl=url+'-other')
+        self.assertFalse(any(o['offerType']=='seated_class'
+                             for o in self.payload([mismatched])['offers']))
+
+    def test_narrow_route_hold_does_not_release_consolidated_offers(self):
+        # Isolate the publication boundary. The engine already suppresses many
+        # same-course candidates for a confirmed seat, so supply explicit
+        # accepted candidates to exercise the downstream consolidation itself.
+        row = self.add(11, '14:00', '16:30', '209809', count=1,
+                       visibility='public', external_class_id='fixture-route')
+        url = 'https://coastalcprtraining.enrollware.com/enroll?classid=fixture-route'
+        seat = dict(session_id=row['source_event_id'], date='2026-10-11',
+                    startTime='14:00', courseId='209809', courseFamily='Heartsaver',
+                    offerType='seated_class', instructor='Brian Ennis',
+                    registrationUrl=url, appointmentUrl=url)
+        candidates = [dict(course=cid, start=self.at(11, '11:00'),
+            end=self.at(11, '14:00'), instruction_end=self.at(11, '13:30'),
+            duration_minutes=180, instructor='Brian Ennis', location=self.room,
+            mode='barnacle', source_ids=[], edge_ids=[])
+            for cid in ('209809', '359474')]
+        calculation = dict(reports=[dict(accepted=candidates, rejected=[],
+            availability_window='one', valid_until=self.now + timedelta(days=2))],
+            projected_sources=[row], issues=[], counts={})
+        def project(seats=()):
+            return publish(calculation, self.page, self.courses,
+                [dict(source_availability_window='one', location_name='Shipyard')],
+                self.now, lambda w,s,c: ('fixture-day', 'fixture-room',
+                    'https://fixture.test/enroll?appointmentDayId=fixture-day&courseId='+c, None),
+                lambda *args: [], seats)
+        def dynamic(payload):
+            return {(o['date'], o['startTime'], o['courseId'], o['registrationUrl'])
+                    for o in payload['offers'] if o['offerType'] == 'dynamic_appointment'}
+        unheld = project()
+        baseline = project([seat])
+        self.assertTrue(any(o['offerType']=='seated_class' for o in baseline['offers']))
+        self.assertEqual({o[2] for o in dynamic(unheld)}, {'209809', '359474'})
+        self.assertEqual({o[2] for o in dynamic(baseline)}, {'359474'})
+        self.assertEqual({o[2] for o in dynamic(unheld) - dynamic(baseline)}, {'209809'})
+        withheld = project([dict(seat, registrationUrl=url+'-bad',
+                                 appointmentUrl=url+'-bad')])
+        self.assertFalse(any(o['offerType']=='seated_class' for o in withheld['offers']))
+        self.assertEqual(dynamic(withheld), dynamic(baseline))
+        self.assertNotIn(url+'-bad', json.dumps(public_selector_availability_payload(withheld)))
+        # Missing canonical visibility must also withhold an alternate route
+        # without releasing the same-course consolidation hold.
+        calculation['projected_sources'] = [dict(row, visibility=None)]
+        alternate = 'https://fixture.test/alternate'
+        unknown = project([dict(seat, registrationUrl=alternate, appointmentUrl=alternate)])
+        self.assertFalse(any(o['offerType']=='seated_class' for o in unknown['offers']))
+        self.assertEqual(dynamic(unknown), dynamic(baseline))
+        self.assertNotIn(alternate, json.dumps(public_selector_availability_payload(unknown)))
+
     def test_rejected_public_diagnostics_never_echo_private_source_dtos(self):
         # Both conflict rejections and expired dynamic URLs pass through this
         # finalizer. Neither may serialize a private record into the public
@@ -123,7 +241,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.assertTrue(self.calculation()['reports'][0]['rejected'])
 
     def test_positive_count_changes_keep_occupied_edges_and_zero_does_not_free_room(self):
-        row=self.add(11,'12:00','13:00',count=1)
+        row=self.add(11,'12:00','13:00',count=1,visibility='public')
         before=self.starts('329495');row['active_registration_count']=2
         self.assertEqual(self.starts('329495'),before)
         seated=dict(session_id=row['source_event_id'],date='2026-10-11',startTime='12:00',
@@ -148,7 +266,7 @@ class LayeredPublicationTests(unittest.TestCase):
         for cid in ['210549','209809']:
             with self.subTest(course=cid):
                 self.sources=[]
-                row=self.add(11,'12:00','13:00',cid=cid)
+                row=self.add(11,'12:00','13:00',cid=cid,visibility='public')
                 self.window(12)
                 seated=dict(session_id=row['source_event_id'],date='2026-10-11',startTime='12:00',
                             courseId=cid,courseName='Existing class',offerType='seated_class')
@@ -167,7 +285,7 @@ class LayeredPublicationTests(unittest.TestCase):
     def test_oct14_skills_edges_preserve_canonical_two_hour_occupancy(self):
         self.windows=[];self.coverage=[];self.sources=[]
         self.window(14,'15:00','22:00',next_day=False)
-        row=self.add(14,'17:30','19:30',cid='329495',count=None)
+        row=self.add(14,'17:30','19:30',cid='329495',count=None,visibility='public')
         seated=dict(session_id=row['source_event_id'],date='2026-10-14',startTime='17:30',
                     courseId='329495',courseName='Existing skills',offerType='seated_class')
         payload=self.payload([seated])
@@ -195,7 +313,7 @@ class LayeredPublicationTests(unittest.TestCase):
         self.window(11,'20:00','00:00')
         self.window(11,'20:00','00:00',name='Michelle')
         self.window(12)
-        row=self.add(11,'11:45','13:45',cid='209806')
+        row=self.add(11,'11:45','13:45',cid='209806',visibility='public')
         # The BLS anchor is outside the Heartsaver page's course catalog.
         seated=dict(session_id=row['source_event_id'],date='2026-10-11',startTime='11:45',
                     courseId='209806',courseName='Existing BLS',offerType='seated_class',instructor='Brian Ennis')
