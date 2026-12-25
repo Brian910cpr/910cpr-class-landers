@@ -30,3 +30,8 @@
 .now-carry summary.now-due{color:#ef8181}
 .now-carry summary.now-wait{color:var(--amber)}
 .now-carry summary:focus-visible,.now-bar:focus-visible{outline:2px solid #79b8ff;outline-offset:1px}
+
+.production-trends ol{margin:0;padding-left:1.6rem}
+.production-trends li{padding:.4rem .25rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.production-trends li p{margin:.15rem 0;font-size:.76rem}
+.production-trends .trend-count{margin-left:.5rem;white-space:nowrap;display:inline-block}
