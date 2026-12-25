@@ -12,13 +12,16 @@ from scripts.layered_selector_adapter import aware
 from scripts.layered_publication_adapter import calculate, project_sources, SCHEMA
 from scripts.fetch_canonical_scheduling_demand import _atomic_write_json
 
-VERSION = 'layered-day-cache.v1'
+VERSION = 'layered-day-cache.v2'
 ZONE = ZoneInfo('America/New_York')
 
 
 def pack(value):
     if isinstance(value, datetime):
-        return {'__cache_datetime__': value.isoformat()}
+        packed = {'__cache_datetime__': value.isoformat()}
+        if isinstance(value.tzinfo, ZoneInfo):
+            packed['__cache_zone__'] = value.tzinfo.key
+        return packed
     if isinstance(value, dict):
         return {k: pack(v) for k,v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -28,8 +31,12 @@ def pack(value):
 
 def unpack(value):
     if isinstance(value, dict):
-        if set(value) == {'__cache_datetime__'}:
-            return aware(value['__cache_datetime__'])
+        if set(value) in ({'__cache_datetime__'}, {'__cache_datetime__', '__cache_zone__'}):
+            # Cache restoration must not convert UTC results to local wall time.
+            restored = datetime.fromisoformat(value['__cache_datetime__'])
+            if '__cache_zone__' in value:
+                restored = restored.astimezone(ZoneInfo(value['__cache_zone__']))
+            return restored
         return {k: unpack(v) for k,v in value.items()}
     if isinstance(value, list):
         return [unpack(v) for v in value]

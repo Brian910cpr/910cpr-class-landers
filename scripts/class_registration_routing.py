@@ -50,12 +50,152 @@ def owned_registration(value, sid, course=''):
         u=urlsplit(value if value.startswith('https:') else ORIGIN+value if value.startswith('/') and not value.startswith('//') else value)
         q=parse_qs(u.query,keep_blank_values=True)
         if (u.scheme!='https' or u.netloc not in {'www.910cpr.com','910cpr.com'} or u.username or u.password or u.fragment or u.path!='/register/' or q.get('session')!=[sid]): return ''
+        # A second identity spelling must not select a different occurrence.
+        if any(k.lower() in {'session','session_id','sessionid','id','classid','classschedid','class_id'} and k!='session' for k in q): return ''
+        if any(k.lower()=='course' and k!='course' for k in q): return ''
         if 'course' in q and q['course']!=[course]: return ''
         return urlunsplit(('https','www.910cpr.com',u.path,u.query,''))
     except ValueError: return ''
 
 
+def owned_registration_targets(value):
+    """Recognize owned destinations for denial only; never authorize a URL."""
+    if not isinstance(value, str) or not value:
+        return set()
+    try:
+        u = urlsplit(value)
+        if u.path not in {'/register', '/register/'}:
+            return set()
+        if u.netloc:
+            if u.scheme not in ('', 'http', 'https') or u.hostname not in {'www.910cpr.com', '910cpr.com'}:
+                return set()
+        elif u.scheme or not value.startswith('/') or value.startswith('//'):
+            return set()
+        # Denial recognizes historical identity spellings and ambiguous
+        # query strings. This does not change the strict admission parser.
+        keys = {'session', 'session_id', 'sessionid', 'id', 'classid', 'classschedid', 'class_id'}
+        return {value for key, values in parse_qs(u.query, keep_blank_values=True).items()
+                if key.lower() in keys for value in values if value}
+    except ValueError:
+        return set()
+
+
+def _visibility_records(session):
+    # A normalized row can still retain an incumbent nested status record.
+    # An explicit restriction in either representation wins; absent legacy
+    # flags do not create a new authorization or change the old capability path.
+    status = session.get('status')
+    return (session, status) if isinstance(status, dict) else (session,)
+
+
+def explicit_nonpublic_visibility(session):
+    return any(str(row.get('visibility') or '').strip().casefold()
+               in {'private', 'unlisted', 'internal'}
+               for row in _visibility_records(session))
+
+
+def public_registration_restricted(session):
+    return explicit_nonpublic_visibility(session) or any(
+        row.get('public_direct_booking') is False
+        or str(row.get('public_direct_booking')).strip().casefold() == 'false'
+        for row in _visibility_records(session))
+
+
+def restricted_native_ids(session):
+    """Negative-only identities from a row with an explicit restriction."""
+    if not public_registration_restricted(session):
+        return set()
+    sid = str(session.get('session_id') or session.get('id') or '').strip()
+    canonical = str(session.get('canonical_session_id') or '').strip()
+    ids = {sid} - {''}
+    if re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', canonical):
+        ids.add(canonical)
+    return ids
+
+
+def registration_denial_targets(value):
+    """Typed negative-only targets; never grants registration eligibility."""
+    targets = {('native', sid) for sid in owned_registration_targets(value)}
+    try:
+        url = urlsplit(value)
+        if (url.scheme in ('', 'http', 'https') and
+                url.hostname == 'coastalcprtraining.enrollware.com' and
+                url.path in ('/enroll', '/enroll/')):
+            keys = {'id', 'classid', 'classschedid', 'class_id', 'session', 'session_id', 'sessionid'}
+            targets.update(('legacy', sid)
+                           for key, values in parse_qs(url.query, keep_blank_values=True).items()
+                           if key.lower() in keys for sid in values if sid)
+    except (ValueError, TypeError):
+        pass
+    return targets
+
+
+def row_denial_targets(row):
+    """A legacy alias requires exact numeric source identity, not geometry."""
+    sid = str(row.get('session_id') or row.get('id') or '').strip()
+    if not sid:
+        return set()
+    targets = {('native', sid)}
+    canonical = str(row.get('canonical_session_id') or '').strip()
+    if re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', canonical):
+        targets.add(('native', canonical))
+    # Keep the incumbent exact-id negative evidence unchanged; alternate
+    # spellings are recognized only when comparing destinations to known denials.
+    try:
+        url = urlsplit(str(row.get('registration_url') or row.get('register_url') or ''))
+        if (re.fullmatch(r'[0-9]+', sid) and url.scheme in ('', 'http', 'https')
+                and url.hostname == 'coastalcprtraining.enrollware.com'
+                and url.path == '/enroll'
+                and set(parse_qs(url.query, keep_blank_values=True).get('id', [])) == {sid}):
+            targets.add(('legacy', sid))
+    except ValueError:
+        pass
+    return targets
+
+
+def withhold_restricted_owned_routes(html, restricted_ids):
+    """Compatibility wrapper for existing native-only callers."""
+    return withhold_restricted_routes(html, {('native', sid) for sid in restricted_ids})
+
+
+def withhold_restricted_routes(html, restricted_targets):
+    """Remove known denied destinations without regenerating historical pages."""
+    restricted = set(restricted_targets)
+    if not restricted:
+        return html
+
+    def denied(url):
+        return bool(restricted & registration_denial_targets(unescape(url)))
+
+    def anchor(match):
+        tag = match.group(0)
+        href = re.search(r"""(?<![\w-])href\s*=\s*(["'])(.*?)\1""", tag, re.I | re.S)
+        if not href or not denied(href[2]):
+            return tag
+        # Preserve the quote style and surrounding attributes; replace only
+        # the misleading CTA label and destination.
+        tag = tag[:href.start(2)] + '/classes/' + tag[href.end(2):]
+        opening_end = tag.index('>') + 1
+        closing_start = tag.lower().rindex('</a')
+        return tag[:opening_end] + 'Browse bookable classes' + tag[closing_start:]
+
+    html = re.sub(r'<a\b[^>]*>.*?</a\s*>', anchor, html, flags=re.I | re.S)
+    return re.sub(
+        r"""(\bregister_url\s*:\s*)(["'])([^"'\r\n]*)\2""",
+        lambda m: m[1] + m[2] + '/classes/' + m[2] if denied(m[3]) else m[0],
+        html,
+    )
+
+
 def registration_action(session, *, verified_only=False):
+    # Mirror the existing publication exclusion at the action boundary.
+    # A configured capability is identity evidence, not permission to publish
+    # a private appointment. Missing legacy visibility alone is not rejection.
+    demand = str(session.get('demand_status') or '').strip().casefold()
+    if (public_registration_restricted(session)
+            or (session.get('canonical_session_id') and demand in
+                {'stale_reconciliation','stale_anchor','ambiguous'})):
+        return dict(mode='unavailable',href='/classes/',label='Browse bookable classes',notice='Online registration is not available for this class.')
     sid=str(session.get('session_id') or session.get('id') or '')
     course=str(session.get('course_number') or session.get('course_id') or '')
     start=session.get('start_at') or session.get('start_sort') or ''
@@ -79,9 +219,16 @@ def registration_action(session, *, verified_only=False):
     return dict(mode='unavailable',href='/classes/',label='Browse bookable classes',notice='Online registration is not available for this class.')
 
 
-def rewrite_detail_routes(html, session, sessions=None):
+def rewrite_detail_routes(html, session, sessions=None, *, restricted_ids=()):
     """Regenerate routing only, preserving existing design, content and price bytes."""
     sessions=sessions or {}
+    restricted = set(restricted_ids)
+    for sid, row in sessions.items():
+        if public_registration_restricted(row):
+            restricted.add(str(sid))
+            restricted.update(restricted_native_ids(row))
+    restricted.update(restricted_native_ids(session))
+    html = withhold_restricted_owned_routes(html, restricted)
     action=registration_action(session)
     active=not re.search(r'class_status:\s*"(?:completed|cancelled|rescheduled|sold_out|unavailable|proposed)"',html)
     def anchor(match):
@@ -98,10 +245,18 @@ def rewrite_detail_routes(html, session, sessions=None):
                 target=registration_action(sessions.get(sid,dict(session_id=sid)))
             else:
                 return re.sub(r'href="[^"]*"', 'href="/classes/"',tag,1).replace(label,'Browse scheduled classes')
-        elif re.fullmatch(r'/classes/\d+\.html(?:#ForwardToEnrollware)?',href) and label in {'Book This Class','Continue to Registration'}:
-            sid=re.search(r'/(\d+)\.html',href)[1]
-            if sid in sessions: target=registration_action(sessions[sid])
-            else: return tag.replace(label,'View class details')
+        elif (u.scheme in {'','https'} and u.netloc in {'','www.910cpr.com','910cpr.com'}
+              and re.fullmatch(r'/classes/\d+\.html',u.path)
+              and (label in {'Book This Class','Continue to Registration'} or u.fragment=='ForwardToEnrollware')):
+            # Do not merely relabel an unverified booking link as a detail link:
+            # the forwarding fragment still activates the historical page's JS.
+            # Public routing must use the current admitted capability, not an
+            # arbitrary standalone URL inherited from a related source row.
+            sid=re.search(r'/(\d+)\.html',u.path)[1]
+            related=sessions.get(sid)
+            target=registration_action(related or dict(session_id=sid), verified_only=True)
+            if not related or u.query or u.fragment not in {'','ForwardToEnrollware'}:
+                target=dict(mode='unavailable',href='/classes/',label='Browse bookable classes')
         if target:
             tag=re.sub(r'href="[^"]*"','href="'+escape(target['href'],quote=True)+'"',tag,1)
             tag=tag.replace(label,target['label'])

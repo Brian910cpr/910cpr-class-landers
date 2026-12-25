@@ -33,6 +33,7 @@ jobs:
           # This checkout is disposable, has read-only permissions, and never pushes.
           git fetch --no-tags --depth=1 origin main
           git restore --source=FETCH_HEAD --worktree -- docs data
+          echo "Replay source revision: $(git rev-parse FETCH_HEAD)"
           python -B - <<'PY'
           import hashlib
           from pathlib import Path
@@ -78,6 +79,9 @@ jobs:
                   "Public replay privacy gate: nonpublic identity leaked into public listing",
                   "Public replay privacy gate: tombstoned identity in finder",
                   "Public replay privacy gate: tombstoned identity in public cards",
+                  "Public replay privacy gate: restricted registration destination",
+                  "Public replay privacy gate: restricted registration destination in retained detail",
+                  "Public replay privacy gate: conflicting registration identity",
                   "Unverified zero-class source; retaining prior finder",
                   "Source changed during disposable public replay",
               }
@@ -86,6 +90,10 @@ jobs:
               raise SystemExit(1) from None
           print("Disposable current-main privacy replay PASS")
           print("Public cards:", verified["public_detail_count"])
+          print("Retained detail pages scanned:", verified["retained_detail_count"])
+          print("Rejected source identities:", verified["rejected_source_identity_count"])
+          if not verified["public_detail_count"] or not verified["retained_detail_count"]:
+              print("Coverage limitation: public or retained detail population empty; no representative coverage claim")
           print("Retired previous cards:", refreshed["retired_previous"])
           print("Verified numeric and UUID tombstones:",
                 verified["redacted_numeric_detail_count"],

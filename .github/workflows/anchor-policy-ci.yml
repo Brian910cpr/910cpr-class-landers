@@ -9,6 +9,8 @@ on:
       - 'tests/test_export_calendar_snapshots.py'
       - 'scripts/anchor_state.py'
       - 'scripts/run_validated_public_build.py'
+      - 'scripts/legacy_course_links.py'
+      - 'tests/test_legacy_course_links.py'
       - 'scripts/retire_expired_public_pages.py'
       - 'tests/test_run_validated_public_build.py'
       - 'tests/test_retire_expired_public_pages.py'
@@ -104,13 +106,920 @@ jobs:
         run: python -B -m unittest tests.test_block_selector_advanced_orphans
       - name: Test calendar snapshot boundaries
         run: python -B -m unittest tests.test_export_calendar_snapshots
+      - name: Test conservative typed registration route diagnostics
+        run: python -B -c "from scripts.audit_route_occurrence_evidence import typed_target_self_test; typed_target_self_test()"
       - name: Run anchor regressions
         run: python -B -m unittest tests.test_anchor_state tests.test_apply_anchor_policy tests.test_canonical_scheduling_demand tests.test_fetch_canonical_scheduling_demand tests.test_demand_publication tests.test_selector_clock tests.test_enrollware_roster_reconciliation tests.test_enrollware_registration_probe_gate tests.test_validate_public_refresh_output tests.test_scheduling_reconciliation tests.test_publish_scheduling_landscape tests.test_layered_publication_adapter tests.test_advanced_publisher_conflicts tests.test_layered_location_aliases tests.test_layered_selector_adapter tests.test_zero_duration_pipeline tests.test_family_publication_coverage tests.test_published_selector_lead_policy tests.test_wait_for_pages_publication
       - name: Test expired static class lifecycle and validated-build order
         run: python -B -m unittest tests.test_run_validated_public_build tests.test_public_session_landers tests.test_retire_expired_public_pages
+      - name: Test retained class registration route and structured offer safety
+        run: python -B -m unittest tests.test_legacy_course_links
       - name: Test deployed endpoint code with isolated database and auth fixtures
         run: node --test tests/canonical_demand_endpoint.test.cjs tests/enrollware_roster_proof.test.cjs tests/resolved_selector_availability.test.mjs tests/selector_publication_wiring.test.cjs
       - name: Test canonical reconciliation in isolated PostgreSQL
         run: |
           npm ci --prefix tests/reconciliation
           node --test tests/reconciliation/reconcile.test.mjs
+
+  occupancy-publication-preview:
+    # Use the existing read-only source access; no deployment or activation.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'supervisor/regular-occupancy-visibility-20261212'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt openpyxl python-dateutil tzdata certifi==2025.10.5
+      - name: Test final-byte public selector boundary
+        run: python -m scripts.public_selector_boundary
+      - name: Refresh read-only publication inputs
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: |
+          python -B -m scripts.build_sessions_current --source enrollware_ical
+          python -B -m scripts.fetch_hot_sync_snapshot
+          python -B -m scripts.fetch_canonical_scheduling_demand
+          python -B -m scripts.build_schedule_future
+          python -B -m scripts.apply_anchor_seat_overrides
+          python -B -m scripts.publish_admin_schedule
+          python -B -m scripts.publish_landerware_ical >/dev/null 2>&1 || { echo 'Local iCal generation failed'; exit 1; }
+          python -B -m scripts.export_calendar_snapshots
+          python -B -m scripts.build_live_availability_snapshot
+          python -B -m scripts.publish_admin_availability
+      - name: Validate all configured selector previews
+        id: selector_previews
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.block_start_time_selector import load_block_schedule_page_configs
+          from scripts.build_bls_block_schedule_pilot import run_page
+          from scripts.public_selector_boundary import parse_public_selector
+          from scripts.validate_public_refresh_output import (
+              REQUIRED_SELECTORS, explicit_advanced_orphans, request_publication_proofs,
+              session_rows, validate_selector,
+          )
+          try:
+              rows = session_rows(json.loads(Path('docs/data/schedule_future.json').read_text()))
+              if not rows:
+                  raise ValueError('Missing current schedule')
+              ids = {str(s.get('session_id') or s.get('sessionId') or s.get('id')) for s in rows}
+              orphans = explicit_advanced_orphans(rows)
+              requests = request_publication_proofs(Path.cwd(), rows)
+              print('Explicit unmatched advanced source rows:', len(orphans))
+              privacy_failures = 0
+              restricted_inventory = set()
+              for key in sorted(load_block_schedule_page_configs()):
+                  run_page(key)
+                  feed = parse_public_selector(Path(f'docs/data/block-selector-availability/{key}.json').read_bytes())
+                  print(f'{key}: final-byte boundary passed')
+                  offers = [c for day in feed['dates'] for slot in day['startTimes'] for c in slot['courses']]
+                  # Independently reconcile exact wire geometry to eligible source rows.
+                  # Structural validation alone cannot detect a private interval with
+                  # a syntactically valid public source shape. Never print raw values.
+                  report_path = load_block_schedule_page_configs()[key].get(
+                      'report_json_path', f'data/audit/{key}_block_schedule.json')
+                  report = json.loads(Path(report_path).read_text())
+                  projected = report['layeredDiagnostics']['projected_sources']
+                  from collections import Counter
+                  from urllib.parse import unquote, urlsplit, parse_qsl
+                  def eligible(row):
+                      return row.get('visibility') == 'public' and row.get('public_direct_booking') is not False
+                  expected_geometry = Counter((r.get('start'), r.get('end'), str(r.get('course_id') or ''))
+                      for r in projected if eligible(r))
+                  wire_geometry = Counter((r.get('start'), r.get('end'), str(r.get('courseId') or ''))
+                      for r in feed['layeredLandscape']['sources'])
+                  geometry_extra = sum((wire_geometry - expected_geometry).values())
+                  geometry_missing = sum((expected_geometry - wire_geometry).values())
+                  restricted_ids = {str(v) for r in projected if not eligible(r)
+                      for v in (r.get('source_event_id'), r.get('external_class_id'))
+                      if v is not None and str(v).strip()}
+                  restricted_inventory.update(restricted_ids)
+                  # Inspect public session identifiers and decoded URL path/query
+                  # tokens, not arbitrary substrings of course IDs or dates.
+                  # Classify intersections without emitting identity, URL, date,
+                  # instructor or free-text values. Shared aliases are evidence
+                  # to investigate, not grounds to waive the gate.
+                  def aliases(row):
+                      return {str(v) for v in (row.get('source_event_id'), row.get('external_class_id'))
+                              if v is not None and str(v).strip()}
+                  eligible_ids = {v for r in projected if eligible(r) for v in aliases(r)}
+                  explicit_private_ids = {v for r in projected if
+                      str(r.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                      or r.get('public_direct_booking') is False for v in aliases(r)}
+                  route_diagnostics = Counter()
+                  # Trace typed legacy destinations back to raw source rows; the
+                  # occupancy normalizer does not carry visibility from legacy mirrors.
+                  # This is evidence, not a replacement for the failing release gate.
+                  from scripts.block_start_time_selector import parse_dt, public_direct_bookable_session
+                  canonical_rows = session_rows(json.loads(Path('data/runtime/canonical_scheduling_demand.json').read_text()))
+                  from scripts.class_registration_routing import public_location_display
+                  from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload
+                  from datetime import timedelta
+                  def typed_legacy_targets(url):
+                      parsed = urlsplit(str(url or ''))
+                      if (parsed.scheme, parsed.netloc, parsed.path) != (
+                          'https', 'coastalcprtraining.enrollware.com', '/enroll'):
+                          return []
+                      if parsed.fragment:
+                          return []
+                      return [value for name, value in parse_qsl(parsed.query, keep_blank_values=True)
+                              if name.lower() in {'id', 'classid', 'classschedid', 'class_id'} and value]
+                  def identity_proof(course, public_rows, demand_rows):
+                      # Final serializer intentionally omits sourceAvailabilityBlock.
+                      # Use the retained seated key, corroborated by both typed URLs.
+                      block_id = str(course.get('availabilityBlockId') or '')
+                      sid = block_id.removeprefix('seated:') if block_id.startswith('seated:') else ''
+                      urls = [course.get(k) for k in ('registrationUrl', 'appointmentUrl')]
+                      targets = [typed_legacy_targets(u) for u in urls]
+                      result = Counter()
+                      if not sid or (course.get('session_id') and str(course['session_id']) != sid):
+                          result['wire_identity_unresolved'] += 1
+                          return result
+                      if any(t != [sid] for t in targets):
+                          result['legacy_target_not_exact'] += 1
+                          return result
+                      matches = [r for r in public_rows if str(r.get('session_id') or '') == sid]
+                      result['public_target_' + ('unique' if len(matches) == 1 else 'missing' if not matches else 'ambiguous')] += 1
+                      if len(matches) != 1:
+                          return result
+                      row = matches[0]
+                      start, end = parse_dt(row.get('start_at')), parse_dt(row.get('end_at'))
+                      duration = course.get('durationMinutes')
+                      location = public_location_display(row.get('location_name') or row.get('location_display'))
+                      exact = bool(start and end and end > start
+                          and type(duration) is int and duration > 0
+                          and start + timedelta(minutes=duration) == end
+                          and start.date().isoformat() == course.get('date')
+                          and start.strftime('%H:%M') == course.get('startTime')
+                          and str(row.get('course_id') or '') == str(course.get('courseId') or '')
+                          and location and location == course.get('location')
+                          and all(u and u == row.get('registration_url') for u in urls))
+                      result['public_target_geometry_url_' + ('exact' if exact else 'mismatch')] += 1
+                      result['public_target_bookable_' + ('yes' if public_direct_bookable_session(row) else 'no')] += 1
+                      def visibility_state(r):
+                          visibility = str(r.get('visibility') or '').strip().lower()
+                          registration = str(r.get('registration_status') or '').strip().lower()
+                          session = str(r.get('session_status') or '').strip().lower()
+                          if (visibility and visibility != 'public') or r.get('public_direct_booking') is False or registration in {'closed','full','cancelled','canceled','deleted'} or session in {'cancelled','canceled','deleted'}:
+                              return 'restricted'
+                          if visibility == 'public' and registration == 'open' and session in {'active','scheduled'} and public_direct_bookable_session(r):
+                              return 'public'
+                          return 'unknown'
+                      result['raw_explicit_' + visibility_state(row)] += 1
+                      canonical = [r for r in demand_rows if str(r.get('external_class_id') or '') == sid]
+                      collision = [r for r in demand_rows if str(r.get('canonical_session_id') or '') == sid
+                                   and str(r.get('external_class_id') or '') != sid]
+                      result['canonical_other_namespace_collision'] += len(collision)
+                      result['canonical_legacy_target_' + ('unique' if len(canonical) == 1 else 'missing' if not canonical else 'ambiguous')] += 1
+                      for r in canonical:
+                          same = bool(start and end and parse_dt(r.get('start_at')) == start
+                              and parse_dt(r.get('end_at')) == end
+                              and str(r.get('course_id') or r.get('external_course_id') or '') == str(row.get('course_id') or '')
+                              and location and public_location_display(r.get('location_name')) == location)
+                          visibility = visibility_state(r)
+                          result['canonical_' + visibility + '_' + ('exact' if same else 'mismatch')] += 1
+                      # Diagnostic only: even a positive result does not waive the existing gate.
+                      return result
+                  # Exercise actual final serializer, not the internal offer shape.
+                  fixture = dict(session_id='fixture-1', course_id='fixture-course',
+                      start_at='2026-01-01T14:00:00-05:00', end_at='2026-01-01T16:00:00-05:00',
+                      location_name='fixture-room', registration_url='https://coastalcprtraining.enrollware.com/enroll?id=fixture-1')
+                  fixture_offer = dict(sourceAvailabilityBlock=dict(sessionId='fixture-1'),
+                      availabilityBlockId='seated:fixture-1', date='2026-01-01', startTime='14:00',
+                      courseId='fixture-course', location='fixture-room', offerType='seated_class', durationMinutes=120,
+                      registrationUrl=fixture['registration_url'], appointmentUrl=fixture['registration_url'])
+                  fixture_wire = public_selector_availability_payload(dict(dates=[dict(date='2026-01-01',
+                      startTimes=[dict(startTime='14:00', courses=[fixture_offer])])]))['dates'][0]['startTimes'][0]['courses'][0]
+                  assert 'sourceAvailabilityBlock' not in fixture_wire
+                  fixture_canonical = dict(fixture, external_class_id='fixture-1', visibility='public',
+                      registration_status='open', session_status='active')
+                  assert identity_proof(fixture_wire, [fixture], [fixture_canonical])['canonical_public_exact'] == 1
+                  assert identity_proof(fixture_wire, [fixture], [fixture_canonical])['raw_explicit_unknown'] == 1
+                  assert identity_proof(fixture_wire, [fixture], [dict(fixture_canonical, visibility='private')])['canonical_restricted_exact'] == 1
+                  assert identity_proof(fixture_wire, [fixture], [dict(fixture_canonical, external_class_id='other', canonical_session_id='fixture-1')])['canonical_other_namespace_collision'] == 1
+                  assert identity_proof(fixture_wire, [fixture, fixture], [])['public_target_ambiguous'] == 1
+                  assert identity_proof(dict(fixture_wire, durationMinutes=60), [fixture], [])['public_target_geometry_url_mismatch'] == 1
+                  assert identity_proof(dict(fixture_wire, appointmentUrl='https://example.invalid/enroll?id=fixture-1'), [fixture], [])['legacy_target_not_exact'] == 1
+                  assert identity_proof(dict(fixture_wire, appointmentUrl='https://coastalcprtraining.enrollware.com/other?id=fixture-1'), [fixture], [])['legacy_target_not_exact'] == 1
+                  assert identity_proof(fixture_wire, [dict(fixture, visibility='unlisted')], [])['raw_explicit_restricted'] == 1
+                  def restricted_route(course):
+                      matches = set()
+                      source_block = course.get('sourceAvailabilityBlock') or {}
+                      block_id = str(course.get('availabilityBlockId') or '')
+                      identity_tokens = {str(course.get('session_id') or ''),
+                          str(source_block.get('sessionId') or '')}
+                      if block_id.startswith('seated:'):
+                          identity_tokens.add(block_id.removeprefix('seated:'))
+                      session_matches = identity_tokens & restricted_ids
+                      if session_matches:
+                          route_diagnostics['sessionField'] += 1
+                          matches |= session_matches
+                      for field in ('registrationUrl', 'appointmentUrl'):
+                          url = urlsplit(str(course.get(field) or ''))
+                          path_tokens = {unquote(v) for v in url.path.split('/')}
+                          path_tokens |= {v.removesuffix('.html') for v in path_tokens}
+                          path_matches = path_tokens & restricted_ids
+                          query_pairs = [(k.lower(), v) for k, v in parse_qsl(url.query, keep_blank_values=True)
+                                         if v in restricted_ids]
+                          query_matches = {v for _, v in query_pairs}
+                          # Count only fixed namespace labels; never emit arbitrary keys or values.
+                          for query_key, value in query_pairs:
+                              namespace = ('session' if query_key in {'session', 'sessionid', 'session_id'} else
+                                  'legacy_id' if query_key in {'id', 'classid', 'classschedid', 'class_id'} else
+                                  'course' if query_key in {'course', 'courseid', 'course_id'} else 'other')
+                              route_diagnostics[field + 'QueryNamespace_' + namespace] += 1
+                              route_diagnostics[field + 'QueryMatchesWireIdentity'] += int(value in identity_tokens)
+                          if path_matches:
+                              route_diagnostics[field + 'Path'] += 1
+                          if query_matches:
+                              route_diagnostics[field + 'Query'] += 1
+                          matches |= path_matches | query_matches
+                      if matches:
+                          for source in projected:
+                              if aliases(source) & matches:
+                                  kind = source.get('source_file')
+                                  kind = kind if kind in {'canonical_class_sessions','data/sessions_current.json','docs/data/schedule_future.json'} else 'other'
+                                  state = 'eligible' if eligible(source) else 'not_eligible'
+                                  route_diagnostics['matched_projection/' + kind + '/' + state] += 1
+                          if course.get('offerType') == 'seated_class':
+                              route_diagnostics.update(identity_proof(course, rows, canonical_rows))
+                          route_diagnostics['seated' if course.get('offerType') == 'seated_class' else 'nonSeated'] += 1
+                          route_diagnostics['explicitRestricted'] += int(bool(matches & explicit_private_ids))
+                          route_diagnostics['sharedEligibleAlias'] += int(bool(matches & eligible_ids))
+                          route_diagnostics['courseIdCoincidence'] += int(str(course.get('courseId') or '') in matches)
+                      return bool(matches)
+                  private_routes = sum(restricted_route(c) for c in offers)
+                  print(json.dumps(dict(family=key, wireGeometryRows=sum(wire_geometry.values()),
+                      eligibleGeometryRows=sum(expected_geometry.values()),
+                      unexpectedWireGeometry=geometry_extra, missingEligibleGeometry=geometry_missing,
+                      restrictedRouteReferences=private_routes, routeMatchCategories=dict(route_diagnostics))))
+                  if geometry_extra or geometry_missing or private_routes:
+                      privacy_failures += 1
+                  if key in REQUIRED_SELECTORS:
+                      validate_selector(key, ids, requests, orphans, payload=feed)
+                  print(json.dumps(dict(family=key, offers=len(offers),
+                      seated=sum(c.get('offerType') == 'seated_class' for c in offers),
+                      calculated=sum(c.get('offerType') != 'seated_class' for c in offers),
+                      generatedAt=feed.get('generatedAt'), validUntil=feed.get('validUntil'))))
+              # Keep the result fail-closed at the final job gate while allowing
+              # independent local-only comparisons and validation to run.
+              import os
+              Path(os.environ['RUNNER_TEMP'], 'selector-privacy-gate-count').write_text(str(privacy_failures))
+              inventory = Path(os.environ['RUNNER_TEMP'], 'restricted-route-inventory.json')
+              with os.fdopen(os.open(inventory, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
+                  json.dump(sorted(restricted_inventory), handle)
+          except Exception:
+              raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
+          PY
+      - name: Compare publication adapter only (not engine revisions)
+        run: |
+          git fetch --no-tags --depth=1 origin 1622767b1b5e05e5dc686b6c96674d2659cb4cd1
+          git show FETCH_HEAD:scripts/layered_publication_adapter.py > "$RUNNER_TEMP/baseline-publication.py"
+          python - <<'PY'
+          import json, os, types
+          from collections import Counter
+          from pathlib import Path
+          from unittest.mock import patch
+          import scripts.layered_publication_adapter as adapter
+          import scripts.layered_selector_adapter as shadow_module
+          import scripts.layered_day_cache as day_cache
+          import scripts.build_live_availability_snapshot as snapshot_builder
+          from tempfile import TemporaryDirectory
+          import scripts.block_start_time_selector as selector
+          def failed_clauses(row):
+              provenance = row.get('explicit_canonical_provenance',
+                                   row.get('source_file') == 'canonical_class_sessions')
+              count = row.get('active_registration_count')
+              checks = {
+                  'explicit_provenance': provenance is True,
+                  'canonical_source': row.get('source_file') == 'canonical_class_sessions',
+                  'identity': bool(str(row.get('source_event_id') or '').strip()),
+                  'instructor': bool(str(row.get('instructor') or '').strip()),
+                  'assignment': not row.get('instructor_unassigned'),
+                  'normalization': not row.get('normalization_issue'),
+                  'count_evidence': ((row.get('count_available') is True and type(count) is int and count > 0)
+                                     or (row.get('count_available') is not True
+                                         and row.get('native_occupied_lower_bound') is True and count is None)),
+              }
+              return tuple(key for key, passed in checks.items() if not passed)
+
+
+          def census(rows, incumbent):
+              """Count clause failures for restricted positive/lower-bound projected rows only.
+
+              Duplicated identities are not counted twice; contradictory duplicates are
+              reported separately, not resolved. Output contains fixed labels and integers.
+              """
+              groups = {}
+              missing = Counter()
+              for row in rows:
+                  restricted = (str(row.get('visibility') or '').strip().lower() in
+                                {'private', 'internal', 'unlisted'} or row.get('public_direct_booking') is False)
+                  count = row.get('active_registration_count')
+                  positive = row.get('count_available') is True and type(count) is int and count > 0
+                  lower = (row.get('count_available') is not True and
+                           row.get('native_occupied_lower_bound') is True and count is None)
+                  if not restricted or not (positive or lower):
+                      continue
+                  failed = failed_clauses(row)
+                  if incumbent(row) != (not failed):
+                      raise ValueError('predicate drift: update diagnostic before use')
+                  identity = str(row.get('source_event_id') or '').strip()
+                  if not identity:
+                      missing['+'.join(failed)] += 1
+                      continue
+                  groups.setdefault(identity, set()).add(failed)
+              output = Counter()
+              for variants in groups.values():
+                  if len(variants) != 1:
+                      output['conflicting_duplicate_identity'] += 1
+                  else:
+                      failed = next(iter(variants))
+                      output['+'.join(failed) if failed else 'verified'] += 1
+              return {'unique_identities': len(groups), 'dispositions': dict(output),
+                      'missing_identity_rows': dict(missing)}
+
+          def key(row):
+              return tuple(str(row.get(k) or '') for k in (
+                  'date','startTime','courseId','instructor','offerType','scheduleRole',
+                  'registrationUrl','availabilityBlockId'))
+          try:
+              baseline = types.ModuleType('baseline_publication')
+              exec(compile((Path(os.environ['RUNNER_TEMP'])/'baseline-publication.py').read_text(),
+                           'baseline-publication.py','exec'), baseline.__dict__)
+              instant = selector.selector_reference_datetime()
+              people_payload = selector.read_required_json(selector.PEOPLE_CATALOG_PATH)
+              master_courses = selector.read_required_json(selector.COURSE_CATALOG_PATH)
+              enabled_people = {str(p['person_id']): p for p in
+                  selector.generate_dynamic_offers.scheduler_enabled_people(people_payload)}
+              exact_people = {str(p['person_id']): p for p in people_payload['people']}
+              amy = snapshot_builder.people_lookup(people_payload).get('amy')
+              amy_id = str(amy['person_id']) if amy else None
+              def person_kind(window):
+                  ident = str(window.get('person_id') or '')
+                  return ('authorized_amy' if amy_id and ident == amy_id else
+                          'other_enabled' if ident in enabled_people else
+                          'known_not_enabled' if ident in exact_people else 'unresolved')
+              def source_kind(window):
+                  source = window.get('source_type')
+                  return source if source in {'google_calendar', 'inverse_google_calendar'} else 'other'
+              def gate_kind(window, target):
+                  allowed = set(window.get('allowed_course_families') or [])
+                  return ('unrestricted' if not allowed else 'explicitly_allowed' if target in allowed
+                          else 'case_mismatch' if str(target).casefold() in {str(x).casefold() for x in allowed}
+                          else 'explicitly_excluded')
+              def derivation_kind(window):
+                  person = exact_people.get(str(window.get('person_id') or ''))
+                  if not person:
+                      return 'missing_exact_person'
+                  expected = set(snapshot_builder.allowed_families_for_person(person, master_courses))
+                  return 'catalog_match' if expected == set(window.get('allowed_course_families') or []) else 'catalog_differs'
+              snapshot = selector.require_current_live_availability_snapshot()
+              raw_windows = selector.generate_dynamic_offers.availability_windows(snapshot)
+              normalized_windows, _ = selector.selected_public_page_live_windows(snapshot,
+                  selector.read_required_json(selector.LOCATION_RESOURCE_MAP_PATH))
+              raw_census = Counter()
+              for w in raw_windows:
+                  status = w.get('availability_status')
+                  status = status if status in {'available', 'blocked'} else 'other'
+                  raw_census['/'.join((person_kind(w), source_kind(w), status, derivation_kind(w)))] += 1
+              normalized_census = Counter('/'.join((person_kind(w), source_kind(w), derivation_kind(w)))
+                  for w in normalized_windows)
+              print(json.dumps(dict(advancedRawWindowCensus=dict(raw_census),
+                  advancedNormalizedWindowCensus=dict(normalized_census),
+                  authorizedAmyResolved=bool(amy_id),
+                  authorizedAmySchedulerEnabled=bool(amy_id and amy_id in enabled_people)), sort_keys=True))
+              for family, config in sorted(selector.load_block_schedule_page_configs().items()):
+                  with patch.object(selector,'selector_reference_datetime',return_value=instant):
+                      with patch.object(adapter,'publish',baseline.publish):
+                          before = selector.build_block_schedule_page(config)
+                      # Trace the actual boundary calls, not a parallel reconstruction
+                      # of relevance/geometry rules. Keep identities in runner memory.
+                      admitted, engine_input, completed_input = set(), set(), set()
+                      shadow_calls, engine_calls = [], []
+                      scoped_calls, window_traces = [], []
+                      active_window = [None]
+                      family_gate = Counter()
+                      advanced_ingress, advanced_candidates = Counter(), Counter()
+                      real_scope, real_calculate = day_cache.scoped_sources, day_cache.calculate
+                      real_publish = adapter.publish
+                      def row_ids(rows):
+                          return {str(r.get('source_event_id') or '') for r in rows} - {''}
+                      def trace_scope(rows, *args, **kwargs):
+                          chosen = real_scope(rows, *args, **kwargs)
+                          scoped_calls.append((row_ids(rows), row_ids(chosen)))
+                          return chosen
+                      def trace_calculate(windows, rows, *args, **kwargs):
+                          entry = dict(ingress=row_ids(rows), shadow=set(), completed=False)
+                          window_traces.append(entry)
+                          active_window[0] = entry
+                          try:
+                              result = real_calculate(windows, rows, *args, **kwargs)
+                              entry['completed'] = bool(result['reports'])
+                              return result
+                          finally:
+                              active_window[0] = None
+                      def trace_publish(calculation, page_config, courses, windows, *args, **kwargs):
+                          catalog = {str(c['course_id']): c for c in courses}
+                          origins = {str(w.get('source_availability_window', i)): w for i, w in enumerate(windows)}
+                          if family in {'acls', 'pals'}:
+                              for window in windows:
+                                  for course in courses:
+                                      target = course.get('course_family') or course.get('family')
+                                      if str(target).casefold() != family:
+                                          continue
+                                      person = enabled_people.get(str(window.get('person_id') or ''))
+                                      qualified = bool(person and selector.has_required_cert(person, course))
+                                      advanced_ingress['/'.join((person_kind(window), source_kind(window),
+                                          derivation_kind(window), gate_kind(window, target),
+                                          'qualified' if qualified else 'not_qualified'))] += 1
+                              for report in calculation['reports']:
+                                  window = origins[report['availability_window']]
+                                  allowed = set(window.get('allowed_course_families', []))
+                                  for candidate in report['accepted']:
+                                      course = catalog[candidate['course']]
+                                      target = course.get('course_family') or course.get('family')
+                                      if str(target).casefold() != family or adapter.aware(candidate['start']).strftime('%H:%M') != '14:00':
+                                          continue
+                                      label = ('unrestricted' if not allowed else 'explicitly_allowed' if target in allowed
+                                               else 'case_mismatch' if str(target).casefold() in {str(x).casefold() for x in allowed}
+                                               else 'explicitly_excluded')
+                                      family_gate[label] += 1
+                                      person = enabled_people.get(str(window.get('person_id') or ''))
+                                      qualified = bool(person and selector.has_required_cert(person, course))
+                                      advanced_candidates['/'.join((person_kind(window), source_kind(window),
+                                          derivation_kind(window), label, 'qualified' if qualified else 'not_qualified'))] += 1
+                          return real_publish(calculation, page_config, courses, windows, *args, **kwargs)
+                      real_shadow, real_run = adapter.build_shadow, shadow_module.run
+                      def trace_shadow(windows, occupancy, *args, **kwargs):
+                          shadow_calls.append(1)
+                          admitted.update(str(r.get('source_event_id') or '') for r in occupancy)
+                          if active_window[0] is not None:
+                              active_window[0]['shadow'].update(row_ids(occupancy))
+                          return real_shadow(windows, occupancy, *args, **kwargs)
+                      def trace_run(fixture):
+                          engine_calls.append(1)
+                          ids = {str(r.get('id') or '') for r in fixture.get('sources', [])}
+                          engine_input.update(ids)
+                          result = real_run(fixture)
+                          completed_input.update(ids)
+                          return result
+                      # Earlier previews and the baseline pass warm the normal cache.
+                      # Recompute the traced pass in an isolated, empty runner-only cache.
+                      # Do not clear or alter production cache policy or reuse private artifacts.
+                      real_cached_calculate = day_cache.cached_calculate
+                      with TemporaryDirectory(prefix='protected-trace-') as cold_cache:
+                          def cold_calculate(*args, **kwargs):
+                              kwargs['cache_dir'] = cold_cache
+                              return real_cached_calculate(*args, **kwargs)
+                          with patch.object(day_cache, 'cached_calculate', new=cold_calculate), patch.object(day_cache, 'scoped_sources', new=trace_scope), patch.object(day_cache, 'calculate', new=trace_calculate), patch.object(adapter, 'build_shadow', new=trace_shadow), patch.object(shadow_module, 'run', new=trace_run), patch.object(adapter, 'publish', new=trace_publish):
+                              after = selector.build_block_schedule_page(config)
+                  old, new = Counter(map(key,before['offers'])), Counter(map(key,after['offers']))
+                  removed, added = old-new, new-old
+                  if any(k[4]=='seated_class' for k in added):
+                      raise ValueError('Unexpected seated publication')
+                  print(json.dumps(dict(family=family,before=sum(old.values()),
+                      after=sum(new.values()),removed=sum(removed.values()),
+                      added=sum(added.values()),
+                      removedSeated=sum(v for k,v in removed.items() if k[4]=='seated_class'),
+                      addedDynamic=sum(v for k,v in added.items() if k[4]!='seated_class'))))
+                  # Inspect actual calculation stages without printing source rows,
+                  # IDs, names, dates, URLs or arbitrary rejection strings.
+                  diag = after['layeredDiagnostics']
+                  projected = diag['projected_sources']
+                  def identity(row):
+                      return str(row.get('source_event_id') or '')
+                  def restricted(row):
+                      return (str(row.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                              or row.get('public_direct_booking') is False)
+                  canonical = [r for r in projected if r.get('source_file') == 'canonical_class_sessions']
+                  def state(r):
+                      n = r.get('active_registration_count')
+                      if r.get('count_available') is True and type(n) is int:
+                          return 'positive' if n > 0 else 'zero'
+                      return 'lower_bound' if r.get('native_occupied_lower_bound') is True else 'unknown'
+                  stage_census = Counter(('restricted' if restricted(r) else 'other') + '/' + state(r) for r in canonical)
+                  private_positive = {identity(r) for r in canonical if restricted(r) and state(r) in {'positive','lower_bound'} and identity(r)}
+                  blocks = set()
+                  hard = set()
+                  for report in diag['reports']:
+                      hard.update(str(r.get('id') or '') for r in report.get('normalized_occupancy', []))
+                      blocks.update(str(i) for b in report.get('blocks', []) for i in b.get('source_ids', []))
+                  # Aggregate the exact disposition of restricted positive sources.
+                  # Never print identifiers, geometry, course IDs, or free-form data.
+                  normalized = {}
+                  for report in diag['reports']:
+                      for row in report.get('normalized_occupancy', []):
+                          normalized.setdefault(str(row.get('id') or ''), row)
+                  dispositions = Counter()
+                  known_kinds = {'paid','seated','planted','commitment','hold','uncertain'}
+                  for source in canonical:
+                      ident = identity(source)
+                      if ident not in private_positive:
+                          continue
+                      norm = normalized.get(ident, {})
+                      raw_kind = source.get('kind')
+                      norm_kind = norm.get('kind')
+                      stage = 'block' if ident in blocks else ('hard_only' if ident in hard else 'missing_hard')
+                      verified = 'verified' if adapter.verified_canonical_demand(source) else 'not_verified'
+                      mapped = 'mapped' if norm.get('course') else 'unmapped'
+                      raw_kind = raw_kind if raw_kind in known_kinds else 'other'
+                      norm_kind = norm_kind if norm_kind in known_kinds else 'other'
+                      dispositions['/'.join((stage, verified, raw_kind, norm_kind, mapped))] += 1
+                  # Correlate exact identities inside the protected runner only.
+                  # "other" in the legacy aggregate combines absent and unfamiliar kinds.
+                  ignored_ids = {str(row.get('source_id') or '') for report in diag['reports']
+                      for row in report.get('ignored_sources', [])
+                      if row.get('reason') == 'not_explicit_work_commitment'}
+                  missing_kind_census = Counter()
+                  by_identity = {}
+                  for source in canonical:
+                      ident = identity(source)
+                      if ident in private_positive and ident not in hard:
+                          raw = source.get('kind')
+                          label = ('absent_or_blank' if raw is None or raw == '' else
+                                   'recognized' if isinstance(raw, str) and raw in known_kinds else
+                                   'unrecognized')
+                          by_identity.setdefault(ident, set()).add(label)
+                  for ident, labels in by_identity.items():
+                      label = next(iter(labels)) if len(labels) == 1 else 'conflicting_kind_evidence'
+                      disposition = 'engine_kind_rejection' if ident in ignored_ids else 'not_observed_in_engine'
+                      missing_kind_census[disposition + '/' + label] += 1
+                  print(json.dumps(dict(family=family,
+                      restrictedMissingHardKindCensus=dict(missing_kind_census)), sort_keys=True))
+                  # Count each missing identity exactly once at its last observed
+                  # real boundary. This is not a claim about the root cause.
+                  if diag['reports'] and (not shadow_calls or not engine_calls):
+                      raise ValueError('protected occupancy boundary trace unavailable')
+                  boundary_census = Counter()
+                  for ident in private_positive - hard:
+                      if ident in completed_input:
+                          stage = 'completed_engine_without_hard'
+                      elif ident in engine_input:
+                          stage = 'engine_input_no_completed_run'
+                      elif ident in admitted:
+                          stage = 'shadow_input_not_engine_input'
+                      else:
+                          stage = 'not_admitted_to_shadow'
+                      boundary_census[stage] += 1
+                  if sum(boundary_census.values()) != len(private_positive - hard):
+                      raise ValueError('protected occupancy boundary census mismatch')
+                  print(json.dumps(dict(family=family,
+                      restrictedMissingHardBoundaryCensus=dict(boundary_census),
+                      shadowCalls=len(shadow_calls), engineCalls=len(engine_calls)), sort_keys=True))
+                  # Trace real selection/ingress per window, including identities
+                  # which were recognized globally but omitted in some windows.
+                  # No identifiers, geometry, instructor names or allowlist values leave memory.
+                  if len(scoped_calls) != len(window_traces):
+                      raise ValueError('protected scope/ingress call mismatch')
+                  scope_census = Counter()
+                  for (inputs, selected), entry in zip(scoped_calls, window_traces):
+                      if selected != entry['ingress']:
+                          raise ValueError('protected scope/ingress identity mismatch')
+                      for ident in private_positive:
+                          if ident not in inputs:
+                              label = 'not_in_raw_scope_input'
+                          elif ident not in selected:
+                              label = 'excluded_by_temporal_scope'
+                          elif ident in entry['shadow']:
+                              label = 'shadow_admitted_completed' if entry['completed'] else 'shadow_admitted_failed'
+                          else:
+                              label = 'pre_shadow_excluded' if entry['completed'] else 'window_failed_before_shadow'
+                          scope_census[label] += 1
+                  if sum(scope_census.values()) != len(window_traces) * len(private_positive):
+                      raise ValueError('protected per-window conservation mismatch')
+                  print(json.dumps(dict(family=family, restrictedWindowAdmissionCensus=dict(scope_census),
+                      scopedCalls=len(scoped_calls), calculateCalls=len(window_traces),
+                      advancedTwoPmFamilyGate=dict(family_gate),
+                      advancedCourseWindowIngress=dict(advanced_ingress),
+                      advancedTwoPmExactPersonCensus=dict(advanced_candidates)), sort_keys=True))
+                  safe = {'instructor_not_qualified','outside_explicit_availability','lead_time',
+                      'off_grid_start','conflict_or_transition','commitment_coverage_unknown',
+                      'full_course_already_paid_seated','full_family_already_paid_seated',
+                      'full_course_count_unknown','full_family_count_unknown',
+                      'short_skills_duration_exceeds_limit','course_location_not_allowed',
+                      'course_not_appointment_eligible','course_family_not_allowed_by_availability',
+                      'location_not_allowed_by_public_policy','missing_owned_appointment_url',
+                      'expired_coverage_proof','anchored_day_requires_attached_offer',
+                      'existing_course_day_anchor','existing_regular_bls_family_anchor',
+                      'expired_or_missing_scoped_lease'}
+                  def reason_counts(rows):
+                      counts = Counter()
+                      for r in rows:
+                          for reason in r.get('reasons', []):
+                              code = str(reason).split(':', 1)[0]
+                              counts[code if code in safe else 'other'] += 1
+                      return dict(counts)
+                  summary = dict(family=family, aggregateStageCensus=dict(stage_census),
+                      restrictedPositiveUnique=len(private_positive),
+                      restrictedPositiveDisposition=dict(dispositions),
+                      restrictedDemandPredicate=census(projected, adapter.verified_canonical_demand),
+                      restrictedPositiveInHardIntervals=len(private_positive & hard),
+                      restrictedPositiveInOperationalBlocks=len(private_positive & blocks),
+                      evaluatedWindows=len(diag['reports']))
+                  if family in {'acls','pals'}:
+                      def two_pm(row):
+                          return adapter.aware(row['start']).strftime('%H:%M') == '14:00'
+                      candidates = [r for report in diag['reports'] for r in report.get('candidates', []) if two_pm(r)]
+                      accepted = [r for report in diag['reports'] for r in report.get('accepted', []) if two_pm(r)]
+                      rejected = [r for report in diag['reports'] for r in report.get('rejected', []) if two_pm(r)]
+                      final_rejected = [r for r in after.get('rejectedCourseStartTimes', []) if r.get('startTime') == '14:00']
+                      summary.update(twoPmCandidates=len(candidates), twoPmEngineAccepted=len(accepted),
+                          twoPmEngineRejected=len(rejected), twoPmEngineReasons=reason_counts(rejected),
+                          twoPmPublisherReasons=reason_counts(final_rejected),
+                          twoPmPublished=sum(r.get('startTime') == '14:00' for r in after['offers']))
+                  print(json.dumps(summary, sort_keys=True))
+          except Exception:
+              raise SystemExit('Occupancy comparison failed; no source rows logged') from None
+          PY
+
+      - name: Compare independent revisions on identical read-only inputs
+        env:
+          PROOF_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          umask 077
+          tmp="$(mktemp -d)"
+          cleanup() {
+            git worktree remove --force "$tmp/base" >/dev/null 2>&1 || true
+            git worktree remove --force "$tmp/head" >/dev/null 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          git fetch --no-tags --depth=1 origin fe7bd6566f26cff5e8def15110db6d36555814b0
+          git worktree add --detach "$tmp/base" FETCH_HEAD
+          git fetch --no-tags --depth=1 origin "$PROOF_HEAD"
+          git worktree add --detach "$tmp/head" FETCH_HEAD
+          test "$(git -C "$tmp/head" rev-parse HEAD)" = "$PROOF_HEAD"
+          for rev in base head; do
+            rsync -a --delete --exclude='layered_day_cache/' data/ "$tmp/$rev/data/"
+            rsync -a --delete docs/data/ "$tmp/$rev/docs/data/"
+            rm -rf "$tmp/$rev/data/runtime/layered_day_cache"
+          done
+          export PROOF_REFERENCE="$(python -c 'from scripts.block_start_time_selector import selector_reference_datetime; print(selector_reference_datetime().isoformat())')"
+          cat > "$tmp/compare.py" <<'PY'
+          import json, os, sys
+          from datetime import datetime
+          from pathlib import Path
+          from unittest.mock import patch
+          import scripts.block_start_time_selector as selector
+          from scripts.build_bls_block_schedule_pilot import (
+              apply_final_live_availability_guard, public_selector_availability_payload,
+          )
+          from urllib.parse import unquote, urlsplit, parse_qsl
+
+          def route_intersections(page, projected):
+              # Use each revision's actual final guard and public serializer.
+              # The comparison is diagnostic only: the separate privacy gate
+              # still fails on every unresolved intersection, including legacy ones.
+              restricted_ids = {str(v) for r in projected
+                  if not (r.get('visibility') == 'public' and r.get('public_direct_booking') is not False)
+                  for v in (r.get('source_event_id'), r.get('external_class_id'))
+                  if v is not None and str(v).strip()}
+              wire = public_selector_availability_payload(apply_final_live_availability_guard(page))
+              hits = []
+              typed_destinations = []
+              for day in wire['dates']:
+                  for slot in day['startTimes']:
+                      for course in slot['courses']:
+                          identity = tuple(str(course.get(k) or '') for k in (
+                              'courseId', 'availabilityBlockId', 'offerType'))
+                          key = (str(day.get('date')), str(slot.get('startTime'))) + identity
+                          block = course.get('sourceAvailabilityBlock') or {}
+                          block_id = str(course.get('availabilityBlockId') or '')
+                          tokens = {str(course.get('session_id') or ''), str(block.get('sessionId') or '')}
+                          if block_id.startswith('seated:'):
+                              tokens.add(block_id.removeprefix('seated:'))
+                          for value in tokens & restricted_ids:
+                              hits.append(key + ('wireIdentity', '', value))
+                          for field in ('registrationUrl', 'appointmentUrl'):
+                              url = urlsplit(str(course.get(field) or ''))
+                              path_tokens = {unquote(v) for v in url.path.split('/')}
+                              path_tokens |= {v.removesuffix('.html') for v in path_tokens}
+                              for value in path_tokens & restricted_ids:
+                                  hits.append(key + (field, 'path', value))
+                              pairs = parse_qsl(url.query, keep_blank_values=True)
+                              for name, value in pairs:
+                                  if value in restricted_ids:
+                                      hits.append(key + (field, 'query:' + name.lower(), value))
+                              targets = [(n.lower(), v) for n,v in pairs
+                                         if n.lower() in {'id','classid','classschedid','class_id'}]
+                              if ((url.scheme,url.netloc,url.path) ==
+                                      ('https','coastalcprtraining.enrollware.com','/enroll')
+                                      and len(targets) == 1 and targets[0][1] in restricted_ids):
+                                  typed_destinations.append(key + (field, targets[0][1]))
+              return hits, typed_destinations
+
+          try:
+              instant = datetime.fromisoformat(os.environ['PROOF_REFERENCE'])
+              result = {}
+              with patch.object(selector, 'selector_reference_datetime', return_value=instant):
+                  for family, config in sorted(selector.load_block_schedule_page_configs().items()):
+                      page = selector.build_block_schedule_page(config)
+                      keys = [tuple(str(r.get(k) or '') for k in (
+                          'date','startTime','courseId','instructor','offerType','scheduleRole',
+                          'registrationUrl','availabilityBlockId')) for r in page['offers']]
+                      d = page['layeredDiagnostics']
+                      projected = d['projected_sources']
+                      restricted = {str(r.get('source_event_id') or '') for r in projected
+                          if (str(r.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                              or r.get('public_direct_booking') is False)
+                          and r.get('source_file') == 'canonical_class_sessions'
+                          and ((r.get('count_available') is True and type(r.get('active_registration_count')) is int
+                                and r['active_registration_count'] > 0)
+                               or r.get('native_occupied_lower_bound') is True)
+                          and r.get('source_event_id')}
+                      hard = {str(r.get('id') or '') for report in d['reports']
+                              for r in report.get('normalized_occupancy', [])}
+                      blocks = {str(i) for report in d['reports'] for b in report.get('blocks', [])
+                                for i in b.get('source_ids', [])}
+                      route_hits, typed_destinations = route_intersections(page, projected)
+                      result[family] = dict(keys=keys, restricted=len(restricted),
+                          hard=len(restricted & hard), blocks=len(restricted & blocks),
+                          routeIntersections=route_hits, typedDestinations=typed_destinations,
+                          restrictedRouteIds=sorted({str(v) for row in projected
+                              if row.get('visibility') != 'public' or row.get('public_direct_booking') is False
+                              for v in (row.get('source_event_id'), row.get('external_class_id'))
+                              if v is not None and str(v).strip()}))
+              Path(sys.argv[1]).write_text(json.dumps(result))
+          except Exception:
+              raise SystemExit('Independent revision calculation failed; source rows withheld') from None
+          PY
+          for rev in base head; do
+            (cd "$tmp/$rev" && PYTHONPATH="$PWD" python -B "$tmp/compare.py" "$tmp/$rev.json") >"$tmp/$rev.log" 2>&1 || { echo "Independent revision calculation failed: $rev"; exit 1; }
+          done
+          python - "$tmp" <<'PY'
+          import json, sys
+          from collections import Counter
+          from pathlib import Path
+          from urllib.parse import urlsplit, parse_qsl
+
+          def necessary_hold(key, count, old, before_routes, after_routes, restricted_ids, typed_destinations):
+              # Independent oracle: exact unique baseline seated offer, typed
+              # legacy registration destination, corroborating actual wire
+              # identity + both join URLs, and unresolved source in HEAD.
+              # A rejection reason or a family-wide count is not evidence.
+              day, start, course, instructor, kind, role, registration, block = key
+              if kind != 'seated_class' or count != 1 or old[key] != 1:
+                  return False
+              if not block.startswith('seated:'):
+                  return False
+              identity = block.removeprefix('seated:')
+              if not identity or identity not in restricted_ids:
+                  return False
+              url = urlsplit(registration)
+              if (url.scheme, url.netloc, url.path) != (
+                      'https', 'coastalcprtraining.enrollware.com', '/enroll'):
+                  return False
+              names = {'id', 'classid', 'classschedid', 'class_id'}
+              targets = [(k.lower(), v) for k,v in parse_qsl(url.query, keep_blank_values=True)
+                         if k.lower() in names]
+              if len(targets) != 1 or targets[0][1] != identity:
+                  return False
+              prefix = (day, start, course, block, kind)
+              exact = [hit for hit in before_routes if hit[:5] == prefix and hit[-1] == identity]
+              if before_routes[prefix + ('wireIdentity', '', identity)] != 1:
+                  return False
+              for field in ('registrationUrl', 'appointmentUrl'):
+                  typed = [hit for hit in exact if hit[5] == field
+                           and hit[6] in {'query:' + n for n in names}]
+                  if (len(typed) != 1 or before_routes[typed[0]] != 1
+                          or typed_destinations[prefix + (field,identity)] != 1):
+                      return False
+              return not any(hit[-1] == identity for hit in after_routes)
+
+          def self_test():
+              identity = 'synthetic'
+              block = 'seated:' + identity
+              key = ('2026-01-01','09:00','course','person','seated_class','anchor',
+                     'https://coastalcprtraining.enrollware.com/enroll?id=synthetic',block)
+              prefix = (key[0],key[1],key[2],block,key[4])
+              hits = Counter(prefix + (field, tag, identity) for field,tag in (
+                  ('wireIdentity',''),('registrationUrl','query:id'),('appointmentUrl','query:id')))
+              old = Counter([key])
+              typed = Counter(prefix + (field,identity) for field in ('registrationUrl','appointmentUrl'))
+              assert necessary_hold(key,1,old,hits,Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits,Counter(),set(),typed)
+              assert not necessary_hold(key,1,old,hits,hits,{identity},typed)
+              assert not necessary_hold(key,2,Counter({key:2}),hits,Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits-Counter({prefix+('appointmentUrl','query:id',identity):1}),Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits,Counter(),{identity},typed-Counter({prefix+('appointmentUrl',identity):1}))
+              wrong = (*key[:6], 'https://example.invalid/enroll?id=synthetic',block)
+              assert not necessary_hold(wrong,1,Counter([wrong]),hits,Counter(),{identity},typed)
+              ambiguous = (*key[:6], key[6]+'&id=other',block)
+              assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity},typed)
+
+          p = Path(sys.argv[1])
+          try:
+              self_test()
+              before, after = (json.loads((p/f'{rev}.json').read_text()) for rev in ('base','head'))
+              if before.keys() != after.keys():
+                  raise ValueError('Selector coverage differs')
+              unexplained_total = 0
+              for family in sorted(before):
+                  a, b = before[family], after[family]
+                  old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
+                  added, removed = new-old, old-new
+                  before_routes, after_routes = (Counter(map(tuple, row['routeIntersections']))
+                                                  for row in (a,b))
+                  # Raw tuples remain inside the mode-0700 temporary worktree
+                  # directory and are removed by the shell trap. Only counts leave it.
+                  print(json.dumps(dict(family=family,
+                      beforeRouteIntersections=sum(before_routes.values()),
+                      afterRouteIntersections=sum(after_routes.values()),
+                      persistentRouteIntersections=sum((before_routes & after_routes).values()),
+                      addedRouteIntersections=sum((after_routes - before_routes).values()),
+                      removedRouteIntersections=sum((before_routes - after_routes).values()))))
+                  seated_removed = {k:v for k,v in removed.items() if k[4]=='seated_class'}
+                  necessary = sum(v for k,v in seated_removed.items()
+                                  if necessary_hold(k,v,old,before_routes,after_routes,
+                                      set(b['restrictedRouteIds']),Counter(map(tuple,a['typedDestinations']))))
+                  unexplained = sum(seated_removed.values()) - necessary
+                  unexplained_total += unexplained
+                  print(json.dumps(dict(family=family, necessaryPrivacyWithheld=necessary,
+                                        unexplainedSeatedRemoved=unexplained)))
+                  print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
+                      added=sum(added.values()), removed=sum(removed.values()),
+                      addedSeated=sum(v for k,v in added.items() if k[4]=='seated_class'),
+                      removedSeated=sum(v for k,v in removed.items() if k[4]=='seated_class'),
+                      beforeRestricted=a['restricted'], afterRestricted=b['restricted'],
+                      beforeHard=a['hard'], afterHard=b['hard'],
+                      beforeBlocks=a['blocks'], afterBlocks=b['blocks'])))
+              if unexplained_total:
+                  raise ValueError('Independent replay removed an unexplained seated offer')
+          except Exception:
+              raise SystemExit('Independent comparison failed; source rows withheld') from None
+          PY
+      - name: Validate full local production refresh outputs without publication
+        if: ${{ !cancelled() && steps.selector_previews.outcome == 'success' }}
+        run: |
+          # run_page above renders the same feeds, HTML, aliases and redirects
+          # as the production refresh. Use its existing local inputs only.
+          # Never upload or print private diagnostic output.
+          set -e
+          run_gate() {
+            local label="$1"
+            shift
+            if "$@" >/dev/null 2>&1; then
+              echo "$label: passed"
+            else
+              echo "$label: failed (private details withheld)"
+              exit 1
+            fi
+          }
+          python -B -m scripts.audit_route_occurrence_evidence capture "$RUNNER_TEMP/route-source-manifest.json"
+          stage_dir="$RUNNER_TEMP/route-stage-evidence"
+          stage_capture() { python -B -m scripts.audit_route_occurrence_evidence stage "$stage_dir" "$1"; }
+          stage_capture before_refresh
+          run_gate landscape python -B -m scripts.publish_scheduling_landscape
+          stage_capture landscape
+          run_gate anchor_policy python -B -m scripts.apply_anchor_policy
+          stage_capture anchor_policy
+          run_gate seated_pages python -B -m scripts.build_landers --anchors-only --data-file docs/data/schedule_future.json
+          stage_capture seated_pages
+          run_gate reconcile_public_artifacts python -B -m scripts.refresh_public_class_artifacts
+          stage_capture reconcile_public_artifacts
+          run_gate reconciliation_tests python -B -m unittest tests.test_canonical_public_inventory_guard tests.test_refresh_class_finder_index tests.test_verify_replayed_public_privacy
+          stage_capture reconciliation_tests
+          run_gate replayed_public_privacy python -B -m scripts.verify_replayed_public_privacy
+          stage_capture replayed_public_privacy
+          run_gate admin_reference python -B -m scripts.publish_admin_reference_data
+          stage_capture admin_reference
+          run_gate dashboard_controls python -B -m scripts.ensure_dashboard_refresh_controls
+          stage_capture dashboard_controls
+          run_gate full_public_refresh_validator python -B -m scripts.validate_public_refresh_output
+          stage_capture full_public_refresh_validator
+
+      - name: Install offline browser probe dependency
+        if: ${{ !cancelled() && steps.selector_previews.outcome == 'success' }}
+        run: python -m pip install playwright==1.56.0
+
+      - name: Audit generated public registration routes across static surfaces
+        if: ${{ !cancelled() && steps.selector_previews.outcome == 'success' }}
+        run: |
+          set -e
+          inventory="$RUNNER_TEMP/restricted-route-inventory.json"
+          manifest="$RUNNER_TEMP/route-source-manifest.json"
+          trap 'rm -f "$inventory" "$manifest"; rm -rf "$RUNNER_TEMP/route-stage-evidence"' EXIT
+          evidence_status=0
+          python -B -m scripts.audit_route_occurrence_evidence audit "$manifest" "$inventory" || evidence_status=$?
+          browser_status=0
+          python -B -m scripts.audit_inherited_browser_actions "$inventory" "$RUNNER_TEMP/route-stage-evidence/private-browser-actions.json" || browser_status=$?
+          python -B -m scripts.audit_generated_public_routes "$inventory"
+          test "$evidence_status" -eq 0
+          test "$browser_status" -eq 0
+
+      - name: Enforce selector privacy and geometry gate
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          result="$RUNNER_TEMP/selector-privacy-gate-count"
+          if [ ! -f "$result" ] || [ "$(cat "$result")" != 0 ]; then
+            echo 'Source-backed public geometry/route gate failed or incomplete'
+            exit 1
+          fi
+          echo 'Source-backed public geometry/route gate passed'

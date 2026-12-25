@@ -710,6 +710,12 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             '</ul></aside>'
         )
         detail.write_text(original, encoding="utf-8")
+        # Retained details are not finder members, but their related cards
+        # must obey the identical explicit negative disposition.
+        retained = index.parent / (historic + ".html")
+        retained.write_text(original, encoding="utf-8")
+        unrelated = index.parent / "15000888.html"
+        unrelated.write_text("<p>Unrelated historical class</p>", encoding="utf-8")
         with (
             patch.object(finder, "render_current_class_finder",
                          return_value=(listing, {current})),
@@ -724,6 +730,10 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             self.assertIn("/classes/" + historic + ".html", clean)
             self.assertIn("noindex,nofollow",
                           private_detail.read_text(encoding="utf-8"))
+
+            self.assertEqual(retained.read_text(encoding="utf-8"), clean)
+            self.assertEqual(unrelated.read_text(encoding="utf-8"),
+                             "<p>Unrelated historical class</p>")
 
             # Legacy detail templates use nested div upcoming cards, not
             # list items. Retire the whole card, including its date/location.
@@ -741,6 +751,7 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
                 '</div>'
             )
             detail.write_text(nested, encoding="utf-8")
+            retained.write_text(nested, encoding="utf-8")
             routes.refresh(root=self.root)
             clean = detail.read_text(encoding="utf-8")
             self.assertNotIn("Private appointment date", clean)
@@ -748,14 +759,17 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
             self.assertNotIn("/classes/" + private + ".html", clean)
             self.assertIn("Historic public date", clean)
             self.assertIn("/classes/" + historic + ".html", clean)
+            self.assertEqual(retained.read_text(encoding="utf-8"), clean)
 
             # Never hide an entire card containing a legitimate public link.
             mixed = ('<li><a href="/classes/' + private + '.html">Hidden</a>'
                      '<a href="/classes/' + historic + '.html">Public</a></li>')
-            detail.write_text(mixed, encoding="utf-8")
+            retained.write_text(mixed, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "mixed public detail"):
                 routes.refresh(root=self.root)
-            self.assertEqual(detail.read_text(encoding="utf-8"), mixed)
+            self.assertEqual(retained.read_text(encoding="utf-8"), mixed)
+            self.assertEqual(detail.read_text(encoding="utf-8"), clean)
+            retained.write_text(clean, encoding="utf-8")
 
             # An unstructured private link must fail closed, not be silently
             # left in a public detail by the refresh.
@@ -877,6 +891,109 @@ class ZeroSeatedInventoryTests(unittest.TestCase):
                 bundle.refresh(root=self.root)
         self.assertEqual(index.read_text(encoding="utf-8"), "Original finder")
         self.assertEqual(archive.read_text(encoding="utf-8"), "Original archive card")
+
+
+    def test_nonempty_real_publication_and_independent_privacy_replay(self):
+        # Use only temporary synthetic rows and capability proofs. Exercise
+        # the real source loader, eligibility, finder, route publisher and
+        # independent privacy oracle, rather than mocking public eligibility.
+        from scripts import verify_replayed_public_privacy as privacy
+        clock = datetime.now(ZoneInfo("America/New_York"))
+        start = (clock + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
+        public, private, historical = "900000001", "900000002", "900000003"
+        alias = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        nonnumeric = "appointment-private-1"
+        nonnumeric_alias = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+        def row(sid, **extra):
+            return {
+                "session_id": sid, "course_id": "209806",
+                "course_number": "209806",
+                "course_name": "AHA BLS Provider (Initial)",
+                "start_at": start.isoformat(),
+                "location_name": ":: Wilmington; Shipyard Blvd - B",
+                "session_status": "active", "registration_status": "open",
+                "public_direct_booking": True, "available_seats": 2,
+                "registration_url":
+                    "https://coastalcprtraining.enrollware.com/enroll?id=" + sid,
+                **extra,
+            }
+
+        self.write_source([row(public, visibility="public"),
+                           row(private, visibility="unlisted",
+                               canonical_session_id=alias),
+                           row(nonnumeric, visibility="unlisted",
+                               canonical_session_id=nonnumeric_alias)], when=clock)
+        classes = self.root / "docs/classes"
+        classes.mkdir(parents=True)
+        index = classes / "index.html"
+        index.write_text("Previous empty finder", encoding="utf-8")
+        detail = classes / (public + ".html")
+        detail.write_text(
+            '<div class="cta-panel"><p class="cta-panel-label">Details</p>'
+            '<p class="cta-panel-copy">Request</p>'
+            '<div class="cta-row"><a class="button primary" '
+            'href="/classes/">More</a></div></div>'
+            '<a href="/register/?session=' + alias + '">Stale restricted CTA</a>',
+            encoding="utf-8",
+        )
+        hidden = classes / (private + ".html")
+        hidden.write_text("Synthetic restricted detail", encoding="utf-8")
+        retained = classes / (historical + ".html")
+        retained.write_text(
+            "Unrelated historical content"
+            + '<a href="https://coastalcprtraining.enrollware.com/enroll?id='
+            + private + '&amp;course=old">Restricted legacy CTA</a>'
+            + '<a href="https://coastalcprtraining.enrollware.com/enroll?id=999999999">Unproven alias</a>'
+            + '<script>const oldContext={register_url: "/register/?session='
+            + alias + '"};</script>'
+            + '<a href="/register/?session=' + nonnumeric_alias + '">Restricted appointment</a>',
+            encoding="utf-8",
+        )
+        sitemap = self.root / "docs/sitemap.xml"
+        sitemap.write_text(
+            '<urlset>\n'
+            '<url><loc>https://www.910cpr.com/classes/' + public + '.html</loc></url>\n'
+            '<url><loc>https://www.910cpr.com/classes/' + private + '.html</loc></url>\n'
+            '</urlset>\n', encoding="utf-8",
+        )
+        source_before = self.path.read_bytes()
+        with (
+            patch.object(finder, "SCHEDULE_FUTURE_FILE", self.path),
+            patch.object(finder, "CANONICAL_CLASS_REPORT_FILE", self.other),
+            patch.object(catalog, "SCHEDULE_FUTURE_FILE", self.path),
+            patch.object(catalog, "CANONICAL_CLASS_REPORT_FILE", self.other),
+        ):
+            refreshed = bundle.refresh(root=self.root)
+            self.assertEqual(refreshed["listed"], 1)
+            self.assertEqual(privacy.verify(self.root), {
+                "public_detail_count": 1,
+                "retained_detail_count": 2,
+                "rejected_source_identity_count": 2,
+                "redacted_numeric_detail_count": 1,
+                "redacted_uuid_detail_count": 0,
+            })
+            self.assertIn("session=" + public, index.read_text(encoding="utf-8"))
+            self.assertNotIn(alias, detail.read_text(encoding="utf-8"))
+            self.assertNotIn(private, sitemap.read_text(encoding="utf-8"))
+            expected_retained = (
+                "Unrelated historical content"
+                + '<a href="/classes/">Browse bookable classes</a>'
+                + '<a href="https://coastalcprtraining.enrollware.com/enroll?id=999999999">Unproven alias</a>'
+                + '<script>const oldContext={register_url: "/classes/"};</script>'
+                + '<a href="/classes/">Browse bookable classes</a>'
+            )
+            self.assertFalse((classes / (nonnumeric + ".html")).exists())
+            self.assertEqual(retained.read_text(encoding="utf-8"), expected_retained)
+            bundle.refresh(root=self.root)
+            self.assertEqual(retained.read_text(encoding="utf-8"), expected_retained)
+            self.assertEqual(self.path.read_bytes(), source_before)
+            # Prove the oracle would fail if a known denied route escaped.
+            detail.write_text(detail.read_text(encoding="utf-8") +
+                              '<a href="/register/?session=' + alias + '">Denied</a>',
+                              encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "restricted registration destination"):
+                privacy.verify(self.root)
 
 
 if __name__ == "__main__":

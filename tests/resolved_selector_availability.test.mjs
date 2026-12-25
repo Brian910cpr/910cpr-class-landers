@@ -242,28 +242,84 @@ test("no results stay empty; clear restores the original family projection witho
   assert.equal(JSON.stringify(week), original);
 });
 
-test("BLS and ACLS real artifacts are only narrowed, preserving course IDs and registration URLs", () => {
-  for (const key of ["bls", "acls"]) {
-    const source = payload(key);
-    const original = JSON.stringify(source);
-    const ids = new Set(source.dates.flatMap(day => day.startTimes.flatMap(slot => slot.courses.map(course => String(course.courseId)))));
-    assert.ok(ids.size > 0, key);
-    for (const id of ids) {
-      const family = shared.filterDatesByCourse(source.dates, id);
-      for (const query of phraseCases.map(([phrase]) => phrase).concat("can't Tuesday evening", "")) {
-        const filtered = applyTiming(family, query);
-        for (const day of filtered) {
-          const originalDay = family.find(item => item.date === day.date);
-          for (const slot of day.startTimes) {
-            assert.ok(originalDay.startTimes.includes(slot), `${key}: slot must be an existing object`);
-            assert.ok(slot.courses.every(course => String(course.courseId) === id), `${key}: course context preserved`);
-          }
+// Test the filter contract independently of whether the live advanced-course feed
+// currently has eligible inventory. Keep the actual artifact continuity gate below.
+test("advanced-course filtering preserves existing routes and never invents availability", () => {
+  const first = {courseId: "fixture-acls-provider", registerUrl: "/fixture/provider"};
+  const renewal = {courseId: "fixture-acls-renewal", registerUrl: "/fixture/renewal"};
+  const later = {courseId: "fixture-acls-provider", registerUrl: "/fixture/later"};
+  const source = [{date: referenceDate, startTimes: [
+    {startTime: "09:00", courses: [first, renewal]},
+    {startTime: "19:00", courses: [later]},
+  ]}];
+  const original = JSON.stringify(source);
+  const family = shared.filterDatesByCourse(source, first.courseId);
+  assert.deepEqual(starts(family), ["09:00", "19:00"]);
+  assert.strictEqual(family[0].startTimes[0].courses[0], first);
+  const filtered = applyTiming(family, "after 6pm");
+  assert.deepEqual(starts(filtered), ["19:00"]);
+  assert.strictEqual(filtered[0].startTimes[0].courses[0], later);
+  assert.equal(filtered[0].startTimes[0].courses[0].registerUrl, "/fixture/later");
+  assert.deepEqual(shared.filterDatesByCourse(source, "fixture-unknown"), []);
+  assert.deepEqual(shared.filterDatesByCourse([], first.courseId), []);
+  assert.deepEqual(applyTiming([], "after 6pm"), []);
+  assert.equal(JSON.stringify(source), original);
+});
+
+function assertTimingOnlyNarrows(source, key) {
+  const original = JSON.stringify(source);
+  assert.ok(Array.isArray(source.dates), key);
+  const ids = new Set(source.dates.flatMap(day => day.startTimes.flatMap(slot => slot.courses.map(course => String(course.courseId)))));
+  if (ids.size === 0) {
+    assert.deepEqual(source.dates, [], key + ': empty publication must have no date rows');
+    for (const query of phraseCases.map(([phrase]) => phrase).concat("can't Tuesday evening", "")) {
+      assert.deepEqual(applyTiming(source.dates, query), [], key);
+    }
+  }
+  for (const id of ids) {
+    const family = shared.filterDatesByCourse(source.dates, id);
+    for (const query of phraseCases.map(([phrase]) => phrase).concat("can't Tuesday evening", "")) {
+      const filtered = applyTiming(family, query);
+      for (const day of filtered) {
+        const originalDay = family.find(item => item.date === day.date);
+        for (const slot of day.startTimes) {
+          assert.ok(originalDay.startTimes.includes(slot), key + ': slot must be an existing object');
+          assert.ok(slot.courses.every(course => String(course.courseId) === id), key + ': course context preserved');
         }
       }
-      assert.deepEqual(applyTiming(family), family);
     }
-    assert.equal(JSON.stringify(source), original);
+    assert.deepEqual(applyTiming(family), family);
   }
+  assert.equal(JSON.stringify(source), original);
+}
+
+test("BLS and ACLS real artifacts are only narrowed, including legitimately empty publications", () => {
+  for (const key of ["bls", "acls"]) {
+    const source = payload(key);
+    assert.equal(source.schemaVersion, "selector-resolved-availability.v1");
+    assert.equal(source.pageKey, key);
+    if (key === "bls") {
+      assert.ok(source.dates.some(day => day.startTimes.some(slot => slot.courses.length > 0)), "real BLS inventory must remain nonempty");
+    }
+    assertTimingOnlyNarrows(source, key);
+  }
+});
+
+test("nonempty synthetic advanced-provider slots retain exact course and route; empty input never invents availability", () => {
+  const a = {courseId: "synthetic-acls", registrationUrl: "https://example.invalid/register/a"};
+  const b = {courseId: "synthetic-other", registrationUrl: "https://example.invalid/register/b"};
+  const source = {dates: [{date: referenceDate, startTimes: [
+    {startTime: "09:00", courses: [a,b]},
+    {startTime: "18:30", courses: [a]},
+  ]}]};
+  assertTimingOnlyNarrows(source, "synthetic");
+  const family = shared.filterDatesByCourse(source.dates, a.courseId);
+  const filtered = applyTiming(family, "", ["evening"]);
+  assert.deepEqual(starts(filtered), ["18:30"]);
+  assert.strictEqual(filtered[0].startTimes[0].courses[0], a);
+  assert.equal(filtered[0].startTimes[0].courses[0].registrationUrl, a.registrationUrl);
+  assert.deepEqual(shared.filterDatesByCourse([], a.courseId), []);
+  assertTimingOnlyNarrows({dates: []}, "synthetic-empty");
 });
 
 test('an expired pinned BLS feed reloads a newer lease without making stale rows selectable', async () => {

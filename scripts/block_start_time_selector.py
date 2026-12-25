@@ -767,6 +767,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "course_title": session.get("course_name") or "Canonical class",
             "source_file": "canonical_class_sessions",
             "visibility": session.get("visibility"),
+            "registration_status": session.get("registration_status"),
             "source_event_id": session.get("canonical_session_id"),
             "external_class_id": session.get("external_class_id"),
             "course_id": session.get("course_id") or session.get("external_course_id"),
@@ -775,6 +776,15 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "instructor_unassigned": not session.get("lead_instructor_name"),
             "count_available": session.get("count_available") is True,
             "active_registration_count": session.get("active_registration_count"),
+            # Capacity is authoritative only alongside an exact canonical count.
+            # A recorded lower bound still reserves time, but cannot prove space.
+            "max_students": session.get("max_students") if (
+                session.get("count_available") is True
+                and type(session.get("active_registration_count")) is int
+                and session["active_registration_count"] >= 0
+                and type(session.get("max_students")) is int
+                and session["max_students"] > 0
+            ) else None,
             "native_occupied_lower_bound": native_occupied_lower_bound(session),
         })
     occupancy = sessions_current + schedule_future + calendar_blocks + canonical
@@ -795,8 +805,10 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
 def public_direct_bookable_session(session: dict[str, Any]) -> bool:
     registration_status = clean_text(session.get("registration_status") or "open").lower()
     session_status = clean_text(session.get("session_status") or "active").lower()
+    visibility = clean_text(session.get("visibility") or "").casefold()
     return (
-        session.get("public_direct_booking") is not False
+        (not visibility or visibility == "public")
+        and session.get("public_direct_booking") is not False
         and registration_status not in {"closed", "full", "unverified", "cancelled", "canceled", "deleted"}
         and session_status not in {"cancelled", "canceled", "deleted"}
         and session.get("is_full") is not True

@@ -16,6 +16,45 @@ def aware(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
+def explicit_registration_denial(source):
+    """A known negative status can deny joining, never grant admission."""
+    return str(source.get("registration_status") or "").strip().lower() in {
+        "closed", "full", "unverified", "cancelled", "canceled", "deleted",
+    }
+
+
+def confirmed_empty_canonical(source):
+    """Explicit canonical zero cannot create gravity; retain the hard interval."""
+    return (source.get("explicit_canonical_provenance",
+                       source.get("source_file") == "canonical_class_sessions") is True
+            and source.get("source_file") == "canonical_class_sessions"
+            and source.get("count_available") is True
+            and type(source.get("active_registration_count")) is int
+            and source["active_registration_count"] == 0)
+
+
+def verified_canonical_demand(source):
+    """Positive canonical demand is independent of public joinability.
+
+    A normalized explicit-false provenance flag takes precedence over a
+    legacy default source_file. Raw, explicitly sourced DTOs are also valid.
+    """
+    provenance = source.get("explicit_canonical_provenance",
+                            source.get("source_file") == "canonical_class_sessions")
+    count = source.get("active_registration_count")
+    return bool(provenance is True
+                and source.get("canonical_demand_conflict") is not True
+                and source.get("source_file") == "canonical_class_sessions"
+                and str(source.get("source_event_id") or "").strip()
+                and str(source.get("instructor") or "").strip()
+                and not source.get("instructor_unassigned")
+                and not source.get("normalization_issue")
+                and ((source.get("count_available") is True and type(count) is int and count > 0)
+                     or (source.get("count_available") is not True
+                         and source.get("native_occupied_lower_bound") is True
+                         and count is None)))
+
+
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
                  shared_room_edges=False):
@@ -103,7 +142,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                 all_skills=True)
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
-    source_keys = set()
+    source_keys = {}
+    source_ids_at_geometry = {}
     for index, busy in enumerate(occupancy):
         if not busy.get("start") or not busy.get("end"):
             raise ValueError("unresolved occupied interval")
@@ -122,22 +162,54 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         # Preserve real physical occupancy; source-provided travel buffers are
         # separate commitments and cannot move the paid block's actual edges.
         key = (instructor, location, start, end)
-        if key in source_keys:
+        # Coincident intervals are not proof of identical canonical commitments.
+        # Keep distinct verified IDs for operational lineage; retain the existing
+        # geometry collapse for unverified/legacy mirrors and exact duplicates.
+        identity = str(busy.get("source_event_id") or "").strip()
+        verified = verified_canonical_demand(busy)
+        seen_ids = source_ids_at_geometry.setdefault(key, set())
+        if key in source_keys and (not verified or identity in seen_ids):
             continue
-        source_keys.add(key)
+        # A prior unverified row with the exact same ID is not safe to duplicate
+        # into the engine. Canonical/verified precedence is supplied by calculate.
+        if identity and identity in seen_ids:
+            continue
+        if identity:
+            seen_ids.add(identity)
+        source_keys[key] = True
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
-        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal"}
-                and kind in {"paid", "seated", "planted"}):
-            kind = "commitment"
-            cid = ""  # Not public course inventory; keep the same occupied interval.
-        if isinstance(count, int) and count > 0 and kind == "planted":
+        restricted = (str(busy.get("visibility") or "").strip().lower()
+                      in {"private", "internal", "unlisted"}
+                      or busy.get("public_direct_booking") is False
+                      or explicit_registration_denial(busy))
+        if busy.get("canonical_demand_conflict") is True:
+            # Contradictory canonical evidence is a hard interval, not demand.
+            kind, cid = "commitment", ""
+        elif confirmed_empty_canonical(busy) and kind in {"paid", "seated", "planted", "commitment"}:
+            # Zero is not an anchor, even if a stale source labels it paid.
+            # Do not remove the physical reservation or its transition buffers.
+            kind, cid = "commitment", ""
+        elif restricted and kind in {"paid", "seated", "planted", "commitment"}:
+            # A restricted commitment can have real demand without being joinable.
+            # Require explicit canonical provenance, identity and assigned instructor.
+            verified = verified_canonical_demand(busy)
+            kind = "paid" if verified else "commitment"
+            if not verified:
+                cid = ""
+        elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
+        capacity = busy.get("max_students")
+        if not (verified_canonical_demand(busy) and busy.get("count_available") is True
+                and type(capacity) is int and capacity > 0):
+            capacity = None
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
             course=cid if cid in fixture["courses"] else None, kind=kind, headcount=count,
+            capacity=capacity,
             evidence=busy.get("source_file"),
+            seated_projection_eligible=not restricted,
             resource_uncertain=busy.get("resource_uncertain", False),
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))

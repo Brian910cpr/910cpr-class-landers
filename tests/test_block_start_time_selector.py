@@ -49,6 +49,16 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
             "available_seats": None,
             "is_full": None,
         } for session_id, course_id, family, start, title in fixtures]}
+        # Explicitly restricted sessions must never be public seated offers,
+        # even when an old source still says that direct booking is open.
+        for index, visibility in enumerate(("private", "internal", "unlisted", " UnLiStEd ", "unknown")):
+            schedule["sessions"].append({**schedule["sessions"][0],
+                "session_id": f"restricted-fixture-{index}",
+                "visibility": visibility,
+                "registration_url": f"https://example.test/register/{index}",
+                "active_registration_count": 1,
+                "demand_basis": "canonical_active_registrations",
+            })
         courses = [{"course_id": course_id, "course_family": family} for _, course_id, family, _, _ in fixtures]
         rules = {course_id: {"duration_minutes": 120, "scheduler_consumption_minutes": 120} for _, course_id, _, _, _ in fixtures}
 
@@ -66,6 +76,10 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
     def test_existing_inventory_still_honors_explicit_hard_registration_blocks(self):
         base = {"public_direct_booking": True, "registration_status": "open", "session_status": "active", "is_full": None}
         self.assertTrue(block_start_time_selector.public_direct_bookable_session(base))
+        self.assertTrue(block_start_time_selector.public_direct_bookable_session({**base, "visibility": " PUBLIC "}))
+        for visibility in ("private", "internal", "unlisted", " UnLiStEd ", "unknown"):
+            with self.subTest(visibility=visibility):
+                self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "visibility": visibility}))
         self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "registration_status": "full"}))
         self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "is_full": True}))
         self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "session_status": "cancelled"}))

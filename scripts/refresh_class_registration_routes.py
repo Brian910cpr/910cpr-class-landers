@@ -2,7 +2,10 @@
 import json
 import re
 from pathlib import Path
-from scripts.class_registration_routing import registration_action, rewrite_detail_routes, rewrite_directory_routes
+from scripts.class_registration_routing import (
+    registration_action, rewrite_detail_routes, rewrite_directory_routes,
+    restricted_native_ids, row_denial_targets, withhold_restricted_routes,
+)
 from scripts.legacy_course_links import repaired_links
 from scripts import build_index_and_sitemap as class_index
 from scripts import refresh_class_finder_index as finder
@@ -63,22 +66,30 @@ def refresh(root=ROOT, retired_previous_ids=None):
         matches=[r for r in rows if str(r.get('session_id'))==sid]
         if len(matches)!=1: raise ValueError('class identity missing or ambiguous: '+sid)
         sessions[sid]=matches[0]
+    # Separate denial evidence from the positively verified routing map.
+    restricted_ids = set().union(*(restricted_native_ids(row) for row in rows))
     changes={}
     if ids:
         changes[index]=rewrite_directory_routes(original,sessions)
     for sid in ids:
         file=root/'docs/classes'/(sid+'.html')
-        changes[file]=rewrite_detail_routes(file.read_text(encoding='utf8'),sessions[sid],sessions)
+        changes[file]=rewrite_detail_routes(file.read_text(encoding='utf8'),sessions[sid],sessions,restricted_ids=restricted_ids)
 
     # Retire only numeric/UUID detail files explicitly rejected by the SAME fresh
     # selected source. Do not delete internal bookings, alter source rows, or
     # assume missing identity/legacy inventory is safe to de-list.
     rejected_public_ids=set()
+    rejected_route_ids=set()
     for row in rows:
         sid=str(row.get('session_id') or row.get('id') or '').strip()
-        if not DETAIL_ID.fullmatch(sid) or sid in verified_ids:
+        if not sid or sid in verified_ids:
             continue
         if class_index.schedule_future_to_public_session(row) is not None:
+            continue
+        # All rejected source identities contribute route denial evidence.
+        # Only validated detail IDs may ever be used as filesystem names.
+        rejected_route_ids.add(sid)
+        if not DETAIL_ID.fullmatch(sid):
             continue
         rejected_public_ids.add(sid)
         file=root/'docs/classes'/(sid+'.html')
@@ -143,9 +154,15 @@ def refresh(root=ROOT, retired_previous_ids=None):
         def detail_refs(text):
             return {m.group(1) or m.group(2) for m in detail_ref.finditer(text)}
 
-        for sid in ids:
-            public_detail = root / 'docs/classes' / (sid + '.html')
-            html = changes[public_detail]
+        # Retained detail pages outside the finder are still directly accessible.
+        # Apply the same exact negative-only card rule to those pages, too.
+        for public_detail in sorted((root / 'docs/classes').glob('*.html')):
+            if (not public_detail.is_file() or not DETAIL_ID.fullmatch(public_detail.stem)
+                    or public_detail.stem in rejected_public_ids):
+                continue
+            html = changes.get(public_detail)
+            if html is None:
+                html = public_detail.read_text(encoding='utf8')
             def remove_private_related_item(match):
                 targets = detail_refs(match.group(0))
                 if not targets & rejected_public_ids:
@@ -184,7 +201,8 @@ def refresh(root=ROOT, retired_previous_ids=None):
                     cleaned = cleaned[:opening.start()] + cleaned[end:]
             if detail_refs(cleaned) & rejected_public_ids:
                 raise ValueError('ambiguous public detail reference to nonpublic class')
-            changes[public_detail] = cleaned
+            if cleaned != html:
+                changes[public_detail] = cleaned
 
     # Remove only *whole isolated archive cards* for explicitly rejected IDs.
     # Changing just the href would leave the private class date visible nearby.
@@ -249,6 +267,43 @@ def refresh(root=ROOT, retired_previous_ids=None):
             repaired = repaired_links(original_detail, calendar_configs, native_ids)
             if repaired != original_detail:
                 changes[detail] = repaired
+
+    # Final negative-only pass: historical route repair must not restore a
+    # denied destination on a retained page or archive. Use pending HTML so
+    # earlier redactions and whole-card removals are never undone.
+    denied_route_ids = rejected_route_ids | rejected_public_ids
+    blocked_routes = {('native', sid) for sid in denied_route_ids}
+    public_routes = {('native', sid) for sid in verified_ids}
+    for row in rows:
+        sid = str(row.get('session_id') or row.get('id') or '').strip()
+        if sid in denied_route_ids:
+            blocked_routes.update(row_denial_targets(row))
+        elif sid in verified_ids:
+            public_routes.update(row_denial_targets(row))
+    if blocked_routes & public_routes:
+        raise ValueError('conflicting public and restricted registration identity')
+    if blocked_routes:
+        route_paths = {index}
+        route_paths.update(
+            detail for detail in (root / 'docs/classes').glob('*.html')
+            if detail.is_file() and DETAIL_ID.fullmatch(detail.stem)
+            and detail.stem not in rejected_public_ids
+        )
+        for directory in class_index.STALE_CLASS_INDEX_DIRS:
+            archive_dir = root / directory.relative_to(class_index.ROOT)
+            if archive_dir.is_dir():
+                route_paths.update(archive_dir.rglob('*.html'))
+        for file in class_index.STALE_CLASS_INDEX_FILES:
+            archive_file = root / file.relative_to(class_index.ROOT)
+            if archive_file.is_file():
+                route_paths.add(archive_file)
+        for path in sorted(route_paths):
+            pending = changes.get(path)
+            if pending is None:
+                pending = path.read_text(encoding='utf8')
+            cleaned = withhold_restricted_routes(pending, blocked_routes)
+            if cleaned != pending:
+                changes[path] = cleaned
 
     # Build every replacement before writing; never partially apply invalid identities.
     for file,content in changes.items():file.write_bytes(content.encode('utf8'))
