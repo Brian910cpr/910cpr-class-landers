@@ -130,6 +130,23 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
         self.assertEqual([item[0] for item in fixtures], [offer["sourceAvailabilityBlock"]["sessionId"] for offer in offers])
         self.assertTrue(all(offer["offerType"] == "seated_class" for offer in offers))
 
+        # Explicit nonpublic visibility must narrow the actual selector, not
+        # just the predicate. Missing legacy visibility remains compatible.
+        for visibility in ("private", "unlisted", "internal", "unknown"):
+            with self.subTest(visibility=visibility):
+                restricted = {"sessions": [
+                    dict(row, visibility=visibility) if i == 0 else row
+                    for i, row in enumerate(schedule["sessions"])
+                ]}
+                narrowed = block_start_time_selector.seated_class_selector_offers(
+                    schedule_future_payload=restricted,
+                    selected_courses=courses,
+                    selected_course_ids={item[1] for item in fixtures},
+                    course_rules=rules,
+                    minimum_enrollment=99,
+                )
+                self.assertEqual(offers[1:], narrowed)
+
     def test_existing_inventory_still_honors_explicit_hard_registration_blocks(self):
         base = {"public_direct_booking": True, "registration_status": "open", "session_status": "active", "is_full": None}
         self.assertTrue(block_start_time_selector.public_direct_bookable_session(base))
@@ -137,6 +154,10 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
         self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "is_full": True}))
         self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "session_status": "cancelled"}))
         self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "public_direct_booking": False}))
+        self.assertTrue(block_start_time_selector.public_direct_bookable_session({**base, "visibility": " Public "}))
+        for visibility in ("private", " UNLISTED ", "internal", "unknown"):
+            with self.subTest(visibility=visibility):
+                self.assertFalse(block_start_time_selector.public_direct_bookable_session({**base, "visibility": visibility}))
 
     def test_production_selector_has_no_fit_only_debug_bypass(self):
         self.assertFalse(hasattr(block_start_time_selector, "PUBLIC_OFFER_FIT_ONLY_DEBUG"))

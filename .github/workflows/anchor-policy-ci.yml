@@ -123,6 +123,11 @@ jobs:
           tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_builder_projects_same_canonical_packet_in_both_modes
           tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_operational_replay_requires_explicit_isolated_verifier
           tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_replay_writer_refuses_before_any_io
+      - name: Test explicit seated visibility boundaries
+        run: >-
+          python -B -m unittest
+          tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_existing_inventory_unknown_enrollment_is_visible_across_families
+          tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_existing_inventory_still_honors_explicit_hard_registration_blocks
       - name: Test calendar snapshot boundaries
         run: python -B -m unittest tests.test_export_calendar_snapshots
       - name: Run anchor regressions
