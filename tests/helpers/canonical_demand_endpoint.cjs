@@ -22,7 +22,18 @@ if (require.main === module) {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   const rows = Array.isArray(input) ? input : input.sessions;
   const health = Array.isArray(input) ? {sessions:[]} : input.health;
-  const api = loadEndpoint(async url => new Response(JSON.stringify(String(url).includes('/admin/hot-sync') ? {} : String(url).includes('/rpc/') ? health : rows)));
+  const api = loadEndpoint(async url => {
+    const request = new URL(url);
+    if (request.pathname.includes('/admin/hot-sync')) return Response.json({});
+    if (request.pathname.includes('/rpc/')) return Response.json(health);
+    if (request.searchParams.get('registration_status') === 'eq.closed') return Response.json(rows);
+
+    const offset = Number(request.searchParams.get('offset') || '0');
+    const limit = Number(request.searchParams.get('limit') || rows.length);
+    const page = rows.slice(offset, offset + limit);
+    const range = page.length ? `${offset}-${offset + page.length - 1}/${rows.length}` : `*/${rows.length}`;
+    return Response.json(page, {headers: {'content-range': range}});
+  });
   api.handleRequest(new Request('https://endpoint.test/?from=2030-09-01&to=2030-10-01', {headers:{'x-hot-sync-admin-key':'fixture-only'}}))
     .then(response => response.text()).then(body => process.stdout.write(body));
 }
