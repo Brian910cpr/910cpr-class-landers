@@ -73,6 +73,23 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
                         block_start_time_selector.build_block_schedule_page(config, **kwargs)
             snapshot.assert_not_called()
 
+    def test_protected_replay_writer_refuses_before_any_io(self):
+        from tempfile import TemporaryDirectory
+
+        payload = {"protectedOperationalReplayOnly": True}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "output"
+            with patch.object(build_bls_block_schedule_pilot, "apply_final_live_availability_guard") as guard, \
+                 patch.object(build_bls_block_schedule_pilot, "selector_availability_path") as availability:
+                with self.assertRaisesRegex(block_start_time_selector.BlockSelectorInputError,
+                                            "Protected operational replay cannot be written"):
+                    build_bls_block_schedule_pilot.write_page_outputs(
+                        payload, target / "report.json", target / "report.md", target / "index.html")
+            guard.assert_not_called()
+            availability.assert_not_called()
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_existing_inventory_unknown_enrollment_is_visible_across_families(self):
         fixtures = [
             ("13850189", "359474", "BLS", "2026-08-10T13:00:00-04:00", "AHA BLS Provider Renewal"),

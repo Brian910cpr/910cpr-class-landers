@@ -117,6 +117,12 @@ jobs:
         run: python -m py_compile scripts/anchor_state.py scripts/apply_anchor_policy.py scripts/canonical_scheduling_demand.py scripts/fetch_canonical_scheduling_demand.py scripts/block_start_time_selector.py
       - name: Test recorded canonical occupancy bounds
         run: python -B -m unittest tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_canonical_occupancy_keeps_instruction_and_consumption_bounds
+      - name: Test protected selector replay boundaries
+        run: >-
+          python -B -m unittest
+          tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_builder_projects_same_canonical_packet_in_both_modes
+          tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_operational_replay_requires_explicit_isolated_verifier
+          tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_replay_writer_refuses_before_any_io
       - name: Test calendar snapshot boundaries
         run: python -B -m unittest tests.test_export_calendar_snapshots
       - name: Run anchor regressions

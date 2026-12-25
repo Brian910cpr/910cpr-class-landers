@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from scripts.block_start_time_selector import (
     ROOT,
+    BlockSelectorInputError,
     apply_final_live_availability_guard,
     build_block_schedule_page,
     build_bls_pilot_schedule,
@@ -2660,6 +2661,10 @@ def run() -> dict[str, Any]:
 
 
 def write_page_outputs(payload: dict[str, Any], report_json_path: Path, report_md_path: Path, html_path: Path) -> dict[str, Any]:
+    # Replay output can contain restricted diagnostics and fixture routes.
+    # Refuse before the live guard, directory creation, or any disk write.
+    if payload.get("protectedOperationalReplayOnly") is True:
+        raise BlockSelectorInputError("Protected operational replay cannot be written")
     payload = apply_final_live_availability_guard(payload)
     page_config = payload.get("pageConfig", {})
     availability_path = selector_availability_path(str(payload.get("pageKey") or "selector"))
