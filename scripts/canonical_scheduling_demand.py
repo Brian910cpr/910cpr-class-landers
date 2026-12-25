@@ -143,6 +143,7 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
         and demand.get("registration_backend") == "landerware"
         and demand.get("session_status") in ("scheduled", "active")
         and demand.get("visibility") == "public"
+        and demand.get("public_direct_booking") is not False
         and demand.get("registration_status") == "open"
         and demand.get("workspace_projection_status") == "current"
         and demand.get("demand_basis") == "canonical_active_registrations"
@@ -199,6 +200,7 @@ def resolve_canonical_demand(
                 and demand.get("registration_backend") == "landerware"
                 and demand.get("session_status") in ("scheduled", "active")
                 and demand.get("visibility") == "public"
+                and demand.get("public_direct_booking") is not False
                 and demand.get("registration_status") == "open"
                 and demand.get("workspace_projection_status") == "current"
                 and demand.get("count_available") is True):
@@ -229,6 +231,23 @@ def resolve_canonical_demand(
         if external_id := _external_class_id(occurrence):
             exact.setdefault(external_id, []).append(index)
 
+    # One externally identified class cannot authorize two source routes.
+    # Quarantine only explicitly claimed duplicate external IDs; do not
+    # discard either occurrence or infer that its physical interval is free.
+    ambiguous_exact = {
+        index
+        for demand in demand_rows
+        if (external_id := _text(demand.get("external_class_id")))
+        and len(exact.get(external_id, ())) > 1
+        for index in exact[external_id]
+    }
+    for index in ambiguous_exact:
+        resolved[index].update(
+            demand_status="ambiguous", visibility="unknown",
+            public_direct_booking=False, registration_status="closed",
+            registration_status_source="canonical_class_sessions",
+        )
+
     audits: list[dict[str, Any]] = []
     claimed: dict[int, str] = {}
     conflicted: set[int] = set()
@@ -241,7 +260,7 @@ def resolve_canonical_demand(
             match_basis = "strict_occurrence_identity"
             candidates = [index for index, row in enumerate(resolved) if _strict_occurrence_match(demand, row)]
 
-        if len(candidates) != 1:
+        if len(candidates) != 1 or candidates[0] in ambiguous_exact:
             audits.append({
                 "canonical_session_id": canonical_id,
                 "external_class_id": external_id or None,
@@ -258,6 +277,11 @@ def resolve_canonical_demand(
             resolved[index].pop("canonical_session_id", None)
             resolved[index].pop("demand_match_basis", None)
             resolved[index]["demand_status"] = "ambiguous"
+            # Conflicting canonical claims cannot authorize an existing route.
+            # Keep the occurrence and its physical bounds for reconciliation.
+            resolved[index].update(visibility="unknown", public_direct_booking=False,
+                                   registration_status="closed",
+                                   registration_status_source="canonical_class_sessions")
             for prior in audits:
                 if prior.get("canonical_session_id") == claimed[index]:
                     prior["result"] = "ambiguous"
@@ -278,7 +302,9 @@ def resolve_canonical_demand(
         visibility = _text(demand.get("visibility")).casefold()
         if visibility:
             resolved[index]["visibility"] = visibility
-        if (visibility and visibility != "public") or demand.get("registration_status") == "closed":
+        if ((visibility and visibility != "public")
+                or demand.get("public_direct_booking") is False
+                or demand.get("registration_status") == "closed"):
             resolved[index]["public_direct_booking"] = False
             resolved[index]["registration_status"] = "closed"
             resolved[index]["registration_status_source"] = "canonical_class_sessions"

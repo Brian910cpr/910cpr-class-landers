@@ -61,6 +61,7 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertNotIn("registration_url", row)
         for fields in (
             {"visibility": "private"},
+            {"public_direct_booking": False},
             {"registration_status": "closed"},
             {"active_registration_count": 0},
             {"active_registration_count": 12},
@@ -88,6 +89,28 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertNotIn("canonical_session_id", sessions[0])
         self.assertEqual("durable-sep-14-bls-renewal", sessions[1]["canonical_session_id"])
         self.assertEqual("external_class_id", audit[0]["match_basis"])
+
+    def test_duplicate_exact_occurrences_cannot_keep_public_routes(self):
+        first = occurrence(session_id="duplicate", visibility="public",
+                           registration_url="https://example.test/first")
+        second = occurrence(session_id="duplicate", visibility="public",
+                            start_at="2026-09-15T11:15:00-04:00",
+                            end_at="2026-09-15T13:15:00-04:00",
+                            registration_url="https://example.test/second")
+        exact = demand(external_class_id="duplicate", visibility="unlisted")
+        fallback = demand(canonical_session_id="fallback", visibility="public")
+        for claims in ([exact], [exact, fallback], [fallback, exact]):
+            with self.subTest(claims=claims):
+                rows, audit = resolve_canonical_demand([first, second], claims)
+                self.assertEqual(2, len(rows))
+                for original, row in zip((first, second), rows):
+                    self.assertEqual(original["start_at"], row["start_at"])
+                    self.assertEqual(original["end_at"], row["end_at"])
+                    self.assertFalse(row["public_direct_booking"])
+                    self.assertEqual("closed", row["registration_status"])
+                    self.assertEqual("ambiguous", row["demand_status"])
+                    self.assertIsNone(row["active_registration_count"])
+                self.assertTrue(all(item["result"] == "ambiguous" for item in audit))
 
     def test_ambiguous_fallback_fails_closed(self):
         sessions, audit = resolve_canonical_demand([occurrence(session_id="a"), occurrence(session_id="b")], [demand()])
@@ -152,6 +175,50 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertEqual("public", rows[0]["visibility"])
         self.assertTrue(rows[0]["public_direct_booking"])
         self.assertEqual(1, rows[0]["active_registration_count"])
+
+    def test_explicit_nonjoinability_preserves_recorded_seat(self):
+        rows, audit = resolve_canonical_demand(
+            [occurrence(visibility="public", public_direct_booking=True)],
+            [demand(visibility="public", registration_status="open",
+                    public_direct_booking=False)],
+        )
+        self.assertFalse(rows[0]["public_direct_booking"])
+        self.assertEqual("closed", rows[0]["registration_status"])
+        self.assertEqual(1, rows[0]["active_registration_count"])
+        self.assertEqual("matched", audit[0]["result"])
+
+    def test_conflicting_claimants_withhold_route_in_either_order(self):
+        public = demand(canonical_session_id="public-claim", external_class_id="same",
+                        visibility="public", registration_status="open")
+        restricted = dict(public, canonical_session_id="restricted-claim",
+                          visibility="unlisted")
+        for claims in ([public, restricted], [restricted, public]):
+            with self.subTest(claims=claims):
+                source = occurrence(session_id="same", visibility="public",
+                                    public_direct_booking=True)
+                rows, audit = resolve_canonical_demand([source], claims)
+                self.assertEqual(1, len(rows))
+                self.assertEqual(source["start_at"], rows[0]["start_at"])
+                self.assertEqual(source["end_at"], rows[0]["end_at"])
+                self.assertFalse(rows[0]["public_direct_booking"])
+                self.assertEqual("closed", rows[0]["registration_status"])
+                self.assertIsNone(rows[0]["active_registration_count"])
+                self.assertFalse(rows[0]["count_available"])
+                self.assertTrue(all(item["result"] == "ambiguous" for item in audit))
+
+    def test_explicit_nonjoinability_cannot_synthesize_native_event_route(self):
+        source = demand(
+            external_class_id="lw-12345678-0000-4000-8000-000000000001",
+            source="landerware_event", registration_backend="landerware",
+            session_status="scheduled", visibility="public",
+            registration_status="open", workspace_projection_status="current",
+            count_available=True,
+        )
+        rows, _ = resolve_canonical_demand([], [source])
+        self.assertEqual(1, len(rows))
+        self.assertTrue(rows[0]["public_direct_booking"])
+        rows, _ = resolve_canonical_demand([], [dict(source, public_direct_booking=False)])
+        self.assertEqual([], rows)
 
     def test_audit_contains_no_participant_pii(self):
         _, audit = resolve_canonical_demand([occurrence()], [demand()])
