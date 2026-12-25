@@ -47,6 +47,17 @@ class AnchorStateTests(unittest.TestCase):
         self.assertEqual(promote_seated_sessions([session(session_status="cancelled")]), [])
         self.assertEqual(promote_seated_sessions([session(public_direct_booking=False)]), [])
 
+    def test_explicit_nonpublic_visibility_never_authorizes_public_anchor(self):
+        for visibility in ("private", "internal", "unlisted", " UnLiStEd ", "unknown"):
+            for basis in ("", "committed_public_session", "manual_override"):
+                with self.subTest(visibility=visibility, basis=basis):
+                    self.assertEqual([], promote_seated_sessions([session(
+                        visibility=visibility, public_direct_booking=True, anchor_basis=basis,
+                        registration_url="https://example.test/register",
+                    )]))
+        self.assertEqual(1, len(promote_seated_sessions([session(visibility=" PUBLIC ")])))
+        self.assertEqual(1, len(promote_seated_sessions([session()])))
+
     def test_full_public_class_with_active_demand_remains_anchor(self):
         self.assertEqual(1, len(promote_seated_sessions([session(registration_status="full")])))
 
