@@ -264,7 +264,9 @@ def run(fixture):
         else:
             intervals = resource_availability[index]['free']
             for a, b in intervals:
-                step = 60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30
+                # Clear layered windows use the configured grid; legacy cadence is unchanged.
+                step = grid if layered_windows and grid is not None else (
+                    60 if b - a >= minutes(policy.get("wide_threshold_minutes", 180)) else 30)
                 free_intervals.append({"start": a, "end": b, "step_minutes": step, "instructor": instructor, "location": location})
                 for course, meta in courses.items():
                     course_step = meta.get('display_step_minutes', step) if layered_windows else step
@@ -346,7 +348,7 @@ def run(fixture):
             accepted.append(c)
     seated = []
     for busy in occupied:
-        if busy['kind'] not in {'paid', 'seated'}: continue
+        if busy['kind'] not in {'paid', 'seated'} or busy.get('public_joinable') is False: continue
         capacity, count = busy.get('capacity'), busy.get('headcount')
         remaining = max(0, capacity-count) if isinstance(capacity,int) and isinstance(count,int) else None
         if remaining == 0: continue

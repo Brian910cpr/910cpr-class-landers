@@ -16,6 +16,25 @@ def aware(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
+def restricted_joinability(source):
+    """Explicit nonpublic status is not an assertion about physical occupancy."""
+    return (str(source.get("visibility") or "").strip().lower() in
+            {"private", "internal", "unlisted"}
+            or source.get("public_direct_booking") is False)
+
+
+def verified_operational_seat(source):
+    """Use confirmed canonical demand; never infer a seat from an empty shell."""
+    if (source.get("source_file") != "canonical_class_sessions"
+            or source.get("explicit_canonical_provenance") is False
+            or source.get("instructor_unassigned")):
+        return False
+    count = source.get("active_registration_count")
+    if source.get("count_available") is True:
+        return type(count) is int and count > 0
+    return source.get("native_occupied_lower_bound") is True
+
+
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
                  shared_room_edges=False):
@@ -128,16 +147,22 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         cid = str(busy.get("course_id") or "")
         kind = busy.get("kind") or ("commitment" if "blocked" in str(busy.get("source_file")) else "planted")
         count = busy.get("active_registration_count")
-        if (str(busy.get("visibility") or "").strip().lower() in {"private", "internal"}
-                and kind in {"paid", "seated", "planted"}):
-            kind = "commitment"
-            cid = ""  # Not public course inventory; keep the same occupied interval.
-        if isinstance(count, int) and count > 0 and kind == "planted":
+        restricted = restricted_joinability(busy)
+        if restricted and kind in {"paid", "seated", "planted"}:
+            if (verified_operational_seat(busy) and cid in fixture["courses"]
+                    and str(busy.get("source_event_id") or "").strip()):
+                # A real nonpublic seat has internal Anchor gravity, not listing rights.
+                kind = "paid"
+            else:
+                kind = "commitment"
+                cid = ""  # Preserve physical interval; unknown demand is not an Anchor.
+        if type(count) is int and count > 0 and kind == "planted":
             kind = "paid"
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
             course=cid if cid in fixture["courses"] else None, kind=kind, headcount=count,
             evidence=busy.get("source_file"),
+            public_joinable=False if restricted else None,
             resource_uncertain=busy.get("resource_uncertain", False),
             uncertainty_reason=busy.get("uncertainty_reason"),
             adr_shift="adr" in str(busy.get("course_title") or "").casefold()))

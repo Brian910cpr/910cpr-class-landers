@@ -114,3 +114,398 @@ jobs:
         run: |
           npm ci --prefix tests/reconciliation
           node --test tests/reconciliation/reconcile.test.mjs
+
+  bookend_same_source:
+    # Narrow draft-only proof: same-repository exact head, existing read-only inputs.
+    # No deployment, publication, artifacts or raw source logs.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'project-zero/qualified-bookend-grid-20261216'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt openpyxl python-dateutil tzdata certifi==2025.10.5
+      - name: Refresh one read-only source packet
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$HOT_SYNC_ADMIN_KEY" || { echo 'Read-only source authority unavailable'; exit 1; }
+          rm -f data/runtime/canonical_scheduling_demand.json
+          for module in build_sessions_current fetch_hot_sync_snapshot fetch_canonical_scheduling_demand build_schedule_future apply_anchor_seat_overrides publish_admin_schedule publish_landerware_ical export_calendar_snapshots build_live_availability_snapshot publish_admin_availability; do
+            if [ "$module" = build_sessions_current ]; then
+              python -B -m scripts."$module" --source enrollware_ical >/dev/null 2>&1 || { echo "Read-only input failed: $module"; exit 1; }
+            else
+              python -B -m scripts."$module" >/dev/null 2>&1 || { echo "Read-only input failed: $module"; exit 1; }
+            fi
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.fetch_canonical_scheduling_demand import validate_payload
+          try:
+              packet = validate_payload(json.loads(Path('data/runtime/canonical_scheduling_demand.json').read_text()))
+              print(json.dumps(dict(canonicalSessions=len(packet['sessions']))))
+          except Exception:
+              raise SystemExit('Fresh canonical input unavailable; source withheld') from None
+          PY
+      - name: Compare independent revisions on identical read-only inputs
+        env:
+          PROOF_HEAD: ${{ github.event.pull_request.head.sha }}
+          PROOF_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          umask 077
+          tmp="$(mktemp -d)"
+          cleanup() {
+            git worktree remove --force "$tmp/base" >/dev/null 2>&1 || true
+            git worktree remove --force "$tmp/head" >/dev/null 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          git fetch --no-tags --depth=1 origin "$PROOF_BASE"
+          git worktree add --detach "$tmp/base" FETCH_HEAD
+          test "$(git -C "$tmp/base" rev-parse HEAD)" = "$PROOF_BASE"
+          git fetch --no-tags --depth=1 origin "$PROOF_HEAD"
+          git worktree add --detach "$tmp/head" FETCH_HEAD
+          test "$(git -C "$tmp/head" rev-parse HEAD)" = "$PROOF_HEAD"
+          for rev in base head; do
+            rsync -a --delete --exclude='layered_day_cache/' data/ "$tmp/$rev/data/"
+            rsync -a --delete docs/data/ "$tmp/$rev/docs/data/"
+            rm -rf "$tmp/$rev/data/runtime/layered_day_cache"
+          done
+          export PROOF_REFERENCE="$(python -c 'from scripts.block_start_time_selector import selector_reference_datetime; print(selector_reference_datetime().isoformat())')"
+          cat > "$tmp/compare.py" <<'PY'
+          import json, os, sys
+          from datetime import datetime
+          from pathlib import Path
+          from unittest.mock import patch
+          import scripts.block_start_time_selector as selector
+          from scripts.build_bls_block_schedule_pilot import (
+              apply_final_live_availability_guard, public_selector_availability_payload,
+          )
+          from urllib.parse import unquote, urlsplit, parse_qsl
+
+          def route_intersections(page, projected):
+              # Use each revision's actual final guard and public serializer.
+              # The comparison is diagnostic only: the separate privacy gate
+              # still fails on every unresolved intersection, including legacy ones.
+              restricted_ids = {str(v) for r in projected
+                  if not (r.get('visibility') == 'public' and r.get('public_direct_booking') is not False)
+                  for v in (r.get('source_event_id'), r.get('external_class_id'))
+                  if v is not None and str(v).strip()}
+              wire = public_selector_availability_payload(apply_final_live_availability_guard(page))
+              hits = []
+              typed_destinations = []
+              for day in wire['dates']:
+                  for slot in day['startTimes']:
+                      for course in slot['courses']:
+                          identity = tuple(str(course.get(k) or '') for k in (
+                              'courseId', 'availabilityBlockId', 'offerType'))
+                          key = (str(day.get('date')), str(slot.get('startTime'))) + identity
+                          block = course.get('sourceAvailabilityBlock') or {}
+                          block_id = str(course.get('availabilityBlockId') or '')
+                          tokens = {str(course.get('session_id') or ''), str(block.get('sessionId') or '')}
+                          if block_id.startswith('seated:'):
+                              tokens.add(block_id.removeprefix('seated:'))
+                          for value in tokens & restricted_ids:
+                              hits.append(key + ('wireIdentity', '', value))
+                          for field in ('registrationUrl', 'appointmentUrl'):
+                              url = urlsplit(str(course.get(field) or ''))
+                              path_tokens = {unquote(v) for v in url.path.split('/')}
+                              path_tokens |= {v.removesuffix('.html') for v in path_tokens}
+                              for value in path_tokens & restricted_ids:
+                                  hits.append(key + (field, 'path', value))
+                              pairs = parse_qsl(url.query, keep_blank_values=True)
+                              for name, value in pairs:
+                                  if value in restricted_ids:
+                                      hits.append(key + (field, 'query:' + name.lower(), value))
+                              targets = [(n.lower(), v) for n,v in pairs
+                                         if n.lower() in {'id','classid','classschedid','class_id'}]
+                              if ((url.scheme,url.netloc,url.path) ==
+                                      ('https','coastalcprtraining.enrollware.com','/enroll')
+                                      and len(targets) == 1 and targets[0][1] in restricted_ids):
+                                  typed_destinations.append(key + (field, targets[0][1]))
+              return hits, typed_destinations
+
+          try:
+              instant = datetime.fromisoformat(os.environ['PROOF_REFERENCE'])
+              result = {}
+              with patch.object(selector, 'selector_reference_datetime', return_value=instant):
+                  for family, config in sorted(selector.load_block_schedule_page_configs().items()):
+                      page = selector.build_block_schedule_page(config)
+                      keys = [tuple(str(r.get(k) or '') for k in (
+                          'date','startTime','courseId','instructor','offerType','scheduleRole',
+                          'registrationUrl','availabilityBlockId')) for r in page['offers']]
+                      guarded = apply_final_live_availability_guard(page)
+                      wire = public_selector_availability_payload(guarded)
+                      # Only the private temporary packet holds candidate identities.
+                      # Rejection strings can embed private IDs; reduce them before
+                      # emitting any diagnostics.
+                      rejected = []
+                      for row in page.get('rejectedCourseStartTimes', []):
+                          rejected.append(dict(match=[str(row.get(k) or '') for k in
+                              ('date','startTime','courseId')], reasons=row.get('reasons', [])))
+                      for row in guarded.get('liveAvailabilityGuard', {}).get('suppressedStaleOrOrphanedOffers', []):
+                          rejected.append(dict(match=[str(row.get(k) or '') for k in
+                              ('date','startTime','courseId')], reasons=[row.get('reason')]))
+                      wire_keys = [tuple(str(r.get(k) or '') for k in (
+                          'date','startTime','courseId','instructor','offerType','scheduleRole',
+                          'registrationUrl','availabilityBlockId','occupiedUntil','resource'))
+                          for day in wire['dates'] for slot in day['startTimes'] for r in slot['courses']]
+                      d = page['layeredDiagnostics']
+                      projected = d['projected_sources']
+                      restricted = {str(r.get('source_event_id') or '') for r in projected
+                          if (str(r.get('visibility') or '').strip().lower() in {'private','internal','unlisted'}
+                              or r.get('public_direct_booking') is False)
+                          and r.get('source_file') == 'canonical_class_sessions'
+                          and ((r.get('count_available') is True and type(r.get('active_registration_count')) is int
+                                and r['active_registration_count'] > 0)
+                               or r.get('native_occupied_lower_bound') is True)
+                          and r.get('source_event_id')}
+                      hard = {str(r.get('id') or '') for report in d['reports']
+                              for r in report.get('normalized_occupancy', [])}
+                      blocks = {str(i) for report in d['reports'] for b in report.get('blocks', [])
+                                for i in b.get('source_ids', [])}
+                      route_hits, typed_destinations = route_intersections(page, projected)
+                      result[family] = dict(keys=keys, wireKeys=wire_keys, restricted=len(restricted),
+                          hard=len(restricted & hard), blocks=len(restricted & blocks),
+                          routeIntersections=route_hits, typedDestinations=typed_destinations,
+                          rejected=rejected,
+                          restrictedRouteIds=sorted({str(v) for row in projected
+                              if row.get('visibility') != 'public' or row.get('public_direct_booking') is False
+                              for v in (row.get('source_event_id'), row.get('external_class_id'))
+                              if v is not None and str(v).strip()}))
+              Path(sys.argv[1]).write_text(json.dumps(result))
+          except Exception:
+              raise SystemExit('Independent revision calculation failed; source rows withheld') from None
+          PY
+          for rev in base head; do
+            (cd "$tmp/$rev" && PYTHONPATH="$PWD" python -B "$tmp/compare.py" "$tmp/$rev.json") >"$tmp/$rev.log" 2>&1 || { echo "Independent revision calculation failed: $rev"; exit 1; }
+          done
+          python - "$tmp" <<'PY'
+          import json, sys
+          from collections import Counter
+          from pathlib import Path
+          from urllib.parse import urlsplit, parse_qsl
+
+          def necessary_hold(key, count, old, before_routes, after_routes, restricted_ids, typed_destinations):
+              # Independent oracle: exact unique baseline seated offer, typed
+              # legacy registration destination, corroborating actual wire
+              # identity + both join URLs, and unresolved source in HEAD.
+              # A rejection reason or a family-wide count is not evidence.
+              day, start, course, instructor, kind, role, registration, block = key
+              if kind != 'seated_class' or count != 1 or old[key] != 1:
+                  return False
+              if not block.startswith('seated:'):
+                  return False
+              identity = block.removeprefix('seated:')
+              if not identity or identity not in restricted_ids:
+                  return False
+              url = urlsplit(registration)
+              if (url.scheme, url.netloc, url.path) != (
+                      'https', 'coastalcprtraining.enrollware.com', '/enroll'):
+                  return False
+              names = {'id', 'classid', 'classschedid', 'class_id'}
+              targets = [(k.lower(), v) for k,v in parse_qsl(url.query, keep_blank_values=True)
+                         if k.lower() in names]
+              if len(targets) != 1 or targets[0][1] != identity:
+                  return False
+              prefix = (day, start, course, block, kind)
+              exact = [hit for hit in before_routes if hit[:5] == prefix and hit[-1] == identity]
+              if before_routes[prefix + ('wireIdentity', '', identity)] != 1:
+                  return False
+              for field in ('registrationUrl', 'appointmentUrl'):
+                  typed = [hit for hit in exact if hit[5] == field
+                           and hit[6] in {'query:' + n for n in names}]
+                  if (len(typed) != 1 or before_routes[typed[0]] != 1
+                          or typed_destinations[prefix + (field,identity)] != 1):
+                      return False
+              return not any(hit[-1] == identity for hit in after_routes)
+
+          def proven_wire_holds(wire_old, wire_new, proven_page_holds):
+              # Carry the independently proven privacy disposition through the
+              # final wire gate only for a one-to-one, exact baseline row.
+              # No family-wide count subtraction or dynamic-offer exception.
+              held = set()
+              for key, count in (wire_old-wire_new).items():
+                  page_key = key[:8]
+                  if (count != 1 or wire_old[key] != 1 or page_key not in proven_page_holds
+                          or key[4] != 'seated_class'):
+                      continue
+                  if sum(v for k,v in wire_old.items() if k[:8] == page_key) != 1:
+                      continue
+                  if any(k[:5] == key[:5] for k in wire_new):
+                      continue
+                  held.add(key)
+              return held
+
+          # Fixed buckets only: never print dates, instructors, URLs, IDs,
+          # raw rejection strings, or exact source geometry.
+          REASON_BUCKETS = {
+              'existing_course_day_anchor': 'exactCourseHold',
+              'existing_regular_bls_family_anchor': 'regularBlsFamilyHold',
+              'anchored_day_requires_attached_offer': 'detachedDayHold',
+              'full_course_already_paid_seated': 'exactCourseHold',
+              'full_family_already_paid_seated': 'regularBlsFamilyHold',
+              'full_course_count_unknown': 'unknownCountHold',
+              'full_family_count_unknown': 'unknownCountHold',
+              'conflict_or_transition': 'physicalConflict',
+              'commitment_coverage_unknown': 'unknownCoverage',
+              'outside_explicit_availability': 'physicalCoverage',
+              'off_grid_start': 'grid',
+              'lead_time': 'leadTime',
+              'expired_coverage_proof': 'coverageExpiry',
+              'expired_or_missing_scoped_lease': 'coverageExpiry',
+              'source_availability_block_missing_from_current_live_snapshot': 'finalGuardMissingBlock',
+              'invalid_offer_consumption_window': 'finalGuardInvalidWindow',
+              'offer_consumption_window_no_longer_fits_current_live_block': 'finalGuardWindow',
+              'missing_owned_appointment_url': 'missingRoute',
+              'instructor_not_qualified': 'qualification',
+              'course_location_not_allowed': 'location',
+              'location_not_allowed_by_public_policy': 'location',
+          }
+
+          def removed_wire_diagnostics(old, new, page_keys, rejected):
+              counts = Counter()
+              reasons = Counter()
+              # Identity is date/start/course/instructor/offer type; changes
+              # to attachment role, route, block, end or resource stay gated.
+              for key, n in (old-new).items():
+                  counts['removed'] += n
+                  counts['seated' if key[4] == 'seated_class' else 'nonseated'] += n
+                  counts[{'anchor':'anchor','barnacle':'barnacle','open_day':'openDay'}
+                         .get(key[5], 'otherRole')] += n
+                  if any(k[:5] == key[:5] for k in new):
+                      counts['sameIdentityRetained'] += n
+                  elif any(k[:3] == key[:3] for k in new):
+                      counts['sameCourseStartOtherIdentity'] += n
+                  elif any(k[:5] == key[:5] for k in page_keys):
+                      counts['sameIdentityBeforeFinalGuard'] += n
+                  else:
+                      counts['notFoundBeforeFinalGuard'] += n
+                  buckets = {REASON_BUCKETS.get(str(reason or '').split(':',1)[0], 'other')
+                             for row in rejected if tuple(row['match']) == key[:3]
+                             for reason in row['reasons']}
+                  for bucket in buckets or {'noMatchingRejection'}:
+                      reasons[bucket] += n
+              return dict(classification=dict(counts), matchingReasonBuckets=dict(reasons))
+
+          def self_test():
+              identity = 'synthetic'
+              block = 'seated:' + identity
+              key = ('2026-01-01','09:00','course','person','seated_class','anchor',
+                     'https://coastalcprtraining.enrollware.com/enroll?id=synthetic',block)
+              prefix = (key[0],key[1],key[2],block,key[4])
+              hits = Counter(prefix + (field, tag, identity) for field,tag in (
+                  ('wireIdentity',''),('registrationUrl','query:id'),('appointmentUrl','query:id')))
+              old = Counter([key])
+              typed = Counter(prefix + (field,identity) for field in ('registrationUrl','appointmentUrl'))
+              assert necessary_hold(key,1,old,hits,Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits,Counter(),set(),typed)
+              assert not necessary_hold(key,1,old,hits,hits,{identity},typed)
+              assert not necessary_hold(key,2,Counter({key:2}),hits,Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits-Counter({prefix+('appointmentUrl','query:id',identity):1}),Counter(),{identity},typed)
+              assert not necessary_hold(key,1,old,hits,Counter(),{identity},typed-Counter({prefix+('appointmentUrl',identity):1}))
+              wrong = (*key[:6], 'https://example.invalid/enroll?id=synthetic',block)
+              assert not necessary_hold(wrong,1,Counter([wrong]),hits,Counter(),{identity},typed)
+              ambiguous = (*key[:6], key[6]+'&id=other',block)
+              assert not necessary_hold(ambiguous,1,Counter([ambiguous]),hits,Counter(),{identity},typed)
+              wire = key + ('end','resource')
+              assert proven_wire_holds(Counter([wire]), Counter(), {key}) == {wire}
+              assert not proven_wire_holds(Counter([wire]), Counter(), set())
+              assert not proven_wire_holds(Counter({wire:2}), Counter(), {key})
+              variant = (*wire[:8], 'otherEnd', wire[9])
+              assert not proven_wire_holds(Counter([wire,variant]), Counter(), {key})
+              assert not proven_wire_holds(Counter([wire]), Counter([variant]), {key})
+              dynamic = (*wire[:4], 'dynamic_appointment', *wire[5:])
+              assert not proven_wire_holds(Counter([dynamic]), Counter(), {dynamic[:8]})
+              different_route = (*wire[:6], 'https://example.invalid/', *wire[7:])
+              assert not proven_wire_holds(Counter([different_route]), Counter(), {key})
+              changed = (*wire[:5], 'barnacle', *wire[6:])
+              diag = removed_wire_diagnostics(Counter([wire]), Counter([changed]), [], [
+                  dict(match=list(wire[:3]), reasons=['conflict_or_transition:DO_NOT_LOG',
+                                                       'unknown_PRIVATE_STRING'])])
+              assert diag['classification']['sameIdentityRetained'] == 1
+              assert diag['matchingReasonBuckets'] == {'physicalConflict':1,'other':1}
+              assert 'DO_NOT_LOG' not in json.dumps(diag) and 'PRIVATE_STRING' not in json.dumps(diag)
+              assert removed_wire_diagnostics(Counter([wire]), Counter(), [key], [])[
+                  'classification']['sameIdentityBeforeFinalGuard'] == 1
+              assert removed_wire_diagnostics(Counter([wire]), Counter(), [], [])[
+                  'classification']['notFoundBeforeFinalGuard'] == 1
+
+          p = Path(sys.argv[1])
+          try:
+              self_test()
+              before, after = (json.loads((p/f'{rev}.json').read_text()) for rev in ('base','head'))
+              if before.keys() != after.keys():
+                  raise ValueError('Selector coverage differs')
+              unexplained_total = 0
+              wire_removed_total = 0
+              added_route_total = 0
+              absolute_route_total = 0
+              for family in sorted(before):
+                  a, b = before[family], after[family]
+                  old, new = (Counter(map(tuple, row['keys'])) for row in (a,b))
+                  added, removed = new-old, old-new
+                  wire_old, wire_new = (Counter(map(tuple, row['wireKeys'])) for row in (a,b))
+                  wire_removed = sum((wire_old-wire_new).values())
+                  if wire_removed:
+                      print(json.dumps(dict(family=family, removedWireDiagnostics=
+                          removed_wire_diagnostics(wire_old, wire_new, new, b['rejected']))))
+                  print(json.dumps(dict(family=family, beforeWire=sum(wire_old.values()),
+                      afterWire=sum(wire_new.values()), addedWire=sum((wire_new-wire_old).values()),
+                      removedWire=wire_removed)))
+                  before_routes, after_routes = (Counter(map(tuple, row['routeIntersections']))
+                                                  for row in (a,b))
+                  added_route_total += sum((after_routes-before_routes).values())
+                  absolute_route_total += sum(after_routes.values())
+                  # An intersection is unresolved, not proof of disclosure.
+                  # Typed legacy destinations are stronger evidence than token
+                  # coincidence; both still require canonical admission review.
+                  print(json.dumps(dict(family=family,
+                      unresolvedWireIdentityHits=sum(v for k,v in after_routes.items() if k[5]=='wireIdentity'),
+                      unresolvedPathHits=sum(v for k,v in after_routes.items() if k[6]=='path'),
+                      unresolvedQueryHits=sum(v for k,v in after_routes.items() if k[6].startswith('query:')),
+                      typedLegacyDestinationHits=len(b['typedDestinations']))))
+                  # Raw tuples remain inside the mode-0700 temporary worktree
+                  # directory and are removed by the shell trap. Only counts leave it.
+                  print(json.dumps(dict(family=family,
+                      beforeRouteIntersections=sum(before_routes.values()),
+                      afterRouteIntersections=sum(after_routes.values()),
+                      persistentRouteIntersections=sum((before_routes & after_routes).values()),
+                      addedRouteIntersections=sum((after_routes - before_routes).values()),
+                      removedRouteIntersections=sum((before_routes - after_routes).values()))))
+                  seated_removed = {k:v for k,v in removed.items() if k[4]=='seated_class'}
+                  proven_page_holds = {k for k,v in seated_removed.items()
+                                  if necessary_hold(k,v,old,before_routes,after_routes,
+                                      set(b['restrictedRouteIds']),Counter(map(tuple,a['typedDestinations'])))}
+                  necessary = len(proven_page_holds)
+                  unexplained = sum(seated_removed.values()) - necessary
+                  unexplained_total += unexplained
+                  proven_wire = proven_wire_holds(wire_old, wire_new, proven_page_holds)
+                  unexplained_wire = wire_removed - len(proven_wire)
+                  wire_removed_total += unexplained_wire
+                  print(json.dumps(dict(family=family, necessaryPrivacyWithheld=necessary,
+                                        unexplainedSeatedRemoved=unexplained,
+                                        provenPrivacyWireWithheld=len(proven_wire),
+                                        unexplainedWireRemoved=unexplained_wire)))
+                  print(json.dumps(dict(family=family, before=sum(old.values()), after=sum(new.values()),
+                      added=sum(added.values()), removed=sum(removed.values()),
+                      addedSeated=sum(v for k,v in added.items() if k[4]=='seated_class'),
+                      removedSeated=sum(v for k,v in removed.items() if k[4]=='seated_class'),
+                      beforeRestricted=a['restricted'], afterRestricted=b['restricted'],
+                      beforeHard=a['hard'], afterHard=b['hard'],
+                      beforeBlocks=a['blocks'], afterBlocks=b['blocks'])))
+              if unexplained_total or wire_removed_total or added_route_total or absolute_route_total:
+                  raise ValueError('Bookend replay has unexplained removed wire offers or unresolved restricted route intersections')
+          except Exception:
+              raise SystemExit('Independent comparison failed; source rows withheld') from None
+          PY
