@@ -1280,7 +1280,16 @@ def route_shadow_counts(calculation, courses, windows, reference_now, url_for, p
             "policy_reason_candidate_counts": policy_counts}
 
 
-def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None, operational_route_shadow=False, transition_witness=None) -> dict[str, Any]:
+def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operational_probe=False, probe_reference_time=None, operational_route_shadow=False, transition_witness=None, protected_operational_replay=False, seated_route_verified=None) -> dict[str, Any]:
+    # In-memory test seam only; production defaults and no-route rehearsal
+    # remain unchanged. Never use the replay result as a published artifact.
+    if protected_operational_replay and canonical_operational_probe:
+        raise BlockSelectorInputError("Protected route replay and no-route probe are mutually exclusive")
+    if protected_operational_replay and not callable(seated_route_verified):
+        raise BlockSelectorInputError("Protected route replay requires an explicit seated route verifier")
+    if seated_route_verified is not None and not protected_operational_replay:
+        raise BlockSelectorInputError("Seated route verifier is restricted to protected replay")
+    canonical_operational_input = canonical_operational_probe or protected_operational_replay
     if transition_witness is not None and not canonical_operational_probe:
         raise BlockSelectorInputError('Transition witness requires the nonpublishing operational rehearsal')
     if operational_route_shadow and not canonical_operational_probe:
@@ -1317,14 +1326,14 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         if not containers:
             raise BlockSelectorInputError(f"{APPOINTMENT_CONTAINERS_PATH} has no active appointment containers")
     windows, availability_stats = selected_public_page_live_windows(live_availability_snapshot, loaded["location_resource_map"],
-        strict_source_identity=canonical_operational_probe)
+        strict_source_identity=canonical_operational_input)
     layered_policy_path = ROOT / "data" / "config" / "layered_scheduling_policy.json"
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
     from scripts.layered_publication_adapter import active as layered_active
-    if canonical_operational_probe and not layered_active(layered_policy):
+    if canonical_operational_input and not layered_active(layered_policy):
         raise BlockSelectorInputError("Canonical rehearsal requires V2; never fall through to publication")
     occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy),
-                                canonical_operational_probe=canonical_operational_probe, operational_policy=layered_policy)
+                                canonical_operational_probe=canonical_operational_input, operational_policy=layered_policy)
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
     reference_now = (selector_reference_datetime() if probe_reference_time is None
                      else selector_reference_datetime(probe_reference_time))
@@ -1364,8 +1373,9 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                 and has_required_cert(people[normalize_key(window.get("person_id"))], course)),
             coverage, layered_policy.get("travel_minutes", {}),
             cache_dir=ROOT / ('data/runtime/operational_probe_cache' if canonical_operational_probe
+                            else 'data/runtime/protected_operational_replay_cache' if protected_operational_replay
                             else 'data/runtime/layered_day_cache') / page_key,
-            horizon_days=90, strict_source_identity=canonical_operational_probe,
+            horizon_days=90, strict_source_identity=canonical_operational_input,
             transition_witness=transition_witness)
         windows = calculation.pop('selected_windows')
         def layered_public_reasons(start, course):
@@ -1405,7 +1415,10 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                 minimum_enrollment=0) if page_config.get("include_seated_classes", True) else []
             result = publish(calculation, page_config, selected_courses, windows, reference_now,
                 lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
-                layered_public_reasons, seated)
+                layered_public_reasons, seated, verified_demand_only=protected_operational_replay,
+                seated_route_verified=seated_route_verified)
+            if protected_operational_replay:
+                result["protectedOperationalReplayOnly"] = True
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
         result["horizonDays"] = 90

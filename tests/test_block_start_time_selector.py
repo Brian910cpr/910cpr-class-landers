@@ -28,8 +28,8 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
         class StopAfterProjection(Exception):
             pass
 
-        for rehearsal in (False, True):
-            with self.subTest(rehearsal=rehearsal):
+        for rehearsal, replay in ((False, False), (True, False), (False, True)):
+            with self.subTest(rehearsal=rehearsal, replay=replay):
                 canonical = {"sessions": [{"canonical_session_id": "synthetic"}],
                              "non_session_sources": []}
                 source_rows = [{"session_id": "synthetic-source"}]
@@ -44,11 +44,34 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
                     with self.assertRaises(StopAfterProjection):
                         block_start_time_selector.build_block_schedule_page(
                             {"page_key": "bls", "allowed_course_ids": ["359474"]},
-                            canonical_operational_probe=rehearsal)
+                            canonical_operational_probe=rehearsal,
+                            protected_operational_replay=replay,
+                            seated_route_verified=(lambda *_: False) if replay else None)
                 load.assert_called_once()
                 project.assert_called_once()
                 self.assertIs(project.call_args.args[0], source_rows)
                 self.assertIs(project.call_args.args[1], canonical)
+
+    def test_protected_operational_replay_requires_explicit_isolated_verifier(self):
+        config = {"page_key": "bls", "allowed_course_ids": ["359474"]}
+        verifier = lambda *_: False
+        invalid_modes = (
+            {"protected_operational_replay": True},
+            {"seated_route_verified": verifier},
+            {"protected_operational_replay": True, "seated_route_verified": "not callable"},
+            {"protected_operational_replay": True, "canonical_operational_probe": True,
+             "seated_route_verified": verifier},
+            {"protected_operational_replay": True, "operational_route_shadow": True,
+             "seated_route_verified": verifier},
+            {"protected_operational_replay": True, "transition_witness": {},
+             "seated_route_verified": verifier},
+        )
+        with patch.object(block_start_time_selector, "require_current_live_availability_snapshot") as snapshot:
+            for kwargs in invalid_modes:
+                with self.subTest(kwargs=kwargs):
+                    with self.assertRaises(block_start_time_selector.BlockSelectorInputError):
+                        block_start_time_selector.build_block_schedule_page(config, **kwargs)
+            snapshot.assert_not_called()
 
     def test_existing_inventory_unknown_enrollment_is_visible_across_families(self):
         fixtures = [
