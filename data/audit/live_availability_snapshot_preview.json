@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T23:01:36.321500+00:00",
+  "generated_at": "2026-12-25T23:06:55.955051+00:00",
   "read_only": true,
   "public_site_affected": false,
   "google_calendar_called": false,
@@ -203,7 +203,7 @@
       "location_name": "Riegelwood\\, NC 28456",
       "allowed_course_families": [],
       "source_calendar_id": "brian_do_not_schedule",
-      "source_event_id": "6lh3idppcoojibb464r62b9kcgr3cb9o6ph3ebb66gp6ae1m70sm4ohk68@google.com",
+      "source_event_id": "71j30e34cor66b9mccpjgb9k74p3gb9p68p68b9k74s64c3470qj6c31cc@google.com",
       "summary": "Shift: ADR",
       "source_type": "inverse_google_calendar",
       "reasons": [
@@ -6803,10 +6803,10 @@
       "status": "known_complete",
       "instructor": "Brian Ennis",
       "location": "NC - Wilmington: 4018 Shipyard Blvd @ 910CPR's Office",
-      "start": "2026-12-25T23:01:35.365851+00:00",
-      "end": "2027-03-25T23:01:35.365851+00:00",
-      "observed_at": "2026-12-25T23:01:36.261486+00:00",
-      "valid_until": "2026-12-25T23:16:36.261486+00:00",
+      "start": "2026-12-25T23:06:55.110697+00:00",
+      "end": "2027-03-25T23:06:55.110697+00:00",
+      "observed_at": "2026-12-25T23:06:55.881368+00:00",
+      "valid_until": "2026-12-25T23:21:55.881368+00:00",
       "freshness_minutes": 15,
       "source": "configured_calendar_exports",
       "source_ids": [
