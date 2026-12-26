@@ -11,13 +11,16 @@ export function hasSelfBoundManualCheckout(row: any) {
 }
 
 export function manualCheckoutProof(row: any, seat: any) {
+  const active = new Set(["registered", "confirmed", "completed", "active"]);
+  const activeCount = Array.isArray(row.registrations)
+    ? row.registrations.filter((registration: any) => active.has(registration?.status)).length : null;
   if (!hasSelfBoundManualCheckout(row) || !seat ||
       [seat.registered, seat.nativeRegistered, seat.externallyRegistered, seat.holds, seat.capacity, seat.remaining]
         .some(n => !Number.isSafeInteger(n) || n < 0) ||
-      seat.externallyRegistered !== 0 || seat.nativeRegistered !== seat.registered ||
+      activeCount !== seat.registered || seat.externallyRegistered !== 0 || seat.nativeRegistered !== seat.registered ||
       seat.capacity < 1 || !Number.isSafeInteger(row.max_students) || seat.capacity > row.max_students ||
       seat.remaining !== seat.capacity - seat.registered - seat.holds) return null;
-  return { count_available: true, demand_status: "current", active_registration_count: seat.registered,
+  return { count_available: true, demand_status: "current", active_registration_count: seat.registered, native_manual_seat_proof: true,
     source_observed_at: null, reconciled_at: null, source_sha256: null, freshness_minutes: null };
 }
 
