@@ -1,56 +1,52 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-26T16:19:44.560Z",
-  "validUntil": "2026-12-26T17:04:44.560Z",
+  "generatedAt": "2026-12-26T16:22:20.126Z",
+  "validUntil": "2026-12-26T17:06:35.106Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
     {
       "name": "AHA BLS Provider Renewal",
-      "family": "BLS",
       "date": "2026-12-29",
       "startTime": "10:30",
+      "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
-      "location": "Wilmington; Shipyard Blvd",
       "remainingSeats": 10,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-103451ed-1c40-448e-b32b-98901bba4cc0",
       "registrationMode": "online_checkout"
     },
     {
       "name": "AHA BLS Provider Renewal",
-      "family": "BLS",
       "date": "2027-01-02",
       "startTime": "08:30",
+      "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
-      "location": "Wilmington; Shipyard Blvd",
       "remainingSeats": 10,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-2ca91d11-4453-49ff-8b0f-f5112ecc4410",
       "registrationMode": "online_checkout"
     },
     {
       "name": "AHA BLS Provider Renewal",
-      "family": "BLS",
       "date": "2027-01-03",
       "startTime": "12:00",
+      "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
-      "location": "Wilmington; Shipyard Blvd",
       "remainingSeats": 10,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-98f4f057-0efb-4ff1-a930-e2eb159287db",
       "registrationMode": "online_checkout"
     },
     {
       "name": "AHA Heartsaver First Aid CPR AED",
-      "family": "Heartsaver",
       "date": "2027-01-30",
       "startTime": "12:00",
+      "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
-      "location": "Wilmington; Shipyard Blvd",
       "remainingSeats": 11,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-9e68f425-413b-4039-a050-89317c9c7ca0",
       "registrationMode": "online_checkout"
     },
     {
-      "name": "AHA Family & Friends CPR",
+      "name": "AHA - Family & Friends® CPR",
       "date": "2027-02-15",
       "startTime": "11:00",
       "location": "Earl Jackson Pool",
