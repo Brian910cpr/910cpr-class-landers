@@ -41,7 +41,8 @@ class NativeSeatedRequests(unittest.TestCase):
         offers = seated_class_selector_offers(schedule_future_payload={"sessions":rows},
             selected_courses=[], selected_course_ids={"359474"}, course_rules={})
         offer, = offers
-        self.assertEqual(source["external_class_id"], offer["session_id"])
+        self.assertEqual(source["external_class_id"], offer["checkoutSessionId"])
+        self.assertNotIn("session_id", offer)
         payload = dict(pageKey="bls", generatedAt="2026-12-01T00:00:00+00:00",
             validUntil="2026-12-01T00:15:00+00:00", anchor_policy={"finalized":True},
             liveAvailabilityGuard=dict(enabled=True,renderedDates=[offer["date"]],sourceBlocksUsed=[offer["availabilityBlockId"]]),

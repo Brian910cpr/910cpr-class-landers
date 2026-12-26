@@ -173,7 +173,7 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     "scheduleRole": course.get("scheduleRole") or course.get("schedule_role"),
                     # Barnacle attachment IDs may refer to private appointments;
                     # publish a session ID only for a genuinely seated class.
-                    "session_id": (course.get("session_id")
+                    "session_id": (course.get("checkoutSessionId") or course.get("session_id")
                                    if (course.get("offerType") or "dynamic_appointment") == "seated_class"
                                    else None),
                     "instructor": course.get("instructor"),
