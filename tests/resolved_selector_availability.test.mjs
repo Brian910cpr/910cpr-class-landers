@@ -346,3 +346,23 @@ test('no payment link on a misbound, unpriced, full, private, expired, or failed
 });
 
 }
+
+test('native offer link requires publisher proof and a successful reservation form lookup',async()=>{
+ const now=Date.parse('2026-12-26T03:50:00Z'), date='2027-01-04', startTime='12:00';
+ const course={courseId:'359474',courseFamily:'BLS',offerType:'dynamic_appointment',
+   authority:'native-full-course.v2',nativeScopeId:'brian-shipyard-b.v1',publicSelectable:true,sourceSessionIds:[],
+   availabilityBlockId:'brian_do_not_schedule:inverse_gap:1',date,startTime,durationMinutes:120,
+   location:'Wilmington; Shipyard Blvd',resource:'Wilmington; Shipyard Blvd',instructor:'Brian Ennis'};
+ const context={pagePath:'/bls.html',date,startTime,instant:now,
+   scheduleView:{pagePath:'/bls.html',generatedAt:now-10000,validUntil:now+60000,days:new Set([date]),blocks:new Set([course.availabilityBlockId])}};
+ const m={ok:true,selection:{course:'359474',selectionId:'native-full:'+ 'a'.repeat(64)},profile:{schemaVersion:'native-checkout.form.v1',baseCents:7500},
+    session:{startsAt:'2027-01-04T17:00:00Z',remainingSeats:6}};
+ const href=await shared.liveCheckoutHref(course,context,async()=>({ok:true,json:async()=>m}));
+ assert.match(href,/^\/register\/checkout\/\?course=359474/);
+ const q=new URL(href,'https://www.910cpr.com').searchParams; assert.equal(q.get('date'),date);assert.equal(q.get('startTime'),startTime);
+ for(const c of [{...course,authority:undefined},{...course,publicSelectable:false},{...course,nativeScopeId:'wrong'},
+                 {...course,resource:'wrong'}]){
+   assert.equal(await shared.liveCheckoutHref(c,context,async()=>{throw new Error('must not request');}),null);
+ }
+ assert.equal(await shared.liveCheckoutHref(course,context,async()=>({ok:false})),null);
+});
