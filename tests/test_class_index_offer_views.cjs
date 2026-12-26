@@ -51,3 +51,43 @@ test('request-only times retain their label state without a per-time email desti
  assert.equal(result.offers[0].requestHref,undefined);
  assert.equal(JSON.stringify(result).includes('mailto:'),false);
 });
+
+test('an in-flight offer refresh keeps a newly unscheduled matching offer',async()=>{
+ const originalNow=Date.now; Date.now=()=>now;
+ try {
+  const element=()=>({dataset:{},children:[],handlers:{},value:'',
+   append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+   querySelector(){return this.children.find(n=>n.tag==='h2')||element()},
+   addEventListener(k,f){this.handlers[k]=f},setAttribute(){}});
+  const host=element(), status=element();status.firstElementChild=element();
+  const ids=Object.fromEntries(['class-filter-count','class-filter-empty','class-filter-reset',
+   'class-index-more','class-index-previous','class-filter-course','class-filter-date','class-filter-location'].map(k=>[k,element()]));
+  ids['class-index-feed-status']=status;
+  const radio=Object.assign(element(),{checked:true,value:'all'});
+  let tick, release;
+  const gate=new Promise(resolve=>{release=resolve});
+  const doc={defaultView:{location:{href:'https://www.910cpr.com/classes/'},setInterval(f){tick=f}},
+   querySelector:()=>host,getElementById:k=>ids[k],querySelectorAll:()=>[radio],
+   createElement:tag=>Object.assign(element(),{tag}),addEventListener(){}};
+  const manifest=(rows,generation)=>({schemaVersion:'landerware.public-scheduled-checkout.v1',
+   generatedAt:new Date(generation).toISOString(),validUntil:new Date(now+600000).toISOString(),
+   coverage:'complete',classes:rows});
+  const initial={name:canonical.course.courseName,location:canonical.course.location,date,startTime:'10:00',
+   bookingUrl:null,registrationMode:'scheduled_only'};
+  let reads=0;
+  const request=async()=>({ok:true,json:async()=>++reads===1?manifest([initial],now-2000):manifest([],now-1000)});
+  const pending={...resolver,fetchCurrentPublication:async url=>{
+   if(!url.endsWith('/bls.json'))throw Error('not in this fixture');
+   await gate;return packet([course('10:00')]);
+  }};
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  await rows.mount(doc,{validCalendarDate:()=>false},request,pending);
+  assert.equal(host.children.length,1);
+  radio.handlers.change();
+  tick();await flush();
+  assert.equal(host.children.length,0);
+  release();await flush();
+  assert.equal(host.children.length,1);
+  assert.equal(host.children[0].dataset.kind,'offer');
+ } finally {Date.now=originalNow}
+});
