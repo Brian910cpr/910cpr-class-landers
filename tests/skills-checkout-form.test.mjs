@@ -43,7 +43,7 @@ async function harness({online=false,uploads=false,file=null,failUpload=false,sa
    if(action==='checkout')return Response.json({ok:true,checkoutUrl:'https://checkout.stripe.com/c/pay/fixture'});
    throw Error('unexpected_action');}});
  vm.runInContext(source,context);await context.initialized;
- return {calls,nodes,store,cards,copy:(index,selector)=>context.copyOptions(cards[index],selector),submit:()=>context.submit({preventDefault(){}}),clearFile:()=>{file=null;for(const c of cards)c.upload.files=[];},redirected:()=>redirected};
+ return {calls,nodes,store,cards,parseRoster:context.parseRoster,copy:(index,selector)=>context.copyOptions(cards[index],selector),submit:()=>context.submit({preventDefault(){}}),clearFile:()=>{file=null;for(const c of cards)c.upload.files=[];},redirected:()=>redirected};
 }
 
 test('shared form selects $55 skills or $95 online-inclusive options and proceeds with no certificate',async()=>{
@@ -144,5 +144,29 @@ test('billing and add-ons copy independently and do not reserve anything',async(
  second.billing.value='Keep this code';
  h.copy(0,'[data-choice]');
  assert.equal(second.billing.value,'Keep this code');assert.equal(second.choices[1].checked,true);
+ assert.deepEqual(h.calls,['form']);
+});
+
+test('roster copy/paste parses quoted CSV and spreadsheet rows without mapping billing data',async()=>{
+ const h=await harness();
+ const defs=[{key:'phone',required:true,label:'Phone',max_length:24}];
+ const csv='First name,Last name,Email,Phone\r\n"Dee","Hall, Jr.",dee@example.test,910-555-0101';
+ const row=h.parseRoster(csv,defs,[],2)[0];
+ assert.equal(row.last_name,'Hall, Jr.');
+ assert.equal(row.email,'dee@example.test');
+ assert.deepEqual(Object.keys(row),['first_name','last_name','email','phone']);
+ const rows=h.parseRoster('A\tOne\ta@example.test\nB\tTwo\tb@example.test',[],[],2);
+ assert.equal(rows[1].first_name,'B');
+ assert.deepEqual(h.calls,['form']);
+});
+test('roster rejects extra columns, invalid and duplicate emails, missing required phone, or capacity overflow',async()=>{
+ const h=await harness(),p=h.parseRoster;
+ assert.throws(()=>p('A,B,a@example.test,123,company-code',[],[],3),/student row/i);
+ assert.throws(()=>p('A,B,not-an-email',[],[],3),/valid email/i);
+ assert.throws(()=>p('A,B,a@example.test',[],['A@example.test'],3),/already on/);
+ assert.throws(()=>p('A,B,a@example.test\nC,D,A@example.test',[],[],3),/already on/);
+ assert.throws(()=>p('A,B,a@example.test',[{key:'phone',required:true,label:'Phone',max_length:24}],[],3),/Phone is required/);
+ assert.throws(()=>p('A,B,a@example.test',[],[],0),/0 more students/);
+ assert.throws(()=>p('A,"B,a@example.test',[],[],3),/not closed/);
  assert.deepEqual(h.calls,['form']);
 });
