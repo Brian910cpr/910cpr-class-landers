@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from scripts.layered_selector_adapter import aware, build_shadow
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
+from scripts import native_bls_offer_publication as bls_native
 
 
 def encode(value):
@@ -171,6 +172,8 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             matched = [p for p in fresh if p.get("instructor") == window["instructor_name"]
                 and p.get("location") == room and aware(p["start"]) <= ws and we <= aware(p["end"])]
             report["valid_until"] = min((aware(p["valid_until"]).astimezone(timezone.utc) for p in matched), default=now)
+            if scope_proof := bls_native.qualify_window(window, matched, ws, we, now):
+                report["native_bls_google_proof"] = scope_proof
             reports.append(report)
         except ValueError as error:
             issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
@@ -221,7 +224,7 @@ def _advanced_session_conflict(offer, identity, sources):
 
 
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
-            seated_offers=()):
+            seated_offers=(), native_bls_observed=None):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
     from scripts.apply_anchor_policy import _rebuild_dates
     now = aware(now).astimezone(timezone.utc)
@@ -242,7 +245,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             course = catalog[candidate["course"]]
             start, end = aware(candidate["start"]), aware(candidate["end"])
             window = origins[report["availability_window"]]
-            day_id, container_id, url, blocker = url_for(window, start, candidate["course"])
+            native = (bls_native.offer_fields(candidate, report, window, native_bls_observed, now)
+                      if native_bls_observed and page_config.get("page_key") == "bls" else None)
+            if native:
+                day_id, container_id, url, blocker = None, None, native["registrationUrl"], None
+            else:
+                day_id, container_id, url, blocker = url_for(window, start, candidate["course"])
             reasons = list(public_reasons(start, course))
             allowed_families = set(window.get("allowed_course_families", []))
             if allowed_families and (course.get("course_family") or course.get("family")) not in allowed_families:
@@ -271,6 +279,11 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 offerType="dynamic_appointment", scheduleRole="barnacle" if candidate["mode"]=="barnacle" else "open_day",
                 sourceSessionIds=candidate["source_ids"], edgeIds=candidate["edge_ids"],
                 validUntil=report["valid_until"].isoformat(), publicSelectable=True))
+            if native:
+                accepted[-1].pop("appointmentDayId", None)
+                accepted[-1].pop("matchedContainerId", None)
+                accepted[-1].update(native)
+
     # Never retire a source record. Confirmed-zero booking choices are retired
     # only from this projection; their occupied interval remains in calculation.
     counts = {}

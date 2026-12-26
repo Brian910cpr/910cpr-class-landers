@@ -151,6 +151,13 @@ def validate_selector(page_key: str, public_session_ids: set[str],
                 # Public compact selectors must never carry internal source/edge
                 # provenance, even when the offer itself is a valid public route.
                 # Internal pipeline DTOs retain this trace before serialization.
+                if course.get("authority") == "native-full-course.v2":
+                    from scripts.native_bls_offer_publication import verify_public_offer
+                    require(verify_public_offer(course, payload, page_key, day["date"], slot["startTime"]),
+                            f"{page_key}: invalid native full-course public proof")
+                    require(day["date"] not in blocked and day["date"] not in occupied,
+                            f"{page_key}: native open-day offer on occupied or unverified date")
+                    continue
                 require(not any(field in course for field in ("sourceSessionIds", "edgeIds")),
                         f"{page_key}: public offer leaks internal source trace")
                 if course.get("offerType") == "seated_class":
