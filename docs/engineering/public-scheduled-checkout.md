@@ -1,5 +1,9 @@
-# Public scheduled checkout inventory
+# Public scheduled classes
 
-`/data/public-scheduled-checkout.json` is the common, public feed for the Upcoming Classes page and for preparing date-specific Google Posts. It contains future scheduled sessions that passed an exact native checkout and open-seat readback. It does not contain dynamic open-time alternatives, email-only requests, student data, or instructor records.
+`/data/public-scheduled-checkout.json` is the common public inventory for Upcoming Classes and preparing dated Google Posts. It is built from the existing canonical operational scheduling snapshot, projecting only future public scheduled/active classes and public display fields. Private, canceled and uncreated open-time offers are not published.
 
-Rows use Eastern dates and times and carry a canonical checkout link. Consumers must reject expired snapshots, distinguish partial coverage from a complete empty result, and recheck the exact link and capacity before publishing a Google Post. The availability refresh builds the file from the public selector feed and verifies through the existing read-only checkout form. No Google settings or posts are changed by publishing this file.
+- `online_checkout`: an exact read-only 1-2-3 form accepted the session, positive price and remaining capacity. The row carries a native checkout URL and verified remaining seat count.
+- `scheduled_only` / `closed`: already scheduled public class with no currently verified payment route, or closed registration. No checkout URL or number of open seats is claimed.
+- Consumers reject expired snapshots. Google Post preparation should use only `online_checkout` rows with fresh exact checkout verification and must not publish rows with null URLs as bookable. No Google posts or settings are updated by the publisher.
+
+The inventory is independent from dynamic-offer checkout coverage. The scheduled refresh fails before writing a replacement when its canonical source is stale, malformed, or unavailable.

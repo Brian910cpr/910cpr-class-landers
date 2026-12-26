@@ -1261,7 +1261,7 @@ def render_classes_finder_index(
     if live_index:
         finder_script = """
 <script src="/assets/class-finder-filter.js?v=20260829-1"></script>
-<script src="/assets/live-class-index.js?v=20261226-1"></script>
+<script src="/assets/live-class-index.js?v=20261226-2"></script>
 <script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 
