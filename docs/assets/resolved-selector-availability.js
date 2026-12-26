@@ -356,6 +356,71 @@
       (!course.validUntil || Date.parse(course.validUntil) > now);
   }
 
+  // A menu row is informational. Only the same check used by checkout can
+  // turn a live schedule row into a payment link. Never dismiss into mailto.
+  const checkoutFormEndpoint = "https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/public-registration/generic/form";
+  const verifiedSession = /^(?:\d+|lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+  const checkoutEastern = new Intl.DateTimeFormat("en-CA", {timeZone:"America/New_York",
+    year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+  const liveCheckoutPending = new Map();
+  async function liveCheckoutHref(course, context, request = fetch) {
+    const date = context.date, time = context.startTime;
+    if (!scheduleViewEligible(course,date,time,context) || typeof course.instructor !== "string" ||
+        !course.instructor.trim()) return null;
+    const dynamic = course.offerType === "dynamic_appointment";
+    // A request-only placeholder lacks the native publisher's explicit selection and room proof.
+    if (dynamic && (course.publicSelectable !== true || !Array.isArray(course.sourceSessionIds) ||
+        course.resource !== ":: Wilmington; Shipyard Blvd - B")) return null;
+    if (!dynamic && course.offerType !== "seated_class") return null;
+    const location = dynamic ? course.location : "910CPR Office - Shipyard Blvd";
+    const query = new URLSearchParams({course:String(course.courseId),date,startTime:time,
+      location,instructor:course.instructor});
+    const key = query.toString();
+    async function verify() {
+      try {
+        const r = await request(checkoutFormEndpoint + "?" + key, {cache:"no-store",signal:AbortSignal.timeout(6500)});
+        if (!r.ok) return null;
+        const m = await r.json();
+        if (m.ok !== true || m.nativeReady === false || m.profile?.schemaVersion !== "native-checkout.form.v1" ||
+            m.selection?.course !== String(course.courseId) || !Number.isInteger(m.profile?.baseCents) ||
+            m.profile.baseCents <= 0 || !Number.isInteger(m.session?.remainingSeats) || m.session.remainingSeats < 1) return null;
+        const when = new Date(m.session.startsAt);
+        if (!Number.isFinite(+when)) return null;
+        const bits = Object.fromEntries(checkoutEastern.formatToParts(when).map(x => [x.type,x.value]));
+        if (bits.year+"-"+bits.month+"-"+bits.day !== date || bits.hour+":"+bits.minute !== time) return null;
+        if (verifiedSession.test(m.selection.session || "")) {
+          return "/register/checkout/?session=" + encodeURIComponent(m.selection.session);
+        }
+        return dynamic && typeof m.selection.selectionId === "string" && m.selection.selectionId.length > 0
+          ? "/register/checkout/?" + key : null;
+      } catch { return null; }
+    }
+    if (request !== fetch) return verify();
+    if (!liveCheckoutPending.has(key)) {
+      liveCheckoutPending.set(key,verify().finally(() => liveCheckoutPending.delete(key)));
+    }
+    return liveCheckoutPending.get(key);
+  }
+  function applyCustomerCheckout(link, notice, course, context, action) {
+    if (action.mode === "skills-reservation") return;
+    link.removeAttribute("href");
+    link.hidden = true;
+    notice.textContent = "Checking online availability…";
+    liveCheckoutHref(course,context).then(href => {
+      if (!link.isConnected || !notice.isConnected) return;
+      if (href) {
+        link.href = href;
+        link.textContent = "Register";
+        link.className = "register-link";
+        link.hidden = false;
+        notice.textContent = "";
+        notice.hidden = true;
+      } else {
+        notice.textContent = "Online booking isn’t available for this time.";
+      }
+    });
+  }
+
   function datesForPublication(dates, validUntil, instant = Date.now(), capabilities, options = {}) {
     const live = value => Number.isFinite(Date.parse(value)) && Date.parse(value) > instant;
     // Existing classic-script family pages supply the verified capabilities.
@@ -395,6 +460,8 @@
     hasSeatedPublication,
     datesForPublication,
     scheduleViewProof,
+    liveCheckoutHref,
+    applyCustomerCheckout,
   };
 });
 

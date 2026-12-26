@@ -42,11 +42,11 @@ for family,config in g.load_block_schedule_page_configs().items():
   assert f'href="/group-training.html#group-{quote_key}" aria-label="Get Quote for ' in a, family
  if family == 'heartsaver':
   assert 'Compare dates across Heartsaver courses' in a
- result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261203-session-request1' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
+ result.append(dict(family=family,stable=a==b,preview='const showSchedulePreview = true;' in a,action='ResolvedSelectorAvailability.registrationAction(course,' in a,version='resolved-selector-availability.js?v=20261226-live-checkout1' in a,liveGuard='ResolvedSelectorAvailability.applyCustomerCheckout(' in a,bypass="link.href = '/register/skills-session/?'" in a,registry=g.selector_registration_capabilities()))
 print(json.dumps(result))
 `;
  const rows=JSON.parse(execFileSync('python',['-B','-c',script],{cwd:root,encoding:'utf8',timeout:30000}));assert.equal(rows.length,8);
- for(const r of rows){assert.ok(r.stable,r.family);assert.ok(r.action,r.family);assert.ok(r.version,r.family);assert.equal(r.preview,r.family==='bls',r.family);assert.equal(r.bypass,false,r.family);assert.doesNotMatch(JSON.stringify(r.registry),/Room B|Shipyard Blvd - B/);}
+ for(const r of rows){assert.ok(r.stable,r.family);assert.ok(r.action,r.family);assert.ok(r.version,r.family);assert.ok(r.liveGuard,r.family);assert.equal(r.preview,r.family==='bls',r.family);assert.equal(r.bypass,false,r.family);assert.doesNotMatch(JSON.stringify(r.registry),/Room B|Shipyard Blvd - B/);}
 });
 
 function skillsRow(){const q=new URLSearchParams({course:'509474',date:'2026-11-20',startTime:'10:00',location:':: Wilmington; Shipyard Blvd',instructor:'Synthetic Instructor'});const url='https://www.910cpr.com/register/skills-session/?'+q;return {courseId:'509474',date:'2026-11-20',startTime:'10:00',location:'Wilmington; Shipyard Blvd',instructor:'Synthetic Instructor',publicSelectable:true,offerType:'dynamic_appointment',durationMinutes:45,schedulerConsumptionMinutes:60,cleanupBufferMinutes:15,availabilityBlockId:'synthetic-block',registrationUrl:url,appointmentUrl:url};}
