@@ -7,9 +7,9 @@ import {readFileSync} from 'node:fs';
 import {conditionApplies,checkoutSelection,escapeCheckoutText} from '../supabase/functions/_shared/checkout-profile.mjs';
 const source=readFileSync(new URL('../docs/assets/generic-checkout.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace('init();','globalThis.initialized=init();');
 const key='11111111-1111-4111-8111-111111111111';
-async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false,requireConsent=false,betaFixture=false}={}){
+async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false,requireConsent=false,betaFixture=false,bookProfile=null}={}){
  const calls=[],nodes=new Map(),store=new Map(),cards=[];let redirected,receipt;
- const profile={profileKey:'generic',profileVersion:1,title:betaFixture?'AHA BLS Provider - In-Person':'Fixture course',description:'Fixture description',fields:requireConsent?[{key:'current_bls_card_ack',type:'checkbox',label:'Bring your BLS card',required:true}]:[],baseCents:5500,maxStudents:2,backUrl:'/classes/',driverRules:[{driver:'native_order'}],defaultChoices:[online?'online':'skills'],optionGroups:[{key:'path',label:'Course option',type:'radio',required:true,choices:[{key:'skills',label:'Skills only',available:true,amountCents:0,catalog_keys:[]},{key:'online',label:'Online access + skills',available:true,amountCents:4000,catalog_keys:['code']}]}],uploads:uploads?[{key:'completion',label:'Certificate',mode:'optional',required:false,maxBytes:2097152,mimeTypes:['application/pdf']}]:[]};
+ const profile={profileKey:bookProfile??(betaFixture?'native_bls_209806_v1':'generic'),profileVersion:1,title:betaFixture?'AHA BLS Provider - In-Person':'Fixture course',description:'Fixture description',fields:requireConsent?[{key:'current_bls_card_ack',type:'checkbox',label:'Bring your BLS card',required:true}]:[],baseCents:5500,maxStudents:2,backUrl:'/classes/',driverRules:[{driver:'native_order'}],defaultChoices:[online?'online':'skills'],optionGroups:[{key:'path',label:'Course option',type:'radio',required:true,choices:[{key:'skills',label:'Skills only',available:true,amountCents:0,catalog_keys:[]},{key:'online',label:'Online access + skills',available:true,amountCents:4000,catalog_keys:['code']}]}],uploads:uploads?[{key:'completion',label:'Certificate',mode:'optional',required:false,maxBytes:2097152,mimeTypes:['application/pdf']}]:[]};
  function element(){return {hidden:false,disabled:false,required:false,textContent:'',value:'',files:[],dataset:{},events:{},setAttribute(key,value){this[key]=value;},addEventListener(key,handler){this.events[key]=handler;},focus(){},append(c){this.children=(this.children||[]).concat(c);},querySelectorAll(){return [];}};}
  for(const id of ['app','status','total','students','add-student','pay','check-status','checkout-form','result'])nodes.set(id,element());
  nodes.get('students').append=card=>cards.push(card);
@@ -114,14 +114,22 @@ test('actual shared client resumes the old saved nonce before offer lookup and p
 
 
 
-test('BLS links directly to the printed AHA manual without adding a line item or inventing options',async()=>{
- const h=await harness({betaFixture:true});
- assert.match(h.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/bls-provider-manual/);
- assert.match(h.cards[0].innerHTML,/Purchased separately from AHA/);
- assert.doesNotMatch(h.cards[0].innerHTML,/eBook|DEMO-|invoice/i);
- assert.match(h.nodes.get('total').textContent,/55/);
- assert.match(h.nodes.get('app').innerHTML,/Wilmington, Shipyard Blvd/);
- assert.doesNotMatch(h.nodes.get('app').innerHTML,/:: Wilmington/);
+test('course-matched official print and eBook links do not add a line item',async()=>{
+ for(const key of ['native_bls_209806_v1','native_bls_359474_v1']){
+  const h=await harness({betaFixture:true,bookProfile:key});
+  assert.match(h.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/bls-provider-manual"/);
+  assert.match(h.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/bls-provider-manual-ebook"/);
+  assert.match(h.cards[0].innerHTML,/Books aren’t added to your registration total/);
+  assert.doesNotMatch(h.cards[0].innerHTML,/heartsaver-first-aid|DEMO-|invoice/i);
+  assert.match(h.nodes.get('total').textContent,/55/);
+  assert.match(h.nodes.get('app').innerHTML,/Wilmington, Shipyard Blvd/);
+  assert.doesNotMatch(h.nodes.get('app').innerHTML,/:: Wilmington/);
+  assert.deepEqual(h.calls,['form']);
+ }
+ const heartsaver=await harness({bookProfile:'native_heartsaver_209809_draft'});
+ assert.match(heartsaver.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/heartsaver-first-aid-cpr-aed-student-workbook"/);
+ assert.match(heartsaver.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/heartsaver-first-aid-cpr-aed-student-workbook-ebook"/);
+ assert.doesNotMatch(heartsaver.cards[0].innerHTML,/bls-provider-manual/);
  const other=await harness();assert.doesNotMatch(other.cards[0].innerHTML,/shopcpr/);
 });
 test('billing and add-ons copy independently and do not reserve anything',async()=>{

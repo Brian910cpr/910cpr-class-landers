@@ -8,7 +8,25 @@ const originalSelection=Object.fromEntries([...params].filter(([k])=>['session',
 const selectionKey='native-checkout:'+JSON.stringify(Object.entries(originalSelection).sort());
 let key='',model,receipt,busy=false,studentCount=0;
 const billingField=/^(?:promo|billing)(?:_?(?:code|Code))?$/;
-const ahaPrint='https://shopcpr.heart.org/bls-provider-manual';
+// Official AHA student materials for these verified instructor-led profiles.
+const blsBooks={
+ title:'2025 AHA BLS Provider Manual',
+ print:'bls-provider-manual',ebook:'bls-provider-manual-ebook'
+};
+const heartsaverBooks={
+ title:'AHA Heartsaver First Aid CPR AED Student Workbook',
+ print:'heartsaver-first-aid-cpr-aed-student-workbook',ebook:'heartsaver-first-aid-cpr-aed-student-workbook-ebook'
+};
+const classBooks=new Map([
+ ['native_bls_209806_v1',blsBooks],['native_bls_359474_v1',blsBooks],
+ ['native_heartsaver_209809_draft',heartsaverBooks]
+]);
+function manualLinks(profile){
+ const b=classBooks.get(profile.profileKey);
+ if(!b)return '';
+ const links=[['Print book',b.print],['eBook',b.ebook]].map(([label,path])=>`<li><a href="https://shopcpr.heart.org/${path}" target="_blank" rel="noopener noreferrer">${label} from AHA</a></li>`).join('');
+ return `<aside class="material-link">${stepIcon('M4 4h7v15H4z M13 4h7v15h-7z')}<div><strong>${b.title}</strong><ul class="manual-links">${links}</ul><small>Need a copy? Buy directly from AHA. Books aren’t added to your registration total.</small></div></aside>`;
+}
 function copyOptions(source,selector){
  if(receipt||busy)return;
  const from=[...source.querySelectorAll(selector)].filter(el=>!el.disabled);
@@ -86,13 +104,12 @@ function addStudent(event){
  const field=f=>`<label class="input-label${f.type==='checkbox'?' check-label':''}" data-config-field="${esc(f.key)}"><span>${esc(f.label)}</span>${f.type==='textarea'?`<textarea data-field="${esc(f.key)}" maxlength="${f.max_length}"></textarea>`:`<input data-field="${esc(f.key)}" type="${esc(f.type)}" maxlength="${f.max_length}" autocomplete="${f.autocomplete&&f.autocomplete!=='off'?`section-student${index} ${esc(f.autocomplete)}`:'off'}">`}</label>`;
  const billing=model.profile.fields.filter(f=>billingField.test(f.key));
  const billingHtml=billing.map(f=>field(f).replace('<input data-field=','<input data-billing-field placeholder="Enter a promo or billing code" data-field=')).join('');
- const printManual=/^AHA BLS Provider\b/i.test(model.profile.title)&&!/(skills|heartcode)/i.test(model.profile.title)
-  ? `<aside class="material-link">${stepIcon('M4 4h7v15H4z M13 4h7v15h-7z')}<div><a href="${ahaPrint}" target="_blank" rel="noopener noreferrer">Get the printed AHA manual</a><small>Purchased separately from AHA. Not added to this total.</small></div></aside>`:'';
+ const bookLinks=manualLinks(model.profile);
  const copyAddons=model.profile.optionGroups.some(g=>g.choices.filter(c=>c.available).length>1)
   ? '<button class="copy-action" data-copy="addons" type="button" hidden>Copy add-ons to other students</button>':'';
  const fields=model.profile.fields.filter(f=>!billing.includes(f)).map(field).join('');
  const uploads=model.profile.uploads.map(p=>`<label class="wide" data-upload-wrapper="${esc(p.key)}">${esc(p.label)} (${p.required?'required':'optional'})<input data-upload="${esc(p.key)}" type="file" accept="${esc(p.mimeTypes.join(','))}"><small>Maximum ${Math.round(p.maxBytes/1048576*10)/10} MB. ${p.required?'':'You may bring the document to class instead.'} Files are private; receiving a file does not mean it has been approved.</small></label>`).join('');
- card.innerHTML=`<legend class="sr-only">Student details</legend><button class="student-toggle secondary" type="button" aria-controls="student-editor-${index}"><span class="student-label"></span><span class="row-estimate"></span><span class="student-chevron" aria-hidden="true">⌄</span></button><div class="student-editor" id="student-editor-${index}"><section><h3>Student details</h3><div class="fields">${fields}</div></section><section><h3>Per-student add-ons</h3>${groups||(!printManual?'<p class="hint">No add-ons for this class.</p>':'')}${printManual}${uploads}${copyAddons}</section><section><h3>Billing &amp; total</h3>${billingHtml}${billing.length?'<button class="copy-action" data-copy="billing" type="button" hidden>Copy code to other students</button>':''}<p class="student-estimate"></p><button class="remove secondary" type="button">Remove student</button></section></div>`;
+ card.innerHTML=`<legend class="sr-only">Student details</legend><button class="student-toggle secondary" type="button" aria-controls="student-editor-${index}"><span class="student-label"></span><span class="row-estimate"></span><span class="student-chevron" aria-hidden="true">⌄</span></button><div class="student-editor" id="student-editor-${index}"><section><h3>Student details</h3><div class="fields">${fields}</div></section><section><h3>Per-student add-ons</h3>${groups||(!bookLinks?'<p class="hint">No add-ons for this class.</p>':'')}${bookLinks}${uploads}${copyAddons}</section><section><h3>Billing &amp; total</h3>${billingHtml}${billing.length?'<button class="copy-action" data-copy="billing" type="button" hidden>Copy code to other students</button>':''}<p class="student-estimate"></p><button class="remove secondary" type="button">Remove student</button></section></div>`;
  card.querySelector('.student-toggle').addEventListener('click',()=>activate(card));
  card.querySelector('.remove').addEventListener('click',()=>{if(cards().length>1&&!receipt&&!busy){const previous=card.previousElementSibling||card.nextElementSibling;card.remove();activate(previous);update();previous.querySelector('.student-toggle').focus();}});
  for(const button of card.querySelectorAll('[data-copy]'))button.addEventListener('click',()=>copyOptions(card,button.dataset.copy==='billing'?'[data-billing-field]':'[data-choice]'));
