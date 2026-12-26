@@ -393,6 +393,19 @@ def css() -> str:
     .back-link:focus {
       text-decoration: underline;
     }
+    .bls-course-trail {
+      display: flex;
+      width: fit-content;
+      max-width: 100%;
+      gap: .45em;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: clamp(.75rem, 3vw, .95rem);
+      padding: 3px 2px;
+    }
+    .bls-course-trail a { color: inherit; text-underline-offset: .18em; }
+    .bls-course-trail a:hover { text-decoration-thickness: 2px; }
+    .bls-course-trail a:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
     .page-heading-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
@@ -1485,6 +1498,11 @@ def render_html(payload: dict[str, Any]) -> str:
     </section>"""
     back_href = html.escape(str(page_config.get("back_link_href") or "/index.html"), quote=True)
     back_label = html.escape(str(page_config.get("back_link_label") or "Back to Find Your Class"))
+    course_trail_html = """<nav class="back-link bls-course-trail" aria-label="Course breadcrumb">
+      <a href="/index.html">Main Page</a><span aria-hidden="true">←</span>
+      <a href="#choose-your-class">AHA BLS</a><span aria-hidden="true">←</span>
+      <a href="#bls-calendar" id="bls-variant-crumb">Initial — In Person</a>
+    </nav>""" if page_key == "bls" else f'<a class="back-link" href="{back_href}">← {back_label}</a>'
     course_aliases = sorted({
         str(alias).strip()
         for option in course_options
@@ -1619,7 +1637,7 @@ def render_html(payload: dict[str, Any]) -> str:
     <a class="selector-header-phone" href="tel:+19103955193" aria-label="Call 910CPR at 910-395-5193">910-395-5193</a>
   </div>
   <header>
-    <a class="back-link" href="{back_href}">← {back_label}</a>
+    {course_trail_html}
     <div class="page-heading-row">
       <div>
         <h1>{title}</h1>
@@ -1635,7 +1653,7 @@ def render_html(payload: dict[str, Any]) -> str:
       <div class="panel course-selector-panel">
         <div class="course-selector-top">
           <div>
-            <h2>Choose your class</h2>
+            <h2{' id="choose-your-class"' if page_key == "bls" else ''}>Choose your class</h2>
             <p class="muted">{selector_intro}</p>
           </div>
           <div class="option-tools">
@@ -1655,7 +1673,7 @@ def render_html(payload: dict[str, Any]) -> str:
       <div id="calendar-time-filters"></div>
       <div class="selector-grid">
         <div class="panel">
-          <h2>Calendar</h2>
+          <h2{' id="bls-calendar"' if page_key == "bls" else ''}>Calendar</h2>
           <div id="date-list" class="month-stack"></div>
         </div>
         <div class="panel">
@@ -2532,8 +2550,23 @@ def render_html(payload: dict[str, Any]) -> str:
       }});
     }}
 
+    function renderBlsCourseTrail() {{
+      const crumb = byId('bls-variant-crumb');
+      if (!crumb) return;
+      const option = courseOptions.find(course => course.courseId === selectedCourseId);
+      const context = option?.skillsContexts?.find(item => item.key === selectedSkillsContext);
+      const label = compareMode ? 'All AHA BLS options'
+        : context?.label ? context.label + ' Skills Session'
+        : option?.optionLabel || option?.courseName;
+      crumb.hidden = !label;
+      const arrow = crumb.previousElementSibling;
+      if (arrow) arrow.hidden = !label;
+      if (label) crumb.textContent = label;
+    }}
+
     function renderAll() {{
       syncCourseSelection();
+      renderBlsCourseTrail();
       if (!availabilityReady()) {{
         renderCourseOptions();
         renderAvailabilityPlaceholder();
