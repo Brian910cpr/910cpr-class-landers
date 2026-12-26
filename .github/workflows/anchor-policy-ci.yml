@@ -123,6 +123,7 @@ jobs:
           tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_builder_projects_same_canonical_packet_in_both_modes
           tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_operational_replay_requires_explicit_isolated_verifier
           tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_replay_writer_refuses_before_any_io
+          tests.test_block_start_time_selector.BlockStartTimeSelectorTests.test_protected_final_guard_rejects_missing_or_changed_canonical_generation
       - name: Test explicit seated visibility boundaries
         run: >-
           python -B -m unittest

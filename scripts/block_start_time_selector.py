@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import html
 import re
 import ssl
@@ -312,7 +313,19 @@ def rebuild_payload_dates(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return dates
 
 
+def canonical_packet_fingerprint(packet: dict[str, Any]) -> str:
+    """Bind protected replay to the exact validated canonical source generation."""
+    return hashlib.sha256(json.dumps(packet, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=True, allow_nan=False).encode("utf-8")).hexdigest()
+
+
 def apply_final_live_availability_guard(payload: dict[str, Any]) -> dict[str, Any]:
+    if payload.get("protectedOperationalReplayOnly"):
+        expected = payload.get("protectedCanonicalPacketFingerprint")
+        if not expected or canonical_packet_fingerprint(load_publication_demand(ROOT)) != expected:
+            # Reject the entire replay, including seated and nonseated routes.
+            # Do not turn an inconsistent input into an empty publishable artifact.
+            raise BlockSelectorInputError("Protected replay canonical generation changed or missing")
     live_blocks = current_public_live_block_index()
     kept: list[dict[str, Any]] = []
     suppressed: list[dict[str, Any]] = []
@@ -1313,6 +1326,8 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
         "schedule_future": read_required_json(SCHEDULE_FUTURE_PATH),
         "canonical_demand": load_publication_demand(ROOT),
     }
+    protected_packet_fingerprint = (canonical_packet_fingerprint(loaded["canonical_demand"])
+                                    if protected_operational_replay else None)
     # Projection and occupancy must consume the same validated canonical packet.
     # A concurrent refresh must not substitute a second generation mid-build.
     loaded["schedule_future"]["sessions"], _demand_audit = apply_demand_projection(
@@ -1420,7 +1435,10 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                 layered_public_reasons, seated, verified_demand_only=protected_operational_replay,
                 seated_route_verified=seated_route_verified)
             if protected_operational_replay:
+                if canonical_packet_fingerprint(loaded["canonical_demand"]) != protected_packet_fingerprint:
+                    raise BlockSelectorInputError("Protected replay mutated its canonical source packet")
                 result["protectedOperationalReplayOnly"] = True
+                result["protectedCanonicalPacketFingerprint"] = protected_packet_fingerprint
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
         result["horizonDays"] = 90

@@ -73,6 +73,34 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
                         block_start_time_selector.build_block_schedule_page(config, **kwargs)
             snapshot.assert_not_called()
 
+    def test_protected_final_guard_rejects_missing_or_changed_canonical_generation(self):
+        original = {"sessions": [{"canonical_session_id": "synthetic", "active_registration_count": 1}],
+                    "non_session_sources": []}
+        changed = {"sessions": [{"canonical_session_id": "synthetic", "active_registration_count": 2}],
+                   "non_session_sources": []}
+        fingerprint = block_start_time_selector.canonical_packet_fingerprint(original)
+        payload = {"protectedOperationalReplayOnly": True,
+                   "protectedCanonicalPacketFingerprint": fingerprint,
+                   "offers": [{"offerType": "seated_class", "date": "2026-07-04"},
+                              {"offerType": "appointment", "date": "2026-07-04"}]}
+        with patch.object(block_start_time_selector, "current_public_live_block_index") as live:
+            with patch.object(block_start_time_selector, "load_publication_demand", return_value=changed):
+                with self.assertRaisesRegex(block_start_time_selector.BlockSelectorInputError,
+                                            "canonical generation changed or missing"):
+                    block_start_time_selector.apply_final_live_availability_guard(payload)
+            with self.assertRaisesRegex(block_start_time_selector.BlockSelectorInputError,
+                                        "canonical generation changed or missing"):
+                block_start_time_selector.apply_final_live_availability_guard(
+                    {"protectedOperationalReplayOnly": True, "offers": payload["offers"]})
+            live.assert_not_called()
+        seated = {"offerType": "seated_class", "date": "2026-07-04"}
+        with patch.object(block_start_time_selector, "load_publication_demand",
+                          return_value=dict(reversed(list(original.items())))), \
+             patch.object(block_start_time_selector, "current_public_live_block_index", return_value={}):
+            guarded = block_start_time_selector.apply_final_live_availability_guard(
+                dict(payload, offers=[seated]))
+        self.assertEqual([seated], guarded["offers"])
+
     def test_protected_replay_writer_refuses_before_any_io(self):
         from tempfile import TemporaryDirectory
 
