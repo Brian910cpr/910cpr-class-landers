@@ -27,7 +27,7 @@ def overlay_bls_skills_seated(payload, private_demand, *, enabled=False, now=Non
         return payload
     now = now or datetime.now(timezone.utc)
     try:
-        if not 0 <= (now - _time(private_demand["generated_at"])).total_seconds() < 300:
+        if not 0 <= (now - _time(private_demand["generated_at"])).total_seconds() < 900:
             return payload
     except (TypeError, ValueError, KeyError, AttributeError):
         return payload
@@ -41,7 +41,7 @@ def overlay_bls_skills_seated(payload, private_demand, *, enabled=False, now=Non
             if not (o["courseNumber"] == "509474" and o["context"] == "bls-skills"
                     and o["offerType"] == "seated_class" and o["checkoutProof"] == "bls-skills-room-b.v1"
                     and o["resource"] == ROOM and o["instructor"] == INSTRUCTOR and ID.fullmatch(sid)
-                    and observed <= now < expires <= observed + timedelta(minutes=5)
+                    and observed <= now < expires <= observed + timedelta(minutes=15)
                     and now < starts <= now + timedelta(days=90) and o["localStart"] == local
                     and _time(o["endsAt"]) == starts + timedelta(minutes=45)
                     and _time(o["consumptionEndsAt"]) == starts + timedelta(minutes=60)):
