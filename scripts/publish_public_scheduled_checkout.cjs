@@ -25,7 +25,11 @@ async function main() {
       return data;
     };
   }
-  const data = index.publicManifest(await index.load(check));
+  const data = fromPublic
+    ? index.publicManifest(await index.load(check))
+    : await index.canonicalManifest(JSON.parse(await fs.readFile(
+        path.join(__dirname, '../data/runtime/canonical_scheduling_demand.json'), 'utf8'
+      )), fetch);
   if (process.argv.includes('--stdout')) {
     process.stdout.write(JSON.stringify(data, null, 2) + '\n');
   } else {

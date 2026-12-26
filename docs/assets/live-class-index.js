@@ -67,6 +67,64 @@
     };
   }
 
+  const exactSession = /^(?:\d+|lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+  const base = 'https://www.910cpr.com';
+  const form = 'https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/public-registration/generic/form';
+  const tz = new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York',year:'numeric',
+    month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function safePublicName(value) {
+    return typeof value === 'string' && value.trim().length <= 180 && !/[\x00-\x1f<>]/.test(value) &&
+      !value.includes('@') ? value.trim() : '';
+  }
+
+  // The authenticated canonical snapshot already limits input to operational
+  // rows. Nothing outside these explicit public display fields escapes it.
+  async function canonicalManifest(snapshot, request, now = Date.now()) {
+    const generated = Date.parse(snapshot?.generated_at);
+    if (snapshot?.schema_version !== '910cpr-canonical-scheduling-demand.v1' ||
+        !Number.isFinite(generated) || generated > now || now - generated >= 45*60*1000 ||
+        !Array.isArray(snapshot.sessions)) throw Error('Unavailable canonical schedule');
+    const seen = new Set();
+    const prepared = [];
+    for (const s of snapshot.sessions) {
+      const starts = Date.parse(s?.start_at), ends = Date.parse(s?.end_at);
+      const name = safePublicName(s?.course_name);
+      const location = safePublicName(s?.location_name)?.replace(/^::\s*/, '');
+      if (s?.visibility !== 'public' || !['scheduled','active'].includes(s.session_status) ||
+          !name || !location || !(starts > now) || !(ends > starts) ||
+          starts > now + 90*86400000 || !s.canonical_session_id || seen.has(s.canonical_session_id)) continue;
+      seen.add(s.canonical_session_id);
+      const bits = Object.fromEntries(tz.formatToParts(new Date(starts)).map(x => [x.type,x.value]));
+      const date = bits.year+'-'+bits.month+'-'+bits.day;
+      const startTime = bits.hour+':'+bits.minute;
+      const id = s.registration_backend === 'landerware' && s.registration_status === 'open' &&
+        exactSession.test(s.external_class_id || '') ? s.external_class_id : null;
+      prepared.push({starts, id, row:{name,date,startTime,location,
+        durationMinutes:(ends-starts)/60000,remainingSeats:null,bookingUrl:null,
+        registrationMode:s.registration_status === 'closed' ? 'closed' : 'scheduled_only'}});
+    }
+    const ordered = prepared.sort((a,b) => a.starts-b.starts);
+    for (let i=0; i<ordered.length; i+=6) await Promise.all(ordered.slice(i,i+6).map(async x => {
+      if (!x.id) return;
+      try {
+        const q = new URLSearchParams({session:x.id});
+        const res = await request(form+'?'+q, {cache:'no-store', signal:AbortSignal.timeout(6500)});
+        if (!res.ok) return;
+        const m = await res.json();
+        if (m.ok !== true || m.nativeReady === false || m.selection?.session !== x.id ||
+            m.profile?.schemaVersion !== 'native-checkout.form.v1' ||
+            !(Number.isInteger(m.profile.baseCents) && m.profile.baseCents > 0) ||
+            Date.parse(m.session?.startsAt) !== x.starts ||
+            !(Number.isInteger(m.session?.remainingSeats) && m.session.remainingSeats > 0)) return;
+        Object.assign(x.row, {registrationMode:'online_checkout', remainingSeats:m.session.remainingSeats,
+          bookingUrl:base+'/register/checkout/?'+q});
+      } catch (_) { /* A failed payment readback never hides a public scheduled class. */ }
+    }));
+    return {schemaVersion:'landerware.public-scheduled-checkout.v1',
+      generatedAt:new Date(now).toISOString(),validUntil:new Date(generated+45*60*1000).toISOString(),
+      timeZone:'America/New_York',coverage:'complete', classes:ordered.map(x=>x.row)};
+  }
+
   async function readManifest(request, now = Date.now()) {
     const response = await request('/data/public-scheduled-checkout.json?current=' + Math.floor(now / 30000),
       {cache:'no-store',signal:AbortSignal.timeout(6500)});
@@ -84,13 +142,17 @@
     for (const c of m.classes) {
       const href = typeof c?.bookingUrl === 'string' && c.bookingUrl.startsWith('https://www.910cpr.com/')
         ? c.bookingUrl.slice('https://www.910cpr.com'.length) : '';
-      if (!checkoutPath.test(href) || seen.has(href) || typeof c.name !== 'string' || !c.name.trim() ||
-          typeof c.location !== 'string' || !c.location.trim() || !Number.isInteger(c.remainingSeats) ||
-          c.remainingSeats < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(c.date) ||
+      const name = safePublicName(c?.name), location = safePublicName(c?.location);
+      const bookable = checkoutPath.test(href) && Number.isInteger(c.remainingSeats) && c.remainingSeats > 0 &&
+        (!c.registrationMode || c.registrationMode === 'online_checkout');
+      const scheduledOnly = c?.bookingUrl === null && ['scheduled_only','closed'].includes(c?.registrationMode);
+      const key = bookable ? href : [name,location,c?.date,c?.startTime,c?.durationMinutes].join('|');
+      if ((!bookable && !scheduledOnly) || seen.has(key) || !name || !location ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(c.date) ||
           !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.startTime) || c.date+'T'+c.startTime <= local) continue;
-      seen.add(href);
-      rows.push({course:{courseName:c.name,location:c.location},
-        context:{date:c.date,startTime:c.startTime},option:{href,remainingSeats:c.remainingSeats}});
+      seen.add(key);
+      rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
+        registrationMode:c.registrationMode, option:bookable?{href,remainingSeats:c.remainingSeats}:null});
     }
     return {rows, partial:m.coverage !== 'complete'};
   }
@@ -114,10 +176,10 @@
       status.hidden = false;
       status.firstElementChild.textContent = rows.length
         ? 'Some class schedules could not be checked. You can also check availability by course.'
-        : 'No scheduled classes with online checkout could be verified right now. Check the course calendar for other times.';
+        : 'No public scheduled classes could be verified right now. Check the course calendars for other times.';
     }
     const labels = {course:new Map(), date:new Map(), location:new Map()};
-    const cards = rows.map(({course, context, option}) => {
+    const cards = rows.map(({course, context, option, registrationMode}) => {
       const location = course.location.replace(/^::\s*/, '');
       const name = course.courseName;
       const day = dateLabel(context.date);
@@ -129,12 +191,16 @@
       const body = el('div');
       body.append(el('h2', name),
         el('p', day + ' · ' + (course.displayStartTime || context.startTime) + ' Eastern', 'class-finder-meta'),
-        el('p', location + ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available'), 'class-finder-meta'));
+        el('p', location + (option ? ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available') : ''), 'class-finder-meta'));
       const actions = el('div', '', 'class-finder-actions');
-      const link = el('a', 'Register', 'class-finder-primary');
-      link.href = option.href;
-      link.setAttribute('aria-label', 'Register for ' + name + ' on ' + day);
-      actions.append(link);
+      if (option) {
+        const link = el('a', 'Register', 'class-finder-primary');
+        link.href = option.href;
+        link.setAttribute('aria-label', 'Register for ' + name + ' on ' + day);
+        actions.append(link);
+      } else {
+        actions.append(el('span', registrationMode === 'closed' ? 'Registration closed' : 'Online booking not available', 'class-finder-meta'));
+      }
       article.append(body, actions);
       return article;
     });
@@ -149,7 +215,7 @@
     }
     reset.disabled = false;
     if (rows.length) filter.init({document:doc, controls, cards, count:summary, empty, reset});
-    else summary.textContent = 'No bookable scheduled classes verified';
+    else summary.textContent = 'No public scheduled classes verified';
   }
-  return {load, publicManifest, readManifest, mount};
+  return {load, publicManifest, canonicalManifest, readManifest, mount};
 });
