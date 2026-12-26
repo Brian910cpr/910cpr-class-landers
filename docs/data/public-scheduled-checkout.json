@@ -46,14 +46,24 @@
       "registrationMode": "online_checkout"
     },
     {
-      "name": "AHA - Family & Friends® CPR",
       "date": "2027-02-15",
       "startTime": "11:00",
       "location": "Earl Jackson Pool",
       "durationMinutes": 180,
       "remainingSeats": null,
-      "bookingUrl": null,
-      "registrationMode": "scheduled_only"
+      "name": "AHA - Family & Friends® CPR",
+      "registrationMode": "free_registration",
+      "bookingUrl": "https://www.910cpr.com/pool"
+    },
+    {
+      "date": "2027-02-15",
+      "startTime": "11:00",
+      "location": "Earl Jackson Pool",
+      "durationMinutes": 180,
+      "remainingSeats": null,
+      "name": "AHA BLS Provider",
+      "registrationMode": "event_registration",
+      "bookingUrl": "https://www.910cpr.com/poolbls"
     }
   ]
 }
