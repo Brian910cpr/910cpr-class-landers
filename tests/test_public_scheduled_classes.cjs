@@ -48,3 +48,23 @@ test('pool links are exact, distinguish free and paid paths, and do not leak unl
  const guarded=await readManifest(async()=>({ok:true,json:async()=>wrongHash}),now);
  assert.deepEqual(guarded.rows.map(x=>x.option.href),['/pool#register']);
 });
+
+test('scheduled inventory expires while a tab stays open in all view modes', async()=>{
+ const {scheduledRowsAt,modeRows}=require('../docs/assets/live-class-index.js');
+ const near={...valid,start_at:new Date(now+120000).toISOString(),end_at:new Date(now+7200000).toISOString()};
+ const m=await canonicalManifest(snap([near]),async()=>({ok:true,json:async()=>({ok:true,selection:{session:'1'},
+  profile:{schemaVersion:'native-checkout.form.v1',baseCents:7500},
+  session:{startsAt:near.start_at,remainingSeats:3}})}),now);
+ const parsed=await readManifest(async()=>({ok:true,json:async()=>m}),now);
+ assert.equal(parsed.validUntil,Date.parse(m.validUntil));
+ assert.equal(parsed.generatedAt,Date.parse(m.generatedAt));
+ assert.equal(scheduledRowsAt(parsed,now).length,1);
+ for(const mode of ['anchors','barnacles','all']){
+  assert.equal(modeRows(scheduledRowsAt(parsed,now+120000),[],mode).length,0);
+  assert.equal(modeRows(scheduledRowsAt(parsed,parsed.validUntil),[],mode).length,0);
+ }
+ const future=await canonicalManifest(snap([valid]),async()=>{throw Error('unavailable')},now);
+ const fp=await readManifest(async()=>({ok:true,json:async()=>future}),now);
+ assert.equal(scheduledRowsAt(fp,fp.validUntil-1).length,1);
+ assert.equal(scheduledRowsAt(fp,fp.validUntil).length,0);
+});
