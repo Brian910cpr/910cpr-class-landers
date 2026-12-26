@@ -18,6 +18,16 @@ def monday(key="aha-bls-provider-renewal", **override):
 
 
 class NativeSeatedRequests(unittest.TestCase):
+    def test_report_accepts_native_offer_without_legacy_appointment_day(self):
+        from scripts.build_bls_block_schedule_pilot import render_report
+        offer = dict(date="2031-01-03",displayStartTime="10:30 AM",courseName="Synthetic BLS",
+            courseId="359474",appointmentUrl="/register/checkout/?session=lw-00000000-0000-4000-8000-000000000001")
+        report = render_report(dict(offers=[offer],counts={},availability_source_used="fixture",
+            availability_fallback_used=False,horizonDays=90,minimumLeadHours=24,
+            whole_block_presented_as_class=False,inputFiles={}))
+        self.assertIn("not applicable",report)
+        self.assertIn(offer["appointmentUrl"],report)
+
     def test_bound_public_anchor_keeps_exact_checkout_through_public_serializer(self):
         from scripts.block_start_time_selector import seated_class_selector_offers
         from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload

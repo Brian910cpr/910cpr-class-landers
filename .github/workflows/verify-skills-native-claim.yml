@@ -123,6 +123,7 @@ jobs:
           from pathlib import Path
           from scripts.block_start_time_selector import load_block_schedule_page_configs
           from scripts.build_bls_block_schedule_pilot import run_page
+          from datetime import datetime
           from scripts.validate_public_refresh_output import (
               REQUIRED_SELECTORS, explicit_advanced_orphans, request_publication_proofs,
               session_rows, validate_selector,
@@ -152,7 +153,7 @@ jobs:
                                   checks = {
                                       'checkout_url': (offer.get('registrationUrl') or offer.get('appointmentUrl') or '') == source.get('registration_url', ''),
                                       'checkout_identity': (offer.get('session_id') or '') == source.get('native_checkout_session_id', ''),
-                                      'duration': offer.get('durationMinutes') == int((__import__('datetime').datetime.fromisoformat(source['end_at']) - __import__('datetime').datetime.fromisoformat(source['start_at'])).total_seconds() // 60),
+                                      'duration': offer.get('durationMinutes') == int((datetime.fromisoformat(source['end_at']) - datetime.fromisoformat(source['start_at'])).total_seconds() // 60),
                                       'guard_block': offer.get('availabilityBlockId') in feed.get('liveAvailabilityGuard', {}).get('sourceBlocksUsed', []),
                                   }
                                   for label, matches in checks.items():

@@ -305,7 +305,7 @@ def render_report(payload: dict[str, Any]) -> str:
         for offer in sample_offers:
             lines.append(
                 f"| {offer['date']} | {offer['displayStartTime']} | {offer['courseName']} "
-                f"(`{offer['courseId']}`) | {offer['appointmentDayId']} | `{offer['appointmentUrl']}` |"
+                f"(`{offer['courseId']}`) | {offer.get('appointmentDayId') or 'not applicable'} | `{offer['appointmentUrl']}` |"
             )
     else:
         lines.append("- None")
