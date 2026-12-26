@@ -30,7 +30,7 @@ async function harness({online=false,uploads=false,file=null,failUpload=false,sa
  if(legacySaved){store.set('skillsReservation:skills:'+encodeURIComponent(JSON.stringify(['509474','arc-blended','2031-01-01T09:00','Fixture instructor',':: Wilmington; Shipyard Blvd - B','old-block'])),key);receipt={status:'held',orderId:'order',amountCents:5500,students:[{selectedChoices:['skills'],uploads:{}}]};}
  if(saved){store.set(selectionKey,key);receipt={status:paid?'paid':refunded?'refunded':processing?'processing':'held',orderId:'order',amountCents:online?9500:5500,students:[{selectedChoices:[online?'online':'skills'],uploads:{}}]};}
  const model=()=>legacy?{ok:true,nativeReady:false,sessionId:'123456',fallbackRegistrationUrl:legacy}:({ok:true,profile,selection:{session:'123456'},session:{startsAt:'2031-01-01T14:00:00Z',location:betaFixture?':: Wilmington; Shipyard Blvd':'Fixture location'},...(receipt?{receipt}:{} )});
- const context=vm.createContext({legacySkillsReceipt,AbortSignal,URL,URLSearchParams,Intl,Date,Uint8Array,TextEncoder,Error,Object,JSON,Number,String,console,conditionApplies,checkoutSelection,esc:escapeCheckoutText,btoa,
+ const context=vm.createContext({legacySkillsReceipt,AbortSignal,URL,URLSearchParams,Intl,Date,Uint8Array,TextEncoder,TextDecoder,Error,Object,JSON,Number,String,console,conditionApplies,checkoutSelection,esc:escapeCheckoutText,btoa,
   location:{search:'?'+query,origin:'https://fixture.invalid',assign:url=>redirected=url},window:{},parent:{postMessage(){}},crypto:{randomUUID:()=>key},
   sessionStorage:{get length(){return store.size;},key:i=>[...store.keys()][i],getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},ResizeObserver:class{observe(){}},
   document:{getElementById:id=>nodes.get(id),querySelectorAll:s=>s==='.student'?cards:[],documentElement:{scrollHeight:900,classList:{add(){}}},createElement:tag=>tag==='fieldset'?card():element()},
@@ -43,7 +43,7 @@ async function harness({online=false,uploads=false,file=null,failUpload=false,sa
    if(action==='checkout')return Response.json({ok:true,checkoutUrl:'https://checkout.stripe.com/c/pay/fixture'});
    throw Error('unexpected_action');}});
  vm.runInContext(source,context);await context.initialized;
- return {calls,nodes,store,cards,parseRoster:context.parseRoster,copy:(index,selector)=>context.copyOptions(cards[index],selector),submit:()=>context.submit({preventDefault(){}}),clearFile:()=>{file=null;for(const c of cards)c.upload.files=[];},redirected:()=>redirected};
+ return {calls,nodes,store,cards,parseRoster:context.parseRoster,readRosterFile:context.readRosterFile,copy:(index,selector)=>context.copyOptions(cards[index],selector),submit:()=>context.submit({preventDefault(){}}),clearFile:()=>{file=null;for(const c of cards)c.upload.files=[];},redirected:()=>redirected};
 }
 
 test('shared form selects $55 skills or $95 online-inclusive options and proceeds with no certificate',async()=>{
@@ -168,5 +168,18 @@ test('roster rejects extra columns, invalid and duplicate emails, missing requir
  assert.throws(()=>p('A,B,a@example.test',[{key:'phone',required:true,label:'Phone',max_length:24}],[],3),/Phone is required/);
  assert.throws(()=>p('A,B,a@example.test',[],[],0),/0 more students/);
  assert.throws(()=>p('A,"B,a@example.test',[],[],3),/not closed/);
+ assert.deepEqual(h.calls,['form']);
+});
+
+test('file chooser reads only bounded UTF-8 CSV/TSV and sends no request before normal checkout',async()=>{
+ const h=await harness(), read=h.readRosterFile, text='A\tB\ta@example.test';
+ const file=(name,value)=>({name,size:value.length,arrayBuffer:async()=>value.buffer});
+ const valid=file('roster.TSV',new TextEncoder().encode(text));
+ assert.equal(await read(valid),text);
+ assert.equal(h.parseRoster(await read(valid),[],[],1)[0].email,'a@example.test');
+ await assert.rejects(read({...valid,name:'roster.pdf'}),/CSV or TSV/);
+ await assert.rejects(read({...valid,size:128001,arrayBuffer:()=>{throw Error('must not read')}}),/128 KB/);
+ await assert.rejects(read(file('large.csv',new TextEncoder().encode('A'.repeat(32001)))),/32,000/);
+ await assert.rejects(read(file('bad.tsv',new Uint8Array([255]))),/UTF-8/);
  assert.deepEqual(h.calls,['form']);
 });
