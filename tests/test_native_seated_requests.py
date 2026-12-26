@@ -22,7 +22,8 @@ class NativeSeatedRequests(unittest.TestCase):
         from scripts.build_bls_block_schedule_pilot import render_report
         offer = dict(date="2031-01-03",displayStartTime="10:30 AM",courseName="Synthetic BLS",
             courseId="359474",appointmentUrl="/register/checkout/?session=lw-00000000-0000-4000-8000-000000000001")
-        report = render_report(dict(offers=[offer],counts={},availability_source_used="fixture",
+        report = render_report(dict(offers=[offer],counts=dict(publicSelectableOfferCount=1,
+            publicSelectableDateCount=1,publicSelectableStartTimeCount=1),availability_source_used="fixture",
             availability_fallback_used=False,horizonDays=90,minimumLeadHours=24,
             whole_block_presented_as_class=False,inputFiles={}))
         self.assertIn("not applicable",report)
