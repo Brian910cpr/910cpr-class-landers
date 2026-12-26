@@ -164,7 +164,12 @@ jobs:
                       seated=sum(c.get('offerType') == 'seated_class' for c in offers),
                       calculated=sum(c.get('offerType') != 'seated_class' for c in offers),
                       generatedAt=feed.get('generatedAt'), validUntil=feed.get('validUntil'))))
-          except Exception:
+          except Exception as error:
+              import traceback
+              print(json.dumps({'failure_type': type(error).__name__, 'code_locations': [
+                  {'file': Path(frame.filename).name, 'line': frame.lineno, 'function': frame.name}
+                  for frame in traceback.extract_tb(error.__traceback__)
+              ]}))
               raise SystemExit('Read-only publication preview failed; inspect restricted diagnostics') from None
           PY
       - name: Compare same-input selector behavior with pre-change seated projection
