@@ -233,6 +233,10 @@ jobs:
       - name: Validate reconciled public inventory before publication
         run: python -m scripts.validate_public_refresh_output
 
+      - name: Publish verified scheduled checkout for class index and Google post preparation
+        continue-on-error: true
+        run: node scripts/publish_public_scheduled_checkout.cjs
+
       - name: Commit changed dashboard data
         run: |
           git config user.name "910CPR Availability Bot"
@@ -261,6 +265,7 @@ jobs:
             docs/data/admin/scheduling_landscape.json \
             docs/data/anchor_state.json \
             docs/data/block-selector-availability \
+            docs/data/public-scheduled-checkout.json \
             docs/classes \
             docs/sitemap.xml \
             docs/admin/dashboard.html \

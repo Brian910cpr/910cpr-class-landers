@@ -672,6 +672,7 @@ def render_classes_finder_index(
     show_category_cards: bool = False,
     show_inventory: bool = True,
 ) -> str:
+    live_index = canonical_path == "/classes/index.html"
     course_options = sorted({s["course_name"] for s in sessions if s.get("course_name")}, key=str.lower)
     date_options = []
     seen_dates = set()
@@ -1257,6 +1258,12 @@ def render_classes_finder_index(
 <script src="/assets/class-finder-filter.js?v=20260829-1"></script>
 <script>ClassFinderFilter.init();</script>
 """.rstrip()
+    if live_index:
+        finder_script = """
+<script src="/assets/class-finder-filter.js?v=20260829-1"></script>
+<script src="/assets/live-class-index.js?v=20261226-1"></script>
+<script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
+""".rstrip()
 
     category_section = (
         f"""
@@ -1267,6 +1274,11 @@ def render_classes_finder_index(
         if show_category_cards
         else ""
     )
+    live_summary = "Checking online availability…" if live_index else f"{len(sessions)} classes found"
+    live_status = """<div class="class-filter-empty" id="class-index-feed-status" hidden>
+  <p></p>
+  <a href="/bls.html">BLS calendar</a> · <a href="/heartsaver.html">First Aid &amp; CPR calendar</a> · <a href="/courses/">Browse all courses</a>
+</div>""" if live_index else ""
     inventory_section = (
         f"""
 <section class="class-filter-panel" aria-label="Class filters">
@@ -1291,7 +1303,8 @@ def render_classes_finder_index(
   <button class="class-filter-reset" id="class-filter-reset" type="button">Reset filters</button>
 </section>
 
-<p class="class-filter-summary" id="class-filter-count">{len(sessions)} classes found</p>
+<p class="class-filter-summary" id="class-filter-count" role="status" data-build-summary="{len(sessions)} classes found">{live_summary}</p>
+{live_status}
 <div class="class-filter-empty" id="class-filter-empty" hidden>No classes match those filters. Try changing the course, date, or location.</div>
 <section class="class-finder-results" aria-label="Class results">
   {''.join(result_cards)}
