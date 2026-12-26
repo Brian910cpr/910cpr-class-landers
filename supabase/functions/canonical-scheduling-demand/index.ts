@@ -72,9 +72,10 @@ export function projectDemand(row: any, seat: any = null) {
       ? row.registrations.filter((item: any) => ACTIVE.has(item.status)).length : null,
     source: row.source,
     session_status: row.status,
-    active_registration_count: countAvailable ? registrations.filter((item: any) => ACTIVE.has(item.status)).length : null,
     count_available: countAvailable,
     ...proof,
+    active_registration_count: manual ? manual.active_registration_count :
+      countAvailable ? registrations.filter((item: any) => ACTIVE.has(item.status)).length : null,
     demand_basis: countAvailable ? "canonical_active_registrations" : "unknown",
   };
 }
