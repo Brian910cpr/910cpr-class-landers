@@ -1,14 +1,14 @@
 {
   "schema_version": "0.1",
-  "generated_at": "2026-12-26T11:46:52.939984+00:00",
+  "generated_at": "2026-12-26T11:51:40.274551+00:00",
   "read_only_snapshot": true,
   "calendar_source_id": "brian_do_not_schedule",
   "calendar_id": "c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
   "source_type": "inverse_google_calendar",
   "source_display_name": "910CPR - Brian DoNotSchedule",
   "date_range": {
-    "start": "2026-12-26T11:46:52.124553+00:00",
-    "end": "2027-03-26T11:46:52.124553+00:00",
+    "start": "2026-12-26T11:51:39.652693+00:00",
+    "end": "2027-03-26T11:51:39.652693+00:00",
     "days": 90
   },
   "export_status": "ok",
@@ -19,7 +19,7 @@
       "raw_properties": {
         "DTSTART": "20261226T051500Z",
         "DTEND": "20261227T044500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "3jcoidp87v6kvubotmbq0f8jsp@google.com",
         "CREATED": "20261129T200339Z",
         "LAST-MODIFIED": "20261129T200356Z",
@@ -60,11 +60,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -77,6 +77,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -94,19 +109,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -123,7 +138,7 @@
         "TZID": "America/New_York"
       },
       "end": "2026-12-28T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261228T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -147,11 +162,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -164,6 +179,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -181,19 +211,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -210,7 +240,7 @@
         "TZID": "America/New_York"
       },
       "end": "2026-12-29T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261229T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -234,11 +264,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -251,6 +281,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -268,19 +313,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -297,7 +342,7 @@
         "TZID": "America/New_York"
       },
       "end": "2026-12-30T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261230T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -321,11 +366,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -338,6 +383,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -355,19 +415,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -384,7 +444,7 @@
         "TZID": "America/New_York"
       },
       "end": "2026-12-31T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20261231T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -407,7 +467,7 @@
       "raw_properties": {
         "DTSTART": "20261231T230000Z",
         "DTEND": "20270101T110000Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "71j30e34cor66b9mccpjgb9k74p3gb9p68p68b9k74s64c3470qj6c31cc@google.com",
         "CREATED": "20261225T230320Z",
         "DESCRIPTION": "EMT",
@@ -450,11 +510,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -467,6 +527,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -484,19 +559,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -513,7 +588,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-01T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270101T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -537,11 +612,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -554,6 +629,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -571,19 +661,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -600,7 +690,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-04T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270104T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -624,11 +714,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -641,6 +731,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -658,19 +763,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -687,7 +792,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-05T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270105T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -711,11 +816,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -728,6 +833,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -745,19 +865,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -774,7 +894,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-06T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270106T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -797,7 +917,7 @@
       "raw_properties": {
         "DTSTART": "20270106T223000Z",
         "DTEND": "20270106T224500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270106T200000Z",
@@ -814,7 +934,7 @@
       "end_raw": "20270106T224500Z",
       "end_params": {},
       "end": "2027-01-06T22:45:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270106T200000Z",
       "recurrence_id_params": {},
@@ -837,11 +957,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -854,6 +974,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -871,19 +1006,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -900,7 +1035,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-07T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270107T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -924,11 +1059,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -941,6 +1076,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -958,19 +1108,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -987,7 +1137,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-08T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270108T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1011,11 +1161,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1028,6 +1178,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1045,19 +1210,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1074,7 +1239,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-11T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270111T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1098,11 +1263,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1115,6 +1280,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1132,19 +1312,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1161,7 +1341,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-12T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270112T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1185,11 +1365,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1202,6 +1382,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1219,19 +1414,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1248,7 +1443,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-13T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270113T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1272,11 +1467,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1289,6 +1484,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1306,19 +1516,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1335,7 +1545,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-14T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270114T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1358,7 +1568,7 @@
       "raw_properties": {
         "DTSTART": "20270114T213000Z",
         "DTEND": "20270114T214500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270114T200000Z",
@@ -1375,7 +1585,7 @@
       "end_raw": "20270114T214500Z",
       "end_params": {},
       "end": "2027-01-14T21:45:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270114T200000Z",
       "recurrence_id_params": {},
@@ -1398,11 +1608,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1415,6 +1625,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1432,19 +1657,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1461,7 +1686,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-15T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270115T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1485,11 +1710,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1502,6 +1727,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1519,19 +1759,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1548,7 +1788,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-18T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270118T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1571,7 +1811,7 @@
       "raw_properties": {
         "DTSTART": "20270118T203000Z",
         "DTEND": "20270118T210000Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "d4fa2c846eaa4e5385873b368fb131fc@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "SUMMARY": "Busy"
@@ -1587,7 +1827,7 @@
       "end_raw": "20270118T210000Z",
       "end_params": {},
       "end": "2027-01-18T21:00:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "d4fa2c846eaa4e5385873b368fb131fc@google.com",
       "title": "Busy",
       "summary": "Busy",
@@ -1607,11 +1847,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1624,6 +1864,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1641,19 +1896,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1670,7 +1925,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-19T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270119T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1694,11 +1949,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1711,6 +1966,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1728,19 +1998,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1757,7 +2027,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-20T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270120T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1780,7 +2050,7 @@
       "raw_properties": {
         "DTSTART": "20270120T223000Z",
         "DTEND": "20270120T224500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270120T200000Z",
@@ -1797,7 +2067,7 @@
       "end_raw": "20270120T224500Z",
       "end_params": {},
       "end": "2027-01-20T22:45:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270120T200000Z",
       "recurrence_id_params": {},
@@ -1820,11 +2090,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1837,6 +2107,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1854,19 +2139,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1883,7 +2168,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-21T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270121T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1907,11 +2192,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -1924,6 +2209,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -1941,19 +2241,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -1970,7 +2270,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-22T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270122T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -1994,11 +2294,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2011,6 +2311,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2028,19 +2343,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2057,7 +2372,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-25T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270125T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2080,7 +2395,7 @@
       "raw_properties": {
         "DTSTART": "20270125T223000Z",
         "DTEND": "20270125T224500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270125T200000Z",
@@ -2097,7 +2412,7 @@
       "end_raw": "20270125T224500Z",
       "end_params": {},
       "end": "2027-01-25T22:45:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270125T200000Z",
       "recurrence_id_params": {},
@@ -2120,11 +2435,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2137,6 +2452,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2154,19 +2484,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2183,7 +2513,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-26T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270126T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2207,11 +2537,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2224,6 +2554,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2241,19 +2586,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2270,7 +2615,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-27T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270127T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2293,7 +2638,7 @@
       "raw_properties": {
         "DTSTART": "20270127T213000Z",
         "DTEND": "20270127T214500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "RECURRENCE-ID": "20270127T200000Z",
@@ -2310,7 +2655,7 @@
       "end_raw": "20270127T214500Z",
       "end_params": {},
       "end": "2027-01-27T21:45:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "70b4tsu83auf8fb9k9pa2fvmpi_R20260820T190000@google.com",
       "recurrence_id_raw": "20270127T200000Z",
       "recurrence_id_params": {},
@@ -2333,11 +2678,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2350,6 +2695,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2367,19 +2727,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2396,7 +2756,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-28T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270128T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2420,11 +2780,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2437,6 +2797,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2454,19 +2829,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2483,7 +2858,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-01-29T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270129T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2507,11 +2882,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2524,6 +2899,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2541,19 +2931,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2570,7 +2960,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-01T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270201T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2594,11 +2984,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2611,6 +3001,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2628,19 +3033,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2657,7 +3062,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-02T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270202T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2681,11 +3086,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2698,6 +3103,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2715,19 +3135,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2744,7 +3164,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-03T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270203T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2768,11 +3188,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2785,6 +3205,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2802,19 +3237,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2831,7 +3266,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-04T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270204T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2855,11 +3290,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2872,6 +3307,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2889,19 +3339,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -2918,7 +3368,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-05T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270205T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -2942,11 +3392,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -2959,6 +3409,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -2976,19 +3441,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3005,7 +3470,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-08T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270208T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3029,11 +3494,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3046,6 +3511,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3063,19 +3543,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3092,7 +3572,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-09T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270209T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3116,11 +3596,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3133,6 +3613,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3150,19 +3645,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3179,7 +3674,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-10T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270210T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3203,11 +3698,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3220,6 +3715,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3237,19 +3747,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3266,7 +3776,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-11T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270211T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3290,11 +3800,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3307,6 +3817,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3324,19 +3849,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3353,7 +3878,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-12T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270212T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3377,11 +3902,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3394,6 +3919,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3411,19 +3951,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3440,7 +3980,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-15T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270215T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3463,7 +4003,7 @@
       "raw_properties": {
         "DTSTART": "20270215T124500Z",
         "DTEND": "20270215T201500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "6ks36c9jcco3ebb3c5ij8b9k6op6ab9oc8q34b9i68qj0e3360s38phn60@google.com",
         "CREATED": "20261004T175609Z",
         "LAST-MODIFIED": "20261004T175609Z",
@@ -3504,11 +4044,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3521,6 +4061,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3538,19 +4093,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3567,7 +4122,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-16T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270216T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3590,7 +4145,7 @@
       "raw_properties": {
         "DTSTART": "20270216T143000Z",
         "DTEND": "20270216T161500Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "17a3c4cc641e4cad9c7667c3c151f4e5@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "SUMMARY": "Busy"
@@ -3606,7 +4161,7 @@
       "end_raw": "20270216T161500Z",
       "end_params": {},
       "end": "2027-02-16T16:15:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "17a3c4cc641e4cad9c7667c3c151f4e5@google.com",
       "title": "Busy",
       "summary": "Busy",
@@ -3626,11 +4181,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3643,6 +4198,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3660,19 +4230,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3689,7 +4259,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-17T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270217T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3712,7 +4282,7 @@
       "raw_properties": {
         "DTSTART": "20270217T123000Z",
         "DTEND": "20270217T130000Z",
-        "DTSTAMP": "20261226T114652Z",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "9a527c4e62d94ed6abe8f5a5bcd99ee4@google.com",
         "ATTENDEE": "mailto:c_d2f947481181f460985c18b4ba5d713a67b488f408889f2483d71ef498ab2df7@group.calendar.google.com",
         "SUMMARY": "Busy"
@@ -3728,7 +4298,7 @@
       "end_raw": "20270217T130000Z",
       "end_params": {},
       "end": "2027-02-17T13:00:00+00:00",
-      "updated": "2026-12-26T11:46:52+00:00",
+      "updated": "2026-12-26T11:51:40+00:00",
       "event_id": "9a527c4e62d94ed6abe8f5a5bcd99ee4@google.com",
       "title": "Busy",
       "summary": "Busy",
@@ -3748,11 +4318,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3765,6 +4335,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3782,19 +4367,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3811,7 +4396,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-18T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270218T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3835,11 +4420,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3852,6 +4437,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3869,19 +4469,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3898,7 +4498,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-19T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270219T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -3922,11 +4522,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -3939,6 +4539,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -3956,19 +4571,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -3985,7 +4600,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-22T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270222T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4009,11 +4624,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4026,6 +4641,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4043,19 +4673,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4072,7 +4702,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-23T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270223T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4096,11 +4726,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4113,6 +4743,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4130,19 +4775,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4159,7 +4804,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-24T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270224T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4183,11 +4828,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4200,6 +4845,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4217,19 +4877,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4246,7 +4906,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-25T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270225T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4270,11 +4930,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4287,6 +4947,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4304,19 +4979,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4333,7 +5008,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-02-26T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270226T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4357,11 +5032,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4374,6 +5049,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4391,19 +5081,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4420,7 +5110,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-01T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270301T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4444,11 +5134,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4461,6 +5151,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4478,19 +5183,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4507,7 +5212,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-02T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270302T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4531,11 +5236,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4548,6 +5253,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4565,19 +5285,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4594,7 +5314,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-03T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270303T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4618,11 +5338,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4635,6 +5355,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4652,19 +5387,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4681,7 +5416,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-04T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270304T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4705,11 +5440,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4722,6 +5457,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4739,19 +5489,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4768,7 +5518,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-05T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270305T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4792,11 +5542,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4809,6 +5559,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4826,19 +5591,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4855,7 +5620,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-08T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270308T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4879,11 +5644,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4896,6 +5661,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -4913,19 +5693,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -4942,7 +5722,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-09T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270309T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -4966,11 +5746,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -4983,6 +5763,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5000,19 +5795,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5029,7 +5824,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-10T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270310T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5053,11 +5848,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5070,6 +5865,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5087,19 +5897,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5116,7 +5926,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-11T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270311T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5140,11 +5950,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5157,6 +5967,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5174,19 +5999,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5203,7 +6028,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-12T07:30:00-05:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270312T0630000500",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5227,11 +6052,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5244,6 +6069,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5261,19 +6101,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5290,7 +6130,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-15T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270315T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5314,11 +6154,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5331,6 +6171,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5348,19 +6203,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5377,7 +6232,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-16T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270316T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5401,11 +6256,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5418,6 +6273,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5435,19 +6305,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5464,7 +6334,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-17T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270317T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5488,11 +6358,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5505,6 +6375,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5522,19 +6407,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5551,7 +6436,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-18T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270318T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5575,11 +6460,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5592,6 +6477,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5609,19 +6509,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5638,7 +6538,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-19T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270319T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5662,11 +6562,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5679,6 +6579,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5696,19 +6611,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5725,7 +6640,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-22T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270322T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5749,11 +6664,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5766,6 +6681,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5783,19 +6713,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5812,7 +6742,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-23T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270323T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5836,11 +6766,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5853,6 +6783,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5870,19 +6815,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5899,7 +6844,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-24T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270324T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -5923,11 +6868,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -5940,6 +6885,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -5957,19 +6917,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -5986,7 +6946,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-25T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270325T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
@@ -6010,11 +6970,11 @@
         "DTSTART": "20261020T063000",
         "DTEND": "20261020T073000",
         "RRULE": "FREQ=WEEKLY;WKST=SU;UNTIL=20270529T035959Z;BYDAY=FR,MO,TH,TU,WE",
-        "EXDATE": "20261126T063000",
-        "DTSTAMP": "20261226T114652Z",
+        "EXDATE": "20270101T063000",
+        "DTSTAMP": "20261226T115140Z",
         "UID": "75a00s0e8lhgfkppes3g16lr93@google.com",
         "CREATED": "20261019T204804Z",
-        "LAST-MODIFIED": "20261205T204013Z",
+        "LAST-MODIFIED": "20261226T114914Z",
         "LOCATION": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
         "SEQUENCE": "0",
         "STATUS": "CONFIRMED",
@@ -6027,6 +6987,21 @@
         },
         {
           "exdate": "20261023T063000"
+        },
+        {
+          "exdate": "20261123T063000"
+        },
+        {
+          "exdate": "20261124T063000"
+        },
+        {
+          "exdate": "20261125T063000"
+        },
+        {
+          "exdate": "20261126T063000"
+        },
+        {
+          "exdate": "20261127T063000"
         },
         {
           "exdate": "20261221T063000"
@@ -6044,19 +7019,19 @@
           "exdate": "20261225T063000"
         },
         {
-          "exdate": "20261124T063000"
+          "exdate": "20261228T063000"
         },
         {
-          "exdate": "20261127T063000"
+          "exdate": "20261229T063000"
         },
         {
-          "exdate": "20261123T063000"
+          "exdate": "20261230T063000"
         },
         {
-          "exdate": "20261125T063000"
+          "exdate": "20261231T063000"
         },
         {
-          "exdate": "20261126T063000"
+          "exdate": "20270101T063000"
         }
       ],
       "start_raw": "20261020T063000",
@@ -6073,7 +7048,7 @@
         "TZID": "America/New_York"
       },
       "end": "2027-03-26T07:30:00-04:00",
-      "updated": "2026-12-05T20:40:13+00:00",
+      "updated": "2026-12-26T11:49:14+00:00",
       "event_id": "75a00s0e8lhgfkppes3g16lr93@google.com:20270326T0630000400",
       "created": "2026-10-19T20:48:04+00:00",
       "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
