@@ -52,7 +52,7 @@
       "location": "Earl Jackson Pool",
       "durationMinutes": 180,
       "remainingSeats": null,
-      "bookingUrl": "https://www.910cpr.com/poolbls",
+      "bookingUrl": "https://www.910cpr.com/poolbls#register",
       "registrationMode": "event_registration"
     },
     {
@@ -62,7 +62,7 @@
       "location": "Earl Jackson Pool",
       "durationMinutes": 180,
       "remainingSeats": null,
-      "bookingUrl": "https://www.910cpr.com/pool",
+      "bookingUrl": "https://www.910cpr.com/pool#register",
       "registrationMode": "free_registration"
     }
   ]
