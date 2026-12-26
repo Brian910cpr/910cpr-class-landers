@@ -144,10 +144,14 @@ jobs:
         run: python -m scripts.publish_admin_availability
 
       - name: Rebuild selector feeds and their matching customer pages
+        env:
+          BLS_SKILLS_ONLY_PUBLICATION_ENABLED: ${{ vars.BLS_SKILLS_ONLY_PUBLICATION_ENABLED }}
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
+          from scripts.bls_skills_seated_overlay import overlay_bls_skills_seated
           from scripts.block_start_time_selector import (
               build_block_schedule_page,
               load_block_schedule_page_configs,
@@ -163,6 +167,10 @@ jobs:
           configs = load_block_schedule_page_configs()
           for page_key, page_config in configs.items():
               payload = apply_final_live_availability_guard(build_block_schedule_page(page_config))
+              if page_key == 'bls' and os.environ.get('BLS_SKILLS_ONLY_PUBLICATION_ENABLED') == 'true':
+                  owner_path = Path('data/runtime/canonical_scheduling_demand.json')
+                  if owner_path.is_file():
+                      payload = overlay_bls_skills_seated(payload, json.loads(owner_path.read_text()), enabled=True)
               if page_config.get("render_html") is not False:
                   html_path = Path(page_config["output_path"]).resolve()
                   html_path.parent.mkdir(parents=True, exist_ok=True)
