@@ -132,13 +132,16 @@ REQUEST_ZONE = ZoneInfo("America/New_York")
 def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
     """Project a real class without granting a native payment route."""
     canonical_id = _text(demand.get("canonical_session_id"))
+    external_id = _text(demand.get("external_class_id"))
     course_key = _text(demand.get("course_key"))
     course_id = REQUEST_COURSES.get(course_key)
     count, capacity = demand.get("active_registration_count"), demand.get("max_students")
     start, end = _start(demand), _instant(demand.get("end_at"))
     if not (
         re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", canonical_id)
-        and not _text(demand.get("external_class_id"))
+        # A manual Session may be bound to its own native lw UUID after checkout
+        # verification; it remains the same source rather than disappearing.
+        and external_id in ("", "lw-" + canonical_id)
         and demand.get("source") == "manual"
         and demand.get("registration_backend") == "landerware"
         and demand.get("session_status") in ("scheduled", "active")
@@ -157,6 +160,7 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
     key = "-".join((course_id, local_start.isoformat(), SHIPYARD_ID))
     return {
         "session_id": "request-" + sha256(key.encode()).hexdigest(),
+        **({"external_class_id": external_id} if external_id else {}),
         "course_id": course_id, "course_key": course_key, "course_name": demand.get("course_name"),
         "start_at": local_start.isoformat(), "end_at": local_end.isoformat(),
         "location_name": "Wilmington; Shipyard Blvd",
