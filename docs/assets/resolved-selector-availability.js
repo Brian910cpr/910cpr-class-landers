@@ -540,6 +540,7 @@
     hasSeatedPublication,
     datesForPublication,
     scheduleViewProof,
+    scheduleViewEligible,
     liveCheckoutHref,
     liveCheckoutOption,
     seatedClassOffers,

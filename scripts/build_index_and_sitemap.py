@@ -1251,6 +1251,14 @@ def render_classes_finder_index(
     white-space: nowrap;
   }
 }
+.class-index-views{grid-column:1/-1;min-width:0;border:0;padding:0;margin:0 0 2px}
+.class-index-views legend{font-weight:700;margin-bottom:4px}
+.class-index-view-choices{display:flex;flex-wrap:wrap;column-gap:22px;row-gap:2px}
+.class-index-view-choices label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.class-index-kind{font-size:.78rem;font-weight:700;letter-spacing:.02em;margin:0 0 3px}
+.class-index-pages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.class-index-pages button[hidden]{display:none}
+@media(max-width:640px){.class-index-view-choices{column-gap:12px}.class-index-view-choices label{font-size:.9rem}.class-finder-card .class-finder-actions .class-finder-secondary{white-space:normal;text-align:center}}
 </style>
 """.rstrip()
 
@@ -1261,7 +1269,12 @@ def render_classes_finder_index(
     if live_index:
         finder_script = """
 <script src="/assets/class-finder-filter.js?v=20260829-1"></script>
-<script src="/assets/live-class-index.js?v=20261226-pool"></script>
+<div class="class-index-pages">
+  <button class="class-filter-reset" id="class-index-previous" type="button" hidden>Previous</button>
+  <button class="class-filter-reset" id="class-index-more" type="button" hidden>Next</button>
+</div>
+<script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
+<script src="/assets/live-class-index.js?v=20261226-offer-views"></script>
 <script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 
@@ -1279,9 +1292,18 @@ def render_classes_finder_index(
   <p></p>
   <a href="/bls.html">BLS calendar</a> · <a href="/heartsaver.html">First Aid &amp; CPR calendar</a> · <a href="/courses/">Browse all courses</a>
 </div>""" if live_index else ""
+    live_view_options = """  <fieldset class="class-index-views">
+    <legend>Show</legend>
+    <div class="class-index-view-choices">
+      <label><input type="radio" name="class-index-view" value="anchors" checked> Anchors</label>
+      <label><input type="radio" name="class-index-view" value="barnacles"> Anchors + Barnacles</label>
+      <label><input type="radio" name="class-index-view" value="all"> All Offers</label>
+    </div>
+  </fieldset>""" if live_index else ""
     inventory_section = (
         f"""
 <section class="class-filter-panel" aria-label="Class filters">
+{live_view_options}
   <div class="class-filter-field">
     <label for="class-filter-course">Course</label>
     <select id="class-filter-course">
