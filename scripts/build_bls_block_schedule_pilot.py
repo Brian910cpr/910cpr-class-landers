@@ -173,7 +173,7 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     "scheduleRole": course.get("scheduleRole") or course.get("schedule_role"),
                     # Barnacle attachment IDs may refer to private appointments;
                     # publish a session ID only for a genuinely seated class.
-                    "session_id": (course.get("session_id")
+                    "session_id": (course.get("checkoutSessionId") or course.get("session_id")
                                    if (course.get("offerType") or "dynamic_appointment") == "seated_class"
                                    else None),
                     "instructor": course.get("instructor"),
@@ -305,7 +305,7 @@ def render_report(payload: dict[str, Any]) -> str:
         for offer in sample_offers:
             lines.append(
                 f"| {offer['date']} | {offer['displayStartTime']} | {offer['courseName']} "
-                f"(`{offer['courseId']}`) | {offer['appointmentDayId']} | `{offer['appointmentUrl']}` |"
+                f"(`{offer['courseId']}`) | {offer.get('appointmentDayId') or 'not applicable'} | `{offer['appointmentUrl']}` |"
             )
     else:
         lines.append("- None")
@@ -531,6 +531,7 @@ def css() -> str:
       margin: 8px 0 0;
       padding-left: 20px;
     }
+    .scheduled-seat-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
     .selector-shell {
       display: grid;
       gap: 16px;
@@ -1659,6 +1660,7 @@ def render_html(payload: dict[str, Any]) -> str:
 {group_footer}
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
+      {('<section id="scheduled-seat-offers" class="panel" aria-label="Scheduled classes with open seats" hidden></section>' if page_key in ('bls', 'heartsaver') else '')}
       <div id="calendar-time-filters"></div>
       <div class="selector-grid">
         <div class="panel">
@@ -1689,7 +1691,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261226-live-checkout1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261226-anchor-seats2"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -2542,12 +2544,14 @@ def render_html(payload: dict[str, Any]) -> str:
     function renderAll() {{
       syncCourseSelection();
       if (!availabilityReady()) {{
+        ResolvedSelectorAvailability.renderSeatedClasses(byId('scheduled-seat-offers'), [], {{}});
         renderCourseOptions();
         renderAvailabilityPlaceholder();
         return;
       }}
       syncSelection();
       renderCourseOptions();
+      ResolvedSelectorAvailability.renderSeatedClasses(byId('scheduled-seat-offers'), currentPublicationDates(), currentPublicationOptions());
       renderDates();
       renderStarts();
       renderCourses();

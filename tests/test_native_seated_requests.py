@@ -18,6 +18,52 @@ def monday(key="aha-bls-provider-renewal", **override):
 
 
 class NativeSeatedRequests(unittest.TestCase):
+    def test_report_accepts_native_offer_without_legacy_appointment_day(self):
+        from scripts.build_bls_block_schedule_pilot import render_report
+        offer = dict(date="2031-01-03",displayStartTime="10:30 AM",courseName="Synthetic BLS",
+            courseId="359474",appointmentUrl="/register/checkout/?session=lw-00000000-0000-4000-8000-000000000001")
+        report = render_report(dict(offers=[offer],counts=dict(publicSelectableOfferCount=1,
+            publicSelectableDateCount=1,publicSelectableStartTimeCount=1),availability_source_used="fixture",
+            availability_fallback_used=False,horizonDays=90,minimumLeadHours=24,
+            whole_block_presented_as_class=False,inputFiles={}))
+        self.assertIn("not applicable",report)
+        self.assertIn(offer["appointmentUrl"],report)
+
+    def test_bound_public_anchor_keeps_exact_checkout_through_public_serializer(self):
+        from scripts.block_start_time_selector import seated_class_selector_offers
+        from scripts.build_bls_block_schedule_pilot import public_selector_availability_payload
+        from scripts.validate_public_refresh_output import validate_selector
+        from unittest.mock import patch
+        from scripts import validate_public_refresh_output as validator
+        source = monday(external_class_id="lw-58a5ab16-0e55-44ce-9711-a8e184621bdb")
+        rows, _ = project([], [source])
+        row, = rows
+        offers = seated_class_selector_offers(schedule_future_payload={"sessions":rows},
+            selected_courses=[], selected_course_ids={"359474"}, course_rules={})
+        offer, = offers
+        self.assertEqual(source["external_class_id"], offer["checkoutSessionId"])
+        self.assertNotIn("session_id", offer)
+        payload = dict(pageKey="bls", generatedAt="2026-12-01T00:00:00+00:00",
+            validUntil="2026-12-01T00:15:00+00:00", anchor_policy={"finalized":True},
+            liveAvailabilityGuard=dict(enabled=True,renderedDates=[offer["date"]],sourceBlocksUsed=[offer["availabilityBlockId"]]),
+            dates=[dict(date=offer["date"],startTimes=[dict(startTime=offer["startTime"],courses=offers)])],
+            counts=dict(publicSelectableDateCount=1,publicSelectableStartTimeCount=1,publicSelectableOfferCount=1))
+        public = public_selector_availability_payload(payload)
+        compact = public["dates"][0]["startTimes"][0]["courses"][0]
+        self.assertEqual(row["registration_url"], compact["registrationUrl"])
+        self.assertEqual(source["external_class_id"], compact["session_id"])
+        self.assertNotIn("canonical_session_id", compact)
+        with patch.object(validator, "load_json", return_value=public):
+            self.assertEqual(1,validate_selector("bls",set(),{row["session_id"]:row})["offers"])
+            for field, value in [("session_id","lw-00000000-0000-4000-8000-000000000001"),
+                                 ("registrationUrl","https://example.invalid"),
+                                 ("appointmentUrl","https://example.invalid")]:
+                prior = compact[field]
+                compact[field] = value
+                with self.assertRaisesRegex(ValueError,"failed exact source proof"):
+                    validate_selector("bls",set(),{row["session_id"]:row})
+                compact[field] = prior
+
     def test_monday_public_seats_create_repeatable_request_without_payment_or_raw_id(self):
         for key, cid in [("aha-bls-provider-renewal", "359474"), ("aha-heartsaver-fa-cpr-aed", "209809")]:
             request = monday(key)

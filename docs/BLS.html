@@ -210,6 +210,7 @@
       margin: 8px 0 0;
       padding-left: 20px;
     }
+    .scheduled-seat-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
     .selector-shell {
       display: grid;
       gap: 16px;
@@ -848,7 +849,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   <script src="/assets/analytics-attribution.js?v=20260912-1" defer></script>
   <link rel="stylesheet" href="/assets/site-theme.css?v=20261108.1">
 <script src="/assets/site-theme.js"></script>
-
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
@@ -910,6 +910,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </section>
       </div>
       <div id="skills-course-option-list" class="skills-option-list" aria-label="Skills session only"></div>
+      <section id="scheduled-seat-offers" class="panel" aria-label="Scheduled classes with open seats" hidden></section>
       <div id="calendar-time-filters"></div>
       <div class="selector-grid">
         <div class="panel">
@@ -973,9 +974,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </section>
     
   </main>
-  <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
+  <script src="/assets/family-hero.js?v=42dc3cf75c8e" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261226-live-checkout1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261226-anchor-seats2"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
@@ -1846,12 +1847,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     function renderAll() {
       syncCourseSelection();
       if (!availabilityReady()) {
+        ResolvedSelectorAvailability.renderSeatedClasses(byId('scheduled-seat-offers'), [], {});
         renderCourseOptions();
         renderAvailabilityPlaceholder();
         return;
       }
       syncSelection();
       renderCourseOptions();
+      ResolvedSelectorAvailability.renderSeatedClasses(byId('scheduled-seat-offers'), currentPublicationDates(), currentPublicationOptions());
       renderDates();
       renderStarts();
       renderCourses();
