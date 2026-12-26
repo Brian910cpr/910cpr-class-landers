@@ -970,7 +970,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261226-live-checkout1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
@@ -1803,11 +1803,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
         const link = document.createElement('a');
         link.className = 'register-link';
-        const action = ResolvedSelectorAvailability.registrationAction(course, {date:selectedDate, startTime:slot.startTime,
-          ...currentPublicationOptions()}, nativeClassCapabilities);
+        const registrationContext = {date:selectedDate, startTime:slot.startTime, ...currentPublicationOptions()};
+        const action = ResolvedSelectorAvailability.registrationAction(course, registrationContext, nativeClassCapabilities);
         if (action.href) link.href = action.href;
         link.textContent = action.label;
-        const requestNotice = action.notice ? document.createElement('p') : null;
+        const requestNotice = document.createElement('p');
         if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {
           link.classList.remove('register-link');
           const cue = document.createElement('div');
@@ -1832,9 +1832,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           }
         });
         item.append(summary, badge);
-        if (action.href) item.appendChild(link);
-        if (requestNotice) item.appendChild(requestNotice);
+        item.append(link, requestNotice);
         host.appendChild(item);
+        ResolvedSelectorAvailability.applyCustomerCheckout(link, requestNotice, course, registrationContext, action);
       });
     }
 

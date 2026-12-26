@@ -310,10 +310,39 @@ test("all published course calendars share the large session request control", (
   for (const page of pages) {
     const html = read("docs/" + page + ".html");
     assert.match(html, /calendar-time-filters.css\?v=20261203-session-request1/);
-    assert.match(html, /resolved-selector-availability.js\?v=20261203-session-request1/);
+    assert.match(html, /resolved-selector-availability.js\?v=20261226-live-checkout1/);
     assert.match(html, /if \(action\.mode === 'schedule-email-request' \|\| action\.mode === 'schedule-preview'\) \{\s*link.className = 'session-request-cta';/);
   }
   const style = read("docs/assets/calendar-time-filters.css");
   assert.match(style, /a\.session-request-cta\[href\^="mailto:"\] \{[^}]+width: 100%;[^}]+min-height: 64px;/);
   assert.equal(read("docs/assets/resolved-selector-availability.js").split("label:'Request This Session'").length, 3);
 });
+
+{
+const {liveCheckoutHref}=shared;
+const t=Date.parse('2026-12-26T03:50:00Z');
+const row={courseId:'359474',courseFamily:'BLS',offerType:'seated_class',availabilityBlockId:'seated:request-a',date:'2027-01-03',startTime:'12:00',durationMinutes:120,location:'Wilmington; Shipyard Blvd',instructor:'Brian Ennis'};
+const context={pagePath:'/bls.html',date:row.date,startTime:row.startTime,instant:t,
+ scheduleView:{pagePath:'/bls.html',generatedAt:t-10000,validUntil:t+60000,days:new Set([row.date]),blocks:new Set([row.availabilityBlockId])}};
+const model={ok:true,selection:{course:'359474',session:'lw-98f4f057-0efb-4ff1-a930-e2eb159287db'},
+ profile:{schemaVersion:'native-checkout.form.v1',baseCents:7500},session:{startsAt:'2027-01-03T17:00:00Z',remainingSeats:10}};
+const response=data=>async()=>({ok:true,json:async()=>data});
+test('a verified created session resolves by identity, without a hard-coded date or email link',async()=>{
+ const url=await liveCheckoutHref(row,context,async(input,opts)=>{
+  const q=new URL(input);
+  assert.equal(q.searchParams.get('course'),'359474');assert.equal(q.searchParams.get('instructor'),'Brian Ennis');
+  assert.equal(q.searchParams.get('location'),'910CPR Office - Shipyard Blvd');assert.equal(opts.cache,'no-store');
+  return {ok:true,json:async()=>model};
+ });
+ assert.equal(url,'/register/checkout/?session=lw-98f4f057-0efb-4ff1-a930-e2eb159287db');
+});
+test('no payment link on a misbound, unpriced, full, private, expired, or failed response',async()=>{
+ for(const x of [{...model,nativeReady:false},{...model,selection:{...model.selection,course:'209809'}},
+  {...model,profile:{...model.profile,baseCents:0}},{...model,session:{...model.session,remainingSeats:0}},
+  {...model,session:{...model.session,startsAt:'2027-01-03T18:00:00Z'}}]) assert.equal(await liveCheckoutHref(row,context,response(x)),null);
+ for(const x of [{...row,isPrivate:true},{...row,isFull:true},{...row,offerType:'dynamic_appointment'}])
+  assert.equal(await liveCheckoutHref(x,context,response(model)),null);
+ assert.equal(await liveCheckoutHref(row,context,async()=>{throw Error('offline')}),null);
+});
+
+}
