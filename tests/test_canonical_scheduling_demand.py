@@ -59,8 +59,19 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertEqual("209806", row["course_id"])
         self.assertTrue(row["public_request_only"])
         self.assertNotIn("registration_url", row)
+        exact = dict(source, external_class_id="lw-" + source["canonical_session_id"])
+        bound, audit = resolve_canonical_demand([], [exact], include_native_requests=True)
+        self.assertEqual(1, len(bound))
+        self.assertEqual(row["session_id"], bound[0]["session_id"])
+        self.assertEqual(exact["external_class_id"], bound[0]["external_class_id"])
+        self.assertEqual(exact["active_registration_count"], bound[0]["active_registration_count"])
+        self.assertTrue(bound[0]["public_request_only"])
+        self.assertNotIn("registration_url", bound[0])
+        self.assertEqual("external_class_id", audit[0]["match_basis"])
         for fields in (
             {"visibility": "private"},
+            {"external_class_id": "lw-12345678-0000-4000-8000-000000000002"},
+            {"external_class_id": "13800001"},
             {"registration_status": "closed"},
             {"active_registration_count": 0},
             {"active_registration_count": 12},
