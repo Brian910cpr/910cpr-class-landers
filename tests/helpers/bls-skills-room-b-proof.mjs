@@ -49,3 +49,19 @@ export function blsSkillsProof(payload, selection, now = Date.now(), policy = {}
     sourceSessionIds:witness.sourceSessionIds,generatedAt:payload.generatedAt,
     validUntil:new Date(Math.min(expiry,Date.parse(witness.validUntil),Date.parse(s.validUntil))).toISOString()};
 }
+// A model request identifies the slot explicitly; a reserve retry can use its opaque
+// key. The key is not authority: resolve always validates it against a current offer.
+export function blsSkillsSelection(selection) {
+  if (!selection || selection.course!=='210549' || selection.skillsContext!=='bls-skills') return null;
+  if (!selection.selectionId) return selection;
+  if (typeof selection.selectionId!=='string' || !selection.selectionId.startsWith('skills:') || selection.selectionId.length>1024) return null;
+  try {
+    const a=JSON.parse(decodeURIComponent(selection.selectionId.slice(7)));
+    if (!Array.isArray(a) || a.length!==6 || a[0]!=='509474' || a[1]!=='bls-skills' || typeof a[2]!=='string' ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(a[2]) || a[3]!=='Brian Ennis' || a[4]!=='Wilmington; Shipyard Blvd') return null;
+    const [date,startTime]=a[2].split('T');
+    for (const [key,value] of Object.entries({date,startTime,instructor:a[3],location:a[4]}))
+      if (selection[key] && selection[key]!==value) return null;
+    return {...selection,date,startTime,instructor:a[3],location:a[4]};
+  } catch { return null; }
+}
