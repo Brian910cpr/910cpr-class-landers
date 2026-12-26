@@ -10,7 +10,7 @@ let key='',model,receipt,busy=false,studentCount=0;
 const billingField=/^(?:promo|billing)(?:_?(?:code|Code))?$/;
 // Official AHA student materials for these verified instructor-led profiles.
 const blsBooks={
- title:'2025 AHA BLS Provider Manual',
+ title:'2025 AHA BLS Provider Manual',sku:'25-3102',
  print:'bls-provider-manual',ebook:'bls-provider-manual-ebook50210132'
 };
 const heartsaverBooks={
@@ -21,11 +21,21 @@ const classBooks=new Map([
  ['native_bls_209806_v1',blsBooks],['native_bls_359474_v1',blsBooks],
  ['native_heartsaver_209809_draft',heartsaverBooks]
 ]);
-function manualLinks(profile){
+function isOrderableManual(choice,book){
+ return book?.sku==='25-3102'&&choice?.available===true&&choice.amountCents>0&&
+  choice.bindings?.manualChoice==='ebook'&&choice.manufacturer_sku===book.sku&&
+  choice.catalog_keys?.length===1&&choice.catalog_keys[0]==='aha_bls_provider_manual_ebook';
+}
+function manualLinks(profile,index){
  const b=classBooks.get(profile.profileKey);
  if(!b)return '';
  const links=[['eBook','ebooks.heart.org/product/'+b.ebook],['Print book','shopcpr.heart.org/'+b.print]].map(([label,path])=>`<li><a href="https://${path}" target="_blank" rel="noopener noreferrer">${label} from AHA</a></li>`).join('');
- return `<aside class="material-link">${stepIcon('M4 4h7v15H4z M13 4h7v15h-7z')}<div><strong>${b.title}</strong><ul class="manual-links">${links}</ul><small>Need a copy? Buy directly from AHA. Books aren’t added to your registration total.</small></div></aside>`;
+ const choices=profile.optionGroups.flatMap(g=>g.choices);
+ const hasOwn=choices.some(c=>c.available&&c.bindings?.manualChoice==='own-copy');
+ const canBuy=choices.some(c=>isOrderableManual(c,b));
+ const preferences=hasOwn?'':`<fieldset class="option-group material-preference"><legend>Course materials</legend><label class="choice"><input type="radio" name="manual-preference-${index}" data-manual-preference><span>I have my own copy</span></label><label class="choice"><input type="radio" name="manual-preference-${index}" data-manual-preference><span>I’ll get a copy directly from AHA</span></label></fieldset>`;
+ const note=canBuy?'Books purchased directly from AHA are billed separately.':'The eBook isn’t available through 910CPR checkout right now. Books aren’t added to your registration total. Use an official AHA link if you need a copy.';
+ return `${preferences}<aside class="material-link">${stepIcon('M4 4h7v15H4z M13 4h7v15h-7z')}<div><strong>${b.title}</strong><ul class="manual-links">${links}</ul><small>${note}</small></div></aside>`;
 }
 function copyOptions(source,selector){
  if(receipt||busy)return;
@@ -189,6 +199,7 @@ function update(){
    wrapper.hidden=!conditionApplies(policy,choices);el.disabled=wrapper.hidden;el.required=!wrapper.hidden&&policy.required&&!receipt?.students?.[cards().indexOf(card)]?.uploads?.[policy.key];
   }
   for(const el of card.querySelectorAll('[data-choice],.remove'))if(receipt)el.disabled=true;
+  for(const el of card.querySelectorAll('[data-manual-preference]'))if(receipt)el.disabled=true;
   const amount=model.profile.baseCents+model.profile.optionGroups.flatMap(g=>g.choices).filter(c=>choices.includes(c.key)).reduce((n,c)=>n+c.amountCents,0);
   total+=amount;
   const position=cards().indexOf(card)+1;
@@ -206,14 +217,17 @@ function update(){
  updateCopyButtons();
  announceSize();
 }
-function addStudent(event){
+function addStudent(event,savedChoices=[]){
  if(receipt||busy||cards().length>=model.profile.maxStudents)return;
  const index=studentCount++,card=document.createElement('fieldset');card.className='student';
- const groups=model.profile.optionGroups.map(g=>`<fieldset class="option-group"><legend>${esc(g.label)}</legend>${g.choices.map(c=>`<label class="choice"><input data-choice type="${g.type}" name="${index}-${esc(g.key)}" value="${esc(c.key)}" ${model.profile.defaultChoices.includes(c.key)?'checked':''} ${!c.available?'disabled':''}><span>${esc(c.label)}${c.amountCents?' (+'+money(c.amountCents)+')':''}${!c.available?' - unavailable':''}</span></label>`).join('')}</fieldset>`).join('');
+ const book=classBooks.get(model.profile.profileKey);
+ const visibleGroups=model.profile.optionGroups.map(g=>({...g,choices:g.choices.filter(c=>book?.sku!=='25-3102'||c.bindings?.manualChoice!=='ebook'||
+  isOrderableManual(c,book)||savedChoices.includes(c.key))})).filter(g=>g.choices.length);
+ const groups=visibleGroups.map(g=>`<fieldset class="option-group"><legend>${esc(g.label)}</legend>${g.choices.map(c=>`<label class="choice"><input data-choice type="${g.type}" name="${index}-${esc(g.key)}" value="${esc(c.key)}" ${model.profile.defaultChoices.includes(c.key)?'checked':''} ${!c.available?'disabled':''}><span>${esc(book&&c.bindings?.manualChoice==='own-copy'?'I have my own copy':c.label)}${c.amountCents?' (+'+money(c.amountCents)+')':''}${!c.available?' - unavailable':''}</span></label>`).join('')}</fieldset>`).join('');
  const field=f=>`<label class="input-label${f.type==='checkbox'?' check-label':''}" data-config-field="${esc(f.key)}"><span>${esc(f.label)}</span>${f.type==='textarea'?`<textarea data-field="${esc(f.key)}" maxlength="${f.max_length}"></textarea>`:`<input data-field="${esc(f.key)}" type="${esc(f.type)}" maxlength="${f.max_length}" autocomplete="${f.autocomplete&&f.autocomplete!=='off'?`section-student${index} ${esc(f.autocomplete)}`:'off'}">`}</label>`;
  const billing=model.profile.fields.filter(f=>billingField.test(f.key));
  const billingHtml=billing.map(f=>field(f).replace('<input data-field=','<input data-billing-field placeholder="Enter a promo or billing code" data-field=')).join('');
- const bookLinks=manualLinks(model.profile);
+ const bookLinks=manualLinks(model.profile,index);
  const copyAddons=model.profile.optionGroups.some(g=>g.choices.filter(c=>c.available).length>1)
   ? '<button class="copy-action" data-copy="addons" type="button" hidden>Copy add-ons to other students</button>':'';
  const fields=model.profile.fields.filter(f=>!billing.includes(f)).map(field).join('');
@@ -290,7 +304,7 @@ async function init(){
   const venue=String(model.session.location||'').trim().replace(/^::\s*/,'').replace(/;\s*/g,', ');
   app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><div class="roster-tools"><button id="add-student" type="button" class="secondary">Add another student</button><details id="roster-import" hidden><summary>Paste a student roster</summary><label for="roster-file" class="roster-file-label">Choose a CSV or TSV file (optional)</label><input id="roster-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" aria-describedby="roster-help"><label for="roster-paste">Or paste roster text</label><p id="roster-help">Use UTF-8 CSV or TSV, or paste spreadsheet cells in this order: first name, last name, email, phone (if required). A header row is optional. Files are read in your browser, not uploaded. PDF files and scans are not supported.</p><textarea id="roster-paste" aria-describedby="roster-help" maxlength="32000" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="roster-actions"><button id="roster-review" type="button" class="secondary">Preview roster</button><button id="roster-apply" type="button" class="secondary" disabled>Add reviewed students</button></div><p id="roster-notice" role="status"></p><ol id="roster-preview"></ol></details></div><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
   // Render participants from configuration only; never put saved contact fields in HTML.
-  const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent();receipt=saved;
+  const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent(null,saved?.students?.[i]?.selectedChoices??[]);receipt=saved;
   if(receipt)cards().forEach((card,i)=>{if(receipt.students[i].selectedChoices.length)for(const el of card.querySelectorAll('[data-choice]'))el.checked=receipt.students[i].selectedChoices.includes(el.value);});
   if(receipt){rememberReceipt();for(const card of cards())for(const el of card.querySelectorAll('[data-field]'))el.required=false;}
   document.getElementById('add-student').addEventListener('click',addStudent);document.getElementById('checkout-form').addEventListener('submit',submit);

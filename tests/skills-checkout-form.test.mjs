@@ -7,9 +7,15 @@ import {readFileSync} from 'node:fs';
 import {conditionApplies,checkoutSelection,escapeCheckoutText} from '../supabase/functions/_shared/checkout-profile.mjs';
 const source=readFileSync(new URL('../docs/assets/generic-checkout.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace('init();','globalThis.initialized=init();');
 const key='11111111-1111-4111-8111-111111111111';
-async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false,requireConsent=false,betaFixture=false,bookProfile=null}={}){
+async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false,manualFixture=null,requireConsent=false,betaFixture=false,bookProfile=null}={}){
  const calls=[],nodes=new Map(),store=new Map(),cards=[];let redirected,receipt;
  const profile={profileKey:bookProfile??(betaFixture?'native_bls_209806_v1':'generic'),profileVersion:1,title:betaFixture?'AHA BLS Provider - In-Person':'Fixture course',description:'Fixture description',fields:requireConsent?[{key:'current_bls_card_ack',type:'checkbox',label:'Bring your BLS card',required:true}]:[],baseCents:5500,maxStudents:2,backUrl:'/classes/',driverRules:[{driver:'native_order'}],defaultChoices:[online?'online':'skills'],optionGroups:[{key:'path',label:'Course option',type:'radio',required:true,choices:[{key:'skills',label:'Skills only',available:true,amountCents:0,catalog_keys:[]},{key:'online',label:'Online access + skills',available:true,amountCents:4000,catalog_keys:['code']}]}],uploads:uploads?[{key:'completion',label:'Certificate',mode:'optional',required:false,maxBytes:2097152,mimeTypes:['application/pdf']}]:[]};
+ if(manualFixture){
+  profile.optionGroups.push({key:'manual',label:'Course materials',type:'radio',required:true,choices:[
+   {key:'customer_supplied_manual',label:'Bring the book',available:true,amountCents:0,catalog_keys:[],bindings:{manualChoice:'own-copy'}},
+   {key:'buy_bls_2025_ebook',label:'Add the 2025 AHA BLS eBook to my order',amountCents:2000,catalog_keys:['aha_bls_provider_manual_ebook'],manufacturer_sku:'25-3102',bindings:{manualChoice:'ebook'},...manualFixture}
+  ]});
+ }
  function element(){return {hidden:false,disabled:false,required:false,textContent:'',value:'',files:[],dataset:{},events:{},setAttribute(key,value){this[key]=value;},addEventListener(key,handler){this.events[key]=handler;},focus(){},append(c){this.children=(this.children||[]).concat(c);},querySelectorAll(){return [];}};}
  for(const id of ['app','status','total','students','add-student','pay','check-status','checkout-form','result'])nodes.set(id,element());
  nodes.get('students').append=card=>cards.push(card);
@@ -182,4 +188,22 @@ test('file chooser reads only bounded UTF-8 CSV/TSV and sends no request before 
  await assert.rejects(read(file('large.csv',new TextEncoder().encode('A'.repeat(32001)))),/32,000/);
  await assert.rejects(read(file('bad.tsv',new Uint8Array([255]))),/UTF-8/);
  assert.deepEqual(h.calls,['form']);
+});
+test('course books retain official links and own-copy selection; only an available matched $20 eBook can appear',async()=>{
+ const profile='native_bls_209806_v1';
+ for(const options of [{available:false},{available:true,manufacturer_sku:'20-3102'},{available:true,catalog_keys:['unverified']}]){
+  const h=await harness({bookProfile:profile,manualFixture:options});
+  assert.match(h.cards[0].innerHTML,/I have my own copy/);
+  assert.match(h.cards[0].innerHTML,/Print book from AHA/);
+  assert.match(h.cards[0].innerHTML,/eBook from AHA/);
+  assert.doesNotMatch(h.cards[0].innerHTML,/Add the 2025 AHA BLS eBook to my order/);
+  assert.deepEqual(h.calls,['form']);
+ }
+ const stocked=await harness({bookProfile:profile,manualFixture:{available:true}});
+ assert.match(stocked.cards[0].innerHTML,/Add the 2025 AHA BLS eBook to my order \(\+\$20\.00\)/);
+ assert.match(stocked.cards[0].innerHTML,/I have my own copy/);
+ assert.deepEqual(stocked.calls,['form']);
+ const renewal=await harness({bookProfile:'native_bls_359474_v1'});
+ assert.match(renewal.cards[0].innerHTML,/I have my own copy/);
+ assert.match(renewal.cards[0].innerHTML,/I’ll get a copy directly from AHA/);
 });
