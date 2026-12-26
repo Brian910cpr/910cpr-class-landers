@@ -80,6 +80,17 @@
         course.location === cap.location) {
       return {mode:'native',href:'https://www.910cpr.com/register/?session='+encodeURIComponent(sid),label:'Register',notice:''};
     }
+    // One-session checkout pilot. Require the exact fresh, seated public row.
+    // The checkout endpoint independently rechecks the session before taking payment.
+    const renewalPilot = 'lw-2ca91d11-4453-49ff-8b0f-f5112ecc4410';
+    if (context.pagePath === '/bls.html' && String(course.courseId) === '359474' &&
+        date === '2027-01-02' && time === '08:30' && course.offerType === 'seated_class' &&
+        ['seated:request-c15a3749c5143e50f6e24da4b84e36077cfa9184630020649e0dd920b0aa8b65',
+          'seated:' + renewalPilot, 'seated:' + renewalPilot.slice(3)].includes(course.availabilityBlockId) &&
+        !closed && scheduleViewEligible(course, date, time, context)) {
+      return {mode:'native',href:'https://www.910cpr.com/register/checkout/?session='+renewalPilot,
+        label:'Register',notice:''};
+    }
     if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
         previewEligible(course, date, time)) {
       const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
