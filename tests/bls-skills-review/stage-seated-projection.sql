@@ -31,7 +31,7 @@ BEGIN
  AND o.registration_profile_snapshot->'profile'->>'profile_key'='native_bls_skills_only');
  IF NOT FOUND THEN RETURN NULL; END IF;
  result := candidate.original || jsonb_build_object('offerType','seated_class','sourceSessionId',candidate.id::text,
- 'generatedAt',observed_at,'validUntil',observed_at + interval '5 minutes');
+ 'generatedAt',observed_at,'validUntil',observed_at + interval '15 minutes');
  -- Enforce independent qualification, closure, same session, priced inventory and occupied/held counts.
  IF public.skills_session_native_option('bls-skills',result) IS NULL THEN RETURN NULL; END IF;
  RETURN result;
@@ -41,7 +41,7 @@ REVOKE ALL ON FUNCTION public.bls_skills_seated_offer(timestamptz) FROM public,a
 GRANT EXECUTE ON FUNCTION public.bls_skills_seated_offer(timestamptz) TO service_role;
 
 -- Public response shaping is done in Edge. This service-only read keeps the same
--- canonical per-slot authorization and five-minute freshness proof for each row.
+-- canonical per-slot authorization and 15-minute freshness proof for each row.
 CREATE OR REPLACE FUNCTION public.list_bls_skills_seated_offers()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT coalesce(jsonb_agg(o ORDER BY t.start_at) FILTER (WHERE o IS NOT NULL),'[]'::jsonb)
