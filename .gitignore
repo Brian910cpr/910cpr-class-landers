@@ -38,3 +38,5 @@ ops/handoff/codex_heartbeat.json
 /data/audit/calendar_snapshot_export_report.md
 /data/audit/live_availability_snapshot_preview.json
 /data/audit/live_availability_snapshot_report.md
+/data/audit/live_availability_snapshot_trace.json
+/data/audit/live_availability_snapshot_trace.md

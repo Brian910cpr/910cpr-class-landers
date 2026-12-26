@@ -23,7 +23,7 @@ def inspect(commit, cwd=None):
         folded = path.lower()
         if folded == b"data/runtime/calendar_snapshots" or folded.startswith(b"data/runtime/calendar_snapshots/"):
             counts["restricted_snapshot"] += 1
-        if folded in (b"data/audit/live_availability_snapshot_preview.json", b"data/audit/calendar_snapshot_export_summary.json", b"data/audit/calendar_snapshot_export_report.md", b"data/audit/live_availability_snapshot_report.md"):
+        if folded in (b"data/audit/live_availability_snapshot_preview.json", b"data/audit/calendar_snapshot_export_summary.json", b"data/audit/calendar_snapshot_export_report.md", b"data/audit/live_availability_snapshot_report.md", b"data/audit/live_availability_snapshot_trace.json", b"data/audit/live_availability_snapshot_trace.md"):
             counts["restricted_audit"] += 1
     return {"commit": sha, "tracked_count": len(paths), "violations": dict(counts), "ok": not counts}
 
