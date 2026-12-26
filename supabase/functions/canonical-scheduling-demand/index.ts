@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {localDate, localMidnight, demandRange} from '../_shared/scheduling-clock.ts';
 export {localDate, localMidnight, demandRange} from '../_shared/scheduling-clock.ts';
 import {registrationProof} from '../_shared/external-roster-proof.ts';
+import {hasSelfBoundManualCheckout, manualCheckoutProof} from './manual-checkout-demand-proof.ts';
 
 // Registration lifecycle state active represents a real occupied seat.
 const ACTIVE = new Set(["registered", "confirmed", "completed", "active"]);
@@ -37,8 +38,9 @@ async function authorized(req: Request) {
   return result.ok;
 }
 
-export function projectDemand(row: any) {
-  const proof = registrationProof(row);
+export function projectDemand(row: any, seat: any = null) {
+  const manual = manualCheckoutProof(row, seat);
+  const proof = manual || registrationProof(row);
   const countAvailable = proof.count_available;
   const registrations = countAvailable ? row.registrations : [];
   const workspaces = row.landerware_sessions || [];
@@ -63,16 +65,17 @@ export function projectDemand(row: any) {
     visibility: row.visibility,
     registration_backend: row.registration_backend,
     registration_status: row.registration_status,
-    max_students: row.max_students ?? null,
+    max_students: manual ? seat.registered + seat.remaining : row.max_students ?? null,
     workspace_projection_status: workspaceStatus,
     workspace_session_id: workspace?.id || null,
     canonical_recorded_registration_count: Array.isArray(row.registrations)
       ? row.registrations.filter((item: any) => ACTIVE.has(item.status)).length : null,
     source: row.source,
     session_status: row.status,
-    active_registration_count: countAvailable ? registrations.filter((item: any) => ACTIVE.has(item.status)).length : null,
     count_available: countAvailable,
     ...proof,
+    active_registration_count: manual ? manual.active_registration_count :
+      countAvailable ? registrations.filter((item: any) => ACTIVE.has(item.status)).length : null,
     demand_basis: countAvailable ? "canonical_active_registrations" : "unknown",
   };
 }
@@ -101,7 +104,22 @@ export async function loadDemand(start: string, stop: string) {
     });
     const body = await result.json();
     if (!result.ok || !Array.isArray(body)) throw new Error(`Database request failed (${result.status})`);
-    sessions.push(...body.map(projectDemand));
+    for (let index = 0; index < body.length; index += 10) {
+      const projected = await Promise.all(body.slice(index, index + 10).map(async (row: any) => {
+        if (!hasSelfBoundManualCheckout(row)) return projectDemand(row);
+        try {
+          const seatResponse = await fetch(`${url}/rest/v1/rpc/landerware_public_seat_state`, {
+            method: "POST",
+            headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+            body: JSON.stringify({p_session_id: row.id}), signal: AbortSignal.timeout(10000), redirect: "error",
+          });
+          return projectDemand(row, seatResponse.ok ? await seatResponse.json() : null);
+        } catch {
+          return projectDemand(row);
+        }
+      }));
+      sessions.push(...projected);
+    }
     if (body.length < 500) return sessions;
   }
 }

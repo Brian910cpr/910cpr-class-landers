@@ -150,7 +150,10 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
         and demand.get("workspace_projection_status") == "current"
         and demand.get("demand_basis") == "canonical_active_registrations"
         and demand.get("count_available") is True
-        and type(count) is int and type(capacity) is int and 1 <= count < capacity
+        and type(count) is int and type(capacity) is int and 0 <= count < capacity
+        and (count > 0 or (external_id == "lw-" + canonical_id
+                          and demand.get("native_manual_seat_proof") is True
+                          and demand.get("demand_status") == "current"))
         and course_id and demand.get("external_course_id") in (None, "", course_id)
         and demand.get("location_id") == SHIPYARD_ID and _text(demand.get("lead_instructor_name"))
         and start and end and start.tzinfo and end.tzinfo and end > start
