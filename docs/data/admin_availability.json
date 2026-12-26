@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-26T13:13:45.879830+00:00",
+  "generated_at": "2026-12-26T13:15:26.162316+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,7 +8,7 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-26T13:13:45.345323+00:00",
+      "generated_at": "2026-12-26T13:15:25.582121+00:00",
       "event_count": 0
     },
     {
@@ -16,7 +16,7 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-26T13:13:45.879830+00:00",
+      "generated_at": "2026-12-26T13:15:26.162316+00:00",
       "event_count": 76
     },
     {
@@ -24,7 +24,7 @@
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-26T13:13:45.556675+00:00",
+      "generated_at": "2026-12-26T13:15:25.796948+00:00",
       "event_count": 0
     }
   ],
@@ -34,7 +34,7 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "Closed",
+      "title": "Busy",
       "start": "2026-12-26T05:15:00+00:00",
       "end": "2026-12-27T04:45:00+00:00",
       "location": "",
@@ -45,10 +45,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2026-12-28T06:30:00-05:00",
       "end": "2026-12-28T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -56,10 +56,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2026-12-29T06:30:00-05:00",
       "end": "2026-12-29T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -67,10 +67,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2026-12-30T06:30:00-05:00",
       "end": "2026-12-30T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -78,10 +78,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2026-12-31T06:30:00-05:00",
       "end": "2026-12-31T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -89,10 +89,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "Shift: ADR",
+      "title": "Busy",
       "start": "2026-12-31T23:00:00+00:00",
       "end": "2027-01-01T11:00:00+00:00",
-      "location": "Riegelwood\\, NC 28456",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -100,10 +100,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-01T06:30:00-05:00",
       "end": "2027-01-01T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -111,10 +111,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-04T06:30:00-05:00",
       "end": "2027-01-04T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -122,10 +122,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-05T06:30:00-05:00",
       "end": "2027-01-05T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -133,10 +133,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-06T06:30:00-05:00",
       "end": "2027-01-06T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -155,10 +155,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-07T06:30:00-05:00",
       "end": "2027-01-07T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -166,10 +166,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-08T06:30:00-05:00",
       "end": "2027-01-08T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -177,10 +177,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-11T06:30:00-05:00",
       "end": "2027-01-11T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -188,10 +188,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-12T06:30:00-05:00",
       "end": "2027-01-12T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -199,10 +199,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-13T06:30:00-05:00",
       "end": "2027-01-13T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -210,10 +210,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-14T06:30:00-05:00",
       "end": "2027-01-14T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -232,10 +232,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-15T06:30:00-05:00",
       "end": "2027-01-15T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -243,10 +243,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-18T06:30:00-05:00",
       "end": "2027-01-18T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -265,10 +265,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-19T06:30:00-05:00",
       "end": "2027-01-19T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -276,10 +276,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-20T06:30:00-05:00",
       "end": "2027-01-20T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -298,10 +298,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-21T06:30:00-05:00",
       "end": "2027-01-21T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -309,10 +309,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-22T06:30:00-05:00",
       "end": "2027-01-22T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -320,10 +320,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-25T06:30:00-05:00",
       "end": "2027-01-25T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -342,10 +342,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-26T06:30:00-05:00",
       "end": "2027-01-26T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -353,10 +353,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-27T06:30:00-05:00",
       "end": "2027-01-27T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -375,10 +375,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-28T06:30:00-05:00",
       "end": "2027-01-28T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -386,10 +386,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-01-29T06:30:00-05:00",
       "end": "2027-01-29T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -397,10 +397,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-01T06:30:00-05:00",
       "end": "2027-02-01T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -408,10 +408,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-02T06:30:00-05:00",
       "end": "2027-02-02T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -419,10 +419,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-03T06:30:00-05:00",
       "end": "2027-02-03T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -430,10 +430,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-04T06:30:00-05:00",
       "end": "2027-02-04T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -441,10 +441,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-05T06:30:00-05:00",
       "end": "2027-02-05T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -452,10 +452,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-08T06:30:00-05:00",
       "end": "2027-02-08T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -463,10 +463,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-09T06:30:00-05:00",
       "end": "2027-02-09T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -474,10 +474,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-10T06:30:00-05:00",
       "end": "2027-02-10T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -485,10 +485,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-11T06:30:00-05:00",
       "end": "2027-02-11T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -496,10 +496,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-12T06:30:00-05:00",
       "end": "2027-02-12T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -507,10 +507,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-15T06:30:00-05:00",
       "end": "2027-02-15T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -518,7 +518,7 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "MOBILE MERMAID",
+      "title": "Busy",
       "start": "2027-02-15T12:45:00+00:00",
       "end": "2027-02-15T20:15:00+00:00",
       "location": "",
@@ -529,10 +529,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-16T06:30:00-05:00",
       "end": "2027-02-16T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -551,10 +551,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-17T06:30:00-05:00",
       "end": "2027-02-17T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -573,10 +573,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-18T06:30:00-05:00",
       "end": "2027-02-18T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -584,10 +584,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-19T06:30:00-05:00",
       "end": "2027-02-19T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -595,10 +595,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-22T06:30:00-05:00",
       "end": "2027-02-22T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -606,10 +606,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-23T06:30:00-05:00",
       "end": "2027-02-23T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -617,10 +617,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-24T06:30:00-05:00",
       "end": "2027-02-24T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -628,10 +628,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-25T06:30:00-05:00",
       "end": "2027-02-25T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -639,10 +639,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-02-26T06:30:00-05:00",
       "end": "2027-02-26T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -650,10 +650,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-01T06:30:00-05:00",
       "end": "2027-03-01T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -661,10 +661,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-02T06:30:00-05:00",
       "end": "2027-03-02T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -672,10 +672,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-03T06:30:00-05:00",
       "end": "2027-03-03T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -683,10 +683,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-04T06:30:00-05:00",
       "end": "2027-03-04T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -694,10 +694,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-05T06:30:00-05:00",
       "end": "2027-03-05T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -705,10 +705,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-08T06:30:00-05:00",
       "end": "2027-03-08T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -716,10 +716,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-09T06:30:00-05:00",
       "end": "2027-03-09T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -727,10 +727,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-10T06:30:00-05:00",
       "end": "2027-03-10T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -738,10 +738,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-11T06:30:00-05:00",
       "end": "2027-03-11T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -749,10 +749,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-12T06:30:00-05:00",
       "end": "2027-03-12T07:30:00-05:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -760,10 +760,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-15T06:30:00-04:00",
       "end": "2027-03-15T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -771,10 +771,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-16T06:30:00-04:00",
       "end": "2027-03-16T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -782,10 +782,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-17T06:30:00-04:00",
       "end": "2027-03-17T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -793,10 +793,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-18T06:30:00-04:00",
       "end": "2027-03-18T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -804,10 +804,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-19T06:30:00-04:00",
       "end": "2027-03-19T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -815,10 +815,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-22T06:30:00-04:00",
       "end": "2027-03-22T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -826,10 +826,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-23T06:30:00-04:00",
       "end": "2027-03-23T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -837,10 +837,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-24T06:30:00-04:00",
       "end": "2027-03-24T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -848,10 +848,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-25T06:30:00-04:00",
       "end": "2027-03-25T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     },
     {
@@ -859,10 +859,10 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
-      "title": "CFA Drop Off",
+      "title": "Busy",
       "start": "2027-03-26T06:30:00-04:00",
       "end": "2027-03-26T07:30:00-04:00",
-      "location": "Cape Fear Academy\\, 3900 College Rd\\, Wilmington\\, NC 28412\\, USA",
+      "location": "",
       "status": "CONFIRMED"
     }
   ]
