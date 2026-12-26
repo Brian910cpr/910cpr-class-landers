@@ -215,7 +215,7 @@
         const validUntil = Math.min(proof.validUntil,course.validUntil ? Date.parse(course.validUntil) : Infinity);
         if (!(validUntil > now)) continue;
         rows.push({course,context,validUntil,kind:publicRole(course)==='barnacle'?'barnacle':'offer',
-          canCheck:previewCheckout(course,pagePath),requestHref:action.mode==='schedule-email-request'?action.href:null});
+          canCheck:previewCheckout(course,pagePath),requestOnly:action.mode==='schedule-email-request'});
       }
       return rows;
     }));
@@ -309,12 +309,7 @@
       else {
         const calendar=el('a','View course calendar','class-finder-secondary');
         calendar.href=context.pagePath+'?'+new URLSearchParams({course:String(course.courseId)});
-        const notice=el('p',row.canCheck?'Not a scheduled class':row.requestHref?'Request only · not a reservation':'Possible time · not a reservation','class-finder-meta');
-        if(row.requestHref && !row.canCheck) {
-          const req=el('a','Request this time','class-finder-secondary');
-          req.href=row.requestHref;
-          actions.append(req);
-        }
+        const notice=el('p',row.canCheck?'Not a scheduled class':row.requestOnly?'Request only · not a reservation':'Possible time · not a reservation','class-finder-meta');
         notice.setAttribute('role','status');
         if(row.canCheck) {
           const check=el('button','Check availability','class-finder-secondary');

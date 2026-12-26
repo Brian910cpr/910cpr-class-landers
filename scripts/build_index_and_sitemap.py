@@ -1273,8 +1273,9 @@ def render_classes_finder_index(
   <button class="class-filter-reset" id="class-index-previous" type="button" hidden>Previous</button>
   <button class="class-filter-reset" id="class-index-more" type="button" hidden>Next</button>
 </div>
+<p class="class-finder-meta">Need another time? <a href="mailto:brian@910cpr.com?subject=910CPR%20class%20request">Request a class by email</a>. This is not a reservation.</p>
 <script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
-<script src="/assets/live-class-index.js?v=20261226-pool-registration-anchor"></script>
+<script src="/assets/live-class-index.js?v=20261226-class-filter-guide"></script>
 <script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 
@@ -2183,7 +2184,7 @@ def build():
             sessions,
             title="Upcoming CPR Classes | 910CPR",
             h1="Upcoming CPR, BLS, ACLS, PALS, and First Aid classes",
-            intro="Use the filters to narrow current scheduled classes by course, date, and location. This page is for available class inventory; use Courses if you still need help choosing the right class.",
+            intro="Pick a date to see what you can take that day, or pick a course to compare dates. You can also narrow by location.",
             canonical_path="/classes/index.html",
             page_name="Class Inventory",
             eyebrow="Upcoming classes",
