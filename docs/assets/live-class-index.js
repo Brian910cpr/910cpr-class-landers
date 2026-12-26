@@ -390,7 +390,9 @@
       if(mode==='anchors'||loading) return;
       if (!resolver?.scheduleViewEligible) {offerPartial=true;offerLoaded=true;render();return}
       if (offerLoaded && nextExpiry>Date.now()) return;
-      loading=loadOffers(resolver,rows).then(result=>{
+      // Keep the complete verified offer set; render deduplicates against the
+      // current scheduled generation, not the one at the start of this fetch.
+      loading=loadOffers(resolver,[]).then(result=>{
         offers=result.offers;unavailable=result.unavailable;offerPartial=result.partial;offerLoaded=true;
         nextExpiry=offers.reduce((soon,row)=>Math.min(soon,row.validUntil), Date.now()+60000);
       }).catch(()=>{offers=[];unavailable=[];offerPartial=true;offerLoaded=true;nextExpiry=Date.now()+60000})
