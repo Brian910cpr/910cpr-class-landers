@@ -142,6 +142,15 @@
       timeZone:'America/New_York',coverage:'complete', classes:ordered.map(x=>x.row)};
   }
 
+  function localMinute(now) {
+    const bits = Object.fromEntries(tz.formatToParts(new Date(now)).map(p => [p.type,p.value]));
+    return bits.year+'-'+bits.month+'-'+bits.day+'T'+bits.hour+':'+bits.minute;
+  }
+  function scheduledRowsAt(manifest, now = Date.now()) {
+    if (!(manifest.validUntil > now)) return [];
+    const local = localMinute(now);
+    return manifest.rows.filter(row => whenKey(row) > local);
+  }
   async function readManifest(request, now = Date.now()) {
     const response = await request('/data/public-scheduled-checkout.json?current=' + Math.floor(now / 30000),
       {cache:'no-store',signal:AbortSignal.timeout(6500)});
@@ -151,10 +160,7 @@
     if (m.schemaVersion !== 'landerware.public-scheduled-checkout.v1' || !Array.isArray(m.classes) ||
         !Number.isFinite(generated) || !Number.isFinite(expires) || generated > now ||
         now >= expires || expires - generated > 45 * 60 * 1000) throw Error('Class inventory expired');
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York',
-      year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-      .formatToParts(new Date(now)).map(p => [p.type,p.value]));
-    const local = parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute;
+    const local = localMinute(now);
     const seen = new Set(), rows = [];
     for (const c of m.classes) {
       const href = typeof c?.bookingUrl === 'string' && c.bookingUrl.startsWith('https://www.910cpr.com/')
@@ -173,7 +179,7 @@
         registrationMode:c.registrationMode, scheduleRole:['anchor','barnacle'].includes(c.scheduleRole)?c.scheduleRole:null, option:bookable?{href,remainingSeats:c.remainingSeats}
           :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
-    return {rows, partial:m.coverage !== 'complete'};
+    return {rows, partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires};
   }
 
   const PAGE_SIZE = 48;
@@ -275,8 +281,9 @@
       return n;
     };
     let mode='anchors', offers=[], unavailable=[], offerPartial=false, offerLoaded=false, loading=null, pageStart=0, nextExpiry=0;
-    const {rows, partial} = await readManifest(request).catch(() => ({rows:[], partial:true}));
-    for (const row of rows) row.kind='anchor';
+    let scheduled = await readManifest(request).catch(() => ({rows:[], partial:true, generatedAt:0, validUntil:0}));
+    for (const row of scheduled.rows) row.kind='anchor';
+    let rows=scheduledRowsAt(scheduled), partial=scheduled.partial, scheduledLoading=null;
     const state=Object.fromEntries(Object.keys(controls).map(k=>[k,'']));
     const queried=new URL(win.location.href).searchParams.get('date');
     if (filter.validCalendarDate(queried)) state.date=queried;
@@ -340,7 +347,10 @@
       const expanded=mode!=='anchors';
       const now=Date.now();
       const clock=resolver?.businessNow?.('America/New_York',new Date(now));
-      const source=modeRows(rows,offers.filter(row=>row.validUntil>now && (!clock ||
+      rows=scheduledRowsAt(scheduled,now);
+      if (!(scheduled.validUntil>now)) partial=true;
+      const scheduledKeys=new Set(rows.map(visibleKey));
+      const source=modeRows(rows,offers.filter(row=>!scheduledKeys.has(visibleKey(row)) && row.validUntil>now && (!clock ||
         (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode);
       const universe=selectView(source,{}).available;
       for(const k of Object.keys(controls)) if(state[k]&&!universe[k].has(state[k])) {
@@ -387,6 +397,22 @@
         .finally(()=>{loading=null;render()});
       render();
     }
+    function refreshScheduled() {
+      if (scheduledLoading) return;
+      scheduledLoading=readManifest(request).then(incoming=>{
+        if (incoming.generatedAt < scheduled.generatedAt || incoming.validUntil <= Date.now()) return;
+        if (incoming.generatedAt === scheduled.generatedAt && !partial) return;
+        for (const row of incoming.rows) row.kind='anchor';
+        scheduled=incoming;
+        partial=incoming.partial;
+        nextExpiry=0;
+        render();
+        refreshOffers();
+      }).catch(()=>{
+        // A failed read must not prolong the previous packet's authority.
+        if (!partial) {partial=true;render();}
+      }).finally(()=>{scheduledLoading=null;});
+    }
     for(const [key,control] of Object.entries(controls)) {
       control.disabled=false;
       control.addEventListener('change',()=>{state[key]=control.value;pageStart=0;render();syncDate()});
@@ -405,10 +431,18 @@
     const movePage=offset=>{pageStart=Math.max(0,pageStart+offset);render();host.scrollIntoView?.({block:'start'});host.querySelector('h2')?.focus();};
     more?.addEventListener('click',()=>movePage(PAGE_SIZE));
     previous?.addEventListener('click',()=>movePage(-PAGE_SIZE));
-    win.setInterval?.(()=>{
+    function tick() {
+      const current=scheduledRowsAt(scheduled);
+      if (current.length!==rows.length || (!partial && scheduled.validUntil<=Date.now())) {
+        nextExpiry=0;
+        render();
+      }
+      refreshScheduled();
       if(mode!=='anchors' && (Date.now()>=nextExpiry || offers.some(row=>row.validUntil<=Date.now()))) refreshOffers();
-    },15000);
+    }
+    win.setInterval?.(tick,15000);
+    doc.addEventListener?.('visibilitychange',()=>{if(!doc.hidden)tick();});
     render();
   }
-  return {load, publicManifest, canonicalManifest, readManifest, loadOffers, modeRows, selectView, mount};
+  return {load, publicManifest, canonicalManifest, readManifest, scheduledRowsAt, loadOffers, modeRows, selectView, mount};
 });
