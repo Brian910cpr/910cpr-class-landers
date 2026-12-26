@@ -15,6 +15,8 @@ on:
   push:
     branches:
       - main
+      # Exact same-repository branch; only the read-only job below may run here.
+      - codex/native-bls-offer-publication-preview
     paths:
       - '.github/workflows/refresh-admin-availability.yml'
       - 'scripts/build_sessions_current.py'
@@ -310,7 +312,11 @@ jobs:
     concurrency:
       group: v2-release-probe-${{ github.ref_name }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' && inputs.v2_release_probe
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.v2_release_probe) ||
+      (github.event_name == 'push' &&
+       github.repository == 'Brian910cpr/910cpr-class-landers' &&
+       github.ref == 'refs/heads/codex/native-bls-offer-publication-preview')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -335,10 +341,10 @@ jobs:
           python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
-      - name: Calculate existing V2 and customer previews
-        run: python -B -m scripts.run_layered_release_probe
       - name: Verify exact Room B native BLS preview without publishing
         run: python -B -m scripts.probe_native_bls_offer_publication
+      - name: Calculate existing V2 and customer previews
+        run: python -B -m scripts.run_layered_release_probe
       - name: Upload public-safe proof only
         if: always()
         uses: actions/upload-artifact@v4
