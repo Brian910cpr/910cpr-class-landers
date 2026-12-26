@@ -34,6 +34,7 @@ on:
       - 'scripts/block_start_time_selector.py'
       - 'scripts/layered_publication_adapter.py'
       - 'scripts/native_bls_offer_publication.py'
+      - 'scripts/maintain_native_publication.py'
       - 'data/config/native_publication_scope.json'
       - 'scripts/layered_day_cache.py'
       - 'scripts/build_bls_block_schedule_pilot.py'
@@ -98,6 +99,14 @@ jobs:
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -m scripts.fetch_hot_sync_snapshot
+
+      # Independent expiry sweep; run only after the reviewed native scope is enabled.
+      # The trusted main refresh is the only workflow that may perform this POST.
+      - name: Reopen expired native checkout holds
+        if: github.repository == 'Brian910cpr/910cpr-class-landers' && github.ref == 'refs/heads/main'
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: python -B -m scripts.maintain_native_publication
 
       - name: Fetch current canonical registration demand
         env:
