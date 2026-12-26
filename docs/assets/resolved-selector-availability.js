@@ -350,6 +350,8 @@
     const local = context.scheduleViewClock || businessNow('America/New_York', new Date(now));
     if (date < local.dateKey || (date === local.dateKey && startMinutes(time) <= local.minutes)) return false;
     if (course.offerType === 'seated_class') {
+      if (course.authority === "native-bls-skills-seated.v1" &&
+          (path !== "/bls.html" || String(course.courseId) !== "210549" || !(Date.parse(course.validUntil)>now))) return false;
       return /^seated:[0-9a-z-]+$/i.test(course.availabilityBlockId) && Boolean(course.instructor);
     }
     return course.offerType === 'dynamic_appointment' && proof.validUntil > now &&
