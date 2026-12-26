@@ -55,10 +55,10 @@ def main() -> int:
                 "display_name": payload.get("source_display_name") or cfg.get("display_name") or source_key,
                 "source_type": payload.get("source_type") or cfg.get("calendar_mode") or "unknown",
                 "instructor_key": cfg.get("instructor_key"),
-                "title": row.get("title") or row.get("summary") or "Busy",
+                "title": "Busy" if (payload.get("source_type") or cfg.get("calendar_mode")) == "inverse_google_calendar" else "Calendar event",
                 "start": start,
                 "end": row.get("end"),
-                "location": row.get("location") or "",
+                "location": "",
                 "status": row.get("status") or "",
             })
 
