@@ -370,10 +370,10 @@
         Number(b.kind==='anchor')-Number(a.kind==='anchor') || a.course.courseName.localeCompare(b.course.courseName));
       pageStart=Math.min(pageStart,Math.max(0,Math.floor((ordered.length-1)/PAGE_SIZE)*PAGE_SIZE));
       host.replaceChildren(...ordered.slice(pageStart,pageStart+PAGE_SIZE).map(card));
-      const scheduled=matched.filter(r=>r.kind==='anchor').length;
-      const extra=matched.length-scheduled;
-      summary.textContent=expanded ? `${scheduled} scheduled · ${extra} available ${extra===1?'time':'times'}` :
-        `${scheduled} class${scheduled===1?'':'es'} found`;
+      const scheduledCount=matched.filter(r=>r.kind==='anchor').length;
+      const extra=matched.length-scheduledCount;
+      summary.textContent=expanded ? `${scheduledCount} scheduled · ${extra} available ${extra===1?'time':'times'}` :
+        `${scheduledCount} class${scheduledCount===1?'':'es'} found`;
       empty.hidden=matched.length!==0 || (expanded && !!loading);
       status.hidden=rows.length>0 && !partial && !(expanded && (loading || offerPartial));
       status.firstElementChild.textContent=expanded && loading ? 'Checking available times…' :
