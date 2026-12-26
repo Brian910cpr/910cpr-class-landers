@@ -370,7 +370,8 @@
     const dynamic = course.offerType === "dynamic_appointment";
     // A request-only placeholder lacks the native publisher's explicit selection and room proof.
     if (dynamic && (course.publicSelectable !== true || !Array.isArray(course.sourceSessionIds) ||
-        course.resource !== ":: Wilmington; Shipyard Blvd - B")) return null;
+        course.authority !== "native-full-course.v2" || course.nativeScopeId !== "brian-shipyard-b.v1" ||
+        course.resource !== "Wilmington; Shipyard Blvd" || course.location !== "Wilmington; Shipyard Blvd")) return null;
     if (!dynamic && course.offerType !== "seated_class") return null;
     const location = dynamic ? course.location : "910CPR Office - Shipyard Blvd";
     const query = new URLSearchParams({course:String(course.courseId),date,startTime:time,
