@@ -344,6 +344,7 @@ jobs:
       - name: Verify exact Room B native BLS preview without publishing
         run: python -B -m scripts.probe_native_bls_offer_publication
       - name: Calculate existing V2 and customer previews
+        if: github.event_name == 'workflow_dispatch'
         run: python -B -m scripts.run_layered_release_probe
       - name: Upload public-safe proof only
         if: always()
