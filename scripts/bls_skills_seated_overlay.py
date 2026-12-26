@@ -92,6 +92,10 @@ def overlay_bls_skills_seated(payload, private_demand, *, enabled=False, now=Non
             guard["sourceBlocksUsed"].append(block)
         day["startTimes"].sort(key=lambda x: x["startTime"])
     dates.sort(key=lambda x: x["date"])
+    counts = output.setdefault('counts', {})
+    counts['publicSelectableDateCount'] = len(dates)
+    counts['publicSelectableStartTimeCount'] = sum(len(day['startTimes']) for day in dates)
+    counts['publicSelectableOfferCount'] = sum(len(slot['courses']) for day in dates for slot in day['startTimes'])
     return output
 
 
