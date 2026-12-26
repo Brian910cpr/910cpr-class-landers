@@ -77,14 +77,14 @@
   const communityEvent = {
     date:'2027-02-15', startTime:'11:00', location:'Earl Jackson Pool', durationMinutes:180,
     paths:{
-      'nseaswim-pool-family-2027-02-15':{path:'/pool',mode:'free_registration',label:'Reserve free spot'},
-      'nseaswim-pool-bls-2027-02-15':{path:'/poolbls',mode:'event_registration',label:'Register for BLS · $25'},
+      'nseaswim-pool-family-2027-02-15':{path:'/pool#register',legacyPath:'/pool',mode:'free_registration',label:'Reserve free spot'},
+      'nseaswim-pool-bls-2027-02-15':{path:'/poolbls#register',legacyPath:'/poolbls',mode:'event_registration',label:'Register for BLS · $25'},
     },
   };
   function communityOption(row, href) {
     if (row.date !== communityEvent.date || row.startTime !== communityEvent.startTime ||
         row.location !== communityEvent.location || row.durationMinutes !== communityEvent.durationMinutes) return null;
-    return Object.values(communityEvent.paths).find(x => x.path === href && x.mode === row.registrationMode) || null;
+    return Object.values(communityEvent.paths).find(x => (x.path === href || x.legacyPath === href) && x.mode === row.registrationMode) || null;
   }
   function safePublicName(value) {
     return typeof value === 'string' && value.trim().length <= 180 && !/[\x00-\x1f<>]/.test(value) &&
@@ -171,7 +171,7 @@
       seen.add(key);
       rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
         registrationMode:c.registrationMode, scheduleRole:['anchor','barnacle'].includes(c.scheduleRole)?c.scheduleRole:null, option:bookable?{href,remainingSeats:c.remainingSeats}
-          :event?{href,label:event.label,remainingSeats:null}:null});
+          :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
     return {rows, partial:m.coverage !== 'complete'};
   }

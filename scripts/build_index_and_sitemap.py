@@ -1274,7 +1274,7 @@ def render_classes_finder_index(
   <button class="class-filter-reset" id="class-index-more" type="button" hidden>Next</button>
 </div>
 <script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
-<script src="/assets/live-class-index.js?v=20261226-offer-views"></script>
+<script src="/assets/live-class-index.js?v=20261226-pool-registration-anchor"></script>
 <script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 
