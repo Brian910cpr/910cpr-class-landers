@@ -1,9 +1,9 @@
 -- Reviewed additive RPC only. No profile or public data is activated here.
 CREATE OR REPLACE FUNCTION public.bls_skills_seated_offer(p_start timestamptz)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $$
-DECLARE candidate record; result jsonb; existing integer; current_time timestamptz := statement_timestamp();
+DECLARE candidate record; result jsonb; existing integer; observed_at timestamptz := statement_timestamp();
 BEGIN
- IF p_start IS NULL OR p_start <= current_time OR p_start > current_time + interval '90 days' THEN RETURN NULL; END IF;
+ IF p_start IS NULL OR p_start <= observed_at OR p_start > observed_at + interval '90 days' THEN RETURN NULL; END IF;
  SELECT count(*) INTO existing FROM public.class_sessions s
  JOIN public.courses c ON c.id=s.course_id JOIN public.locations l ON l.id=s.location_id
  JOIN public.people p ON p.id=s.lead_instructor_id
@@ -31,7 +31,7 @@ BEGIN
  AND o.registration_profile_snapshot->'profile'->>'profile_key'='native_bls_skills_only');
  IF NOT FOUND THEN RETURN NULL; END IF;
  result := candidate.original || jsonb_build_object('offerType','seated_class','sourceSessionId',candidate.id::text,
- 'generatedAt',current_time,'validUntil',current_time + interval '5 minutes');
+ 'generatedAt',observed_at,'validUntil',observed_at + interval '5 minutes');
  -- Enforce independent qualification, closure, same session, priced inventory and occupied/held counts.
  IF public.skills_session_native_option('bls-skills',result) IS NULL THEN RETURN NULL; END IF;
  RETURN result;
