@@ -72,6 +72,18 @@
   const form = 'https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/public-registration/generic/form';
   const tz = new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York',year:'numeric',
     month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const communityEvent = {
+    date:'2027-02-15', startTime:'11:00', location:'Earl Jackson Pool', durationMinutes:180,
+    paths:{
+      'nseaswim-pool-family-2027-02-15':{path:'/pool',mode:'free_registration',label:'Reserve free spot'},
+      'nseaswim-pool-bls-2027-02-15':{path:'/poolbls',mode:'event_registration',label:'Register for BLS · $25'},
+    },
+  };
+  function communityOption(row, href) {
+    if (row.date !== communityEvent.date || row.startTime !== communityEvent.startTime ||
+        row.location !== communityEvent.location || row.durationMinutes !== communityEvent.durationMinutes) return null;
+    return Object.values(communityEvent.paths).find(x => x.path === href && x.mode === row.registrationMode) || null;
+  }
   function safePublicName(value) {
     return typeof value === 'string' && value.trim().length <= 180 && !/[\x00-\x1f<>]/.test(value) &&
       !value.includes('@') ? value.trim() : '';
@@ -99,9 +111,12 @@
       const startTime = bits.hour+':'+bits.minute;
       const id = s.registration_backend === 'landerware' && s.registration_status === 'open' &&
         exactSession.test(s.external_class_id || '') ? s.external_class_id : null;
-      prepared.push({starts, id, row:{name,date,startTime,location,
-        durationMinutes:(ends-starts)/60000,remainingSeats:null,bookingUrl:null,
-        registrationMode:s.registration_status === 'closed' ? 'closed' : 'scheduled_only'}});
+      const special = s.registration_status === 'open' ? communityEvent.paths[s.external_class_id] : null;
+      const durationMinutes = (ends-starts)/60000;
+      const event = special && communityOption({date,startTime,location,durationMinutes,registrationMode:special.mode},special.path);
+      prepared.push({starts, id:event?null:id, row:{name,date,startTime,location,
+        durationMinutes,remainingSeats:null,bookingUrl:event?base+event.path:null,
+        registrationMode:event?event.mode:s.registration_status === 'closed' ? 'closed' : 'scheduled_only'}});
     }
     const ordered = prepared.sort((a,b) => a.starts-b.starts);
     for (let i=0; i<ordered.length; i+=6) await Promise.all(ordered.slice(i,i+6).map(async x => {
@@ -145,14 +160,16 @@
       const name = safePublicName(c?.name), location = safePublicName(c?.location);
       const bookable = checkoutPath.test(href) && Number.isInteger(c.remainingSeats) && c.remainingSeats > 0 &&
         (!c.registrationMode || c.registrationMode === 'online_checkout');
+      const event = c && communityOption(c,href);
       const scheduledOnly = c?.bookingUrl === null && ['scheduled_only','closed'].includes(c?.registrationMode);
-      const key = bookable ? href : [name,location,c?.date,c?.startTime,c?.durationMinutes].join('|');
-      if ((!bookable && !scheduledOnly) || seen.has(key) || !name || !location ||
+      const key = bookable || event ? href : [name,location,c?.date,c?.startTime,c?.durationMinutes].join('|');
+      if ((!bookable && !scheduledOnly && !event) || seen.has(key) || !name || !location ||
           !/^\d{4}-\d{2}-\d{2}$/.test(c.date) ||
           !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.startTime) || c.date+'T'+c.startTime <= local) continue;
       seen.add(key);
       rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
-        registrationMode:c.registrationMode, option:bookable?{href,remainingSeats:c.remainingSeats}:null});
+        registrationMode:c.registrationMode, option:bookable?{href,remainingSeats:c.remainingSeats}
+          :event?{href,label:event.label,remainingSeats:null}:null});
     }
     return {rows, partial:m.coverage !== 'complete'};
   }
@@ -191,12 +208,12 @@
       const body = el('div');
       body.append(el('h2', name),
         el('p', day + ' · ' + (course.displayStartTime || context.startTime) + ' Eastern', 'class-finder-meta'),
-        el('p', location + (option ? ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available') : ''), 'class-finder-meta'));
+        el('p', location + (Number.isInteger(option?.remainingSeats) ? ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available') : ''), 'class-finder-meta'));
       const actions = el('div', '', 'class-finder-actions');
       if (option) {
-        const link = el('a', 'Register', 'class-finder-primary');
+        const link = el('a', option.label || 'Register', 'class-finder-primary');
         link.href = option.href;
-        link.setAttribute('aria-label', 'Register for ' + name + ' on ' + day);
+        link.setAttribute('aria-label', (option.label || 'Register') + ' — ' + name + ' on ' + day);
         actions.append(link);
       } else {
         actions.append(el('span', registrationMode === 'closed' ? 'Registration closed' : 'Online booking not available', 'class-finder-meta'));

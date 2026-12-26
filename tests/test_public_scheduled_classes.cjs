@@ -27,3 +27,17 @@ test('only exact first-party checkout proof gets Register',async()=>{
  assert.equal(wrong.classes[0].bookingUrl,null);
  await assert.rejects(readManifest(async()=>({ok:true,json:async()=>m}),now+46*60000));
 });
+
+test('pool links are exact, distinguish free and paid paths, and do not leak unlisted BLS',async()=>{
+ const shape={...valid,start_at:'2027-02-15T16:00:00Z',end_at:'2027-02-15T19:00:00Z',
+   location_name:'Earl Jackson Pool',canonical_session_id:'family',external_class_id:'nseaswim-pool-family-2027-02-15'};
+ const bls={...shape,canonical_session_id:'pool-bls',external_class_id:'nseaswim-pool-bls-2027-02-15'};
+ const source=snap([shape,{...bls,visibility:'unlisted'},{...bls,canonical_session_id:'wrong',start_at:'2027-02-16T16:00:00Z',end_at:'2027-02-16T19:00:00Z'}]);
+ const first=await canonicalManifest(source,()=>{throw Error('unexpected checkout')},now);
+ assert.deepEqual(first.classes.map(x=>x.bookingUrl),['https://www.910cpr.com/pool',null]);
+ const both=await canonicalManifest(snap([shape,bls]),()=>{throw Error('unexpected checkout')},now);
+ assert.deepEqual(both.classes.map(x=>x.bookingUrl),['https://www.910cpr.com/pool','https://www.910cpr.com/poolbls']);
+ assert.ok(both.classes.every(x=>x.remainingSeats===null));
+ const browser=await readManifest(async()=>({ok:true,json:async()=>both}),now);
+ assert.deepEqual(browser.rows.map(x=>x.option.label),['Reserve free spot','Register for BLS · $25']);
+});

@@ -7,3 +7,5 @@
 - Consumers reject expired snapshots. Google Post preparation should use only `online_checkout` rows with fresh exact checkout verification and must not publish rows with null URLs as bookable. No Google posts or settings are updated by the publisher.
 
 The inventory is independent from dynamic-offer checkout coverage. The scheduled refresh fails before writing a replacement when its canonical source is stale, malformed, or unavailable.
+
+The Feb. 15 Earl Jackson Pool pair uses its existing first-party event routes: `free_registration` points to `/pool`; `event_registration` points to `/poolbls`. They are emitted only for the exact public, registration-open canonical event entries. The pages enforce a shared capacity of 30; neither listing claims standalone seat inventory. Use each exact route in its own Google Post only after fresh event availability and owner publication approval.
