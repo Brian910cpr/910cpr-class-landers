@@ -39,3 +39,22 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.bls_skills_seated_offer(timestamptz) FROM public,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.bls_skills_seated_offer(timestamptz) TO service_role;
+
+-- Public response shaping is done in Edge. This service-only read keeps the same
+-- canonical per-slot authorization and five-minute freshness proof for each row.
+CREATE OR REPLACE FUNCTION public.list_bls_skills_seated_offers()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT coalesce(jsonb_agg(o ORDER BY t.start_at) FILTER (WHERE o IS NOT NULL),'[]'::jsonb)
+ FROM (
+   SELECT DISTINCT s.start_at FROM public.class_sessions s JOIN public.courses c ON c.id=s.course_id
+   WHERE c.enrollware_course_id='509474' AND s.start_at>statement_timestamp()
+   AND s.start_at<=statement_timestamp()+interval '90 days' AND s.record_scope='operational'
+   AND s.status IN ('scheduled','active') AND s.visibility='public' AND s.registration_status='open'
+   AND s.external_session_evidence->>'materializedBy'='skills_session_native'
+   AND s.external_session_evidence->'selectorOffer'->>'context'='bls-skills'
+   AND s.external_session_evidence->'selectorOffer'->>'checkoutProof'='bls-skills-room-b.v1'
+   ORDER BY s.start_at LIMIT 100
+ ) t CROSS JOIN LATERAL (SELECT public.bls_skills_seated_offer(t.start_at) o) offer;
+$$;
+REVOKE ALL ON FUNCTION public.list_bls_skills_seated_offers() FROM public,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.list_bls_skills_seated_offers() TO service_role;
