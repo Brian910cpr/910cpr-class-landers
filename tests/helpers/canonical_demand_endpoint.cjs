@@ -7,7 +7,8 @@ function loadEndpoint(fetch) {
   const filename = path.resolve(__dirname, '../../supabase/functions/canonical-scheduling-demand/index.ts');
   const shared = fs.readFileSync(path.resolve(__dirname, '../../supabase/functions/_shared/external-roster-proof.ts'), 'utf8');
   const clock = fs.readFileSync(path.resolve(__dirname, '../../supabase/functions/_shared/scheduling-clock.ts'), 'utf8');
-  const source = (clock + '\n' + shared + '\n' + fs.readFileSync(filename, 'utf8').replace(/^(?:import|export \{).*;\r?\n/gm, '')).replace(/export /g, '');
+  const manual = fs.readFileSync(path.resolve(path.dirname(filename), 'manual-checkout-demand-proof.ts'), 'utf8');
+  const source = (clock + '\n' + shared + '\n' + manual + '\n' + fs.readFileSync(filename, 'utf8').replace(/^(?:import|export \{).*;\r?\n/gm, '')).replace(/export /g, '');
   const context = vm.createContext({
     Date, Intl, URL, URLSearchParams, Request, Response, AbortSignal, console, fetch,
     Deno: {serve() {}, env: {get: name => ({SUPABASE_URL:'https://database.test', SUPABASE_SERVICE_ROLE_KEY:'fixture-only'})[name]}},
