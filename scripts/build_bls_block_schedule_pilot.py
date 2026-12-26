@@ -191,6 +191,10 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     for field in ("authority", "nativeScopeId", "selectionId", "proofObservedAt", "publicSelectable"):
                         compact_course[field] = course.get(field)
                     compact_course["sourceSessionIds"] = []
+                if (payload.get("pageKey") == "bls" and course.get("courseId") == "210549"
+                        and course.get("offerType") == "seated_class"
+                        and course.get("authority") == "native-bls-skills-seated.v1"):
+                    compact_course["authority"] = course["authority"]
                 compact_courses.append({key: value for key, value in compact_course.items() if value not in (None, "")})
             if compact_courses:
                 compact_slots.append({
@@ -2500,7 +2504,9 @@ def render_html(payload: dict[str, Any]) -> str:
         const summary = document.createElement('div');
         summary.className = 'selected-summary';
         const title = document.createElement('h3');
-        title.textContent = course.courseName;
+        const blsSkillsOnly = (window.location.pathname.toLowerCase() === '/bls.html' ||
+          window.location.pathname.toLowerCase() === '/bls-schedule.html') && String(course.courseId) === '210549';
+        title.textContent = blsSkillsOnly ? 'In-person Skills Session Only' : course.courseName;
         const dateRow = document.createElement('div');
         dateRow.className = 'selected-summary-row';
         dateRow.textContent = selectedDateLabel();
@@ -2519,7 +2525,12 @@ def render_html(payload: dict[str, Any]) -> str:
         summary.append(title, dateRow, timeRow, locationRow);
         const badge = document.createElement('div');
         badge.className = 'delivery-badge';
-        badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
+        badge.textContent = blsSkillsOnly || String(course.courseId) === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
+        if (blsSkillsOnly) {{
+          const prerequisite = document.createElement('p');
+          prerequisite.textContent = '$55. AHA online course must already be completed; online course is not included.';
+          summary.appendChild(prerequisite);
+        }}
         const link = document.createElement('a');
         link.className = 'register-link';
 {selector_registration_action_script(str(page_config.get("output_path", "docs/bls.html")).removeprefix("docs"))}
