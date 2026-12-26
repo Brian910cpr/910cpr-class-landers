@@ -68,6 +68,18 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertTrue(bound[0]["public_request_only"])
         self.assertNotIn("registration_url", bound[0])
         self.assertEqual("external_class_id", audit[0]["match_basis"])
+        verified_empty = dict(exact, active_registration_count=0, native_manual_seat_proof=True, demand_status="current")
+        empty_rows, _ = resolve_canonical_demand([], [verified_empty], include_native_requests=True)
+        self.assertEqual(1, len(empty_rows))
+        self.assertEqual(0, empty_rows[0]["active_registration_count"])
+        for inactive in (
+            dict(verified_empty, native_manual_seat_proof=False),
+            dict(verified_empty, demand_status="unknown"),
+            dict(verified_empty, external_class_id=None),
+            dict(verified_empty, workspace_projection_status="stale"),
+            dict(verified_empty, max_students=0),
+        ):
+            self.assertEqual([], resolve_canonical_demand([], [inactive], include_native_requests=True)[0])
         for fields in (
             {"visibility": "private"},
             {"external_class_id": "lw-12345678-0000-4000-8000-000000000002"},
