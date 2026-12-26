@@ -118,7 +118,8 @@ test('course-matched official print and eBook links do not add a line item',asyn
  for(const key of ['native_bls_209806_v1','native_bls_359474_v1']){
   const h=await harness({betaFixture:true,bookProfile:key});
   assert.match(h.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/bls-provider-manual"/);
-  assert.match(h.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/bls-provider-manual-ebook"/);
+  assert.match(h.cards[0].innerHTML,/https:\/\/ebooks\.heart\.org\/product\/bls-provider-manual-ebook50210132"/);
+  assert.ok(h.cards[0].innerHTML.indexOf('eBook from AHA')<h.cards[0].innerHTML.indexOf('Print book from AHA'));
   assert.match(h.cards[0].innerHTML,/Books aren’t added to your registration total/);
   assert.doesNotMatch(h.cards[0].innerHTML,/heartsaver-first-aid|DEMO-|invoice/i);
   assert.match(h.nodes.get('total').textContent,/55/);
@@ -128,7 +129,7 @@ test('course-matched official print and eBook links do not add a line item',asyn
  }
  const heartsaver=await harness({bookProfile:'native_heartsaver_209809_draft'});
  assert.match(heartsaver.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/heartsaver-first-aid-cpr-aed-student-workbook"/);
- assert.match(heartsaver.cards[0].innerHTML,/https:\/\/shopcpr\.heart\.org\/heartsaver-first-aid-cpr-aed-student-workbook-ebook"/);
+ assert.match(heartsaver.cards[0].innerHTML,/https:\/\/ebooks\.heart\.org\/product\/heartsaver%C2%AE-first-aid-cpr-aed-student-ebook50210194"/);
  assert.doesNotMatch(heartsaver.cards[0].innerHTML,/bls-provider-manual/);
  const other=await harness();assert.doesNotMatch(other.cards[0].innerHTML,/shopcpr/);
 });
