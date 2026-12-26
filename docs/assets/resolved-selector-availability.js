@@ -365,7 +365,7 @@
   const checkoutEastern = new Intl.DateTimeFormat("en-CA", {timeZone:"America/New_York",
     year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
   const liveCheckoutPending = new Map();
-  async function liveCheckoutHref(course, context, request = fetch) {
+  async function liveCheckoutOption(course, context, request = fetch) {
     const date = context.date, time = context.startTime;
     if (!scheduleViewEligible(course,date,time,context) || typeof course.instructor !== "string" ||
         !course.instructor.trim()) return null;
@@ -382,6 +382,11 @@
     const query = new URLSearchParams({course:String(course.courseId),date,startTime:time,
       location,instructor:course.instructor});
     if (blsSkills) query.set("skillsContext", "bls-skills");
+    const sessionId = !dynamic && !blsSkills && course.session_id ? String(course.session_id) : '';
+    if (sessionId) {
+      if (!verifiedSession.test(sessionId)) return null;
+      query.set('session', sessionId);
+    }
     const key = query.toString();
     async function verify() {
       try {
@@ -401,13 +406,15 @@
               !m.profile.fields?.some(f => f.wire === "onlineCompleted" && f.required === true) ||
               JSON.stringify(m.profile.defaultChoices) !== '["skills_only"]' ||
               typeof m.selection.selectionId !== "string" || !m.selection.selectionId.startsWith("skills:")) return null;
-          return "/register/checkout/?" + key;
+          return {href:"/register/checkout/?" + key,remainingSeats:m.session.remainingSeats};
         }
         if (verifiedSession.test(m.selection.session || "")) {
-          return "/register/checkout/?session=" + encodeURIComponent(m.selection.session);
+          if (sessionId && m.selection.session !== sessionId) return null;
+          return {href:"/register/checkout/?session=" + encodeURIComponent(m.selection.session),
+            remainingSeats:m.session.remainingSeats};
         }
         return dynamic && typeof m.selection.selectionId === "string" && m.selection.selectionId.length > 0
-          ? "/register/checkout/?" + key : null;
+          ? {href:"/register/checkout/?" + key, remainingSeats:m.session.remainingSeats} : null;
       } catch { return null; }
     }
     if (request !== fetch) return verify();
@@ -415,6 +422,64 @@
       liveCheckoutPending.set(key,verify().finally(() => liveCheckoutPending.delete(key)));
     }
     return liveCheckoutPending.get(key);
+  }
+  async function liveCheckoutHref(course, context, request = fetch) {
+    return (await liveCheckoutOption(course, context, request))?.href || null;
+  }
+
+  function seatedClassOffers(dates, context) {
+    const seen = new Set(), rows = [];
+    for (const day of dates || []) for (const slot of day.startTimes || []) for (const course of slot.courses || []) {
+      const options = {...context, date:day.date, startTime:slot.startTime};
+      if (course.offerType !== 'seated_class' || !scheduleViewEligible(course, day.date, slot.startTime, options)) continue;
+      const key = [course.courseId, day.date, slot.startTime, course.location, course.instructor].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({course, context:options});
+    }
+    return rows.sort((a,b) => (a.context.date+'T'+a.context.startTime).localeCompare(b.context.date+'T'+b.context.startTime));
+  }
+
+  async function renderSeatedClasses(host, dates, context) {
+    if (!host) return;
+    const generation = {};
+    host.seatGeneration = generation;
+    const candidates = seatedClassOffers(dates, context).slice(0,24);
+    const verified = await Promise.all(candidates.map(async row => ({...row,
+      option:await liveCheckoutOption(row.course, row.context)})));
+    if (host.seatGeneration !== generation || !host.isConnected) return;
+    host.replaceChildren();
+    const rows = verified.filter(row => row.option).slice(0,6);
+    host.hidden = !rows.length;
+    if (!rows.length) return;
+    const heading = document.createElement('h2');
+    heading.textContent = 'Scheduled classes with open seats';
+    const help = document.createElement('p');
+    help.textContent = 'Join an existing class. Choose the course that meets your requirement.';
+    const list = document.createElement('div');
+    list.className = 'scheduled-seat-list';
+    for (const {course,context:selection,option} of rows) {
+      const card = document.createElement('article');
+      card.className = 'course is-seated';
+      const title = document.createElement('h3');
+      title.textContent = course.courseName;
+      const when = document.createElement('p');
+      const instant = new Date(selection.date+'T12:00:00Z');
+      when.textContent = instant.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'}) +
+        ' · ' + (course.displayStartTime || selection.startTime) + ' Eastern';
+      const venue = document.createElement('p');
+      venue.textContent = course.location;
+      const seats = document.createElement('p');
+      seats.textContent = option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available');
+      const link = document.createElement('a');
+      link.className = 'register-link';
+      link.href = option.href;
+      link.textContent = 'Register';
+      link.setAttribute('aria-label','Register for '+course.courseName+' on '+when.textContent);
+      card.append(title,when,venue,seats,link);
+      list.appendChild(card);
+    }
+    host.append(heading,help,list);
   }
   function applyCustomerCheckout(link, notice, course, context, action) {
     if (action.mode === "skills-reservation") return;
@@ -476,6 +541,9 @@
     datesForPublication,
     scheduleViewProof,
     liveCheckoutHref,
+    liveCheckoutOption,
+    seatedClassOffers,
+    renderSeatedClasses,
     applyCustomerCheckout,
   };
 });

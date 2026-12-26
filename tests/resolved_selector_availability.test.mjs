@@ -310,7 +310,7 @@ test("all published course calendars share the large session request control", (
   for (const page of pages) {
     const html = read("docs/" + page + ".html");
     assert.match(html, /calendar-time-filters.css\?v=20261203-session-request1/);
-    assert.match(html, /resolved-selector-availability.js\?v=20261226-live-checkout1/);
+    assert.match(html, /resolved-selector-availability.js\?v=20261226-(?:live-checkout1|anchor-seats2)/);
     assert.match(html, /if \(action\.mode === 'schedule-email-request' \|\| action\.mode === 'schedule-preview'\) \{\s*link.className = 'session-request-cta';/);
   }
   const style = read("docs/assets/calendar-time-filters.css");
@@ -335,6 +335,28 @@ test('a verified created session resolves by identity, without a hard-coded date
   return {ok:true,json:async()=>model};
  });
  assert.equal(url,'/register/checkout/?session=lw-98f4f057-0efb-4ff1-a930-e2eb159287db');
+});
+
+test('bound anchor checkout preserves exact session and exposes live spare capacity',async()=>{
+ const course={...row,session_id:model.selection.session};
+ const option=await shared.liveCheckoutOption(course,context,async input=>{
+  assert.equal(new URL(input).searchParams.get('session'),course.session_id);
+  return {ok:true,json:async()=>model};
+ });
+ assert.equal(option.remainingSeats,10);
+ assert.equal(option.href,'/register/checkout/?session='+course.session_id);
+ assert.equal(await liveCheckoutHref(course,context,response({...model,selection:{...model.selection,
+  session:'lw-00000000-0000-4000-8000-000000000001'}})),null);
+ assert.equal(await liveCheckoutHref({...course,session_id:'request-unknown'},context,response(model)),null);
+});
+
+test('scheduled-seat feature includes Renewal independently of selected Initial and excludes synthetic/full/private rows',()=>{
+ const dynamic={...row,offerType:'dynamic_appointment'}, full={...row,isFull:true}, hidden={...row,isPrivate:true};
+ const dates=[{date:row.date,startTimes:[{startTime:row.startTime,courses:[dynamic,full,hidden,row,row]}]}];
+ const offers=shared.seatedClassOffers(dates,{...context,selectedCourseId:'209806'});
+ assert.equal(offers.length,1);
+ assert.equal(offers[0].course,row);
+ assert.equal(offers[0].context.date,row.date);
 });
 test('no payment link on a misbound, unpriced, full, private, expired, or failed response',async()=>{
  for(const x of [{...model,nativeReady:false},{...model,selection:{...model.selection,course:'209809'}},
