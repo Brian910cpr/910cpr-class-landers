@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-26T16:27:45.881Z",
-  "validUntil": "2026-12-26T17:11:58.795Z",
+  "generatedAt": "2026-12-26T16:32:36.325Z",
+  "validUntil": "2026-12-26T17:16:32.469Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -46,24 +46,24 @@
       "registrationMode": "online_checkout"
     },
     {
+      "name": "AHA BLS Provider",
       "date": "2027-02-15",
       "startTime": "11:00",
       "location": "Earl Jackson Pool",
       "durationMinutes": 180,
       "remainingSeats": null,
-      "name": "AHA - Family & Friends® CPR",
-      "registrationMode": "free_registration",
-      "bookingUrl": "https://www.910cpr.com/pool"
+      "bookingUrl": "https://www.910cpr.com/poolbls",
+      "registrationMode": "event_registration"
     },
     {
+      "name": "AHA - Family & Friends® CPR",
       "date": "2027-02-15",
       "startTime": "11:00",
       "location": "Earl Jackson Pool",
       "durationMinutes": 180,
       "remainingSeats": null,
-      "name": "AHA BLS Provider",
-      "registrationMode": "event_registration",
-      "bookingUrl": "https://www.910cpr.com/poolbls"
+      "bookingUrl": "https://www.910cpr.com/pool",
+      "registrationMode": "free_registration"
     }
   ]
 }
