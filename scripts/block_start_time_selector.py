@@ -319,6 +319,12 @@ def canonical_packet_fingerprint(packet: dict[str, Any]) -> str:
                                      ensure_ascii=True, allow_nan=False).encode("utf-8")).hexdigest()
 
 
+def protected_replay_offer_fingerprint(payload: dict[str, Any]) -> str:
+    """Detect changes to the in-memory publisher result, not hosted route authority."""
+    return canonical_packet_fingerprint({"offers": payload.get("offers", []),
+                                         "dates": payload.get("dates", [])})
+
+
 def apply_final_live_availability_guard(payload: dict[str, Any]) -> dict[str, Any]:
     if payload.get("protectedOperationalReplayOnly"):
         expected = payload.get("protectedCanonicalPacketFingerprint")
@@ -326,6 +332,9 @@ def apply_final_live_availability_guard(payload: dict[str, Any]) -> dict[str, An
             # Reject the entire replay, including seated and nonseated routes.
             # Do not turn an inconsistent input into an empty publishable artifact.
             raise BlockSelectorInputError("Protected replay canonical generation changed or missing")
+        admitted = payload.get("protectedPublishedOfferFingerprint")
+        if not admitted or protected_replay_offer_fingerprint(payload) != admitted:
+            raise BlockSelectorInputError("Protected replay publisher output changed or missing")
     live_blocks = current_public_live_block_index()
     kept: list[dict[str, Any]] = []
     suppressed: list[dict[str, Any]] = []
@@ -1439,6 +1448,7 @@ def build_block_schedule_page(page_config: dict[str, Any], *, canonical_operatio
                     raise BlockSelectorInputError("Protected replay mutated its canonical source packet")
                 result["protectedOperationalReplayOnly"] = True
                 result["protectedCanonicalPacketFingerprint"] = protected_packet_fingerprint
+                result["protectedPublishedOfferFingerprint"] = protected_replay_offer_fingerprint(result)
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
         result["horizonDays"] = 90

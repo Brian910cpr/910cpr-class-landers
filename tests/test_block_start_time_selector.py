@@ -93,13 +93,31 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
                 block_start_time_selector.apply_final_live_availability_guard(
                     {"protectedOperationalReplayOnly": True, "offers": payload["offers"]})
             live.assert_not_called()
-        seated = {"offerType": "seated_class", "date": "2026-07-04"}
+        # Integrity control only: the actual publisher/verifier must independently
+        # prove route admission. A matching source hash alone is not sufficient.
+        seated = {"offerType": "seated_class", "date": "2026-07-04",
+                  "registrationUrl": "https://example.invalid/verified-fixture"}
+        admitted = dict(payload, offers=[seated], dates=[])
+        admitted["protectedPublishedOfferFingerprint"] = (
+            block_start_time_selector.protected_replay_offer_fingerprint(admitted))
         with patch.object(block_start_time_selector, "load_publication_demand",
                           return_value=dict(reversed(list(original.items())))), \
-             patch.object(block_start_time_selector, "current_public_live_block_index", return_value={}):
-            guarded = block_start_time_selector.apply_final_live_availability_guard(
-                dict(payload, offers=[seated]))
-        self.assertEqual([seated], guarded["offers"])
+             patch.object(block_start_time_selector, "current_public_live_block_index", return_value={}) as live:
+            for altered in (
+                dict(admitted, protectedPublishedOfferFingerprint=None),
+                dict(admitted, offers=[dict(seated, registrationUrl="https://example.invalid/other")]),
+                dict(admitted, offers=[seated, dict(seated, date="2026-07-05")]),
+                dict(admitted, dates=[{"date": "2026-07-05"}]),
+            ):
+                with self.assertRaisesRegex(block_start_time_selector.BlockSelectorInputError,
+                                            "publisher output changed or missing"):
+                    block_start_time_selector.apply_final_live_availability_guard(altered)
+            live.assert_not_called()
+            guarded = block_start_time_selector.apply_final_live_availability_guard(admitted)
+            self.assertEqual([seated], guarded["offers"])
+            # Ordinary seated listings retain the existing legacy guard behavior.
+            ordinary = block_start_time_selector.apply_final_live_availability_guard({"offers": [seated]})
+            self.assertEqual([seated], ordinary["offers"])
 
     def test_protected_replay_writer_refuses_before_any_io(self):
         from tempfile import TemporaryDirectory
