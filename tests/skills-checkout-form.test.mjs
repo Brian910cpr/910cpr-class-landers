@@ -10,12 +10,16 @@ const key='11111111-1111-4111-8111-111111111111';
 async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false}={}){
  const calls=[],nodes=new Map(),store=new Map(),cards=[];let redirected,receipt;
  const profile={profileKey:'generic',profileVersion:1,title:'Fixture course',description:'Fixture description',fields:[],baseCents:5500,maxStudents:2,backUrl:'/classes/',driverRules:[{driver:'native_order'}],defaultChoices:[online?'online':'skills'],optionGroups:[{key:'path',label:'Course option',type:'radio',required:true,choices:[{key:'skills',label:'Skills only',available:true,amountCents:0,catalog_keys:[]},{key:'online',label:'Online access + skills',available:true,amountCents:4000,catalog_keys:['code']}]}],uploads:uploads?[{key:'completion',label:'Certificate',mode:'optional',required:false,maxBytes:2097152,mimeTypes:['application/pdf']}]:[]};
- function element(){return {hidden:false,disabled:false,required:false,textContent:'',value:'',files:[],dataset:{},addEventListener(){},append(c){this.children=(this.children||[]).concat(c);},querySelectorAll(){return [];}};}
+ function element(){return {hidden:false,disabled:false,required:false,textContent:'',value:'',files:[],dataset:{},events:{},setAttribute(key,value){this[key]=value;},addEventListener(key,handler){this.events[key]=handler;},focus(){},append(c){this.children=(this.children||[]).concat(c);},querySelectorAll(){return [];}};}
  for(const id of ['app','status','total','students','add-student','pay','check-status','checkout-form','result'])nodes.set(id,element());
  nodes.get('students').append=card=>cards.push(card);
  function card(){const c=element(),remove=element();c.choices=profile.optionGroups[0].choices.map(x=>({...element(),value:x.key,checked:profile.defaultChoices.includes(x.key)}));c.upload=Object.assign(element(),{dataset:{upload:'completion'},files:file?[file]:[]});
   c.wrapper=Object.assign(element(),{dataset:{uploadWrapper:'completion'},querySelector:()=>c.upload});
-  c.querySelector=s=>s==='.remove'?remove:null;
+  const selectors={'.remove':remove};
+  c.querySelector=s=>{
+   if(!c.innerHTML?.match(new RegExp('class="[^\"]*\\b'+s.slice(1)+'\\b')))return null;
+   return selectors[s]??=element();
+  };
   c.querySelectorAll=s=>s==='[data-choice]:checked'?c.choices.filter(x=>x.checked):s==='[data-choice]'?c.choices:s==='[data-choice],.remove'?[...c.choices,remove]:s==='[data-upload]'?uploads?[c.upload]:[]:s==='[data-upload-wrapper]'?uploads?[c.wrapper]:[]:[];
   c.remove=()=>cards.splice(cards.indexOf(c),1);return c;}
  const query=new URLSearchParams(legacySaved?{course:'509474',skillsContext:'arc-blended',date:'2031-01-01',startTime:'09:00',instructor:'Fixture instructor',location:':: Wilmington; Shipyard Blvd'}:{session:'123456',paid:'1'}),selectionKey='native-checkout:'+JSON.stringify([...query].filter(([k])=>k!=='paid').sort(([a],[b])=>a.localeCompare(b)));
@@ -52,7 +56,7 @@ test('paid query alone does not confirm; a saved return uses server status and n
 });
 test('disabled upload configuration renders no upload control and the shared entry uses the configured form',async()=>{
  const h=await harness();assert.equal(h.cards[0].querySelectorAll('[data-upload]').length,0);
- const entry=readFileSync(new URL('../docs/register/checkout/index.html',import.meta.url),'utf8');assert.ok(entry.includes('/assets/generic-checkout.js?v=20261122-sms-policy'));assert.equal(entry.includes('<form'),false);
+ const entry=readFileSync(new URL('../docs/register/checkout/index.html',import.meta.url),'utf8');assert.ok(entry.includes('/assets/generic-checkout.js?v=20261226-compact-roster'));assert.equal(entry.includes('<form'),false);
  const mirror=readFileSync(new URL('../docs/assets/checkout-profile.js',import.meta.url),'utf8'),server=readFileSync(new URL('../supabase/functions/_shared/checkout-profile.mjs',import.meta.url),'utf8');assert.equal(mirror,server);
 });
 test('saved observed payment hides the payment action and offers status recovery without confirming registration or charging again',async()=>{
