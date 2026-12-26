@@ -7,16 +7,22 @@ import {readFileSync} from 'node:fs';
 import {conditionApplies,checkoutSelection,escapeCheckoutText} from '../supabase/functions/_shared/checkout-profile.mjs';
 const source=readFileSync(new URL('../docs/assets/generic-checkout.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace('init();','globalThis.initialized=init();');
 const key='11111111-1111-4111-8111-111111111111';
-async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false}={}){
+async function harness({online=false,uploads=false,file=null,failUpload=false,saved=false,paid=false,processing=false,refunded=false,legacy=null,legacySaved=false,requireConsent=false}={}){
  const calls=[],nodes=new Map(),store=new Map(),cards=[];let redirected,receipt;
- const profile={profileKey:'generic',profileVersion:1,title:'Fixture course',description:'Fixture description',fields:[],baseCents:5500,maxStudents:2,backUrl:'/classes/',driverRules:[{driver:'native_order'}],defaultChoices:[online?'online':'skills'],optionGroups:[{key:'path',label:'Course option',type:'radio',required:true,choices:[{key:'skills',label:'Skills only',available:true,amountCents:0,catalog_keys:[]},{key:'online',label:'Online access + skills',available:true,amountCents:4000,catalog_keys:['code']}]}],uploads:uploads?[{key:'completion',label:'Certificate',mode:'optional',required:false,maxBytes:2097152,mimeTypes:['application/pdf']}]:[]};
- function element(){return {hidden:false,disabled:false,required:false,textContent:'',value:'',files:[],dataset:{},addEventListener(){},append(c){this.children=(this.children||[]).concat(c);},querySelectorAll(){return [];}};}
+ const profile={profileKey:'generic',profileVersion:1,title:'Fixture course',description:'Fixture description',fields:requireConsent?[{key:'current_bls_card_ack',type:'checkbox',label:'Bring your BLS card',required:true}]:[],baseCents:5500,maxStudents:2,backUrl:'/classes/',driverRules:[{driver:'native_order'}],defaultChoices:[online?'online':'skills'],optionGroups:[{key:'path',label:'Course option',type:'radio',required:true,choices:[{key:'skills',label:'Skills only',available:true,amountCents:0,catalog_keys:[]},{key:'online',label:'Online access + skills',available:true,amountCents:4000,catalog_keys:['code']}]}],uploads:uploads?[{key:'completion',label:'Certificate',mode:'optional',required:false,maxBytes:2097152,mimeTypes:['application/pdf']}]:[]};
+ function element(){return {hidden:false,disabled:false,required:false,textContent:'',value:'',files:[],dataset:{},events:{},setAttribute(key,value){this[key]=value;},addEventListener(key,handler){this.events[key]=handler;},focus(){},append(c){this.children=(this.children||[]).concat(c);},querySelectorAll(){return [];}};}
  for(const id of ['app','status','total','students','add-student','pay','check-status','checkout-form','result'])nodes.set(id,element());
  nodes.get('students').append=card=>cards.push(card);
  function card(){const c=element(),remove=element();c.choices=profile.optionGroups[0].choices.map(x=>({...element(),value:x.key,checked:profile.defaultChoices.includes(x.key)}));c.upload=Object.assign(element(),{dataset:{upload:'completion'},files:file?[file]:[]});
+  c.ack=Object.assign(element(),{type:'checkbox',checked:false,dataset:{field:'current_bls_card_ack'}});
+  c.ackWrapper=Object.assign(element(),{dataset:{configField:'current_bls_card_ack'},querySelector:()=>c.ack});
   c.wrapper=Object.assign(element(),{dataset:{uploadWrapper:'completion'},querySelector:()=>c.upload});
-  c.querySelector=s=>s==='.remove'?remove:null;
-  c.querySelectorAll=s=>s==='[data-choice]:checked'?c.choices.filter(x=>x.checked):s==='[data-choice]'?c.choices:s==='[data-choice],.remove'?[...c.choices,remove]:s==='[data-upload]'?uploads?[c.upload]:[]:s==='[data-upload-wrapper]'?uploads?[c.wrapper]:[]:[];
+  const selectors={'.remove':remove};
+  c.querySelector=s=>{
+   if(!c.innerHTML?.match(new RegExp('class="[^\"]*\\b'+s.slice(1)+'\\b')))return null;
+   return selectors[s]??=element();
+  };
+  c.querySelectorAll=s=>s==='[data-choice]:checked'?c.choices.filter(x=>x.checked):s==='[data-choice]'?c.choices:s==='[data-choice],.remove'?[...c.choices,remove]:s==='[data-upload]'?uploads?[c.upload]:[]:s==='[data-upload-wrapper]'?uploads?[c.wrapper]:[]:s==='[data-field]'?requireConsent?[c.ack]:[]:s==='[data-config-field]'?requireConsent?[c.ackWrapper]:[]:[];
   c.remove=()=>cards.splice(cards.indexOf(c),1);return c;}
  const query=new URLSearchParams(legacySaved?{course:'509474',skillsContext:'arc-blended',date:'2031-01-01',startTime:'09:00',instructor:'Fixture instructor',location:':: Wilmington; Shipyard Blvd'}:{session:'123456',paid:'1'}),selectionKey='native-checkout:'+JSON.stringify([...query].filter(([k])=>k!=='paid').sort(([a],[b])=>a.localeCompare(b)));
  if(legacySaved){store.set('skillsReservation:skills:'+encodeURIComponent(JSON.stringify(['509474','arc-blended','2031-01-01T09:00','Fixture instructor',':: Wilmington; Shipyard Blvd - B','old-block'])),key);receipt={status:'held',orderId:'order',amountCents:5500,students:[{selectedChoices:['skills'],uploads:{}}]};}
@@ -41,6 +47,24 @@ async function harness({online=false,uploads=false,file=null,failUpload=false,sa
 test('shared form selects $55 skills or $95 online-inclusive options and proceeds with no certificate',async()=>{
  for(const online of [false,true]){const h=await harness({online,uploads:true});assert.match(h.nodes.get('total').textContent,online?/95/:/55/);await h.submit();assert.deepEqual(h.calls,['form','reserve','status','checkout']);assert.match(h.redirected(),/^https:\/\/checkout.stripe.com\//);}
 });
+test('collapsed students keep their required card acknowledgment and cannot reserve until complete',async()=>{
+ const h=await harness({requireConsent:true});
+ h.nodes.get('add-student').events.click({type:'click'});
+ assert.equal(h.cards.length,2);
+ assert.equal(h.cards[0].querySelector('.student-editor').hidden,true);
+ assert.equal(h.cards[1].querySelector('.student-editor').hidden,false);
+ assert.match(h.nodes.get('total').textContent,/110/);
+ assert.ok(h.cards.every(c=>c.ack.required&&!c.ack.disabled));
+ h.cards[1].ack.checked=true;
+ await h.submit();
+ assert.deepEqual(h.calls,['form']);
+ h.cards[0].querySelector('.student-toggle').events.click();
+ assert.equal(h.cards[0].querySelector('.student-editor').hidden,false);
+ assert.equal(h.cards[1].querySelector('.student-editor').hidden,true);
+ h.cards[0].ack.checked=true;
+ await h.submit();
+ assert.deepEqual(h.calls,['form','reserve','status','checkout']);
+});
 test('optional upload failure allows removing the file and retrying the saved hold without a duplicate reservation',async()=>{
  const file={type:'application/pdf',size:10,arrayBuffer:async()=>new TextEncoder().encode('%PDF-test').buffer};
  const h=await harness({uploads:true,file,failUpload:true});await h.submit();assert.equal(h.redirected(),undefined);assert.match(h.nodes.get('status').textContent,/not received/);assert.equal(h.nodes.get('pay').disabled,false);
@@ -52,7 +76,7 @@ test('paid query alone does not confirm; a saved return uses server status and n
 });
 test('disabled upload configuration renders no upload control and the shared entry uses the configured form',async()=>{
  const h=await harness();assert.equal(h.cards[0].querySelectorAll('[data-upload]').length,0);
- const entry=readFileSync(new URL('../docs/register/checkout/index.html',import.meta.url),'utf8');assert.ok(entry.includes('/assets/generic-checkout.js?v=20261122-sms-policy'));assert.equal(entry.includes('<form'),false);
+ const entry=readFileSync(new URL('../docs/register/checkout/index.html',import.meta.url),'utf8');assert.ok(entry.includes('/assets/generic-checkout.js?v=20261226-compact-roster'));assert.equal(entry.includes('<form'),false);
  const mirror=readFileSync(new URL('../docs/assets/checkout-profile.js',import.meta.url),'utf8'),server=readFileSync(new URL('../supabase/functions/_shared/checkout-profile.mjs',import.meta.url),'utf8');assert.equal(mirror,server);
 });
 test('saved observed payment hides the payment action and offers status recovery without confirming registration or charging again',async()=>{

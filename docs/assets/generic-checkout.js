@@ -21,6 +21,14 @@ function errorText(e){return errors[e.message]||'We could not complete that step
 function cards(){return [...document.querySelectorAll('.student')];}
 function selected(card){return [...card.querySelectorAll('[data-choice]:checked')].map(el=>el.value);}
 function inputs(card){return Object.fromEntries([...card.querySelectorAll('[data-field]')].filter(el=>!el.disabled).map(el=>[el.dataset.field,el.type==='checkbox'?el.checked:el.value]));}
+function activate(card){
+ for(const current of cards()){
+  const open=current===card;
+  current.querySelector('.student-editor').hidden=!open;
+  current.querySelector('.student-toggle').setAttribute('aria-expanded',String(open));
+ }
+ announceSize();
+}
 function update(){
  let total=0;
  for(const card of cards()){
@@ -34,22 +42,35 @@ function update(){
    wrapper.hidden=!conditionApplies(policy,choices);el.disabled=wrapper.hidden;el.required=!wrapper.hidden&&policy.required&&!receipt?.students?.[cards().indexOf(card)]?.uploads?.[policy.key];
   }
   for(const el of card.querySelectorAll('[data-choice],.remove'))if(receipt)el.disabled=true;
-  total+=model.profile.baseCents+model.profile.optionGroups.flatMap(g=>g.choices).filter(c=>choices.includes(c.key)).reduce((n,c)=>n+c.amountCents,0);
+  const amount=model.profile.baseCents+model.profile.optionGroups.flatMap(g=>g.choices).filter(c=>choices.includes(c.key)).reduce((n,c)=>n+c.amountCents,0);
+  total+=amount;
+  const position=cards().indexOf(card)+1;
+  const fields=inputs(card);
+  const name=[fields.firstName??fields.first_name,fields.lastName??fields.last_name].filter(Boolean).join(' ').trim();
+  card.querySelector('.student-label').textContent='Student '+position+(name?' · '+name:'');
+  card.querySelector('.student-estimate').textContent='Student estimate: '+money(amount);
+  card.querySelector('.row-estimate').textContent=receipt?'':money(amount);
+  card.querySelector('.remove').hidden=!!receipt||cards().length<2;
  }
  document.getElementById('total').textContent=receipt?'Saved total: '+money(receipt.amountCents)+(receipt.holdExpiresAt?' - Seat hold ends '+new Date(receipt.holdExpiresAt).toLocaleTimeString('en-US',{timeZone:'America/New_York'})+' Eastern':''):'Estimated total: '+money(total);
  document.getElementById('add-student').disabled=!!receipt||cards().length>=model.profile.maxStudents;
  document.getElementById('pay').hidden=['processing','refunded'].includes(receipt?.status);
  announceSize();
 }
-function addStudent(){
- if(receipt||cards().length>=model.profile.maxStudents)return;
+function addStudent(event){
+ if(receipt||busy||cards().length>=model.profile.maxStudents)return;
  const index=studentCount++,card=document.createElement('fieldset');card.className='student';
  const groups=model.profile.optionGroups.map(g=>`<fieldset class="option-group"><legend>${esc(g.label)}</legend>${g.choices.map(c=>`<label class="choice"><input data-choice type="${g.type}" name="${index}-${esc(g.key)}" value="${esc(c.key)}" ${model.profile.defaultChoices.includes(c.key)?'checked':''} ${!c.available?'disabled':''}><span>${esc(c.label)}${c.amountCents?' (+'+money(c.amountCents)+')':''}${!c.available?' - unavailable':''}</span></label>`).join('')}</fieldset>`).join('');
- const fields=model.profile.fields.map(f=>`<label data-config-field="${esc(f.key)}">${esc(f.label)}${f.type==='textarea'?`<textarea data-field="${esc(f.key)}" maxlength="${f.max_length}"></textarea>`:`<input data-field="${esc(f.key)}" type="${esc(f.type)}" maxlength="${f.max_length}" autocomplete="${esc(f.autocomplete||'off')}">`}</label>`).join('');
+ const field=f=>`<label class="input-label${f.type==='checkbox'?' check-label':''}" data-config-field="${esc(f.key)}"><span>${esc(f.label)}</span>${f.type==='textarea'?`<textarea data-field="${esc(f.key)}" maxlength="${f.max_length}"></textarea>`:`<input data-field="${esc(f.key)}" type="${esc(f.type)}" maxlength="${f.max_length}" autocomplete="${f.autocomplete&&f.autocomplete!=='off'?`section-student${index} ${esc(f.autocomplete)}`:'off'}">`}</label>`;
+ const billing=model.profile.fields.filter(f=>/^(?:promo|billing)(?:_?(?:code|Code))?$/.test(f.key));
+ const fields=model.profile.fields.filter(f=>!billing.includes(f)).map(field).join('');
  const uploads=model.profile.uploads.map(p=>`<label class="wide" data-upload-wrapper="${esc(p.key)}">${esc(p.label)} (${p.required?'required':'optional'})<input data-upload="${esc(p.key)}" type="file" accept="${esc(p.mimeTypes.join(','))}"><small>Maximum ${Math.round(p.maxBytes/1048576*10)/10} MB. ${p.required?'':'You may bring the document to class instead.'} Files are private; receiving a file does not mean it has been approved.</small></label>`).join('');
- card.innerHTML=`<legend>Participant ${cards().length+1}</legend><button class="remove secondary" type="button">Remove participant</button><div class="fields">${fields}</div>${groups}${uploads}`;
- card.querySelector('.remove').addEventListener('click',()=>{if(cards().length>1&&!receipt){card.remove();update();}});
- card.addEventListener('change',update);document.getElementById('students').append(card);update();
+ card.innerHTML=`<legend class="sr-only">Student details</legend><button class="student-toggle secondary" type="button" aria-controls="student-editor-${index}"><span class="student-label"></span><span class="row-estimate"></span><span class="student-chevron" aria-hidden="true">⌄</span></button><div class="student-editor" id="student-editor-${index}"><section><h3>Student details</h3><div class="fields">${fields}</div></section><section><h3>Per-student add-ons</h3>${groups||'<p class="hint">No add-ons for this class.</p>'}${uploads}</section><section><h3>Billing &amp; total</h3>${billing.map(field).join('')}<p class="student-estimate"></p><button class="remove secondary" type="button">Remove student</button></section></div>`;
+ card.querySelector('.student-toggle').addEventListener('click',()=>activate(card));
+ card.querySelector('.remove').addEventListener('click',()=>{if(cards().length>1&&!receipt&&!busy){const previous=card.previousElementSibling||card.nextElementSibling;card.remove();activate(previous);update();previous.querySelector('.student-toggle').focus();}});
+ card.addEventListener('change',update);
+ document.getElementById('students').append(card);activate(card);update();
+ if(event)card.querySelector('[data-field]:not(:disabled)')?.focus();
 }
 async function filePacket(file,policy){
  if(file.size>policy.maxBytes||!policy.mimeTypes.includes(file.type))throw Error('invalid_document');
@@ -110,12 +131,18 @@ async function init(){
   const p=model.profile,date=new Date(model.session.startsAt).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'full',timeStyle:'short'});
   const length=model.session.durationMinutes||(Date.parse(model.session.endsAt)-Date.parse(model.session.startsAt))/60000;
   const details=(Number.isFinite(length)&&length>0?'Class length: '+length+' minutes. ':'')+(model.session.capacity?'Class capacity: '+model.session.capacity+'. ':'')+(Number.isInteger(model.session.remainingSeats)?'Seats currently available: '+model.session.remainingSeats+'.':'');
-  app.innerHTML=`<header><h1>${esc(p.title)}</h1><p>${esc(date)} Eastern time</p><p>${esc(model.session.location||'')}</p><p>${esc(details)}</p></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><button id="add-student" type="button" class="secondary">Add participant</button><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="secondary">Check payment status</button></form><p id="result" role="status" aria-live="polite"></p></section>`;
+  app.innerHTML=`<header><p class="checkout-step">1. Class &amp; time</p><h1>${esc(p.title)}</h1><p>${esc(date)} Eastern time</p><p>${esc(model.session.location||'')}</p><p>${esc(details)}</p></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><button id="add-student" type="button" class="secondary">Add another student</button><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="secondary">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
   // Render participants from configuration only; never put saved contact fields in HTML.
   const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent();receipt=saved;
   if(receipt)cards().forEach((card,i)=>{if(receipt.students[i].selectedChoices.length)for(const el of card.querySelectorAll('[data-choice]'))el.checked=receipt.students[i].selectedChoices.includes(el.value);});
   if(receipt){rememberReceipt();for(const card of cards())for(const el of card.querySelectorAll('[data-field]'))el.required=false;}
   document.getElementById('add-student').addEventListener('click',addStudent);document.getElementById('checkout-form').addEventListener('submit',submit);
+ let revealingInvalid=false;
+ document.getElementById('checkout-form').addEventListener('invalid',event=>{
+  const card=event.target.closest('.student');
+  if(!card||revealingInvalid)return;
+  revealingInvalid=true;activate(card);queueMicrotask(()=>{revealingInvalid=false;});
+ },true);
   document.getElementById('check-status').addEventListener('click',async()=>{if(busy||!key)return;try{const r=await status();if(!['paid','processing','refunded'].includes(r.status))message('Payment has not been confirmed. You may continue to secure payment.');}catch(e){message(errorText(e));}});
   update();if(receipt)await status();
  }catch(e){app.textContent=errorText(e);const link=document.createElement('a');link.href='/classes/';link.textContent=' Return to classes';app.append(link);}
