@@ -23,3 +23,6 @@ jobs:
         run: |
           node --version
           python tests/test_reconciliation_observer_workflow.py -v
+
+      - name: Test minimal calendar projection
+        run: python -m unittest tests.test_admin_availability_projection
