@@ -171,6 +171,20 @@ export async function loadNonSessionSources(start: string, stop: string) {
   }));
 }
 
+// Reuse the owner-authenticated canonical demand read for the existing refresh.
+async function loadBlsSkillsSeatedOffers() {
+  if (Deno.env.get("BLS_SKILLS_ONLY_CHECKOUT_ENABLED") !== "true") return [];
+  const {url,key}=serviceConfig();
+  try {
+    const result=await fetch(`${url}/rest/v1/rpc/list_bls_skills_seated_offers`,{
+      method:"POST",headers:{apikey:key,authorization:`Bearer ${key}`,"content-type":"application/json"},
+      body:"{}",signal:AbortSignal.timeout(5000),redirect:"error",
+    });
+    const body=await result.json();
+    return result.ok && Array.isArray(body) ? body : [];
+  } catch { return []; }
+}
+
 export async function handleRequest(req: Request) {
   const origin = req.headers.get("origin") || "";
   if (origin && !ALLOWED_ORIGINS.has(origin)) return response(origin, { error: "Origin is not allowed" }, 403);
@@ -184,6 +198,8 @@ export async function handleRequest(req: Request) {
       generated_at: new Date().toISOString(),
       active_registration_statuses: [...ACTIVE],
       sessions: await loadDemand(range.start, range.stop),
+      ...(Deno.env.get("BLS_SKILLS_ONLY_CHECKOUT_ENABLED") === "true" ?
+        {bls_skills_seated_offers: await loadBlsSkillsSeatedOffers()} : {}),
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
       retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
         // On an optional-source failure, retain legacy occupancy instead of guessing.
