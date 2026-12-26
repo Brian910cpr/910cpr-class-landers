@@ -74,6 +74,7 @@ class CanonicalSchedulingDemandTests(unittest.TestCase):
         self.assertEqual(0, empty_rows[0]["active_registration_count"])
         for inactive in (
             dict(verified_empty, native_manual_seat_proof=False),
+            dict(verified_empty, native_manual_seat_proof="true"),
             dict(verified_empty, demand_status="unknown"),
             dict(verified_empty, external_class_id=None),
             dict(verified_empty, workspace_projection_status="stale"),
