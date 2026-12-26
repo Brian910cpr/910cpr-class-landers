@@ -26,3 +26,8 @@ jobs:
 
       - name: Test minimal calendar projection
         run: python -m unittest tests.test_admin_availability_projection
+
+      - name: Validate publication tree boundary
+        run: |
+          python -m unittest tests.test_public_tree_gate
+          python -m scripts.public_tree_gate HEAD

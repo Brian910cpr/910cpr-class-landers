@@ -31,3 +31,10 @@ ops/handoff/codex_heartbeat.json
 
 /data/runtime/layered_day_cache/
 /data/runtime/audit_previews/v2_release_probe/
+
+# Runner-local calendar build intermediates.
+/data/runtime/calendar_snapshots/
+/data/audit/calendar_snapshot_export_summary.json
+/data/audit/calendar_snapshot_export_report.md
+/data/audit/live_availability_snapshot_preview.json
+/data/audit/live_availability_snapshot_report.md
