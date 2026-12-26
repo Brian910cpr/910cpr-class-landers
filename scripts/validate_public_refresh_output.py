@@ -160,6 +160,27 @@ def validate_selector(page_key: str, public_session_ids: set[str],
                     continue
                 require(not any(field in course for field in ("sourceSessionIds", "edgeIds")),
                         f"{page_key}: public offer leaks internal source trace")
+                if course.get("authority") == "native-bls-skills-seated.v1":
+                    from scripts.bls_skills_seated_overlay import overlay_bls_skills_seated
+                    guard = payload.get("liveAvailabilityGuard") or {}
+                    owner_path = ROOT / "data/runtime/canonical_scheduling_demand.json"
+                    require(page_key == "bls" and owner_path.is_file(), "BLS Skills seated proof missing")
+                    approved = overlay_bls_skills_seated(
+                        {"pageKey": "bls", "dates": [], "liveAvailabilityGuard": {
+                            "enabled": True, "renderedDates": [], "sourceBlocksUsed": []
+                        }}, load_json(owner_path), enabled=True)
+                    matches = [r for d in approved["dates"] for s in d["startTimes"] for r in s["courses"]
+                               if r["date"] == day["date"] and r["startTime"] == slot["startTime"]]
+                    fields = ("courseId", "courseName", "courseFamily", "deliveryMode", "offerType", "session_id",
+                              "date", "startTime", "durationMinutes", "cleanupBufferMinutes", "setupBufferMinutes",
+                              "schedulerConsumptionMinutes", "occupiedUntil", "validUntil", "location", "resource",
+                              "instructor", "availabilityBlockId", "authority")
+                    require(len(matches) == 1 and all(course.get(k) == matches[0].get(k) for k in fields)
+                            and guard.get("enabled") is True and day["date"] in guard.get("renderedDates", [])
+                            and course.get("availabilityBlockId") in guard.get("sourceBlocksUsed", [])
+                            and not course.get("appointmentUrl") and not course.get("registrationUrl"),
+                            "BLS Skills seated row lacks exact canonical proof")
+                    continue
                 if course.get("offerType") == "seated_class":
                     # Public selector payloads are intentionally compact: they retain
                     # the seated identity as availabilityBlockId="seated:<session_id>"

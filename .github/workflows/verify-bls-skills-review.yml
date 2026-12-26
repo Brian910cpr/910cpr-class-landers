@@ -1,0 +1,47 @@
+name: Verify BLS Skills review (no deployment)
+on:
+  push:
+    branches: [review/bls-skills-native-main-rebase]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-and-publisher:
+    if: github.ref == 'refs/heads/review/bls-skills-native-main-rebase'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install python-dateutil openpyxl certifi==2025.10.5
+      - run: python -B scripts/bls_skills_seated_overlay.py
+      - run: node --test tests/helpers/bls-skills-room-b-proof.test.mjs tests/resolved_selector_availability.test.mjs tests/selector_native_routing.test.cjs
+      - run: python -B -m unittest tests.test_canonical_scheduling_demand tests.test_layered_publication_adapter tests.test_native_bls_offer_publication tests.test_validate_public_refresh_output
+
+  admission-pg17:
+    if: github.ref == 'refs/heads/review/bls-skills-native-main-rebase'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-fixture-only
+          POSTGRES_DB: bls_skills_disposable
+        ports:
+          - 55447:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bls_skills_disposable"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts --package-lock=false @electric-sql/pglite@0.6.1 pg@8.16.3
+      - run: node tests/bls-skills-review/disposable-v25-proof.mjs
+        env:
+          BLS_SKILLS_TEST_PG17_URL: postgresql://postgres:isolated-fixture-only@127.0.0.1:55447/bls_skills_disposable
