@@ -191,6 +191,10 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     for field in ("authority", "nativeScopeId", "selectionId", "proofObservedAt", "publicSelectable"):
                         compact_course[field] = course.get(field)
                     compact_course["sourceSessionIds"] = []
+                if (payload.get("pageKey") == "bls" and course.get("courseId") == "210549"
+                        and course.get("offerType") == "seated_class"
+                        and course.get("authority") == "native-bls-skills-seated.v1"):
+                    compact_course["authority"] = course["authority"]
                 compact_courses.append({key: value for key, value in compact_course.items() if value not in (None, "")})
             if compact_courses:
                 compact_slots.append({
