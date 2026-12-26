@@ -11,11 +11,11 @@ const billingField=/^(?:promo|billing)(?:_?(?:code|Code))?$/;
 // Official AHA student materials for these verified instructor-led profiles.
 const blsBooks={
  title:'2025 AHA BLS Provider Manual',
- print:'bls-provider-manual',ebook:'bls-provider-manual-ebook'
+ print:'bls-provider-manual',ebook:'bls-provider-manual-ebook50210132'
 };
 const heartsaverBooks={
  title:'AHA Heartsaver First Aid CPR AED Student Workbook',
- print:'heartsaver-first-aid-cpr-aed-student-workbook',ebook:'heartsaver-first-aid-cpr-aed-student-workbook-ebook'
+ print:'heartsaver-first-aid-cpr-aed-student-workbook',ebook:'heartsaver%C2%AE-first-aid-cpr-aed-student-ebook50210194'
 };
 const classBooks=new Map([
  ['native_bls_209806_v1',blsBooks],['native_bls_359474_v1',blsBooks],
@@ -24,7 +24,7 @@ const classBooks=new Map([
 function manualLinks(profile){
  const b=classBooks.get(profile.profileKey);
  if(!b)return '';
- const links=[['Print book',b.print],['eBook',b.ebook]].map(([label,path])=>`<li><a href="https://shopcpr.heart.org/${path}" target="_blank" rel="noopener noreferrer">${label} from AHA</a></li>`).join('');
+ const links=[['eBook','ebooks.heart.org/product/'+b.ebook],['Print book','shopcpr.heart.org/'+b.print]].map(([label,path])=>`<li><a href="https://${path}" target="_blank" rel="noopener noreferrer">${label} from AHA</a></li>`).join('');
  return `<aside class="material-link">${stepIcon('M4 4h7v15H4z M13 4h7v15h-7z')}<div><strong>${b.title}</strong><ul class="manual-links">${links}</ul><small>Need a copy? Buy directly from AHA. Books aren’t added to your registration total.</small></div></aside>`;
 }
 function copyOptions(source,selector){
