@@ -40,3 +40,14 @@ test('failed family publication does not discard verified offers from the rest',
   const result=await rows.loadOffers(fail,[],now,{pals:'/pals.html',bls:page});
   assert.equal(result.partial,true);assert.deepEqual(result.unavailable,['PALS']);assert.equal(result.offers[0].context.startTime,'14:30');
 });
+
+test('request-only times retain their label state without a per-time email destination', async()=>{
+ const offered=course('08:00',{scheduleRole:'barnacle'});
+ const mock={...feed(packet([offered])),registrationAction:()=>({mode:'schedule-email-request',href:'mailto:example@example.invalid?subject=individual-slot'})};
+ const result=await rows.loadOffers(mock,[],now,{bls:page});
+ assert.equal(result.offers.length,1);
+ assert.equal(result.offers[0].requestOnly,true);
+ assert.equal(result.offers[0].canCheck,false);
+ assert.equal(result.offers[0].requestHref,undefined);
+ assert.equal(JSON.stringify(result).includes('mailto:'),false);
+});
