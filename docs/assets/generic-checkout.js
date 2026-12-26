@@ -7,6 +7,27 @@ const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).
 const originalSelection=Object.fromEntries([...params].filter(([k])=>['session','course','date','startTime','instructor','location','skillsContext'].includes(k)));
 const selectionKey='native-checkout:'+JSON.stringify(Object.entries(originalSelection).sort());
 let key='',model,receipt,busy=false,studentCount=0;
+const billingField=/^(?:promo|billing)(?:_?(?:code|Code))?$/;
+const ahaPrint='https://shopcpr.heart.org/bls-provider-manual';
+function copyOptions(source,selector){
+ if(receipt||busy)return;
+ const from=[...source.querySelectorAll(selector)].filter(el=>!el.disabled);
+ for(const target of cards())if(target!==source)for(const to of target.querySelectorAll(selector)){
+  if(to.disabled)continue;
+  const match=from.find(el=>selector==='[data-choice]'?el.value===to.value:el.dataset.field===to.dataset.field);
+  if(!match)continue;
+  if(to.type==='radio'||to.type==='checkbox'){if(to.type==='checkbox'||match.checked)to.checked=match.checked;}
+  else to.value=match.value;
+ }
+ update();
+}
+function updateCopyButtons(){
+ for(const card of cards())for(const button of card.querySelectorAll('[data-copy]')){
+  const el=card.querySelector(button.dataset.copy==='billing'?'[data-billing-field]':'[data-choice]:not(:disabled)');
+  button.hidden=!!receipt||cards().length<2||!el||(button.dataset.copy==='billing'&&!el.value.trim());
+ }
+}
+function stepIcon(path){return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;}
 function stored(name){try{return sessionStorage.getItem(name)||'';}catch{return '';}}
 function save(name,value){try{sessionStorage.setItem(name,value);}catch{/* The active page still retains its receipt. */}}
 function message(text){const el=document.getElementById('status');if(el)el.textContent=text;}
@@ -55,6 +76,7 @@ function update(){
  document.getElementById('total').textContent=receipt?'Saved total: '+money(receipt.amountCents)+(receipt.holdExpiresAt?' - Seat hold ends '+new Date(receipt.holdExpiresAt).toLocaleTimeString('en-US',{timeZone:'America/New_York'})+' Eastern':''):'Estimated total: '+money(total);
  document.getElementById('add-student').disabled=!!receipt||cards().length>=model.profile.maxStudents;
  document.getElementById('pay').hidden=['processing','refunded'].includes(receipt?.status);
+ updateCopyButtons();
  announceSize();
 }
 function addStudent(event){
@@ -62,12 +84,19 @@ function addStudent(event){
  const index=studentCount++,card=document.createElement('fieldset');card.className='student';
  const groups=model.profile.optionGroups.map(g=>`<fieldset class="option-group"><legend>${esc(g.label)}</legend>${g.choices.map(c=>`<label class="choice"><input data-choice type="${g.type}" name="${index}-${esc(g.key)}" value="${esc(c.key)}" ${model.profile.defaultChoices.includes(c.key)?'checked':''} ${!c.available?'disabled':''}><span>${esc(c.label)}${c.amountCents?' (+'+money(c.amountCents)+')':''}${!c.available?' - unavailable':''}</span></label>`).join('')}</fieldset>`).join('');
  const field=f=>`<label class="input-label${f.type==='checkbox'?' check-label':''}" data-config-field="${esc(f.key)}"><span>${esc(f.label)}</span>${f.type==='textarea'?`<textarea data-field="${esc(f.key)}" maxlength="${f.max_length}"></textarea>`:`<input data-field="${esc(f.key)}" type="${esc(f.type)}" maxlength="${f.max_length}" autocomplete="${f.autocomplete&&f.autocomplete!=='off'?`section-student${index} ${esc(f.autocomplete)}`:'off'}">`}</label>`;
- const billing=model.profile.fields.filter(f=>/^(?:promo|billing)(?:_?(?:code|Code))?$/.test(f.key));
+ const billing=model.profile.fields.filter(f=>billingField.test(f.key));
+ const billingHtml=billing.map(f=>field(f).replace('<input data-field=','<input data-billing-field placeholder="Enter a promo or billing code" data-field=')).join('');
+ const printManual=/^AHA BLS Provider\b/i.test(model.profile.title)&&!/(skills|heartcode)/i.test(model.profile.title)
+  ? `<aside class="material-link">${stepIcon('M4 4h7v15H4z M13 4h7v15h-7z')}<div><a href="${ahaPrint}" target="_blank" rel="noopener noreferrer">Get the printed AHA manual</a><small>Purchased separately from AHA. Not added to this total.</small></div></aside>`:'';
+ const copyAddons=model.profile.optionGroups.some(g=>g.choices.filter(c=>c.available).length>1)
+  ? '<button class="copy-action" data-copy="addons" type="button" hidden>Copy add-ons to other students</button>':'';
  const fields=model.profile.fields.filter(f=>!billing.includes(f)).map(field).join('');
  const uploads=model.profile.uploads.map(p=>`<label class="wide" data-upload-wrapper="${esc(p.key)}">${esc(p.label)} (${p.required?'required':'optional'})<input data-upload="${esc(p.key)}" type="file" accept="${esc(p.mimeTypes.join(','))}"><small>Maximum ${Math.round(p.maxBytes/1048576*10)/10} MB. ${p.required?'':'You may bring the document to class instead.'} Files are private; receiving a file does not mean it has been approved.</small></label>`).join('');
- card.innerHTML=`<legend class="sr-only">Student details</legend><button class="student-toggle secondary" type="button" aria-controls="student-editor-${index}"><span class="student-label"></span><span class="row-estimate"></span><span class="student-chevron" aria-hidden="true">⌄</span></button><div class="student-editor" id="student-editor-${index}"><section><h3>Student details</h3><div class="fields">${fields}</div></section><section><h3>Per-student add-ons</h3>${groups||'<p class="hint">No add-ons for this class.</p>'}${uploads}</section><section><h3>Billing &amp; total</h3>${billing.map(field).join('')}<p class="student-estimate"></p><button class="remove secondary" type="button">Remove student</button></section></div>`;
+ card.innerHTML=`<legend class="sr-only">Student details</legend><button class="student-toggle secondary" type="button" aria-controls="student-editor-${index}"><span class="student-label"></span><span class="row-estimate"></span><span class="student-chevron" aria-hidden="true">⌄</span></button><div class="student-editor" id="student-editor-${index}"><section><h3>Student details</h3><div class="fields">${fields}</div></section><section><h3>Per-student add-ons</h3>${groups||(!printManual?'<p class="hint">No add-ons for this class.</p>':'')}${printManual}${uploads}${copyAddons}</section><section><h3>Billing &amp; total</h3>${billingHtml}${billing.length?'<button class="copy-action" data-copy="billing" type="button" hidden>Copy code to other students</button>':''}<p class="student-estimate"></p><button class="remove secondary" type="button">Remove student</button></section></div>`;
  card.querySelector('.student-toggle').addEventListener('click',()=>activate(card));
  card.querySelector('.remove').addEventListener('click',()=>{if(cards().length>1&&!receipt&&!busy){const previous=card.previousElementSibling||card.nextElementSibling;card.remove();activate(previous);update();previous.querySelector('.student-toggle').focus();}});
+ for(const button of card.querySelectorAll('[data-copy]'))button.addEventListener('click',()=>copyOptions(card,button.dataset.copy==='billing'?'[data-billing-field]':'[data-choice]'));
+ card.addEventListener('input',e=>{if(e.target?.matches?.('[data-billing-field]'))updateCopyButtons();});
  card.addEventListener('change',update);
  document.getElementById('students').append(card);activate(card);update();
  if(event)card.querySelector('[data-field]:not(:disabled)')?.focus();
@@ -131,7 +160,8 @@ async function init(){
   const p=model.profile,date=new Date(model.session.startsAt).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'full',timeStyle:'short'});
   const length=model.session.durationMinutes||(Date.parse(model.session.endsAt)-Date.parse(model.session.startsAt))/60000;
   const details=(Number.isFinite(length)&&length>0?'Class length: '+length+' minutes. ':'')+(model.session.capacity?'Class capacity: '+model.session.capacity+'. ':'')+(Number.isInteger(model.session.remainingSeats)?'Seats currently available: '+model.session.remainingSeats+'.':'');
-  app.innerHTML=`<header><p class="checkout-step">1. Class &amp; time</p><h1>${esc(p.title)}</h1><p>${esc(date)} Eastern time</p><p>${esc(model.session.location||'')}</p><p>${esc(details)}</p></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><button id="add-student" type="button" class="secondary">Add another student</button><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="secondary">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
+  const venue=String(model.session.location||'').trim().replace(/^::\s*/,'').replace(/;\s*/g,', ');
+  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><button id="add-student" type="button" class="secondary">Add another student</button><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
   // Render participants from configuration only; never put saved contact fields in HTML.
   const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent();receipt=saved;
   if(receipt)cards().forEach((card,i)=>{if(receipt.students[i].selectedChoices.length)for(const el of card.querySelectorAll('[data-choice]'))el.checked=receipt.students[i].selectedChoices.includes(el.value);});
@@ -150,4 +180,5 @@ async function init(){
 if(params.get('embed')==='1')document.documentElement.classList.add('embedded-checkout');
 new ResizeObserver(announceSize).observe(app);
 init();
+
 
