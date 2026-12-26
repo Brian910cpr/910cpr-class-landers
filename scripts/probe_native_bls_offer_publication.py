@@ -31,4 +31,8 @@ def run():
 
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    try:
+        raise SystemExit(run())
+    except Exception:
+        # The underlying data builder can raise with private timing/source details.
+        raise SystemExit("Native BLS preview failed closed; no production publication was attempted.") from None
