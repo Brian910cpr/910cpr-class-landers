@@ -184,6 +184,13 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     "date": day.get("date"),
                     "startTime": slot.get("startTime"),
                 }
+                if (payload.get("pageKey") == "bls" and course.get("authority") == "native-full-course.v2"
+                        and course.get("nativeScopeId") == "brian-shipyard-b.v1"
+                        and course.get("sourceSessionIds") == []):
+                    # Carry only the public lease envelope, never attachment/source identifiers.
+                    for field in ("authority", "nativeScopeId", "selectionId", "proofObservedAt", "publicSelectable"):
+                        compact_course[field] = course.get(field)
+                    compact_course["sourceSessionIds"] = []
                 compact_courses.append({key: value for key, value in compact_course.items() if value not in (None, "")})
             if compact_courses:
                 compact_slots.append({

@@ -1193,10 +1193,12 @@ def contextual_course(course_id, option, catalog, rules):
     return {**course, "schedule_page_option": option}
 
 
-def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
+def build_block_schedule_page(page_config: dict[str, Any], *, native_bls_preview: bool = False) -> dict[str, Any]:
+    from scripts import native_bls_offer_publication as bls_native
     page_key = normalize_key(page_config.get("page_key"))
     if not page_key:
         raise BlockSelectorInputError("Block schedule page config is missing page_key")
+    native_bls_enabled = page_key == "bls" and (native_bls_preview or bls_native.active(ROOT))
     allowed_course_ids = [clean_text(item) for item in page_config.get("allowed_course_ids", []) if clean_text(item)]
     if not allowed_course_ids:
         raise BlockSelectorInputError(f"Block schedule page {page_key} has no allowed course IDs")
@@ -1290,6 +1292,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             clean_text(w.get("location_name")), public_location_policy)) for w in windows]
         effective_layered_policy = dict(layered_policy,
             lead_minutes=int(public_offer_policy.get("minimum_lead_hours") or 0) * 60)
+        if native_bls_enabled:
+            effective_layered_policy["native_bls_offer_proof_version"] = "v2"
         calculation = cached_calculate(windows, occupancy, selected_courses, effective_layered_policy,
             loaded["location_resource_map"], reference_now, window_datetimes,
             lambda window, course: bool(people.get(normalize_key(window.get("person_id")))
@@ -1312,7 +1316,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             return reasons
         result = publish(calculation, page_config, selected_courses, windows, reference_now,
             lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
-            layered_public_reasons, seated)
+            layered_public_reasons, seated,
+            native_bls_observed=(loaded['canonical_demand'].get('generated_at') if native_bls_enabled else None))
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
         result["horizonDays"] = 90
