@@ -98,12 +98,22 @@ function parseRoster(raw,definitions,existingEmails,available){
   return result;
  });
 }
+async function readRosterFile(file){
+ if(!/\.(?:csv|tsv)$/i.test(file.name))throw Error('Choose a CSV or TSV file. PDFs and scans are not supported.');
+ if(!file.size||file.size>128000)throw Error('Choose a roster file between 1 byte and 128 KB.');
+ let value;
+ try{value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());}
+ catch{throw Error('This file could not be read. Save the roster as UTF-8 CSV or TSV and try again.');}
+ if(!value.trim()||value.length>32000)throw Error('Use a roster with between 1 and 32,000 characters.');
+ return value;
+}
 function wireRosterImport(){
  const box=document.getElementById('roster-import');
  if(!box||!rosterKeys.slice(0,3).every(k=>model.profile.fields.some(f=>f.key===k)))return;
  const paste=document.getElementById('roster-paste'),list=document.getElementById('roster-preview'),notice=document.getElementById('roster-notice');
  const preview=document.getElementById('roster-review'),commit=document.getElementById('roster-apply');
- let reviewedText=null;
+ const chooser=document.getElementById('roster-file');
+ let reviewedText=null,fileVersion=0;
  box.hidden=false;
  function reset(){reviewedText=null;list.replaceChildren();commit.disabled=true;notice.textContent='';}
  function prepare(){
@@ -116,7 +126,19 @@ function wireRosterImport(){
   const limit=Number.isInteger(capacity)?Math.min(capacity,model.profile.maxStudents):model.profile.maxStudents;
   return {reuse,rows:parseRoster(paste.value,model.profile.fields,current.map(c=>inputs(c).email||''),Math.max(0,limit-current.length+(reuse?1:0)))};
  }
- paste.addEventListener('input',reset);
+ paste.addEventListener('input',()=>{fileVersion++;reset();});
+ chooser?.addEventListener('change',async()=>{
+  const version=++fileVersion,file=chooser.files[0];
+  chooser.value='';
+  if(!file||receipt||busy)return;
+  reset();
+  try{
+   const value=await readRosterFile(file);
+   if(version!==fileVersion||receipt||busy)return;
+   reset();paste.value=value;
+   notice.textContent='File read locally. Select Preview roster to check the rows.';
+  }catch(e){if(version===fileVersion&&!receipt&&!busy)notice.textContent=e.message;}
+ });
  preview.addEventListener('click',()=>{
   if(receipt||busy)return;
   reset();
@@ -266,7 +288,7 @@ async function init(){
   const length=model.session.durationMinutes||(Date.parse(model.session.endsAt)-Date.parse(model.session.startsAt))/60000;
   const details=(Number.isFinite(length)&&length>0?'Class length: '+length+' minutes. ':'')+(model.session.capacity?'Class capacity: '+model.session.capacity+'. ':'')+(Number.isInteger(model.session.remainingSeats)?'Seats currently available: '+model.session.remainingSeats+'.':'');
   const venue=String(model.session.location||'').trim().replace(/^::\s*/,'').replace(/;\s*/g,', ');
-  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><div class="roster-tools"><button id="add-student" type="button" class="secondary">Add another student</button><details id="roster-import" hidden><summary>Paste a student roster</summary><label for="roster-paste">Roster text</label><p id="roster-help">Paste CSV or spreadsheet cells in this order: first name, last name, email, phone (if required). A header row is optional. Only student contact details are read. PDF files and scans are not supported.</p><textarea id="roster-paste" aria-describedby="roster-help" maxlength="32000" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="roster-actions"><button id="roster-review" type="button" class="secondary">Preview roster</button><button id="roster-apply" type="button" class="secondary" disabled>Add reviewed students</button></div><p id="roster-notice" role="status"></p><ol id="roster-preview"></ol></details></div><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
+  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><div class="roster-tools"><button id="add-student" type="button" class="secondary">Add another student</button><details id="roster-import" hidden><summary>Paste a student roster</summary><label for="roster-file" class="roster-file-label">Choose a CSV or TSV file (optional)</label><input id="roster-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" aria-describedby="roster-help"><label for="roster-paste">Or paste roster text</label><p id="roster-help">Use UTF-8 CSV or TSV, or paste spreadsheet cells in this order: first name, last name, email, phone (if required). A header row is optional. Files are read in your browser, not uploaded. PDF files and scans are not supported.</p><textarea id="roster-paste" aria-describedby="roster-help" maxlength="32000" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="roster-actions"><button id="roster-review" type="button" class="secondary">Preview roster</button><button id="roster-apply" type="button" class="secondary" disabled>Add reviewed students</button></div><p id="roster-notice" role="status"></p><ol id="roster-preview"></ol></details></div><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
   // Render participants from configuration only; never put saved contact fields in HTML.
   const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent();receipt=saved;
   if(receipt)cards().forEach((card,i)=>{if(receipt.students[i].selectedChoices.length)for(const el of card.querySelectorAll('[data-choice]'))el.checked=receipt.students[i].selectedChoices.includes(el.value);});
