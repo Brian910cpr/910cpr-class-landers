@@ -130,7 +130,7 @@ REQUEST_ZONE = ZoneInfo("America/New_York")
 
 
 def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
-    """Project a real class without granting a native payment route."""
+    """Project a public class; retain its exact bound native checkout identity."""
     canonical_id = _text(demand.get("canonical_session_id"))
     external_id = _text(demand.get("external_class_id"))
     course_key = _text(demand.get("course_key"))
@@ -172,6 +172,9 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
         "public_request_only": True, "visibility": "public",
         "session_status": demand["session_status"], "registration_status": "open",
         "public_direct_booking": True,
+        **({"native_checkout_session_id": external_id,
+            "registration_url": "https://www.910cpr.com/register/checkout/?session=" + external_id}
+           if external_id == "lw-" + canonical_id else {}),
     }
 
 

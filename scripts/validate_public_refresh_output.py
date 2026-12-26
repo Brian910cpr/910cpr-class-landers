@@ -183,7 +183,9 @@ def validate_selector(page_key: str, public_session_ids: set[str],
                         guard = payload.get("liveAvailabilityGuard") or {}
                         require(
                             expected_page == page_key
-                            and not registration_url
+                            and (registration_url or "") == request.get("registration_url", "")
+                            and (course.get("session_id") or "") == request.get("native_checkout_session_id", "")
+                            and (not course.get("appointmentUrl") or course["appointmentUrl"] == registration_url)
                             and block_id == f"seated:{session_id}"
                             and day["date"] == course.get("date") == start.date().isoformat()
                             and slot["startTime"] == course.get("startTime") == start.strftime("%H:%M")

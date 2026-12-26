@@ -1065,6 +1065,8 @@ def seated_class_selector_offers(
             "location": clean_text(session.get("location_name") or session.get("location_display") or UNKNOWN),
             "offerType": "seated_class",
             "publicSelectable": True,
+            **({"session_id": session["native_checkout_session_id"]}
+               if session.get("native_checkout_session_id") and registration_url else {}),
             **({"session_id": clean_text(session.get("session_id")),
                 "resource": ":: Wilmington; Shipyard Blvd - B",
                 "sourceSessionIds": [clean_text(session.get("session_id"))],
