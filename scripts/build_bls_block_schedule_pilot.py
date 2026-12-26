@@ -2453,7 +2453,19 @@ def render_html(payload: dict[str, Any]) -> str:
         }}
         button.disabled = disabled;
         button.setAttribute('aria-disabled', String(disabled));
-        button.setAttribute('aria-label', slot.displayStartTime + (isSeated ? ' scheduled class' : (showSchedulePreview ? ' possible time, not bookable online' : ' available option')) + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
+        const hasNativeOpenOffer = slot.courses.some(course => {{
+          const proofAge = Date.now() - Date.parse(course.proofObservedAt);
+          return course.offerType === 'dynamic_appointment'
+            && course.authority === 'native-full-course.v2' && course.nativeScopeId === 'brian-shipyard-b.v1'
+            && course.publicSelectable === true && course.resource === 'Wilmington; Shipyard Blvd'
+            && course.location === 'Wilmington; Shipyard Blvd' && Array.isArray(course.sourceSessionIds)
+            && /^native-full:[0-9a-f]{{64}}$/.test(course.selectionId || '')
+            && proofAge >= 0 && proofAge < 15 * 60 * 1000;
+        }});
+        const spokenStatus = isSeated ? ' scheduled class' : (hasNativeOpenOffer && !disabled
+          ? ' open time; check online availability'
+          : (showSchedulePreview ? ' possible time, not bookable online' : ' available option'));
+        button.setAttribute('aria-label', slot.displayStartTime + spokenStatus + (disabled ? '; not bookable; past ' + scheduleTimezone + ' start time' : ''));
         button.setAttribute('aria-pressed', String(slot.startTime === selectedStart));
         button.addEventListener('click', () => {{
           if (isPastStart(day, slot)) {{
