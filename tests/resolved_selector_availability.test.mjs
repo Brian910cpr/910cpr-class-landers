@@ -247,6 +247,24 @@ test("BLS and ACLS real artifacts are only narrowed, preserving course IDs and r
     const source = payload(key);
     const original = JSON.stringify(source);
     const ids = new Set(source.dates.flatMap(day => day.startTimes.flatMap(slot => slot.courses.map(course => String(course.courseId)))));
+    if (key === "acls" && source.dates.length === 0) {
+      // ACLS has no public sessions when its instructor has no authorized slots.
+      // Only a coherent, complete empty publication is valid; a failed feed is not.
+      assert.equal(source.pageKey, "acls");
+      assert.equal(source.liveAvailabilityGuard.enabled, true);
+      assert.deepEqual(source.liveAvailabilityGuard.renderedDates, []);
+      assert.deepEqual(source.liveAvailabilityGuard.sourceBlocksUsed, []);
+      assert.equal(source.counts.publicSelectableDateCount, 0);
+      assert.equal(source.counts.publicSelectableStartTimeCount, 0);
+      assert.equal(source.counts.publicSelectableOfferCount, 0);
+      assert.equal(source.counts.failed_windows, 0);
+      assert.equal(source.counts.uncertainty_issues, 0);
+      for (const query of phraseCases.map(([phrase]) => phrase).concat("can't Tuesday evening", "")) {
+        assert.deepEqual(applyTiming(source.dates, query), []);
+      }
+      assert.equal(JSON.stringify(source), original);
+      continue;
+    }
     assert.ok(ids.size > 0, key);
     for (const id of ids) {
       const family = shared.filterDatesByCourse(source.dates, id);
