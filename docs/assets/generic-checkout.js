@@ -57,6 +57,92 @@ async function request(action,body,query={}){
 }
 const errors={ambiguous_saved_reservation:'More than one saved registration matches this time. Contact 910CPR before reserving or paying again.',session_not_available:'This time is no longer available. Please choose another time.',calendar_refresh_required:'Please return to the calendar and select a current time.',profile_changed:'Course options changed. Reload this page before continuing.',hold_expired:'Your reservation hold expired. Please select a time again.',required_document_missing:'Upload the required document before proceeding.',document_storage_pending:'The file was not received. Retry the upload. For optional files, you may remove the file and bring it to class.',invalid_document:'Choose a supported file within the displayed size limit.',option_unavailable:'That option is currently unavailable. Please choose another.',insufficient_seats:'There are not enough seats for this selection.',idempotency_conflict:'This saved reservation has different details. Return to the calendar to make another selection.',payment_processing:'Payment is processing. Check payment status before trying again.',payment_reconciliation_required:'Payment needs review. Please contact 910CPR before trying again.',payment_unavailable:'Secure payment is temporarily unavailable. Your saved hold has not been charged.',native_registration_unavailable:'Online checkout is not available for this class yet.'};
 function errorText(e){return errors[e.message]||'We could not complete that step. Your payment is not confirmed. Please retry or contact 910CPR.';}
+
+const rosterKeys=['first_name','last_name','email','phone'];
+function parseRoster(raw,definitions,existingEmails,available){
+ if(!raw.trim()||raw.length>32000)throw Error('Paste between 1 and 32,000 characters of roster text.');
+ const source=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+ const delimiter=source.split('\n',1)[0].includes('\t')?'\t':',';
+ const records=[];let fields=[],field='',quoted=false,afterQuote=false;
+ const pushField=()=>{fields.push(field.trim());field='';afterQuote=false;};
+ function pushRow(){pushField();if(fields.some(Boolean))records.push(fields);fields=[];}
+ for(let i=0;i<source.length;i++){
+  const ch=source[i];
+  if(quoted){if(ch==='"'){if(source[i+1]==='"'){field+='"';i++;}else{quoted=false;afterQuote=true;}}else field+=ch;continue;}
+  if(ch===delimiter){pushField();continue;}if(ch==='\n'){pushRow();continue;}
+  if(afterQuote){if(ch===' ')continue;throw Error('Check the quoted values in your roster.');}
+  if(ch==='"'){if(field.trim())throw Error('Check the quoted values in your roster.');field='';quoted=true;}
+  else field+=ch;
+ }
+ if(quoted)throw Error('A quoted value in your roster was not closed.');pushRow();
+ const header=records[0]?.map(x=>x.toLowerCase().replace(/[^a-z]/g,''));
+ if(header?.[0]==='firstname'&&header[1]==='lastname'&&header[2]==='email'&&
+    (header.length===3||header.length===4&&['phone','mobile','mobilephone'].includes(header[3])))records.shift();
+ if(!records.length)throw Error('No student rows were found.');
+ if(records.length>available)throw Error('You can add '+available+' more student'+(available===1?'':'s')+' to this checkout.');
+ const seen=new Set(existingEmails.map(x=>x.trim().toLowerCase()).filter(Boolean));
+ return records.map((cols,i)=>{
+  const [first_name,last_name,email,phone='']=cols, row=i+1;
+  if(cols.length<3||cols.length>4||!first_name||!last_name||!email||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(email))
+   throw Error('Student row '+row+': enter first name, last name, a valid email and, if needed, phone.');
+  if(seen.has(email.toLowerCase()))throw Error('Student row '+row+': that email is already on this roster.');
+  seen.add(email.toLowerCase());
+  const result={first_name,last_name,email,phone};
+  for(const k of rosterKeys){
+   const def=definitions.find(f=>f.key===k);
+   const value=result[k];
+   if(typeof value==='string'&&/[\u0000-\u001F\u007F]/.test(value))throw Error('Student row '+row+': keep each value on a single line.');
+   if(def&&value.length>def.max_length)throw Error('Student row '+row+': '+def.label+' is too long.');
+   if(def?.required&&!value)throw Error('Student row '+row+': '+def.label+' is required.');
+  }
+  return result;
+ });
+}
+function wireRosterImport(){
+ const box=document.getElementById('roster-import');
+ if(!box||!rosterKeys.slice(0,3).every(k=>model.profile.fields.some(f=>f.key===k)))return;
+ const paste=document.getElementById('roster-paste'),list=document.getElementById('roster-preview'),notice=document.getElementById('roster-notice');
+ const preview=document.getElementById('roster-review'),commit=document.getElementById('roster-apply');
+ let reviewedText=null;
+ box.hidden=false;
+ function reset(){reviewedText=null;list.replaceChildren();commit.disabled=true;notice.textContent='';}
+ function prepare(){
+  const current=cards();
+  const first=current.length===1?current[0]:null;
+  const reuse=first&&!Object.values(inputs(first)).some(v=>typeof v==='boolean'?v:String(v).trim())&&
+   !Array.from(first.querySelectorAll('[data-upload]')).some(el=>el.files.length)&&
+   JSON.stringify([...selected(first)].sort())===JSON.stringify([...model.profile.defaultChoices].sort())?first:null;
+  const capacity=model.session?.remainingSeats;
+  const limit=Number.isInteger(capacity)?Math.min(capacity,model.profile.maxStudents):model.profile.maxStudents;
+  return {reuse,rows:parseRoster(paste.value,model.profile.fields,current.map(c=>inputs(c).email||''),Math.max(0,limit-current.length+(reuse?1:0)))};
+ }
+ paste.addEventListener('input',reset);
+ preview.addEventListener('click',()=>{
+  if(receipt||busy)return;
+  reset();
+  try{
+   const {rows}=prepare();
+   for(const row of rows){
+    const li=document.createElement('li');li.textContent=row.first_name+' '+row.last_name+' · '+row.email+(row.phone?' · '+row.phone:'');list.append(li);
+   }
+   reviewedText=paste.value;commit.disabled=false;notice.textContent='Review these rows, then add them to checkout.';
+  }catch(e){notice.textContent=e.message;}
+ });
+ commit.addEventListener('click',()=>{
+  if(receipt||busy||reviewedText!==paste.value)return;
+  try{
+   const {reuse,rows}=prepare();
+   let last;
+   for(const [i,row] of rows.entries()){
+    last=i===0&&reuse?reuse:addStudent();
+    for(const el of last.querySelectorAll('[data-field]'))if(rosterKeys.includes(el.dataset.field))el.value=row[el.dataset.field];
+   }
+   paste.value='';reset();activate(last);update();box.open=false;
+   last.querySelector('.student-toggle').focus();
+   message(rows.length+(rows.length===1?' student added.':' students added.')+' Review any course requirements before paying.');
+  }catch(e){reset();notice.textContent=e.message;}
+ });
+}
 function cards(){return [...document.querySelectorAll('.student')];}
 function selected(card){return [...card.querySelectorAll('[data-choice]:checked')].map(el=>el.value);}
 function inputs(card){return Object.fromEntries([...card.querySelectorAll('[data-field]')].filter(el=>!el.disabled).map(el=>[el.dataset.field,el.type==='checkbox'?el.checked:el.value]));}
@@ -92,6 +178,7 @@ function update(){
   card.querySelector('.remove').hidden=!!receipt||cards().length<2;
  }
  document.getElementById('total').textContent=receipt?'Saved total: '+money(receipt.amountCents)+(receipt.holdExpiresAt?' - Seat hold ends '+new Date(receipt.holdExpiresAt).toLocaleTimeString('en-US',{timeZone:'America/New_York'})+' Eastern':''):'Estimated total: '+money(total);
+ const importer=document.getElementById('roster-import');if(importer&&receipt)importer.hidden=true;
  document.getElementById('add-student').disabled=!!receipt||cards().length>=model.profile.maxStudents;
  document.getElementById('pay').hidden=['processing','refunded'].includes(receipt?.status);
  updateCopyButtons();
@@ -117,6 +204,7 @@ function addStudent(event){
  card.addEventListener('change',update);
  document.getElementById('students').append(card);activate(card);update();
  if(event)card.querySelector('[data-field]:not(:disabled)')?.focus();
+ return card;
 }
 async function filePacket(file,policy){
  if(file.size>policy.maxBytes||!policy.mimeTypes.includes(file.type))throw Error('invalid_document');
@@ -178,7 +266,7 @@ async function init(){
   const length=model.session.durationMinutes||(Date.parse(model.session.endsAt)-Date.parse(model.session.startsAt))/60000;
   const details=(Number.isFinite(length)&&length>0?'Class length: '+length+' minutes. ':'')+(model.session.capacity?'Class capacity: '+model.session.capacity+'. ':'')+(Number.isInteger(model.session.remainingSeats)?'Seats currently available: '+model.session.remainingSeats+'.':'');
   const venue=String(model.session.location||'').trim().replace(/^::\s*/,'').replace(/;\s*/g,', ');
-  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><button id="add-student" type="button" class="secondary">Add another student</button><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
+  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><div class="roster-tools"><button id="add-student" type="button" class="secondary">Add another student</button><details id="roster-import" hidden><summary>Paste a student roster</summary><label for="roster-paste">Roster text</label><p id="roster-help">Paste CSV or spreadsheet cells in this order: first name, last name, email, phone (if required). A header row is optional. Only student contact details are read. PDF files and scans are not supported.</p><textarea id="roster-paste" aria-describedby="roster-help" maxlength="32000" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="roster-actions"><button id="roster-review" type="button" class="secondary">Preview roster</button><button id="roster-apply" type="button" class="secondary" disabled>Add reviewed students</button></div><p id="roster-notice" role="status"></p><ol id="roster-preview"></ol></details></div><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
   // Render participants from configuration only; never put saved contact fields in HTML.
   const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent();receipt=saved;
   if(receipt)cards().forEach((card,i)=>{if(receipt.students[i].selectedChoices.length)for(const el of card.querySelectorAll('[data-choice]'))el.checked=receipt.students[i].selectedChoices.includes(el.value);});
@@ -191,7 +279,7 @@ async function init(){
   revealingInvalid=true;activate(card);queueMicrotask(()=>{revealingInvalid=false;});
  },true);
   document.getElementById('check-status').addEventListener('click',async()=>{if(busy||!key)return;try{const r=await status();if(!['paid','processing','refunded'].includes(r.status))message('Payment has not been confirmed. You may continue to secure payment.');}catch(e){message(errorText(e));}});
-  update();if(receipt)await status();
+  wireRosterImport();update();if(receipt)await status();
  }catch(e){app.textContent=errorText(e);const link=document.createElement('a');link.href='/classes/';link.textContent=' Return to classes';app.append(link);}
 }
 if(params.get('embed')==='1')document.documentElement.classList.add('embedded-checkout');
