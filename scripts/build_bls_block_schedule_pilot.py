@@ -406,6 +406,50 @@ def css() -> str:
     .bls-course-trail a { color: inherit; text-underline-offset: .18em; }
     .bls-course-trail a:hover { text-decoration-thickness: 2px; }
     .bls-course-trail a:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    .bls-breadcrumb-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: fit-content;
+      max-width: 100%;
+      margin-bottom: 14px;
+    }
+    .bls-breadcrumb-bar .bls-course-trail { margin-bottom: 0; }
+    .bls-course-trail:hover { text-decoration: none; }
+    .bls-share { font-size: .82rem; }
+    .bls-share-panel {
+      position: absolute;
+      inset-inline-start: 0;
+      top: 100%;
+      z-index: 4;
+      width: min(370px, calc(100vw - 48px));
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 4px 12px #0003;
+    }
+    .bls-share-row { display: flex; gap: 6px; align-items: center; }
+    .bls-share input {
+      flex: 1 1 24ch;
+      min-width: 0;
+      padding: 5px 7px;
+      border: 1px solid currentColor;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    .bls-share button {
+      min-height: 32px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+      font: inherit;
+    }
+    @media (pointer: coarse) { .bls-share button { min-height: 44px; } }
     .page-heading-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
@@ -1498,11 +1542,24 @@ def render_html(payload: dict[str, Any]) -> str:
     </section>"""
     back_href = html.escape(str(page_config.get("back_link_href") or "/index.html"), quote=True)
     back_label = html.escape(str(page_config.get("back_link_label") or "Back to Find Your Class"))
-    course_trail_html = """<nav class="back-link bls-course-trail" aria-label="Course breadcrumb">
+    course_trail_html = """<div class="bls-breadcrumb-bar">
+    <nav class="back-link bls-course-trail" aria-label="Course breadcrumb">
       <a href="/index.html">Main Page</a><span aria-hidden="true">←</span>
       <a href="#choose-your-class">AHA BLS</a><span aria-hidden="true">←</span>
       <a href="#bls-calendar" id="bls-variant-crumb">Initial — In Person</a>
-    </nav>""" if page_key == "bls" else f'<a class="back-link" href="{back_href}">← {back_label}</a>'
+    </nav>
+    <div class="bls-share" id="bls-share" hidden>
+      <button id="bls-share-toggle" type="button" aria-expanded="false" aria-controls="bls-share-panel">Share</button>
+      <div id="bls-share-panel" class="bls-share-panel" hidden>
+        <label for="bls-share-url">Link to this option</label>
+        <div class="bls-share-row">
+          <input id="bls-share-url" type="url" value="https://www.910cpr.com/bls.html#initial" readonly>
+          <button id="bls-share-copy" type="button">Copy link</button>
+        </div>
+        <div id="bls-share-status" role="status"></div>
+      </div>
+    </div>
+    </div>""" if page_key == "bls" else f'<a class="back-link" href="{back_href}">← {back_label}</a>'
     course_aliases = sorted({
         str(alias).strip()
         for option in course_options
@@ -2562,6 +2619,15 @@ def render_html(payload: dict[str, Any]) -> str:
       const arrow = crumb.previousElementSibling;
       if (arrow) arrow.hidden = !label;
       if (label) crumb.textContent = label;
+      const share = byId('bls-share-url');
+      const fragment = compareMode ? '' : option?.deepLinkAliases?.[0];
+      if (share) {{
+        const url = 'https://www.910cpr.com/bls.html' + (fragment ? '#' + encodeURIComponent(fragment) : '');
+        if (share.value !== url) {{
+          share.value = url;
+          byId('bls-share-status').textContent = '';
+        }}
+      }}
     }}
 
     function renderAll() {{
@@ -2577,6 +2643,53 @@ def render_html(payload: dict[str, Any]) -> str:
       renderDates();
       renderStarts();
       renderCourses();
+    }}
+
+    const blsShareToggle = byId('bls-share-toggle');
+    if (blsShareToggle) {{
+      const bar = blsShareToggle.closest('.bls-breadcrumb-bar');
+      const panel = byId('bls-share-panel');
+      let pinned = false;
+      const showShare = open => {{
+        panel.hidden = !open;
+        blsShareToggle.setAttribute('aria-expanded', String(open));
+      }};
+      byId('bls-share').hidden = false;
+      blsShareToggle.addEventListener('pointerenter', event => {{
+        if (event.pointerType === 'mouse') showShare(true);
+      }});
+      bar.addEventListener('pointerleave', () => {{
+        if (!pinned && !panel.contains(document.activeElement)) showShare(false);
+      }});
+      blsShareToggle.addEventListener('click', () => {{
+        pinned = !pinned;
+        showShare(pinned);
+      }});
+      bar.addEventListener('keydown', event => {{
+        if (event.key === 'Escape' && !panel.hidden) {{
+          pinned = false;
+          showShare(false);
+          blsShareToggle.focus();
+        }}
+      }});
+      document.addEventListener('click', event => {{
+        if (!bar.contains(event.target)) {{
+          pinned = false;
+          showShare(false);
+        }}
+      }});
+      byId('bls-share-copy').addEventListener('click', async () => {{
+        const input = byId('bls-share-url');
+        const status = byId('bls-share-status');
+        try {{
+          await navigator.clipboard.writeText(input.value);
+          status.textContent = 'Link copied.';
+        }} catch {{
+          input.focus();
+          input.select();
+          status.textContent = 'Link selected. Press Ctrl+C or use Copy.';
+        }}
+      }});
     }}
 
     const compareToggle = byId('compare-toggle');
@@ -2631,6 +2744,7 @@ def render_html(payload: dict[str, Any]) -> str:
     setTimeout(focusDeepLinkedElement, 0);
 
     window.addEventListener('hashchange', () => {{
+      if (byId('bls-variant-crumb') && ['#choose-your-class', '#bls-calendar'].includes(window.location.hash)) return;
       const requestedCourse = courseIdFromDeepLink();
       if (requestedCourse) {{
         selectedCourseId = requestedCourse;
