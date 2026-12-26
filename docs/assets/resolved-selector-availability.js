@@ -368,14 +368,18 @@
     if (!scheduleViewEligible(course,date,time,context) || typeof course.instructor !== "string" ||
         !course.instructor.trim()) return null;
     const dynamic = course.offerType === "dynamic_appointment";
+    const blsSkills = context.pagePath === "/bls.html" && String(course.courseId) === "210549";
+    if (blsSkills && (course.instructor !== "Brian Ennis" || course.durationMinutes !== 45 ||
+        course.cleanupBufferMinutes !== 15 || course.location !== "Wilmington; Shipyard Blvd")) return null;
     // A request-only placeholder lacks the native publisher's explicit selection and room proof.
-    if (dynamic && (course.publicSelectable !== true || !Array.isArray(course.sourceSessionIds) ||
+    if (dynamic && !blsSkills && (course.publicSelectable !== true || !Array.isArray(course.sourceSessionIds) ||
         course.authority !== "native-full-course.v2" || course.nativeScopeId !== "brian-shipyard-b.v1" ||
         course.resource !== "Wilmington; Shipyard Blvd" || course.location !== "Wilmington; Shipyard Blvd")) return null;
     if (!dynamic && course.offerType !== "seated_class") return null;
-    const location = dynamic ? course.location : "910CPR Office - Shipyard Blvd";
+    const location = dynamic || blsSkills ? course.location : "910CPR Office - Shipyard Blvd";
     const query = new URLSearchParams({course:String(course.courseId),date,startTime:time,
       location,instructor:course.instructor});
+    if (blsSkills) query.set("skillsContext", "bls-skills");
     const key = query.toString();
     async function verify() {
       try {
@@ -389,6 +393,14 @@
         if (!Number.isFinite(+when)) return null;
         const bits = Object.fromEntries(checkoutEastern.formatToParts(when).map(x => [x.type,x.value]));
         if (bits.year+"-"+bits.month+"-"+bits.day !== date || bits.hour+":"+bits.minute !== time) return null;
+        if (blsSkills) {
+          if (m.selection.skillsContext !== "bls-skills" || m.profile.profileKey !== "native_bls_skills_only" ||
+              m.profile.baseCents !== 5500 || m.session.remainingSeats > 2 || m.session.durationMinutes !== 45 ||
+              !m.profile.fields?.some(f => f.wire === "onlineCompleted" && f.required === true) ||
+              JSON.stringify(m.profile.defaultChoices) !== '["skills_only"]' ||
+              typeof m.selection.selectionId !== "string" || !m.selection.selectionId.startsWith("skills:")) return null;
+          return "/register/checkout/?" + key;
+        }
         if (verifiedSession.test(m.selection.session || "")) {
           return "/register/checkout/?session=" + encodeURIComponent(m.selection.session);
         }
