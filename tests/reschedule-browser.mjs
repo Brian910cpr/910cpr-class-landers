@@ -6,8 +6,25 @@ import {readFile} from 'node:fs/promises';
 const root=new URL('../docs/',import.meta.url);
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://test').pathname;res.setHeader('content-type',path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html');res.end(await readFile(new URL('.'+(path.endsWith('/')?path+'index.html':path),root)));}catch{res.writeHead(404).end();}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
+ const requestPage=await browser.newPage({viewport:{width:390,height:844}});const requestCalls=[];
+ const requestOption={id:'22222222-2222-4222-8222-222222222222',course:'AHA BLS Provider',startsAt:'2027-01-02T17:00:00Z',location:'910CPR'};
+ await requestPage.route('**/functions/v1/registration-reschedule/**',route=>{
+  const action=route.request().url().split('/').at(-1);requestCalls.push(action);
+  assert.ok(route.request().headers()['x-reschedule-token'].startsWith('lw_m_'));
+  return route.fulfill({json:action==='context'?{status:'pending',mode:'request',course:requestOption.course,currentStartsAt:'2026-12-30T16:00:00Z',options:[requestOption]}:{status:'requested',target:requestOption}});
+ });
+ await requestPage.goto(`http://127.0.0.1:${server.address().port}/reschedule/#lw_m_${'b'.repeat(64)}`);
+ await requestPage.getByRole('button',{name:'Sat, Jan 2, 2027'}).click();
+ await requestPage.getByRole('button',{name:'12:00 PM'}).click();
+ assert.deepEqual(requestCalls,['context']);
+ assert.equal(await requestPage.getByRole('button',{name:'Confirm this change'}).count(),0);
+ assert.equal(await requestPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await requestPage.getByRole('button',{name:'Request this move'}).click();
+ await requestPage.getByRole('heading',{name:'Your move was requested.'}).waitFor();
+ assert.ok(await requestPage.getByText('Your original registration has not changed.').isVisible());
+ assert.deepEqual(requestCalls,['context','request-move']);
  const page=await browser.newPage({viewport:{width:390,height:844}});let confirms=0,help=0;
  const option={id:'11111111-1111-4111-8111-111111111111',course:'AHA BLS Provider',startsAt:'2026-11-03T17:00:00Z',location:'910CPR',address:'4018 Shipyard Blvd, Room B'};
  await page.route('**/functions/v1/registration-reschedule/**',route=>{const action=route.request().url().split('/').at(-1);let response={status:'pending',firstName:'Test',course:option.course,currentStartsAt:'2026-10-24T16:00:00Z',options:[option]};if(action==='confirm'){confirms++;response={...option,confirmationStatus:'sent'};}if(action==='help'){help++;response={ok:true};}return route.fulfill({contentType:'application/json',body:JSON.stringify(response)});});

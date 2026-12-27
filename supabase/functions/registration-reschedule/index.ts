@@ -4,6 +4,34 @@ import {authorizedOwner} from '../_shared/owner-auth.ts';
 import {ownerRest,tokenHash,newToken} from '../_shared/owner-session.ts';
 import {SITE,familyPath,publishedOffers,localStart,validToken} from './policy.mjs';
 
+const requestToken=token=>/^lw_m_[0-9a-f]{64}$/.test(token);
+const requestEnabled=()=>Deno.env.get('LANDERWARE_MOVE_REQUESTS_ENABLED')==='true';
+async function moveRequestChoices(hash){
+ const base=await rpc('registration_reschedule_context',{p_token_sha256:hash});
+ if(base.status!=='pending')throw Error('invalid_or_expired_link');
+ const response=await fetch(SITE+'/data/public-scheduled-checkout.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!response.ok)throw Error('calendar_refresh_required');
+ const feed=await response.json(), now=Date.now(), generated=Date.parse(feed.generatedAt), expires=Date.parse(feed.validUntil);
+ if(feed.schemaVersion!=='landerware.public-scheduled-checkout.v1'||feed.coverage!=='complete'||!Number.isFinite(generated)||generated>now+60000||!Number.isFinite(expires)||expires<=now)throw Error('calendar_refresh_required');
+ const published=new Map();
+ for(const row of feed.classes||[]){
+  if(row.registrationMode!=='online_checkout'||!Number.isInteger(row.remainingSeats)||row.remainingSeats<1)continue;
+  let url;try{url=new URL(row.bookingUrl,SITE);}catch{continue;}
+  const external=url.searchParams.get('session')||'';
+  if(url.origin===SITE&&url.pathname==='/register/checkout/'&&/^lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(external))
+   published.set(external,row.date+'T'+row.startTime);
+ }
+ const current=await rpc('registration_reschedule_context',{p_token_sha256:hash,p_published_ids:[...published.keys()]});
+ if(current.status!=='pending')throw Error('registration_not_reschedulable');
+ const ids=current.options.map(o=>o.id);
+ const sessions=ids.length?await ownerRest(`class_sessions?id=in.(${ids.join(',')})&visibility=eq.public&select=id,external_class_id`):[];
+ const seated=await Promise.all(sessions.map(async s=>{
+  const roster=await ownerRest(`registrations?class_session_id=eq.${s.id}&status=in.(active,registered,confirmed,completed)&select=id&limit=1`);
+  return roster.length&&s;
+ }));
+ current.options=current.options.filter(o=>seated.some(s=>s&&s.id===o.id&&published.get(s.external_class_id)===localStart(o.startsAt)));
+ return current;
+}
 const ORIGINS=new Set([SITE,'https://910cpr.com']);
 function headers(origin) {return {'content-type':'application/json','cache-control':'no-store','referrer-policy':'no-referrer','access-control-allow-origin':ORIGINS.has(origin)?origin:SITE,'access-control-allow-headers':'content-type,x-reschedule-token,x-landerware-owner-session,x-hot-sync-admin-key','access-control-allow-methods':'POST,OPTIONS',vary:'Origin'};}
 function json(origin,value,status=200){return new Response(JSON.stringify(value),{status,headers:headers(origin)});}
@@ -77,9 +105,14 @@ export async function handler(req){
  if(Number(req.headers.get('content-length')||0)>8192)return json(origin,{error:'request_too_large'},413);
  const route=new URL(req.url).pathname.split('/').filter(Boolean).at(-1);
  try{
-  if(['lookup','issue','block','revoke','health','retry-confirmations'].includes(route)){
+  if(['lookup','issue','block','revoke','health','retry-confirmations','move-requests'].includes(route)){
    if(!await authorizedOwner(req))return json(origin,{error:'owner_access_required'},401);
    const body=await req.json();
+   if(route==='move-requests'){
+    if(!requestEnabled())return json(origin,{error:'not_found'},404);
+    const requests=await ownerRest('landerware_messages?template_key=eq.registration-move-interest-v1&delivery_status=eq.pending&select=id,operational_registration_id,body_text,created_at&order=created_at.asc&limit=100');
+    return json(origin,{requests});
+   }
    if(route==='lookup'){
     const email=String(body.email||'').trim();
     if(!/^[a-z0-9.!#$&'+\/=^`{|}~@_-]+$/i.test(email)||!email.includes('@'))return json(origin,{error:'invalid_email'},400);
@@ -91,7 +124,7 @@ export async function handler(req){
      for(const r of rows){const s=r.session,key=s.course_id+'|'+s.start_at,score=(r.registration_orders?.length?2:0)+(/^\d+$/.test(s.external_class_id)?1:0);if(!grouped.has(key)||score>grouped.get(key).score)grouped.set(key,{id:r.id,name:`${c.first_name} ${c.last_name}`,course:s.course?.name||'',startsAt:s.start_at,score});}
      registrations.push(...[...grouped.values()].map(({score,...r})=>r));
     }
-    return json(origin,{registrations});
+    return json(origin,{registrations,moveRequestsEnabled:requestEnabled()});
    }
    if(route==='retry-confirmations'){
     const delivery=await deliverConfirmations();
@@ -99,8 +132,10 @@ export async function handler(req){
     return json(origin,{...delivery,pendingFailures:stuck.length},!delivery.configured||delivery.failed||stuck.length?503:200);
    }
    if(route==='issue'){
-    const token=newToken('lw_r_');
-    const issued=await rpc('issue_registration_reschedule_link',{p_registration_id:body.registrationId,p_token_sha256:await tokenHash(token),p_expires_at:body.expiresAt||new Date(Date.now()+30*86400000).toISOString(),p_reason:body.reason||'Instructor unavailable',p_deadline_at:body.deadlineAt||null});
+    const requestOnly=body.mode==='request';
+    if(requestOnly&&!requestEnabled())return json(origin,{error:'not_found'},404);
+    const token=newToken(requestOnly?'lw_m_':'lw_r_');
+    const issued=await rpc('issue_registration_reschedule_link',{p_registration_id:body.registrationId,p_token_sha256:await tokenHash(token),p_expires_at:body.expiresAt||new Date(Date.now()+30*86400000).toISOString(),p_reason:body.reason||(requestOnly?'Student requested a different time':'Instructor unavailable'),p_deadline_at:body.deadlineAt||null});
     return json(origin,{...issued,url:`${SITE}/reschedule/#${token}`});
    }
    if(route==='block'){
@@ -116,6 +151,29 @@ export async function handler(req){
    return json(origin,{ok:true,checkedAt:new Date().toISOString(),confirmations:messages});
   }
   const token=req.headers.get('x-reschedule-token')||'';
+  if(requestToken(token)){
+   if(!requestEnabled()||!['context','request-move'].includes(route))return json(origin,{error:'not_found'},404);
+   const hash=await tokenHash(token);
+   const current=await moveRequestChoices(hash);
+   if(route==='context')return json(origin,{...current,mode:'request'});
+   const body=await req.json();
+   const target=current.options.find(o=>o.id===body.sessionId);
+   if(!target)throw Error('session_not_available');
+   // A separate template is deliberately excluded from the mail delivery worker.
+   const [link]=await ownerRest(`registration_reschedule_links?token_sha256=eq.${hash}&revoked_at=is.null&used_at=is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id,registration_id`);
+   if(!link)throw Error('invalid_or_expired_link');
+   const [registration]=await ownerRest(`registrations?id=eq.${link.registration_id}&status=in.(active,registered,confirmed)&select=id,customer_id,class_session_id`);
+   if(!registration)throw Error('registration_not_reschedulable');
+   const [original]=await ownerRest(`class_sessions?id=eq.${registration.class_session_id}&select=start_at`);
+   if(!original||Date.parse(original.start_at)!==Date.parse(current.currentStartsAt))throw Error('registration_not_reschedulable');
+   await ownerRest('landerware_messages?on_conflict=idempotency_key',{method:'POST',headers:{prefer:'resolution=ignore-duplicates'},body:JSON.stringify({
+    customer_id:registration.customer_id,operational_registration_id:registration.id,template_key:'registration-move-interest-v1',
+    channel:'email',recipient:'brian@910cpr.com',subject:'Student requested a class move',
+    body_text:JSON.stringify({originalSessionId:registration.class_session_id,targetSessionId:target.id,startsAt:target.startsAt}),
+    delivery_provider:'gmail',delivery_status:'pending',idempotency_key:`registration-move-interest:${link.id}:${target.id}`
+   })});
+   return json(origin,{status:'requested',target});
+  }
   if(!validToken(token))return json(origin,{error:'invalid_or_expired_link'},401);
   const hash=await tokenHash(token);
   if(route==='help'){const body=await req.json();const result=await rpc('request_registration_reschedule_help',{p_token_sha256:hash,p_message:body.message});try{await deliverConfirmations();}catch{}return json(origin,result);}
