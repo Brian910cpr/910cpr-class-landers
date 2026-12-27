@@ -1,5 +1,7 @@
 const API='https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/registration-reschedule';
 const token=location.hash.slice(1);
+// Opening another private link in the same tab must not reuse the previous context.
+window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==token) location.reload();});
 // The bearer capability stays in memory; it is never put in a query string or local storage.
 history.replaceState(null,'',location.pathname+'#'+encodeURIComponent(token));
 const requestOnly=/^lw_m_[0-9a-f]{64}$/.test(token);

@@ -32,7 +32,7 @@ try{
  await page.getByRole('button',{name:'Tue, Nov 3, 2026'}).click();
  await page.getByRole('button',{name:'12:00 PM'}).click();
  assert.equal(confirms,0,'Selecting a time must not move the student');
- assert.ok(await page.getByText('No new registration or payment is needed.',{exact:true}).isVisible());
+ assert.ok(await page.locator('.no-payment').filter({hasText:'No new registration or payment is needed.'}).isVisible());
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'mobile layout overflow');
  await page.screenshot({path:'/tmp/reschedule-mobile.png',fullPage:true});
  await page.getByRole('button',{name:'Confirm this change'}).click();
@@ -46,5 +46,5 @@ try{
  await page.goto(`http://127.0.0.1:${server.address().port}/reschedule/#lw_r_${'b'.repeat(64)}`);
  await page.getByText(/There are no available replacement dates/).waitFor();
  assert.equal(await page.locator('#confirm').isVisible(),false);
- console.log('PASS: mobile date/time/review/confirm, no premature move, success, missing token, empty calendar');
+ console.log('PASS: mobile request/transfer distinction, explicit selection, no premature move, success, missing token, empty calendar');
 }finally{await browser.close();server.close();}
