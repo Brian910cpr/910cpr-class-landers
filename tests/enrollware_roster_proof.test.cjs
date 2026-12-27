@@ -2,9 +2,12 @@ const test=require('node:test'), assert=require('node:assert/strict'),fs=require
 const {stripTypeScriptTypes}=require('node:module');
 const root=require('node:path').resolve(__dirname,'..');
 const shared=fs.readFileSync(root+'/supabase/functions/_shared/external-roster-proof.ts','utf8').replace(/export /g,'');
+const readModule=relative=>fs.readFileSync(root+relative,'utf8').replace(/export /g,'');
+const manual=readModule('/supabase/functions/canonical-scheduling-demand/manual-checkout-demand-proof.ts');
+const instructors=readModule('/supabase/functions/canonical-session-workspace/instructor-assignment.ts');
 const owner=fs.readFileSync(root+'/supabase/functions/canonical-session-workspace/index.ts','utf8').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'');
 const context=vm.createContext({Date,Set,JSON,Deno:{serve(){},env:{get(){}}}});
-vm.runInContext(stripTypeScriptTypes(shared+'\n'+owner)+'\nthis.api={registrationProof,summarizeSession};',context);
+vm.runInContext(stripTypeScriptTypes([shared,manual,instructors,owner].join('\n'))+'\nthis.api={registrationProof,summarizeSession};',context);
 const api=context.api;
 function row(){return {registration_backend:'enrollware',external_reconciliation:{complete:true,source_observed_at:new Date().toISOString(),active_external_registration_ids:['123'],active_registration_count:1},registrations:[{status:'registered',external_registration_id:'123',customers:{first_name:'Private',email:'private@example.test'}}]};}
 test('complete source roster supplies a known canonical count and owner roster',()=>{const r=row();assert.equal(api.registrationProof(r).active_registration_count,1);assert.equal(api.summarizeSession(r).participants.length,1);});
