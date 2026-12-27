@@ -434,13 +434,19 @@
     more?.addEventListener('click',()=>movePage(PAGE_SIZE));
     previous?.addEventListener('click',()=>movePage(-PAGE_SIZE));
     function tick() {
-      const current=scheduledRowsAt(scheduled);
-      if (current.length!==rows.length || (!partial && scheduled.validUntil<=Date.now())) {
+      const now=Date.now();
+      const current=scheduledRowsAt(scheduled,now);
+      const clock=resolver?.businessNow?.('America/New_York',new Date(now));
+      const freshOffers=offers.filter(row=>row.validUntil>now && (!clock ||
+        (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes)));
+      const offersExpired=freshOffers.length!==offers.length;
+      if (offersExpired) offers=freshOffers;
+      if (current.length!==rows.length || (!partial && scheduled.validUntil<=now) || offersExpired) {
         nextExpiry=0;
         render();
       }
       refreshScheduled();
-      if(mode!=='anchors' && (Date.now()>=nextExpiry || offers.some(row=>row.validUntil<=Date.now()))) refreshOffers();
+      if(mode!=='anchors' && now>=nextExpiry) refreshOffers();
     }
     win.setInterval?.(tick,15000);
     doc.addEventListener?.('visibilitychange',()=>{if(!doc.hidden)tick();});

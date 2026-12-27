@@ -130,3 +130,41 @@ test('visibility return refreshes seat counts, rejects an older packet and expir
   clock=now+120000;tick();await flush();assert.equal(host.children.length,0);
  } finally {Date.now=originalNow}
 });
+
+test('expanded inventory expires even when its refresh is pending',async()=>{
+ const originalNow=Date.now; let clock=now; Date.now=()=>clock;
+ let release;
+ try {
+  const element=()=>({dataset:{},children:[],handlers:{},value:'',
+   append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+   querySelector(){return this.children.find(n=>n.tag==='h2')||element()},
+   addEventListener(k,f){this.handlers[k]=f},setAttribute(){}});
+  const host=element(),status=element();status.firstElementChild=element();
+  const ids=Object.fromEntries(['class-filter-count','class-filter-empty','class-filter-reset',
+   'class-index-more','class-index-previous','class-filter-course','class-filter-date','class-filter-location'].map(k=>[k,element()]));
+  ids['class-index-feed-status']=status;
+  const radio=Object.assign(element(),{checked:true,value:'all'});
+  let tick, reads=0;
+  const gate=new Promise(resolve=>{release=resolve});
+  const doc={defaultView:{location:{href:'https://www.910cpr.com/classes/'},setInterval(f){tick=f}},
+   querySelector:()=>host,getElementById:k=>ids[k],querySelectorAll:()=>[radio],
+   createElement:tag=>Object.assign(element(),{tag}),addEventListener(){}};
+  const request=async()=>({ok:true,json:async()=>({schemaVersion:'landerware.public-scheduled-checkout.v1',
+   generatedAt:new Date(now-1000).toISOString(),validUntil:new Date(now+1200000).toISOString(),coverage:'complete',classes:[]})});
+  const pending={...resolver,fetchCurrentPublication:async url=>{
+   if(!url.endsWith('/bls.json'))throw Error('not in this fixture');
+   if(++reads>1) await gate;
+   return packet([course('10:00')]);
+  }};
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  await rows.mount(doc,{validCalendarDate:()=>false},request,pending);
+  radio.handlers.change();await flush();
+  assert.equal(host.children.length,1);
+  clock=now+60000;tick();await flush();
+  assert.equal(reads,2);assert.equal(host.children.length,1);
+  clock=Date.parse('2026-12-26T17:00:00Z');tick();await flush();
+  assert.equal(host.children.length,0,'expired offer must disappear before the pending fetch resolves');
+  release();await flush();
+  assert.equal(host.children.length,0,'old response cannot restore expired offer');
+ } finally {release?.();Date.now=originalNow}
+});
