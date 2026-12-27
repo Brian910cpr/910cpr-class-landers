@@ -1,4 +1,5 @@
-import {registrationProof} from '../_shared/external-roster-proof.ts';
+import {registrationProof, ACTIVE_REGISTRATION_STATUSES, isActiveRegistration} from '../_shared/external-roster-proof.ts';
+import {instructorAssignment, INSTRUCTOR_SELECT} from './instructor-assignment.ts';
 import {messageHistory} from './messages.ts';
 import {localDate, localMidnight} from '../_shared/scheduling-clock.ts';
 import {authorizedOwner as authorized} from '../_shared/owner-auth.ts';
@@ -6,7 +7,6 @@ import {storeIntake, validId, viewDocument} from './class-record.ts';
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const ALLOWED_ORIGINS = new Set(["https://www.910cpr.com", "https://910cpr.com"]);
-const ACTIVE_REGISTRATION_STATUSES = new Set(["registered", "confirmed", "completed", "active"]);
 const OPERATIONAL_SESSION_STATUSES = "(scheduled,active,completed)";
 
 function headers(origin: string) {
@@ -57,9 +57,9 @@ async function rest(path: string, init: RequestInit = {}) {
 }
 
 export function summarizeSession(row: any) {
-  const proof = registrationProof(row);
+  const proof = registrationProof(row, new Date(), {includeOwnerNativeProof:true});
   const registrations = proof.count_available && Array.isArray(row.registrations) ? row.registrations : [];
-  const active = registrations.filter((registration: any) => ACTIVE_REGISTRATION_STATUSES.has(registration.status));
+  const active = registrations.filter(isActiveRegistration);
   const participants = active.map((registration: any) => {
     const customer = registration.customers || {};
     return {
@@ -81,6 +81,7 @@ export function summarizeSession(row: any) {
     start_at: row.start_at,
     end_at: row.end_at,
     course_name: row.courses?.name || "Course unknown",
+    instructor_assignment: instructorAssignment(row),
     course_key: row.courses?.course_key || null,
     location_name: row.locations?.name || "Location unknown",
     organization_name: row.organizations?.name || null,
@@ -100,6 +101,7 @@ async function canonicalSessions(from: string, to: string) {
   const select = [
     "id", "external_class_id", "registration_backend", "external_reconciliation", "external_session_evidence", "source", "status", "start_at", "end_at",
     "courses!class_sessions_course_id_fkey(name,course_key)",
+    INSTRUCTOR_SELECT,
     "locations!class_sessions_location_id_fkey(name)",
     "organizations!class_sessions_organization_id_fkey(name)",
     "registrations!registrations_class_session_id_fkey(id,customer_id,status,external_registration_id,registration_source,customers!registrations_customer_id_fkey(id,first_name,last_name,email))",
@@ -122,7 +124,7 @@ async function canonicalSessions(from: string, to: string) {
 
 async function sessionDetail(id: string) {
   validId(id);
-  const sessions = await rest(`class_sessions?id=eq.${id}&record_scope=eq.operational&select=id,external_class_id,registration_backend,external_reconciliation,external_session_evidence,source,status,start_at,end_at,courses!class_sessions_course_id_fkey(name,course_key),locations!class_sessions_location_id_fkey(name),organizations!class_sessions_organization_id_fkey(name),registrations!registrations_class_session_id_fkey(id,customer_id,status,external_registration_id,registration_source,historical_ecard_code,customers!registrations_customer_id_fkey(id,first_name,last_name,email,phone))&limit=1`);
+  const sessions = await rest(`class_sessions?id=eq.${id}&record_scope=eq.operational&select=id,external_class_id,registration_backend,external_reconciliation,external_session_evidence,source,status,start_at,end_at,${INSTRUCTOR_SELECT},courses!class_sessions_course_id_fkey(name,course_key),locations!class_sessions_location_id_fkey(name),organizations!class_sessions_organization_id_fkey(name),registrations!registrations_class_session_id_fkey(id,customer_id,status,external_registration_id,registration_source,historical_ecard_code,customers!registrations_customer_id_fkey(id,first_name,last_name,email,phone))&limit=1`);
   if (!sessions?.length) throw Error("session_not_found");
   const session = summarizeSession(sessions[0]);
   const [credentials, documents] = await Promise.all([

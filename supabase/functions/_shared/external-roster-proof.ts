@@ -1,7 +1,10 @@
 /** Shared owner/runtime freshness contract. Database read time is not source time. */
-export function registrationProof(row: any, now = new Date()) {
+export const ACTIVE_REGISTRATION_STATUSES = ['registered','confirmed','completed','active'] as const;
+export const isActiveRegistration = (row: any) => ACTIVE_REGISTRATION_STATUSES.some(status => status === row?.status);
+
+export function registrationProof(row: any, now = new Date(), options: {includeOwnerNativeProof?: boolean} = {}) {
   const active = Array.isArray(row.registrations)
-    ? row.registrations.filter((r: any) => ['registered','confirmed','completed','active'].includes(r.status)) : [];
+    ? row.registrations.filter(isActiveRegistration) : [];
   // Native events use a local slug in this legacy column; the Enrollware
   // reconciliation contract accepts numeric external class IDs only.
   const localEvent = row.source === 'landerware_event' && !/^\d+$/.test(String(row.external_class_id || ''));
@@ -15,7 +18,15 @@ export function registrationProof(row: any, now = new Date()) {
     && evidence.verified_assignment === true
     && /^[0-9a-f]{16}$/.test(String(evidence.gmail_message_id || ''))
     && row.external_class_id === `lw-gmail:${evidence.gmail_message_id}`;
-  const native = acceptedIntake || (['landerware','manual'].includes(row.registration_backend) && (!row.external_class_id || localEvent || localOffer));
+  const ownerReschedule = row.source === 'owner_confirmed_reschedule'
+    && /^lw-owner-/.test(String(row.external_class_id || ''))
+    && evidence.destination_is_native_landerware === true
+    && evidence.workspace_link_basis === 'verified_owner_request_and_current_roster'
+    && /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}/.test(String(evidence.owner_authorized_at || ''))
+    && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(evidence.reconciles_workspace_id || ''));
+  const poolEvent = row.source === '910cpr-2027-pool'
+    && /^nseaswim-pool-(?:bls|family)-[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(row.external_class_id || ''));
+  const native = acceptedIntake || (['landerware','manual'].includes(row.registration_backend) && (!row.external_class_id || localEvent || localOffer || (options.includeOwnerNativeProof === true && (ownerReschedule || poolEvent))));
   const proof = row.external_reconciliation || {};
   const observed = Date.parse(proof.source_observed_at || '');
   let status = 'external_reconciliation_required';
