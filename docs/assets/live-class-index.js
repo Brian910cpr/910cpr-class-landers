@@ -91,6 +91,16 @@
       !value.includes('@') ? value.trim() : '';
   }
 
+  // Only an explicit current operational attestation may establish demand.
+  // Public visibility and route eligibility are independently validated below.
+  function attestedDemand(s) {
+    if (s.operational_has_active_seat === true && s.operational_commitment_state === 'attested_active') return 'occupied';
+    if (s.operational_has_active_seat === false && s.operational_commitment_state === 'empty' &&
+        s.count_available === true && s.active_registration_count === 0 &&
+        s.pending_payment_registration_count === 0 && s.operational_has_stale_commitment === false) return 'empty';
+    return 'unknown';
+  }
+
   // The authenticated canonical snapshot already limits input to operational
   // rows. Nothing outside these explicit public display fields escapes it.
   async function canonicalManifest(snapshot, request, now = Date.now()) {
@@ -116,7 +126,9 @@
       const special = s.registration_status === 'open' ? communityEvent.paths[s.external_class_id] : null;
       const durationMinutes = (ends-starts)/60000;
       const event = special && communityOption({date,startTime,location,durationMinutes,registrationMode:special.mode},special.path);
+      const demandState=attestedDemand(s);
       prepared.push({starts, id:event?null:id, row:{name,date,startTime,location,
+        demandState, ...(demandState==='occupied'?{scheduleRole:'anchor'}:{}),
         durationMinutes,remainingSeats:null,bookingUrl:event?base+event.path:null,
         registrationMode:event?event.mode:s.registration_status === 'closed' ? 'closed' : 'scheduled_only'}});
     }
@@ -176,7 +188,11 @@
           !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.startTime) || c.date+'T'+c.startTime <= local) continue;
       seen.add(key);
       rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
-        registrationMode:c.registrationMode, scheduleRole:['anchor','barnacle'].includes(c.scheduleRole)?c.scheduleRole:null, option:bookable?{href,remainingSeats:c.remainingSeats}
+        registrationMode:c.registrationMode,
+        demandState:['occupied','empty'].includes(c.demandState)?c.demandState:'unknown',
+        scheduleRole:c.scheduleRole==='anchor' && c.demandState==='occupied' ? 'anchor' :
+          c.scheduleRole==='barnacle' ? 'barnacle' : null,
+        option:bookable?{href,remainingSeats:c.remainingSeats}
           :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
     return {rows, partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires};
@@ -185,9 +201,17 @@
   const PAGE_SIZE = 48;
   const modes = new Set(['anchors','barnacles','all']);
   const publicRole = course => course.scheduleRole || course.schedule_role || '';
-  function modeRows(anchors, offers, mode) {
-    return mode === 'anchors' ? anchors.filter(row=>row.scheduleRole!=='barnacle') : anchors.concat(offers.filter(row =>
-      mode === 'all' || row.kind === 'barnacle'));
+  function replaceableShell(row) {
+    return row.demandState==='empty' && !row.scheduleRole && row.registrationMode==='scheduled_only' && !row.option;
+  }
+  function modeRows(scheduled, offers, mode) {
+    if (mode==='anchors') return scheduled.filter(row=>row.scheduleRole==='anchor');
+    // Only a positively empty nonbookable shell may yield to an eligible offer.
+    // Keep unknown demand, occupied rows, closed rows and approved routes intact.
+    const protectedKeys=new Set(scheduled.filter(row=>!replaceableShell(row)).map(visibleKey));
+    const admitted=offers.filter(row=>(mode==='all'||row.kind==='barnacle') && !protectedKeys.has(visibleKey(row)));
+    const replacementKeys=new Set(admitted.map(visibleKey));
+    return scheduled.filter(row=>!replaceableShell(row)||!replacementKeys.has(visibleKey(row))).concat(admitted);
   }
   // The same venue has two public display spellings in the canonical and selector feeds.
   function venueKey(location) {
@@ -282,7 +306,7 @@
     };
     let mode='anchors', offers=[], unavailable=[], offerPartial=false, offerLoaded=false, loading=null, pageStart=0, nextExpiry=0;
     let scheduled = await readManifest(request).catch(() => ({rows:[], partial:true, generatedAt:0, validUntil:0}));
-    for (const row of scheduled.rows) row.kind='anchor';
+    for (const row of scheduled.rows) row.kind=row.scheduleRole==='anchor'?'anchor':'scheduled';
     let rows=scheduledRowsAt(scheduled), partial=scheduled.partial, scheduledLoading=null;
     const state=Object.fromEntries(Object.keys(controls).map(k=>[k,'']));
     const queried=new URL(win.location.href).searchParams.get('date');
@@ -300,7 +324,8 @@
       const article = el('article', '', 'class-finder-card js-class-result');
       Object.assign(article.dataset, {course:name, date:context.date, location, kind});
       const body = el('div');
-      const label=kind==='anchor' ? (row.scheduleRole==='anchor'?'Scheduled Anchor':row.scheduleRole==='barnacle'?'Scheduled class · Barnacle':'Scheduled class') : kind==='barnacle' ? 'Available time · Barnacle' : 'Available time · Open offer';
+      const scheduledKind=kind==='anchor'||kind==='scheduled';
+      const label=scheduledKind ? (row.scheduleRole==='anchor'?'Scheduled Anchor':row.scheduleRole==='barnacle'?'Scheduled class · Barnacle':'Scheduled class') : kind==='barnacle' ? 'Available time · Barnacle' : 'Available time · Open offer';
       body.append(el('p',label,'class-index-kind'),el('h2', name),
         el('p', day + ' · ' + (course.displayStartTime || context.startTime) + ' Eastern', 'class-finder-meta'),
         el('p', location + (Number.isInteger(option?.remainingSeats) ? ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available') : ''), 'class-finder-meta'));
@@ -312,7 +337,7 @@
         return link;
       };
       if (option) actions.append(register(option));
-      else if (kind==='anchor') actions.append(el('span', registrationMode==='closed'?'Registration closed':'Online booking not available','class-finder-meta'));
+      else if (scheduledKind) actions.append(el('span', registrationMode==='closed'?'Registration closed':'Online booking not available','class-finder-meta'));
       else {
         const calendar=el('a','View course calendar','class-finder-secondary');
         calendar.href=context.pagePath+'?'+new URLSearchParams({course:String(course.courseId)});
@@ -349,8 +374,7 @@
       const clock=resolver?.businessNow?.('America/New_York',new Date(now));
       rows=scheduledRowsAt(scheduled,now);
       if (!(scheduled.validUntil>now)) partial=true;
-      const scheduledKeys=new Set(rows.map(visibleKey));
-      const source=modeRows(rows,offers.filter(row=>!scheduledKeys.has(visibleKey(row)) && row.validUntil>now && (!clock ||
+      const source=modeRows(rows,offers.filter(row=>row.validUntil>now && (!clock ||
         (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode);
       const universe=selectView(source,{}).available;
       for(const k of Object.keys(controls)) if(state[k]&&!universe[k].has(state[k])) {
@@ -370,7 +394,7 @@
         Number(b.kind==='anchor')-Number(a.kind==='anchor') || a.course.courseName.localeCompare(b.course.courseName));
       pageStart=Math.min(pageStart,Math.max(0,Math.floor((ordered.length-1)/PAGE_SIZE)*PAGE_SIZE));
       host.replaceChildren(...ordered.slice(pageStart,pageStart+PAGE_SIZE).map(card));
-      const scheduledCount=matched.filter(r=>r.kind==='anchor').length;
+      const scheduledCount=matched.filter(r=>r.kind==='anchor'||r.kind==='scheduled').length;
       const extra=matched.length-scheduledCount;
       summary.textContent=expanded ? `${scheduledCount} scheduled · ${extra} available ${extra===1?'time':'times'}` :
         `${scheduledCount} class${scheduledCount===1?'':'es'} found`;
@@ -404,7 +428,7 @@
       scheduledLoading=readManifest(request).then(incoming=>{
         if (incoming.generatedAt < scheduled.generatedAt || incoming.validUntil <= Date.now()) return;
         if (incoming.generatedAt === scheduled.generatedAt && !partial) return;
-        for (const row of incoming.rows) row.kind='anchor';
+        for (const row of incoming.rows) row.kind=row.scheduleRole==='anchor'?'anchor':'scheduled';
         scheduled=incoming;
         partial=incoming.partial;
         nextExpiry=0;

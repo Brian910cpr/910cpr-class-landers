@@ -13,7 +13,7 @@ const packet=(items,extra={})=>({schemaVersion:resolver.schemaVersion,publicPage
   liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['block-a']},
   dates:[{date,startTimes:items.map(c=>({startTime:c.startTime,courses:[c]}))}],...extra});
 const feed=payload=>({...resolver,fetchCurrentPublication:async()=>payload});
-const canonical={kind:'anchor',course:{courseName:'AHA BLS Provider',location:'910CPR Office - Shipyard Blvd'},
+const canonical={kind:'anchor',scheduleRole:'anchor',demandState:'occupied',course:{courseName:'AHA BLS Provider',location:'910CPR Office - Shipyard Blvd'},
   context:{date,startTime:'10:00'}};
 test('three modes use the authoritative current barnacle role without hiding other public offers',async()=>{
   const pub=packet([course('08:00',{scheduleRole:'barnacle'}),course('09:00'),course('10:00')]);
@@ -73,7 +73,7 @@ test('an in-flight offer refresh keeps a newly unscheduled matching offer',async
    generatedAt:new Date(generation).toISOString(),validUntil:new Date(now+600000).toISOString(),
    coverage:'complete',classes:rows});
   const initial={name:canonical.course.courseName,location:canonical.course.location,date,startTime:'10:00',
-   bookingUrl:null,registrationMode:'scheduled_only'};
+   bookingUrl:null,registrationMode:'scheduled_only',scheduleRole:'anchor',demandState:'occupied'};
   let reads=0;
   const request=async()=>({ok:true,json:async()=>++reads===1?manifest([initial],now-2000):manifest([],now-1000)});
   const pending={...resolver,fetchCurrentPublication:async url=>{
@@ -111,7 +111,7 @@ test('visibility return refreshes seat counts, rejects an older packet and expir
   const manifest=(seats,generation,expiry)=>({schemaVersion:'landerware.public-scheduled-checkout.v1',
    generatedAt:new Date(generation).toISOString(),validUntil:new Date(expiry).toISOString(),
    coverage:'complete',classes:[{name:'AHA BLS Provider',location,date,startTime:'10:00',
-    bookingUrl:'https://www.910cpr.com/register/checkout/?session=123',registrationMode:'online_checkout',remainingSeats:seats}]});
+    bookingUrl:'https://www.910cpr.com/register/checkout/?session=123',registrationMode:'online_checkout',remainingSeats:seats,scheduleRole:'anchor',demandState:'occupied'}]});
   let reads=0;
   const responses=[manifest(3,now-2000,now+60000),manifest(1,now-1000,now+120000),
    manifest(3,now-2000,now+180000)];
@@ -167,4 +167,22 @@ test('expanded inventory expires even when its refresh is pending',async()=>{
   release();await flush();
   assert.equal(host.children.length,0,'old response cannot restore expired offer');
  } finally {release?.();Date.now=originalNow}
+});
+
+test('strict anchor view excludes unknown and empty shells; only proven empty nonbookable shells yield',async()=>{
+ const shell={...canonical,kind:'scheduled',scheduleRole:null,demandState:'empty',registrationMode:'scheduled_only',option:null};
+ const unknown={...shell,demandState:'unknown'};
+ const event={...shell,registrationMode:'event_registration',option:{href:'/poolbls#register'}};
+ const offer=(await rows.loadOffers(feed(packet([course('10:00',{scheduleRole:'barnacle'})])),[],now,{bls:page})).offers[0];
+ assert.ok(offer);
+ assert.deepEqual(rows.modeRows([shell,unknown,event],[],'anchors'),[]);
+ assert.deepEqual(rows.modeRows([canonical],[offer],'anchors'),[canonical]);
+ for(const mode of ['barnacles','all']){
+  assert.deepEqual(rows.modeRows([shell],[offer],mode),[offer]);
+  assert.deepEqual(rows.modeRows([unknown],[offer],mode),[unknown]);
+  assert.deepEqual(rows.modeRows([canonical],[offer],mode),[canonical]);
+  assert.deepEqual(rows.modeRows([event],[offer],mode),[event]);
+  assert.deepEqual(rows.modeRows([shell,unknown],[offer],mode),[shell,unknown]);
+ }
+ assert.deepEqual(rows.modeRows([shell],[{...offer,kind:'offer'}],'barnacles'),[shell]);
 });

@@ -1275,7 +1275,7 @@ def render_classes_finder_index(
 </div>
 <p class="class-finder-meta">Need another time? <a href="mailto:brian@910cpr.com?subject=910CPR%20class%20request">Request a class by email</a>. This is not a reservation.</p>
 <script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
-<script src="/assets/live-class-index.js?v=20261226-scheduled-refresh"></script>
+<script src="/assets/live-class-index.js?v=20261227-attested-roles"></script>
 <script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 

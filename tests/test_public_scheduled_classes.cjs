@@ -68,3 +68,22 @@ test('scheduled inventory expires while a tab stays open in all view modes', asy
  assert.equal(scheduledRowsAt(fp,fp.validUntil-1).length,1);
  assert.equal(scheduledRowsAt(fp,fp.validUntil).length,0);
 });
+
+test('only explicit operational demand proof projects a public anchor; private and unlisted stay absent',async()=>{
+ const positive={operational_has_active_seat:true,operational_commitment_state:'attested_active'};
+ const empty={operational_has_active_seat:false,operational_commitment_state:'empty',count_available:true,active_registration_count:0,
+   pending_payment_registration_count:0,operational_has_stale_commitment:false};
+ const fixtures=[{...valid,...positive},{...valid,...empty,canonical_session_id:'b',external_class_id:'2',start_at:'2027-01-04T17:00:00Z',end_at:'2027-01-04T19:00:00Z'},
+  {...valid,active_registration_count:4,count_available:true,canonical_session_id:'c',external_class_id:'3',start_at:'2027-01-05T17:00:00Z',end_at:'2027-01-05T19:00:00Z'},
+  {...valid,...positive,visibility:'private',canonical_session_id:'d'},
+  {...valid,...positive,visibility:'unlisted',canonical_session_id:'e'},
+  {...valid,...empty,pending_payment_registration_count:1,canonical_session_id:'f',external_class_id:'4',start_at:'2027-01-06T17:00:00Z',end_at:'2027-01-06T19:00:00Z'}];
+ const m=await canonicalManifest(snap(fixtures),async()=>{throw Error('no route proof')},now);
+ assert.deepEqual(m.classes.map(x=>x.demandState),['occupied','empty','unknown','unknown']);
+ assert.deepEqual(m.classes.map(x=>x.scheduleRole||null),['anchor',null,null,null]);
+ assert.ok(m.classes.every(x=>x.bookingUrl===null));
+ const parsed=await readManifest(async()=>({ok:true,json:async()=>m}),now);
+ assert.deepEqual(parsed.rows.map(x=>x.scheduleRole),['anchor',null,null,null]);
+ const forged={...m,classes:m.classes.map(x=>({...x,scheduleRole:'anchor',demandState:'unknown'}))};
+ assert.ok((await readManifest(async()=>({ok:true,json:async()=>forged}),now)).rows.every(x=>x.scheduleRole===null));
+});
