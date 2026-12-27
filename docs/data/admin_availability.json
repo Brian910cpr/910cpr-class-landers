@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-27T13:46:32.588495+00:00",
+  "generated_at": "2026-12-27T13:51:44.921868+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,15 +8,15 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-27T13:46:32.115964+00:00",
-      "event_count": 0
+      "generated_at": "2026-12-27T13:51:44.458063+00:00",
+      "event_count": 3
     },
     {
       "source_key": "brian_do_not_schedule",
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-27T13:46:32.588495+00:00",
+      "generated_at": "2026-12-27T13:51:44.921868+00:00",
       "event_count": 75
     },
     {
@@ -24,7 +24,7 @@
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-27T13:46:32.293524+00:00",
+      "generated_at": "2026-12-27T13:51:44.594118+00:00",
       "event_count": 0
     }
   ],
@@ -206,6 +206,17 @@
       "status": "CONFIRMED"
     },
     {
+      "source_key": "amy_availability",
+      "display_name": "910CPR - Amy Availability",
+      "source_type": "google_calendar",
+      "instructor_key": "amy",
+      "title": "Calendar event",
+      "start": "2027-01-14T18:00:00+00:00",
+      "end": "2027-01-14T23:00:00+00:00",
+      "location": "",
+      "status": "UNKNOWN"
+    },
+    {
       "source_key": "brian_do_not_schedule",
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
@@ -259,6 +270,17 @@
       "end": "2027-01-19T07:30:00-05:00",
       "location": "",
       "status": "CONFIRMED"
+    },
+    {
+      "source_key": "amy_availability",
+      "display_name": "910CPR - Amy Availability",
+      "source_type": "google_calendar",
+      "instructor_key": "amy",
+      "title": "Calendar event",
+      "start": "2027-01-19T18:00:00+00:00",
+      "end": "2027-01-19T23:00:00+00:00",
+      "location": "",
+      "status": "UNKNOWN"
     },
     {
       "source_key": "brian_do_not_schedule",
@@ -369,6 +391,17 @@
       "end": "2027-01-28T07:30:00-05:00",
       "location": "",
       "status": "CONFIRMED"
+    },
+    {
+      "source_key": "amy_availability",
+      "display_name": "910CPR - Amy Availability",
+      "source_type": "google_calendar",
+      "instructor_key": "amy",
+      "title": "Calendar event",
+      "start": "2027-01-28T18:00:00+00:00",
+      "end": "2027-01-28T23:00:00+00:00",
+      "location": "",
+      "status": "UNKNOWN"
     },
     {
       "source_key": "brian_do_not_schedule",
