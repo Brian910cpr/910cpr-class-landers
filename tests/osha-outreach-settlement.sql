@@ -1,9 +1,9 @@
 
 -- Run after loading the migration into a disposable database. Rolls back all fixture rows and never calls Stripe.
 begin;
-do $ begin
+do $$ begin
  if (select count(*) from public.osha_outreach_catalog)<>8 or exists(select 1 from public.osha_outreach_catalog where enabled) then raise exception 'catalog not seeded safely'; end if;
-end $;
+end $$;
 update public.osha_outreach_catalog set enabled=true;
 do $$
 declare o public.osha_outreach_orders; retry public.osha_outreach_orders; paid boolean;
