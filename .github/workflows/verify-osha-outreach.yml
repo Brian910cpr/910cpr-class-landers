@@ -1,0 +1,40 @@
+name: Verify OSHA Outreach checkout
+on:
+  pull_request:
+    paths:
+      - "docs/**osha**"
+      - "docs/osha/**"
+      - "supabase/functions/osha-outreach-checkout/**"
+      - "supabase/migrations/*_osha_outreach_checkout.sql"
+      - "tests/osha-outreach-*"
+      - ".github/workflows/verify-osha-outreach.yml"
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: osha_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --check docs/assets/osha-checkout.js && node --check supabase/functions/osha-outreach-checkout/index.ts
+      - run: node --test tests/osha-outreach-checkout.test.mjs
+      - name: Prove settlement and replay in disposable Postgres
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: osha_fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173000_osha_outreach_checkout.sql
+          psql -v ON_ERROR_STOP=1 -f tests/osha-outreach-settlement.sql
