@@ -351,10 +351,10 @@ test('bound anchor checkout preserves exact session and exposes live spare capac
 });
 
 test('cached course pages hide the retired featured section without touching the calendar',()=>{
-  const host={hidden:false, children:['old featured class'], replaceChildren(){this.children=[];}};
+  const host={hidden:false, innerHTML:'old featured class'};
   shared.renderSeatedClasses(host, [], {});
   assert.equal(host.hidden,true);
-  assert.equal(host.children.length,0);
+  assert.equal(host.innerHTML,'');
   assert.doesNotThrow(()=>shared.renderSeatedClasses(null));
 });
 test('no payment link on a misbound, unpriced, full, private, expired, or failed response',async()=>{
