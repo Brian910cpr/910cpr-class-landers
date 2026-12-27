@@ -1,4 +1,4 @@
-"""Customer-facing scheduled seats use live capacity, independent of course filters."""
+"""Scheduled classes remain accessible through the regular calendar on mobile and desktop."""
 import json
 from pathlib import Path
 import unittest
@@ -31,7 +31,8 @@ class AnchorSeatBrowser(unittest.TestCase):
         payload = dict(schemaVersion="selector-resolved-availability.v1",pageKey="bls",publicPage="docs/bls.html",
             generatedAt="2031-01-01T11:59:00Z",validUntil="2031-01-01T12:14:00Z",
             liveAvailabilityGuard=dict(enabled=True,renderedDates=[course["date"]],sourceBlocksUsed=[course["availabilityBlockId"]]),
-            dates=[dict(date=course["date"],startTimes=[dict(startTime=course["startTime"],courses=[course])])])
+            dates=[dict(date=course["date"],displayDate="January 3, 2031",
+                startTimes=[dict(startTime=course["startTime"],displayStartTime=course["displayStartTime"],courses=[course])])])
         def serve(route):
             path = urlparse(route.request.url).path
             if path.endswith("/generic/form"):
@@ -51,22 +52,29 @@ class AnchorSeatBrowser(unittest.TestCase):
         page.goto("https://www.910cpr.com/bls.html",wait_until="networkidle")
         return page
 
-    def test_open_anchor_is_featured_with_exact_link_on_mobile_and_desktop(self):
+    def select_renewal(self, page):
+        page.locator('[data-course-id="359474"]').first.click()
+        page.locator("#date-list .day-button").first.wait_for(state="visible")
+        page.locator("#date-list .day-button").first.click()
+        page.locator("#start-list button").first.click()
+
+    def test_calendar_retains_open_anchor_checkout_on_mobile_and_desktop(self):
         for width in [390,1440]:
             with self.subTest(width=width):
                 page=self.open(width)
-                section=page.locator("#scheduled-seat-offers")
-                section.wait_for(state="visible")
-                self.assertIn("AHA BLS Provider Renewal",section.inner_text())
-                self.assertIn("9 seats available",section.inner_text())
-                self.assertEqual("/register/checkout/?session="+SID,section.locator("a").get_attribute("href"))
-                self.assertEqual("true",page.locator('[data-course-id="209806"]').first.get_attribute("aria-pressed"))
+                self.assertEqual(0,page.locator("#scheduled-seat-offers:visible").count())
+                self.select_renewal(page)
+                checkout=page.locator("#course-list a[href^='/register/checkout/']")
+                checkout.wait_for(state="visible")
+                self.assertEqual("/register/checkout/?session="+SID,checkout.get_attribute("href"))
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
 
-    def test_no_featured_payment_link_for_sold_out_session(self):
+    def test_no_checkout_for_sold_out_session(self):
         page=self.open(390,remaining=0)
-        self.assertTrue(page.locator("#scheduled-seat-offers").is_hidden())
-        self.assertEqual(0,page.locator("#scheduled-seat-offers a").count())
+        self.select_renewal(page)
+        page.get_by_text("Online booking isn’t available for this time.",exact=True).wait_for(state="visible")
+        self.assertEqual(0,page.locator("#course-list a[href^='/register/checkout/']").count())
+        self.assertEqual(0,page.locator("#scheduled-seat-offers:visible").count())
 
 
 if __name__ == "__main__":
