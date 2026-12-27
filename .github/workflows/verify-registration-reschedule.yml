@@ -4,6 +4,7 @@ on:
     paths:
       - 'supabase/functions/registration-reschedule/**'
       - 'tests/reschedule.test.mjs'
+      - 'tests/move-request.test.mjs'
       - 'tests/reschedule-dynamic*'
       - 'tests/helpers/reschedule-*.sql'
       - 'supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'supabase/functions/registration-reschedule/**'
       - 'tests/reschedule.test.mjs'
+      - 'tests/move-request.test.mjs'
       - 'tests/reschedule-dynamic*'
       - 'tests/helpers/reschedule-*.sql'
       - 'supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql'
@@ -26,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/reschedule.test.mjs
+      - run: node --test tests/reschedule.test.mjs tests/move-request.test.mjs
   registration-reschedule-transaction:
     runs-on: ubuntu-latest
     services:
