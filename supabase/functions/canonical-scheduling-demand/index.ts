@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {localDate, localMidnight, demandRange} from '../_shared/scheduling-clock.ts';
 export {localDate, localMidnight, demandRange} from '../_shared/scheduling-clock.ts';
 import {registrationProof} from '../_shared/external-roster-proof.ts';
+import {hasSelfBoundManualCheckout, manualCheckoutProof} from './manual-checkout-demand-proof.ts';
 
 // Registration lifecycle state active represents a real occupied seat.
 const ACTIVE = new Set(["registered", "confirmed", "completed", "active"]);
@@ -57,14 +58,15 @@ function joinedLeadIdentity(row: any) {
     : { status: "unresolved", catalog_external_id: null };
 }
 
-export function projectDemand(row: any) {
+export function projectDemand(row: any, seat: any = null) {
   const now = new Date();
   const lifecycleActive = (item: any) => ACTIVE.has(item.status) && item.canceled_at == null;
   // Use the same registration relationship everywhere. Inconsistent lifecycle
   // rows cannot create an occupied anchor or count as a confirmed active seat.
   const registrations = Array.isArray(row.registrations) ? row.registrations.filter(lifecycleActive) : null;
   const proofRow = { ...row, registrations };
-  const proof = registrationProof(proofRow, now);
+  const manual = manualCheckoutProof(row, seat);
+  const proof = manual || registrationProof(proofRow, now);
   const countAvailable = proof.count_available;
   // Internal occupied-time signal only. A numeric legacy external_class_id can
   // coexist with genuine native registrations; without a fresh complete
@@ -113,7 +115,7 @@ export function projectDemand(row: any) {
   // but do not elevate an unverified external roster to current demand.
   const operationalCommitmentState = !["scheduled", "active"].includes(row.status) ? "non_live"
     : registrations == null ? "unknown_relationship"
-    : registrations.length === 0 ? "empty"
+    : registrations.length === 0 ? (manual && seat.holds > 0 ? "unverified_external_hard_only" : "empty")
     : operationalHasActiveSeat ? "attested_active"
     : operationalHasStaleCommitment ? "stale_external_hard_only"
     : "unverified_external_hard_only";
@@ -142,7 +144,7 @@ export function projectDemand(row: any) {
     visibility: row.visibility,
     registration_backend: row.registration_backend,
     registration_status: row.registration_status,
-    max_students: row.max_students ?? null,
+    max_students: manual ? seat.registered + seat.remaining : row.max_students ?? null,
     workspace_projection_status: workspaceStatus,
     workspace_session_id: workspace?.id || null,
     // Operational demand is not proof of public joinability or total roster size.
@@ -170,7 +172,7 @@ export async function loadDemand(start: string, stop: string) {
     "courses!class_sessions_course_id_fkey(course_key,name,enrollware_course_id)",
     "locations!class_sessions_location_id_fkey(name)",
     "people!class_sessions_lead_instructor_id_fkey(id,display_name,active,enrollware_instructor_id)",
-    "landerware_sessions!landerware_sessions_class_session_id_fkey(id,starts_at,ends_at)",
+    "landerware_sessions!landerware_sessions_class_session_id_fkey(id,external_session_id,starts_at,ends_at)",
     "registrations!registrations_class_session_id_fkey(status,external_registration_id,registration_source,canceled_at)",
   ].join(",");
   const params = new URLSearchParams({
@@ -206,7 +208,19 @@ export async function loadDemand(start: string, stop: string) {
         throw new Error("Canonical demand pagination identity is invalid");
       }
       seen.add(row.id);
-      sessions.push(projectDemand(row));
+    }
+    for (let index = 0; index < body.length; index += 10) {
+      const projected = await Promise.all(body.slice(index, index + 10).map(async (row: any) => {
+        if (!hasSelfBoundManualCheckout(row)) return projectDemand(row);
+        try {
+          const seatResponse = await fetch(`${url}/rest/v1/rpc/landerware_public_seat_state`, {
+            method: "POST", headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+            body: JSON.stringify({p_session_id: row.id}), signal: AbortSignal.timeout(10000), redirect: "error",
+          });
+          return projectDemand(row, seatResponse.ok ? await seatResponse.json() : null);
+        } catch { return projectDemand(row); }
+      }));
+      sessions.push(...projected);
     }
     offset += body.length;
     if (offset === total) return sessions;
@@ -260,6 +274,20 @@ export async function loadNonSessionSources(start: string, stop: string) {
   }));
 }
 
+// Reuse the owner-authenticated canonical demand read for the existing refresh.
+async function loadBlsSkillsSeatedOffers() {
+  if (Deno.env.get("BLS_SKILLS_ONLY_CHECKOUT_ENABLED") !== "true") return [];
+  const {url,key}=serviceConfig();
+  try {
+    const result=await fetch(`${url}/rest/v1/rpc/list_bls_skills_seated_offers`,{
+      method:"POST",headers:{apikey:key,authorization:`Bearer ${key}`,"content-type":"application/json"},
+      body:"{}",signal:AbortSignal.timeout(5000),redirect:"error",
+    });
+    const body=await result.json();
+    return result.ok && Array.isArray(body) ? body : [];
+  } catch { return []; }
+}
+
 export async function handleRequest(req: Request) {
   const origin = req.headers.get("origin") || "";
   if (origin && !ALLOWED_ORIGINS.has(origin)) return response(origin, { error: "Origin is not allowed" }, 403);
@@ -275,6 +303,8 @@ export async function handleRequest(req: Request) {
       generated_at: new Date().toISOString(),
       active_registration_statuses: [...ACTIVE],
       sessions,
+      ...(Deno.env.get("BLS_SKILLS_ONLY_CHECKOUT_ENABLED") === "true" ?
+        {bls_skills_seated_offers: await loadBlsSkillsSeatedOffers()} : {}),
       non_session_sources: await loadNonSessionSources(range.start, range.stop),
       retired_session_sources: await loadRetiredSessionSources(range.start, range.stop).catch(() => {
         // On an optional-source failure, retain legacy occupancy instead of guessing.

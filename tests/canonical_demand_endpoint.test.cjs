@@ -489,3 +489,55 @@ test('exact pagination continues after a server-capped short page and rejects in
 });
 
 
+
+function manualSeatFixture() {
+  const id='00000000-0000-4000-8000-000000000001';
+  const start_at='2030-09-02T14:00:00Z',end_at='2030-09-02T15:00:00Z';
+  const external_class_id='lw-'+id;
+  return {id,start_at,end_at,external_class_id,source:'manual',status:'scheduled',visibility:'public',registration_status:'open',registration_backend:'landerware',max_students:2,landerware_sessions:[{id:'workspace',external_session_id:external_class_id,starts_at:start_at,ends_at:end_at}],registrations:[{status:'registered',canceled_at:null}]};
+}
+const manualSeatState={registered:1,nativeRegistered:1,externallyRegistered:0,holds:0,capacity:2,remaining:1};
+
+test('manual seat evidence coexists with operational projection without relaxing workspace or lifecycle gates',()=>{
+  const row=manualSeatFixture(), seat=manualSeatState;
+  const positive=api.projectDemand(row,seat);
+  assert.equal(positive.operational_has_active_seat,true);
+  assert.equal(positive.operational_commitment_state,'attested_active');
+  assert.equal(positive.active_registration_count,1);
+  assert.equal(positive.native_manual_seat_proof,true);
+  assert.equal(positive.max_students,2);
+  assert.equal(Object.hasOwn(positive,'registrations'),false);
+  const zero=api.projectDemand({...row,registrations:[]},{...seat,registered:0,nativeRegistered:0,remaining:2});
+  assert.equal(zero.active_registration_count,0);
+  assert.equal(zero.operational_commitment_state,'empty');
+  const hold=api.projectDemand({...row,registrations:[]},{...seat,registered:0,nativeRegistered:0,holds:1,remaining:1});
+  assert.notEqual(hold.operational_commitment_state,'empty');
+  for(const [r,s] of [[row,null],[row,{...seat,remaining:2}],[{...row,landerware_sessions:[{...row.landerware_sessions[0],external_session_id:'wrong'}]},seat],[{...row,registrations:[{status:'registered',canceled_at:'2026-01-01T00:00:00Z'}]},seat],[{...row,visibility:'private'},seat]]) {
+    const denied=api.projectDemand(r,s);
+    assert.equal(denied.native_manual_seat_proof,undefined);
+    assert.equal(denied.active_registration_count,null);
+    assert.equal(denied.operational_has_active_seat,false);
+  }
+});
+test('exact coverage and manual read-only seat RPC remain compatible; skills export remains off by default',async()=>{
+  for(const fail of [false,true]) {
+    const row=manualSeatFixture(); let seen=0;
+    const endpoint=loadEndpoint(async (url,opts)=>{
+      const u=new URL(url);
+      if(u.pathname.includes('/admin/hot-sync'))return Response.json({});
+      if(u.pathname.includes('/rpc/landerware_public_seat_state')){seen++;assert.deepEqual(JSON.parse(opts.body),{p_session_id:row.id});return fail?Response.json({}, {status:503}):Response.json(manualSeatState);}
+      if(u.pathname.includes('/rpc/list_bls_skills_seated_offers'))throw Error('disabled skills export');
+      if(u.pathname.includes('/rpc/'))return Response.json({sessions:[]});
+      if(u.searchParams.get('registration_status')==='eq.closed')return Response.json([]);
+      assert.equal(opts.headers.prefer,'count=exact');
+      assert.match(u.searchParams.get('select'),/external_session_id/);
+      return demandPage([row]);
+    });
+    const response=await endpoint.handleRequest(new Request('https://endpoint.test/?from=2030-09-01&to=2030-09-03',{headers:{'x-hot-sync-admin-key':'fixture'}}));
+    assert.equal(response.status,200);
+    const body=await response.json();assert.equal(seen,1);
+    assert.equal(body.scan_coverage.session_count,1);
+    assert.equal(body.sessions[0].active_registration_count,fail?null:1);
+    assert.equal(body.bls_skills_seated_offers,undefined);
+  }
+});
