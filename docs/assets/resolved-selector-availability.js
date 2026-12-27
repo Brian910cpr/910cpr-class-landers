@@ -431,7 +431,7 @@
   function renderSeatedClasses(host) {
     if (!host) return;
     host.hidden = true;
-    host.replaceChildren();
+    host.innerHTML = '';
   }
   function applyCustomerCheckout(link, notice, course, context, action) {
     if (action.mode === "skills-reservation") return;
