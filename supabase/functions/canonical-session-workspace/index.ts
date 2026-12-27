@@ -1,4 +1,5 @@
 import {registrationProof, ACTIVE_REGISTRATION_STATUSES, isActiveRegistration} from '../_shared/external-roster-proof.ts';
+import {hasSelfBoundManualCheckout, manualCheckoutProof} from '../canonical-scheduling-demand/manual-checkout-demand-proof.ts';
 import {instructorAssignment, INSTRUCTOR_SELECT} from './instructor-assignment.ts';
 import {messageHistory} from './messages.ts';
 import {localDate, localMidnight} from '../_shared/scheduling-clock.ts';
@@ -8,6 +9,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const ALLOWED_ORIGINS = new Set(["https://www.910cpr.com", "https://910cpr.com"]);
 const OPERATIONAL_SESSION_STATUSES = "(scheduled,active,completed)";
+const MANUAL_ROSTER_SELECT = "max_students,visibility,registration_status,landerware_sessions!landerware_sessions_class_session_id_fkey(external_session_id,starts_at,ends_at)";
 
 function headers(origin: string) {
   const value: Record<string, string> = {
@@ -56,8 +58,13 @@ async function rest(path: string, init: RequestInit = {}) {
   return data;
 }
 
-export function summarizeSession(row: any) {
-  const proof = registrationProof(row, new Date(), {includeOwnerNativeProof:true});
+function isExactOwnerManualWorkspace(row: any) {
+  return hasSelfBoundManualCheckout(row) && row.landerware_sessions[0].external_session_id === row.external_class_id;
+}
+
+export function summarizeSession(row: any, seat: any = null) {
+  const manual = isExactOwnerManualWorkspace(row) ? manualCheckoutProof(row, seat) : null;
+  const proof = manual ?? registrationProof(row, new Date(), {includeOwnerNativeProof:true});
   const registrations = proof.count_available && Array.isArray(row.registrations) ? row.registrations : [];
   const active = registrations.filter(isActiveRegistration);
   const participants = active.map((registration: any) => {
@@ -96,12 +103,26 @@ export function summarizeSession(row: any) {
   };
 }
 
+async function ownerRosterSummary(row: any) {
+  if (!isExactOwnerManualWorkspace(row)) return summarizeSession(row);
+  try {
+    const seat = await rest("rpc/landerware_public_seat_state", {
+      method: "POST", body: JSON.stringify({p_session_id: row.id}),
+      signal: AbortSignal.timeout(10000), redirect: "error",
+    });
+    return summarizeSession(row, seat);
+  } catch {
+    return summarizeSession(row);
+  }
+}
+
 async function canonicalSessions(from: string, to: string) {
   const { url, key } = config();
   const select = [
     "id", "external_class_id", "registration_backend", "external_reconciliation", "external_session_evidence", "source", "status", "start_at", "end_at",
     "courses!class_sessions_course_id_fkey(name,course_key)",
     INSTRUCTOR_SELECT,
+    MANUAL_ROSTER_SELECT,
     "locations!class_sessions_location_id_fkey(name)",
     "organizations!class_sessions_organization_id_fkey(name)",
     "registrations!registrations_class_session_id_fkey(id,customer_id,status,external_registration_id,registration_source,customers!registrations_customer_id_fkey(id,first_name,last_name,email))",
@@ -117,16 +138,18 @@ async function canonicalSessions(from: string, to: string) {
     });
     const body = await response.json();
     if (!response.ok || !Array.isArray(body)) throw new Error(`Database request failed (${response.status})`);
-    sessions.push(...body.map(summarizeSession));
+    for (let i = 0; i < body.length; i += 10) {
+      sessions.push(...await Promise.all(body.slice(i, i + 10).map(ownerRosterSummary)));
+    }
     if (body.length < 500) return sessions;
   }
 }
 
 async function sessionDetail(id: string) {
   validId(id);
-  const sessions = await rest(`class_sessions?id=eq.${id}&record_scope=eq.operational&select=id,external_class_id,registration_backend,external_reconciliation,external_session_evidence,source,status,start_at,end_at,${INSTRUCTOR_SELECT},courses!class_sessions_course_id_fkey(name,course_key),locations!class_sessions_location_id_fkey(name),organizations!class_sessions_organization_id_fkey(name),registrations!registrations_class_session_id_fkey(id,customer_id,status,external_registration_id,registration_source,historical_ecard_code,customers!registrations_customer_id_fkey(id,first_name,last_name,email,phone))&limit=1`);
+  const sessions = await rest(`class_sessions?id=eq.${id}&record_scope=eq.operational&select=id,external_class_id,registration_backend,external_reconciliation,external_session_evidence,source,status,start_at,end_at,${INSTRUCTOR_SELECT},${MANUAL_ROSTER_SELECT},courses!class_sessions_course_id_fkey(name,course_key),locations!class_sessions_location_id_fkey(name),organizations!class_sessions_organization_id_fkey(name),registrations!registrations_class_session_id_fkey(id,customer_id,status,external_registration_id,registration_source,historical_ecard_code,customers!registrations_customer_id_fkey(id,first_name,last_name,email,phone))&limit=1`);
   if (!sessions?.length) throw Error("session_not_found");
-  const session = summarizeSession(sessions[0]);
+  const session = await ownerRosterSummary(sessions[0]);
   const [credentials, documents] = await Promise.all([
     rest(`participant_credentials?class_session_id=eq.${id}&select=id,registration_id,customer_id,credential_type,credential_number,issued_at,expires_on,status&order=issued_at.desc.nullslast,created_at.desc`),
     rest(`class_session_documents?class_session_id=eq.${id}&select=id,document_type,file_name,content_type,file_size,source,archived_to_synology,synology_path,created_at&order=created_at.desc`),
