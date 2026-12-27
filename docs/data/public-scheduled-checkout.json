@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-27T13:42:18.905Z",
-  "validUntil": "2026-12-27T14:26:36.521Z",
+  "generatedAt": "2026-12-27T13:47:14.050Z",
+  "validUntil": "2026-12-27T14:31:29.523Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -34,6 +34,126 @@
       "remainingSeats": 10,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-98f4f057-0efb-4ff1-a930-e2eb159287db",
       "registrationMode": "online_checkout"
+    },
+    {
+      "name": "AHA ACLS Provider Renewal",
+      "date": "2027-01-14",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA PALS Provider",
+      "date": "2027-01-14",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA PALS Renewal",
+      "date": "2027-01-14",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA ACLS Provider (Initial)",
+      "date": "2027-01-14",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA ACLS Provider Renewal",
+      "date": "2027-01-19",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA PALS Provider",
+      "date": "2027-01-19",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA PALS Renewal",
+      "date": "2027-01-19",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA ACLS Provider (Initial)",
+      "date": "2027-01-19",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA ACLS Provider (Initial)",
+      "date": "2027-01-28",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA PALS Provider",
+      "date": "2027-01-28",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA PALS Renewal",
+      "date": "2027-01-28",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
+    },
+    {
+      "name": "AHA ACLS Provider Renewal",
+      "date": "2027-01-28",
+      "startTime": "14:00",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 240,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
     },
     {
       "name": "AHA Heartsaver First Aid CPR AED",
