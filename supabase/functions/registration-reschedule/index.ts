@@ -63,7 +63,7 @@ async function choices(hash){
  current.options.sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
  return {...current,publishedIds:ids,dynamicOffers};
 }
-const PUBLIC_ERRORS=new Set(['invalid_or_expired_link','registration_not_reschedulable','registration_email_missing','invalid_link_policy','session_not_available','already_registered_for_target','link_already_used','duplicate_financial_record_requires_review','duplicate_completion_requires_review','registration_date_closed','calendar_refresh_required','course_calendar_unavailable','invalid_help_message']);
+const PUBLIC_ERRORS=new Set(['invalid_or_expired_link','registration_not_reschedulable','registration_email_missing','invalid_link_policy','session_not_available','already_registered_for_target','link_already_used','duplicate_financial_record_requires_review','duplicate_completion_requires_review','registration_date_closed','calendar_refresh_required','course_calendar_unavailable','invalid_help_message','move_request_claim_unavailable']);
 export async function deliverConfirmations(registrationId=null){
  const key=Deno.env.get('RESEND_API_KEY');
  if(!key)return {configured:false,sent:0,failed:0};
@@ -105,13 +105,17 @@ export async function handler(req){
  if(Number(req.headers.get('content-length')||0)>8192)return json(origin,{error:'request_too_large'},413);
  const route=new URL(req.url).pathname.split('/').filter(Boolean).at(-1);
  try{
-  if(['lookup','issue','block','revoke','health','retry-confirmations','move-requests'].includes(route)){
+  if(['lookup','issue','block','revoke','health','retry-confirmations','move-requests','claim-move-request','ack-move-request'].includes(route)){
    if(!await authorizedOwner(req))return json(origin,{error:'owner_access_required'},401);
    const body=await req.json();
-   if(route==='move-requests'){
+   if(['move-requests','claim-move-request','ack-move-request'].includes(route)){
     if(!requestEnabled())return json(origin,{error:'not_found'},404);
-    const requests=await ownerRest('landerware_messages?template_key=eq.registration-move-interest-v1&delivery_status=eq.pending&select=id,operational_registration_id,body_text,created_at&order=created_at.asc&limit=100');
-    return json(origin,{requests});
+    if(route==='move-requests')return json(origin,{requests:await rpc('registration_move_interest_pending',{})});
+    if(route==='claim-move-request')return json(origin,await rpc('claim_registration_move_interest',{}));
+    const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+    if(typeof body.requestId!=='string'||typeof body.claimId!=='string'||!uuid.test(body.requestId)||!uuid.test(body.claimId))
+     return json(origin,{error:'invalid_move_request_claim'},400);
+    return json(origin,await rpc('ack_registration_move_interest',{p_message_id:body.requestId,p_claim_id:body.claimId}));
    }
    if(route==='lookup'){
     const email=String(body.email||'').trim();

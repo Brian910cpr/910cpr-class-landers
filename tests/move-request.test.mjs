@@ -12,6 +12,7 @@ const session='34af4300-d1ba-4fbd-8895-cb175d96afd8',link='lw-'+session,privateI
 const target={id:session,startsAt:start,course:'BLS',location:'Shipyard'};
 function fixture({enabled=true,expired=false,full=false,seated=true}={}){
  const queued=new Map(),calls=[];
+ const requestId='05fc03f6-3c9f-49ca-88c8-6498871d7149', claimId='4ce57078-7716-4b87-ae25-07160c59342f';
  const ownerRest=async(path,init)=>{
   calls.push(path);
   if(path.startsWith('class_sessions?id=in'))return [{id:session,external_class_id:link}];
@@ -30,12 +31,18 @@ function fixture({enabled=true,expired=false,full=false,seated=true}={}){
  return Response.json({schemaVersion:'landerware.public-scheduled-checkout.v1',coverage:'complete',generatedAt:new Date().toISOString(),
  validUntil:new Date(Date.now()+(expired?-100000:100000)).toISOString(),classes:[{date,startTime,bookingUrl:SITE+'/register/checkout/?session='+link,registrationMode:'online_checkout',remainingSeats:full?0:3}]});
  }
+ if(key==='registration_move_interest_pending')return Response.json([...queued.values()]);
+ if(key==='claim_registration_move_interest')return Response.json({request:{id:requestId,claimId}});
+ if(key==='ack_registration_move_interest'){
+  assert.deepEqual(JSON.parse(options.body),{p_message_id:requestId,p_claim_id:claimId});
+  return Response.json({acknowledged:true,requestId});
+ }
  assert.equal(key,'registration_reschedule_context');
  const matches=JSON.parse(options.body).p_published_ids?.includes(link);
  return Response.json({...current,options:matches?[target,{...target,id:privateId}]:[]});
  };
  const handler=vm.runInNewContext(edge+'\nhandler',{Deno:{env:{get:()=>enabled?'true':null}},ownerRest,fetch,Response,URL,AbortSignal,localStart,SITE,validToken,tokenHash:async x=>x,authorizedOwner:async r=>r.headers.get('x-landerware-owner-session')==='synthetic-owner'});
- return {calls,queued,call:(route,body={},headers={})=>handler(new Request('https://mock.test/'+route,{method:'POST',headers:{'x-reschedule-token':cap,...headers},body:JSON.stringify(body)}))};
+ return {calls,queued,requestId,claimId,call:(route,body={},headers={})=>handler(new Request('https://mock.test/'+route,{method:'POST',headers:{'x-reschedule-token':cap,...headers},body:JSON.stringify(body)}))};
 }
 test('disabled capability performs no reads or writes',async()=>{const f=fixture({enabled:false});assert.equal((await f.call('context')).status,404);assert.equal(f.calls.length,0);});
 test('seated public canonical option only; private, unseated and full excluded',async()=>{
@@ -60,4 +67,15 @@ test('explicit interest queues once, does not move, and can be read by authorize
  assert.deepEqual(JSON.parse([...f.queued.values()][0].body_text),{originalSessionId:'old-class',targetSessionId:session,startsAt:start});
  assert.equal(f.calls.some(x=>x.includes('confirm_registration')),false);
  assert.equal((await f.call('move-requests',{}, {'x-landerware-owner-session':'synthetic-owner'})).status,200);
+});
+test('queue routes require owner auth, validate exact acknowledgement and honor flag',async()=>{
+ const f=fixture(), owner={'x-landerware-owner-session':'synthetic-owner'};
+ for(const route of ['move-requests','claim-move-request','ack-move-request']) {
+  assert.equal((await f.call(route)).status,401);
+  assert.equal((await fixture({enabled:false}).call(route,{},owner)).status,404);
+ }
+ assert.equal((await f.call('ack-move-request',{requestId:f.requestId},owner)).status,400);
+ assert.deepEqual(await (await f.call('claim-move-request',{},owner)).json(),{request:{id:f.requestId,claimId:f.claimId}});
+ assert.deepEqual(await (await f.call('ack-move-request',{requestId:f.requestId,claimId:f.claimId},owner)).json(),{acknowledged:true,requestId:f.requestId});
+ assert.equal(f.calls.some(x=>x.includes('confirm_registration')||x.includes('deliver')),false);
 });

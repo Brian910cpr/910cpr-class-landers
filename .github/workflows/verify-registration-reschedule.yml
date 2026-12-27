@@ -5,6 +5,8 @@ on:
       - 'supabase/functions/registration-reschedule/**'
       - 'tests/reschedule.test.mjs'
       - 'tests/move-request.test.mjs'
+      - 'tests/reschedule-move-interest-transaction.sql'
+      - 'supabase/migrations/20261227224500_registration_move_interest_queue.sql'
       - 'tests/reschedule-dynamic*'
       - 'tests/helpers/reschedule-*.sql'
       - 'supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql'
@@ -15,6 +17,8 @@ on:
       - 'supabase/functions/registration-reschedule/**'
       - 'tests/reschedule.test.mjs'
       - 'tests/move-request.test.mjs'
+      - 'tests/reschedule-move-interest-transaction.sql'
+      - 'supabase/migrations/20261227224500_registration_move_interest_queue.sql'
       - 'tests/reschedule-dynamic*'
       - 'tests/helpers/reschedule-*.sql'
       - 'supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql'
@@ -50,7 +54,9 @@ jobs:
             -f tests/helpers/reschedule-production-schema.sql \
             -f supabase/migrations/20261019175346_registration_self_service_rescheduling.sql \
             -f supabase/migrations/20261019175522_reschedule_confirmation_provider.sql \
-            -f supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql -f tests/reschedule-dynamic-transaction.sql
+            -f supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql -f tests/reschedule-dynamic-transaction.sql \
+            -f supabase/migrations/20261227224500_registration_move_interest_queue.sql \
+            -f tests/reschedule-move-interest-transaction.sql
       - name: Verify simultaneous overlapping and identical choices
         env:
           RESCHEDULE_TEST_DATABASE: reschedule_concurrency_test
