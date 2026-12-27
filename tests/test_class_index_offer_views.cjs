@@ -91,3 +91,42 @@ test('an in-flight offer refresh keeps a newly unscheduled matching offer',async
   assert.equal(host.children[0].dataset.kind,'offer');
  } finally {Date.now=originalNow}
 });
+
+test('visibility return refreshes seat counts, rejects an older packet and expires after a failed read',async()=>{
+ const originalNow=Date.now; let clock=now; Date.now=()=>clock;
+ try {
+  const element=()=>({dataset:{},children:[],handlers:{},value:'',
+   append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+   querySelector(){return this.children.find(n=>n.tag==='h2')||element()},
+   addEventListener(k,f){this.handlers[k]=f},setAttribute(){}});
+  const host=element(),status=element();status.firstElementChild=element();
+  const ids=Object.fromEntries(['class-filter-count','class-filter-empty','class-filter-reset',
+   'class-index-more','class-index-previous','class-filter-course','class-filter-date','class-filter-location'].map(k=>[k,element()]));
+  ids['class-index-feed-status']=status;
+  const radio=Object.assign(element(),{checked:true,value:'anchors'});
+  let tick; const handlers={};
+  const doc={hidden:false,defaultView:{location:{href:'https://www.910cpr.com/classes/'},setInterval(f){tick=f}},
+   querySelector:()=>host,getElementById:k=>ids[k],querySelectorAll:()=>[radio],
+   createElement:tag=>Object.assign(element(),{tag}),addEventListener(k,f){handlers[k]=f}};
+  const manifest=(seats,generation,expiry)=>({schemaVersion:'landerware.public-scheduled-checkout.v1',
+   generatedAt:new Date(generation).toISOString(),validUntil:new Date(expiry).toISOString(),
+   coverage:'complete',classes:[{name:'AHA BLS Provider',location,date,startTime:'10:00',
+    bookingUrl:'https://www.910cpr.com/register/checkout/?session=123',registrationMode:'online_checkout',remainingSeats:seats}]});
+  let reads=0;
+  const responses=[manifest(3,now-2000,now+60000),manifest(1,now-1000,now+120000),
+   manifest(3,now-2000,now+180000)];
+  const request=async()=>{const p=responses[reads++];if(!p)throw Error('unavailable');return {ok:true,json:async()=>p}};
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const seatText=()=>host.children[0].children[0].children[3].textContent;
+  await rows.mount(doc,{validCalendarDate:()=>false},request,resolver);
+  assert.match(seatText(),/3 seats available/);
+  doc.hidden=true;handlers.visibilitychange();await flush();assert.equal(reads,1);
+  doc.hidden=false;handlers.visibilitychange();await flush();assert.equal(reads,2);
+  assert.match(seatText(),/1 seat available/);
+  tick();await flush();assert.equal(reads,3);assert.match(seatText(),/1 seat available/);
+  clock=now+90000;tick();await flush();assert.equal(reads,4);
+  assert.match(seatText(),/1 seat available/);
+  assert.equal(status.hidden,false);
+  clock=now+120000;tick();await flush();assert.equal(host.children.length,0);
+ } finally {Date.now=originalNow}
+});
