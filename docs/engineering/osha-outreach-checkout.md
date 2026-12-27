@@ -14,3 +14,26 @@ Eight Summit Training Source/HSI course landers feed one checkout. They are text
 ## Authorized manual fulfillment
 
 Use the existing authorized LanderWare SQL/admin workflow, not public routes. Read `public.osha_outreach_fulfillment` with the service role and `live=true`; filter `delivered_at is null`. It contains minimum participant name, individual email, exact HSI SKU, order reference, and separate purchased/delivered timestamps. The sandbox rows have `live=false` and must never be fulfilled. Check `purchased_at` before buying to avoid duplicate procurement; mark it after approved HSI purchase, then mark `delivered_at` after verified delivery. No external email or HSI API is automatically called. Review expired unpaid order retention before enabling public sales. Do not include raw Stripe keys, HSI login or access codes in the queue.
+
+## Repeatable sandbox acceptance record
+
+Use a private preview bound to the pre-existing test Stripe account and nonproduction LanderWare environment. No browser or provider test should be aimed at the public origin.
+
+- Open the 10-Hour Construction English preview lander. Verify participant 1 starts at `10:construction:en`. Add participant 2, set `30:general-industry:es`, and confirm the on-page total is **$220.00**. Optionally exercise copying the first choice ($140.00), then restore the mixed selection before submitting.
+- Use two authorized, controlled test email addresses (never real students), distinct from one another. In Stripe test mode, finish one payment, verify one paid Checkout Session in USD for 22000 cents, then resend the **same provider-signed event** using the test dashboard or an already authorized test CLI. Do not use an unsigned JSON call as proof. Confirm both webhook deliveries returned 2xx and payment status still reports `paid` without exposing people or emails.
+- In the authorized nonproduction SQL console, substitute the test order ID from Stripe metadata (a UUID) and verify counts without reading names or contact fields:
+
+```sql
+select o.live, o.amount, o.paid_at is not null as is_paid,
+       array_agg(f.hsi_sku order by f.position) as skus,
+       count(f.position) as fulfillment_rows,
+       count(f.purchased_at) as purchased_rows,
+       count(f.delivered_at) as delivered_rows
+from public.osha_outreach_orders o
+left join public.osha_outreach_fulfillment f on f.order_id=o.id
+where o.id='<test OSHA order UUID>'::uuid
+group by o.id;
+```
+
+- Expected before **and after replay**: `live=false`, `amount=22000`, `is_paid=true`, `{EC-OSHA10CON,EC-OSHA30GENSP}`, exactly two fulfillment rows, zero purchased, zero delivered. Capture the audit result without customer contact details. No fulfillment, supplier purchases, or emails in the sandbox test.
+- Independently confirm one unsigned or invalid-signature request receives 400, and no additional fulfillment rows appear. If the exact authorized test Stripe account, preview, database, or signed webhook route is missing, stop here. Local/CI simulation is not a release substitute.
