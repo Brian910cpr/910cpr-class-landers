@@ -27,7 +27,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --check docs/assets/osha-checkout.js && node --check supabase/functions/osha-outreach-checkout/index.ts
+      - name: Validate browser and Edge module syntax
+        run: |
+          node --check docs/assets/osha-checkout.js
+          node --experimental-vm-modules --input-type=module -e "import {readFileSync} from 'node:fs'; import {stripTypeScriptTypes} from 'node:module'; import {SourceTextModule} from 'node:vm'; new SourceTextModule(stripTypeScriptTypes(readFileSync('supabase/functions/osha-outreach-checkout/index.ts', 'utf8')));"
       - run: node --test tests/osha-outreach-checkout.test.mjs
       - name: Prove settlement and replay in disposable Postgres
         env:
