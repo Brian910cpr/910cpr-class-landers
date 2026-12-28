@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-28T11:01:37.691763+00:00",
+  "generated_at": "2026-12-28T11:34:28.553617+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,7 +8,7 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-28T11:01:37.240045+00:00",
+      "generated_at": "2026-12-28T11:34:28.055420+00:00",
       "event_count": 3
     },
     {
@@ -16,30 +16,19 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-28T11:01:37.691763+00:00",
-      "event_count": 75
+      "generated_at": "2026-12-28T11:34:28.553617+00:00",
+      "event_count": 74
     },
     {
       "source_key": "nick_availability",
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-28T11:01:37.382313+00:00",
+      "generated_at": "2026-12-28T11:34:28.211476+00:00",
       "event_count": 0
     }
   ],
   "events": [
-    {
-      "source_key": "brian_do_not_schedule",
-      "display_name": "910CPR - Brian DoNotSchedule",
-      "source_type": "inverse_google_calendar",
-      "instructor_key": "brian",
-      "title": "Busy",
-      "start": "2026-12-28T06:30:00-05:00",
-      "end": "2026-12-28T07:30:00-05:00",
-      "location": "",
-      "status": "CONFIRMED"
-    },
     {
       "source_key": "brian_do_not_schedule",
       "display_name": "910CPR - Brian DoNotSchedule",
