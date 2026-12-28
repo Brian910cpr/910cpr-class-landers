@@ -189,29 +189,42 @@
       seen.add(key);
       rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
         registrationMode:c.registrationMode,
+        ...(choiceToken(c.choiceBlockId) && choiceToken(c.choiceAlternativeId) ?
+          {choiceBlockId:c.choiceBlockId,choiceAlternativeId:c.choiceAlternativeId} : {}),
         demandState:['occupied','empty'].includes(c.demandState)?c.demandState:'unknown',
         scheduleRole:c.scheduleRole==='anchor' && c.demandState==='occupied' ? 'anchor' :
           c.scheduleRole==='barnacle' ? 'barnacle' : null,
         option:bookable?{href,remainingSeats:c.remainingSeats}
           :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
-    return {rows, partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires};
+    return {rows, partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires,
+      choiceGenerationId:m.coverage==='complete' && choiceToken(m.choiceGenerationId) ? m.choiceGenerationId : null};
   }
 
   const PAGE_SIZE = 48;
   const modes = new Set(['anchors','barnacles','all']);
+  const choiceToken = value => typeof value === 'string' && /^[A-Za-z0-9:_-]{1,160}$/.test(value);
   const publicRole = course => course.scheduleRole || course.schedule_role || '';
   function replaceableShell(row) {
     return row.demandState==='empty' && !row.scheduleRole && row.registrationMode==='scheduled_only' && !row.option;
   }
-  function modeRows(scheduled, offers, mode) {
+  function modeRows(scheduled, offers, mode, choiceGenerationId = null) {
     if (mode==='anchors') return scheduled.filter(row=>row.scheduleRole==='anchor');
     // Only a positively empty nonbookable shell may yield to an eligible offer.
     // Keep unknown demand, occupied rows, closed rows and approved routes intact.
     const protectedKeys=new Set(scheduled.filter(row=>!replaceableShell(row)).map(visibleKey));
-    const admitted=offers.filter(row=>(mode==='all'||row.kind==='barnacle') && !protectedKeys.has(visibleKey(row)));
+    const admitted=offers.filter(row=>{
+      if (!(mode==='all'||row.kind==='barnacle') || protectedKeys.has(visibleKey(row))) return false;
+      if (!row.requestOnlyChoice) return true;
+      // A newer manifest must never be combined with an older choice packet.
+      // Unknown, held, closed or occupied siblings cannot yield to a choice.
+      return choiceToken(choiceGenerationId) && row.choiceGenerationId===choiceGenerationId &&
+        !scheduled.some(s=>s.choiceBlockId===row.course.choiceBlockId && !replaceableShell(s));
+    });
     const replacementKeys=new Set(admitted.map(visibleKey));
-    return scheduled.filter(row=>!replaceableShell(row)||!replacementKeys.has(visibleKey(row))).concat(admitted);
+    const replacedChoices=new Set(admitted.filter(r=>r.requestOnlyChoice).map(r=>r.course.choiceBlockId+'|'+r.course.choiceAlternativeId));
+    return scheduled.filter(row=>!replaceableShell(row)||
+      (!replacementKeys.has(visibleKey(row)) && !replacedChoices.has(row.choiceBlockId+'|'+row.choiceAlternativeId))).concat(admitted);
   }
   // The same venue has two public display spellings in the canonical and selector feeds.
   function venueKey(location) {
@@ -237,15 +250,18 @@
       const rows = [];
       const clock=resolver.businessNow('America/New_York',new Date(now));
       for (const day of dates) for (const slot of day.startTimes || []) for (const course of slot.courses || []) {
-        if (course.offerType !== 'dynamic_appointment' || !safePublicName(course.courseName) ||
+        const requestOnlyChoice=course.offerType==='request_only_choice';
+        if ((!requestOnlyChoice && course.offerType !== 'dynamic_appointment') || !safePublicName(course.courseName) ||
             !safePublicName(course.location)) continue;
         const context = {pagePath,scheduleView:proof,date:day.date,startTime:slot.startTime};
         if (!resolver.scheduleViewEligible(course,day.date,slot.startTime,{...context,instant:now,scheduleViewClock:clock})) continue;
         const action=resolver.registrationAction(course,{...context,instant:now,scheduleViewClock:clock},{});
         const validUntil = Math.min(proof.validUntil,course.validUntil ? Date.parse(course.validUntil) : Infinity);
         if (!(validUntil > now)) continue;
-        rows.push({course,context,validUntil,kind:publicRole(course)==='barnacle'?'barnacle':'offer',
-          canCheck:previewCheckout(course,pagePath),requestOnly:action.mode==='schedule-email-request'});
+        if (requestOnlyChoice && (action.mode!=='schedule-email-request' || !choiceToken(proof.choiceGenerationId))) continue;
+        rows.push({course,context,validUntil,kind:!requestOnlyChoice && publicRole(course)==='barnacle'?'barnacle':'offer',
+          canCheck:!requestOnlyChoice && previewCheckout(course,pagePath),requestOnly:action.mode==='schedule-email-request',
+          ...(requestOnlyChoice?{requestOnlyChoice:true,choiceGenerationId:proof.choiceGenerationId}:{})});
       }
       return rows;
     }));
@@ -375,7 +391,8 @@
       rows=scheduledRowsAt(scheduled,now);
       if (!(scheduled.validUntil>now)) partial=true;
       const source=modeRows(rows,offers.filter(row=>row.validUntil>now && (!clock ||
-        (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode);
+        (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode,
+        scheduled.validUntil>now && !partial ? scheduled.choiceGenerationId : null);
       const universe=selectView(source,{}).available;
       for(const k of Object.keys(controls)) if(state[k]&&!universe[k].has(state[k])) {
         // Preserve a deep-linked date until expanded inventory can be checked.

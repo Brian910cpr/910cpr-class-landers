@@ -186,3 +186,44 @@ test('strict anchor view excludes unknown and empty shells; only proven empty no
  }
  assert.deepEqual(rows.modeRows([shell],[{...offer,kind:'offer'}],'barnacles'),[shell]);
 });
+
+test('attested advanced choice alternatives are request-only, generation-bound and never checkout or anchors',async()=>{
+ const advanced=[['ACLS','241108','ACLS Initial'],['ACLS','209818','ACLS Renewal'],['PALS','209805','PALS Provider'],['PALS','251496','PALS Renewal']];
+ const generation='fixture-generation',block='fixture-shared-choice',startTime='14:00';
+ const choices=advanced.map(([courseFamily,courseId,courseName])=>course(startTime,{courseFamily,courseId,courseName,
+  instructor:'Qualified instructor',offerType:'request_only_choice',authority:'verified-advanced-choice.v1',
+  choiceState:'verified_uncommitted',scheduleRole:'open_day',publicSelectable:true,choiceBlockId:block,
+  choiceAlternativeId:'alternative-'+courseId,choiceGenerationId:generation,countAvailable:true,
+  activeRegistrationCount:0,pendingPaymentRegistrationCount:0,hasStaleCommitment:false,
+  validUntil:'2026-12-26T17:00:00Z'}));
+ const pub=(path,items)=>packet(items,{publicPage:'docs'+path,choiceGenerationId:generation,
+   liveAvailabilityGuard:{enabled:true,renderedDates:[date],sourceBlocksUsed:['block-a'],choiceBlocksUsed:[block]}});
+ const sources={'/acls.html':pub('/acls.html',choices.slice(0,2)),'/pals.html':pub('/pals.html',choices.slice(2))};
+ const mocked={...resolver,fetchCurrentPublication:async u=>sources[u.includes('/acls.json')?'/acls.html':'/pals.html']};
+ const result=await rows.loadOffers(mocked,[],now,{acls:'/acls.html',pals:'/pals.html'});
+ assert.equal(result.offers.length,4);
+ assert.ok(result.offers.every(r=>r.requestOnlyChoice&&r.requestOnly&&!r.canCheck&&r.kind==='offer'));
+ assert.equal(rows.modeRows([],result.offers,'anchors',generation).length,0);
+ assert.equal(rows.modeRows([],result.offers,'barnacles',generation).length,0);
+ assert.equal(rows.modeRows([],result.offers,'all',generation).length,4);
+ assert.equal(rows.modeRows([],result.offers,'all','newer-generation').length,0);
+ assert.equal(rows.modeRows([],result.offers,'all').length,0);
+ const shell={kind:'scheduled',scheduleRole:null,demandState:'empty',registrationMode:'scheduled_only',option:null,
+  choiceBlockId:block,choiceAlternativeId:choices[2].choiceAlternativeId,
+  course:{courseName:'PALS Initial (alias)',location},context:{date,startTime}};
+ assert.deepEqual(rows.modeRows([shell],result.offers,'all',generation),result.offers);
+ for(const demandState of ['occupied','unknown']){
+  const committed={...shell,demandState,scheduleRole:demandState==='occupied'?'anchor':null};
+  assert.deepEqual(rows.modeRows([committed],result.offers,'all',generation),[committed]);
+ }
+ const c=choices[0],proof=resolver.scheduleViewProof(sources['/acls.html'],'/acls.html');
+ const context={date,startTime,pagePath:'/acls.html',scheduleView:proof,instant:now};
+ assert.equal(resolver.registrationAction(c,context,{}).mode,'schedule-email-request');
+ assert.equal(await resolver.liveCheckoutOption(c,context,()=>{throw Error('checkout must not be probed')}),null);
+ for(const bad of [{countAvailable:false},{pendingPaymentRegistrationCount:1},{activeRegistrationCount:1},
+  {hasStaleCommitment:true},{choiceGenerationId:'wrong'},{choiceBlockId:'wrong'},{choiceAlternativeId:''},
+  {courseId:'509474'},{isPrivate:true},{validUntil:'2026-12-26T16:49:00Z'},
+  {bookingUrl:'https://www.910cpr.com/register/checkout/?session=123'}]){
+  assert.equal(Boolean(resolver.scheduleViewEligible({...c,...bad},date,startTime,context)),false);
+ }
+});
