@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-28T06:17:43.890Z",
-  "validUntil": "2026-12-28T07:01:56.532Z",
+  "generatedAt": "2026-12-28T06:22:37.839Z",
+  "validUntil": "2026-12-28T07:06:31.944Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
