@@ -625,6 +625,36 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertIn('08:00', self.starts(result))
         self.assertFalse(result['seated_offers'])
 
+    def test_strict_other_family_private_demand_survives_generic_blocker(self):
+        self.policy['automatic_travel_buffers'] = False
+        base = dict(start=self.at('12:00'), end=self.at('13:00'),
+                    instructor='Brian', resource=self.policy['primary_resource'],
+                    location_resolution='location_resource_map')
+        blocker = dict(base, kind='commitment', source_event_id='generic-blocker')
+        private = dict(base, kind='paid', course_id='synthetic-other-family',
+                       visibility='private', active_registration_count=1,
+                       count_available=True, source_event_id='other-family-seat')
+        for rows in ([blocker, private], [private, blocker]):
+            with self.subTest(order=rows[0]['source_event_id']):
+                result = build_shadow([self.window], rows, self.courses, self.policy,
+                    self.resources, self.at('00:00', 1),
+                    lambda w:(self.at('08:00'),self.at('18:00')),
+                    lambda w,c:False, verified_demand_only=True)
+                self.assertEqual(self.starts(result), {'11:00', '13:00'})
+                self.assertFalse(result['seated_offers'])
+                self.assertTrue(any(row['id'] == 'other-family-seat'
+                    and row['kind'] == 'paid' and row['course'] is None
+                    for row in result['normalized_occupancy']))
+                self.assertTrue(any('other-family-seat' in block['source_ids']
+                    for block in result['blocks']))
+        unverified = dict(private, count_available=False)
+        result = build_shadow([self.window], [blocker, unverified],
+            self.courses, self.policy, self.resources, self.at('00:00', 1),
+            lambda w:(self.at('08:00'),self.at('18:00')),
+            lambda w,c:False, verified_demand_only=True)
+        self.assertIn('08:00', self.starts(result))
+        self.assertFalse(result['seated_offers'])
+
     def test_strict_same_geometry_preserves_distinct_hard_effects(self):
         self.policy['automatic_travel_buffers'] = False
         second = dict(self.window, instructor_name='Synthetic Instructor',

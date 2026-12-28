@@ -237,7 +237,9 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
             restricted = (str(busy.get("visibility") or "").strip().casefold()
                           in {"private", "unlisted", "internal"}
                           or busy.get("public_direct_booking") is False)
-            has_gravity = kind in {"paid", "seated"} and cid in fixture["courses"]
+            # Operational gravity does not depend on the requested course map.
+            # An independently verified restricted seat can belong to another family.
+            has_gravity = kind in {"paid", "seated"}
             recover_gravity = restricted and has_gravity and key not in gravity_keys
             # A distinct hard source can carry safety effects beyond its
             # physical interval. Never erase those effects on geometry alone.
