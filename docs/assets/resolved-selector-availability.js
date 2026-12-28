@@ -502,6 +502,13 @@
   }
   function applyCustomerCheckout(link, notice, course, context, action) {
     if (action.mode === "skills-reservation") return;
+    // Verified request-only choices intentionally have no checkout. Keep the
+    // exact informational email-draft action instead of replacing it with a probe.
+    if (course.offerType === "request_only_choice" && action.mode === "schedule-email-request" &&
+        scheduleViewEligible(course, context.date, context.startTime, context)) {
+      const expected = registrationAction(course, context);
+      if (expected.href === action.href && expected.mode === action.mode) return;
+    }
     link.removeAttribute("href");
     link.hidden = true;
     notice.textContent = "Checking online availability…";

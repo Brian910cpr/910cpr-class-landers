@@ -220,6 +220,21 @@ test('attested advanced choice alternatives are request-only, generation-bound a
  const context={date,startTime,pagePath:'/acls.html',scheduleView:proof,instant:now};
  assert.equal(resolver.registrationAction(c,context,{}).mode,'schedule-email-request');
  assert.equal(await resolver.liveCheckoutOption(c,context,()=>{throw Error('checkout must not be probed')}),null);
+ // The actual family-page renderer calls applyCustomerCheckout after appending
+ // the request link. A checkout-only postprocessor must not erase that CTA.
+ const action=resolver.registrationAction(c,context,{});
+ const link={href:action.href,hidden:false,isConnected:true,removeAttribute(name){delete this[name];}};
+ const notice={textContent:action.notice,isConnected:true};
+ resolver.applyCustomerCheckout(link,notice,c,context,action);
+ assert.equal(link.href,action.href);
+ assert.equal(link.hidden,false);
+ assert.equal(notice.textContent,action.notice);
+ const malformed={...c,pendingPaymentRegistrationCount:1};
+ const badLink={href:action.href,hidden:false,isConnected:true,removeAttribute(name){delete this[name];}};
+ resolver.applyCustomerCheckout(badLink,{isConnected:true},malformed,context,action);
+ assert.equal(badLink.href,undefined);
+ assert.equal(badLink.hidden,true);
+
  for(const bad of [{countAvailable:false},{pendingPaymentRegistrationCount:1},{activeRegistrationCount:1},
   {hasStaleCommitment:true},{choiceGenerationId:'wrong'},{choiceBlockId:'wrong'},{choiceAlternativeId:''},
   {courseId:'509474'},{isPrivate:true},{validUntil:'2026-12-26T16:49:00Z'},
