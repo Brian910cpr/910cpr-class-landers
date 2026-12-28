@@ -32,6 +32,39 @@ def demand_start(row):
         return None
 
 
+# Only the four existing classroom course IDs are eligible for this
+# strict-replay duration fallback. Course rules are merged with the local
+# catalog by contextual_course; this is not availability or route authority.
+ADVANCED_FULL_RULE_FAMILIES = {
+    "241108": "ACLS", "209818": "ACLS", "209805": "PALS", "251496": "PALS",
+}
+
+
+def advanced_full_rule_profile(course):
+    """Read the explicit full reservation interval, not the BLS default.
+
+    A larger minimum than instructional duration has no proven setup/cleanup
+    split here; require an explicit profile for that case. Independent calendar,
+    resource and travel buffers remain mandatory in the engine.
+    """
+    cid = str(course.get("course_id") or "")
+    family = ADVANCED_FULL_RULE_FAMILIES.get(cid)
+    duration = course.get("duration_minutes")
+    minimum = course.get("minimum_reservation_block_minutes")
+    if (not family or course.get("course_family") != family
+            or course.get("blended_classroom_skills") != "classroom"
+            or course.get("delivery_type") != "IP"
+            or type(duration) is not int or duration < 240
+            or type(minimum) is not int or minimum != duration
+            or course.get("requires_contiguous_block") is not True
+            or course.get("overlapping_allowed") is not False
+            or type(course.get("maximum_parallel_sessions")) is not int
+            or course["maximum_parallel_sessions"] != 1):
+        return None
+    return dict(instruction_minutes=duration, cleanup_minutes=0,
+                evidence="explicit course_consumption_rules classroom reservation interval")
+
+
 def build_shadow(windows, occupancy, courses, policy, resources, now,
                  window_interval, qualified, lead_minutes=1440, travel_minutes=None, commitment_coverage=None,
                  shared_room_edges=False, *, verified_demand_only=False, repeat_occupancy=()):
@@ -82,16 +115,27 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         clinical = next((f for f in ["ACLS", "PALS", "BLS"] if f in semantic.split()), family)
         advanced = (family.strip().upper() in {"ACLS", "PALS"} or clinical.upper() in {"ACLS", "PALS"})
         override = policy.get("course_duration_overrides", {}).get(cid)
+        # Strict protected rehearsal can consume explicit authoritative course
+        # rules. Do not change ordinary publication or enable advanced routes.
+        rule_profile = (advanced_full_rule_profile(course)
+                        if verified_demand_only and advanced and not skills else None)
+        if override is None and rule_profile is not None:
+            override = rule_profile
         valid_override = (isinstance(override, dict)
             and type(override.get("instruction_minutes")) is int and override["instruction_minutes"] > 0
             and type(override.get("cleanup_minutes")) is int and override["cleanup_minutes"] >= 0
             and isinstance(override.get("evidence"), str) and bool(override["evidence"].strip()))
+        if (valid_override and verified_demand_only and advanced and not skills
+                and cid in ADVANCED_FULL_RULE_FAMILIES):
+            minimum = rule_profile["instruction_minutes"] if rule_profile else 240
+            valid_override = (override["instruction_minutes"] >= minimum
+                              and override["instruction_minutes"] + override["cleanup_minutes"] >= minimum)
         if valid_override:
             instruction, cleanup = override["instruction_minutes"], override["cleanup_minutes"]
         elif override is not None and not (verified_demand_only and advanced):
             raise ValueError('invalid evidenced course duration override: '+cid)
-        # In the gated rehearsal, the generic BLS/skills duration is not
-        # authority for a new advanced course. Retain its course identity for
+        # The generic BLS/skills duration is never authority for a new
+        # advanced course in strict rehearsal. Retain its course identity for
         # recorded physical occupancy and repeat/Anchor calculations.
         prospective_authorized = not (verified_demand_only and advanced) or valid_override
         fixture["courses"][cid] = dict(family=family, eligibility_family=clinical,

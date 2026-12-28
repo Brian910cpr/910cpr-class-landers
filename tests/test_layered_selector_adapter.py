@@ -443,6 +443,61 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertEqual(set(allowed['withheld_prospective_duration_courses']), ids-{'209818'})
         self.assertEqual(max(self.starts(allowed,'209818')), '13:30')
 
+    def test_strict_advanced_full_uses_explicit_consumption_rules_not_bls_default(self):
+        from scripts.layered_selector_adapter import advanced_full_rule_profile
+        catalog = {str(c["course_id"]): c for c in
+                   json.loads((ROOT/'data/config/course_catalog.json').read_text())['courses']}
+        rules = {str(c["course_id"]): c for c in
+                 json.loads((ROOT/'data/inventory/course_consumption_rules.json').read_text())['rules']}
+        ids = {'241108', '209818', '209805', '251496'}
+        courses = [{**catalog[cid], **rules[cid]} for cid in sorted(ids)]
+        window = dict(self.window, instructor_name='Synthetic advanced instructor',
+                      person_id='synthetic-advanced', source_availability_window='strict-rule-fixture')
+        def report(rows, busy=(), overrides=None):
+            return build_shadow([window], list(busy), rows,
+                dict(self.policy, course_duration_overrides=overrides or {}),
+                self.resources, self.at('00:00', 1),
+                lambda w: (self.at('13:00'), self.at('18:00')),
+                lambda w,c: True, verified_demand_only=True)
+        clear = report(courses)
+        self.assertEqual(clear['withheld_prospective_duration_courses'], [])
+        for course in courses:
+            cid = str(course['course_id'])
+            with self.subTest(course=cid):
+                profile = advanced_full_rule_profile(course)
+                self.assertEqual(profile['instruction_minutes'], 240)
+                self.assertEqual(self.starts(clear, cid), {'13:00','13:30','14:00'})
+                self.assertTrue(all(c['duration_minutes'] == 240
+                                    for c in clear['accepted'] if c['course'] == cid))
+                for change in (
+                    dict(duration_minutes=150),
+                    dict(minimum_reservation_block_minutes=239),
+                    dict(minimum_reservation_block_minutes=255),
+                    dict(requires_contiguous_block=False),
+                    dict(overlapping_allowed=True),
+                    dict(maximum_parallel_sessions=2),
+                    dict(blended_classroom_skills='blended'),
+                    dict(delivery_type='BL'),
+                    dict(course_family='BLS'),
+                ):
+                    self.assertIsNone(advanced_full_rule_profile(dict(course, **change)))
+                for minutes in (120, 150, 239):
+                    denied = report([course], overrides={cid: dict(
+                        instruction_minutes=minutes, cleanup_minutes=0,
+                        evidence='synthetic undersized override')})
+                    self.assertIn(cid, denied['withheld_prospective_duration_courses'])
+                    self.assertFalse(self.starts(denied, cid))
+        # A late, independent hard interval must veto the entire 240-minute
+        # choice, including the part beyond the old 150-minute fallback.
+        busy = dict(start=self.at('16:45'), end=self.at('17:15'),
+                    instructor=window['instructor_name'], kind='commitment',
+                    resource=self.policy['primary_resource'],
+                    location_resolution='location_resource_map',
+                    source_file='synthetic_calendar_block', source_event_id='late-block')
+        blocked = report(courses, [busy])
+        self.assertFalse(blocked['accepted'])
+        self.assertEqual(len(blocked['normalized_occupancy']), 1)
+
     def test_empty_day_includes_midnight_and_tight_intervals(self):
         self.assertIn('00:00',self.starts(self.report()))
         self.assertIn('23:00',self.starts(self.report()))
