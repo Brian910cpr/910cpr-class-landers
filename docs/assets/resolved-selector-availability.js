@@ -357,6 +357,8 @@
       // Only the publisher may attest an uncommitted full-course choice. Never
       // infer zero demand from an empty or unavailable registration count.
       return proof.pagePath === path && advancedChoiceCourses[path]?.includes(String(course.courseId)) &&
+        // Full advanced courses must never be rendered from a shortened skills/default duration.
+        Number.isInteger(course.durationMinutes) && course.durationMinutes >= 240 &&
         course.authority === 'verified-advanced-choice.v1' && course.choiceState === 'verified_uncommitted' &&
         course.scheduleRole === 'open_day' && course.publicSelectable === true &&
         choiceToken(course.choiceBlockId) && choiceToken(course.choiceAlternativeId) &&

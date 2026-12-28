@@ -191,7 +191,7 @@ test('attested advanced choice alternatives are request-only, generation-bound a
  const advanced=[['ACLS','241108','ACLS Initial'],['ACLS','209818','ACLS Renewal'],['PALS','209805','PALS Provider'],['PALS','251496','PALS Renewal']];
  const generation='fixture-generation',block='fixture-shared-choice',startTime='14:00';
  const choices=advanced.map(([courseFamily,courseId,courseName])=>course(startTime,{courseFamily,courseId,courseName,
-  instructor:'Qualified instructor',offerType:'request_only_choice',authority:'verified-advanced-choice.v1',
+  instructor:'Qualified instructor',durationMinutes:240,offerType:'request_only_choice',authority:'verified-advanced-choice.v1',
   choiceState:'verified_uncommitted',scheduleRole:'open_day',publicSelectable:true,choiceBlockId:block,
   choiceAlternativeId:'alternative-'+courseId,choiceGenerationId:generation,countAvailable:true,
   activeRegistrationCount:0,pendingPaymentRegistrationCount:0,hasStaleCommitment:false,
@@ -235,7 +235,8 @@ test('attested advanced choice alternatives are request-only, generation-bound a
  assert.equal(badLink.href,undefined);
  assert.equal(badLink.hidden,true);
 
- for(const bad of [{countAvailable:false},{pendingPaymentRegistrationCount:1},{activeRegistrationCount:1},
+ for(const bad of [{durationMinutes:120},{durationMinutes:150},{durationMinutes:239},{durationMinutes:'240'},{durationMinutes:Infinity},
+  {countAvailable:false},{pendingPaymentRegistrationCount:1},{activeRegistrationCount:1},
   {hasStaleCommitment:true},{choiceGenerationId:'wrong'},{choiceBlockId:'wrong'},{choiceAlternativeId:''},
   {courseId:'509474'},{isPrivate:true},{validUntil:'2026-12-26T16:49:00Z'},
   {bookingUrl:'https://www.910cpr.com/register/checkout/?session=123'}]){
