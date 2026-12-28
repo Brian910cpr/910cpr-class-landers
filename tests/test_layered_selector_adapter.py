@@ -625,6 +625,44 @@ class LayeredAdapterTests(unittest.TestCase):
         self.assertIn('08:00', self.starts(result))
         self.assertFalse(result['seated_offers'])
 
+    def test_strict_public_demand_and_distinct_private_demand_survive_equal_geometry(self):
+        from itertools import permutations
+        self.policy['automatic_travel_buffers'] = False
+        base = dict(start=self.at('12:00'), end=self.at('13:00'),
+                    instructor='Brian', resource=self.policy['primary_resource'],
+                    location_resolution='location_resource_map')
+        generic = dict(base, kind='commitment', source_event_id='generic-blocker')
+        public = dict(base, kind='paid', course_id='210549', visibility='public',
+                      public_direct_booking=True, active_registration_count=1,
+                      count_available=True, source_event_id='public-seat',
+                      external_class_id='public-class')
+        alias = dict(public, source_event_id='public-mirror')
+        private = dict(public, source_event_id='other-seat',
+                       external_class_id='other-class', visibility='private',
+                       public_direct_booking=False)
+        def calculate(rows):
+            return build_shadow([self.window], rows, self.courses, self.policy,
+                self.resources, self.at('00:00', 1),
+                lambda w:(self.at('08:00'),self.at('18:00')),
+                lambda w,c:False, verified_demand_only=True)
+        for rows in permutations([generic, public, alias, private]):
+            with self.subTest(order=[r['source_event_id'] for r in rows]):
+                result = calculate(rows)
+                paid = [r for r in result['normalized_occupancy'] if r['kind'] == 'paid']
+                self.assertEqual(len(paid), 2)
+                self.assertIn('other-seat', {r['id'] for r in paid})
+                self.assertEqual(len(result['seated_offers']), 1)
+                self.assertIn(result['seated_offers'][0]['source_id'],
+                              {'public-seat', 'public-mirror'})
+                self.assertEqual(self.starts(result), {'11:00', '13:00'})
+        restricted_alias = dict(alias, visibility='unlisted', public_direct_booking=False)
+        for rows in permutations([generic, public, restricted_alias]):
+            result = calculate(rows)
+            self.assertFalse(result['seated_offers'])
+            self.assertEqual(len([r for r in result['normalized_occupancy']
+                                  if r['kind'] == 'paid']), 1)
+            self.assertEqual(self.starts(result), {'11:00', '13:00'})
+
     def test_strict_other_family_private_demand_survives_generic_blocker(self):
         self.policy['automatic_travel_buffers'] = False
         base = dict(start=self.at('12:00'), end=self.at('13:00'),

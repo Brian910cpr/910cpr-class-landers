@@ -143,7 +143,7 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
     if commitment_coverage is not None:
         fixture["commitment_coverage"] = commitment_coverage
     source_keys = set()
-    gravity_keys = set()
+    gravity_identities = {}
     # Local-only identity index. Do not infer provenance from engine kind.
     transition_origins = {}
     def identities(row):
@@ -180,8 +180,23 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         canonical_ids = alias_closure(occupancy, canonical_ids)
         restricted_ids = alias_closure(occupancy, restricted_ids)
         # Canonical identity wins over a public-looking exact-geometry mirror.
-        # Nonidentical geometry is still conservatively retained as occupancy.
-        ordered_occupancy.sort(key=lambda pair: not pair[1].get("strict_canonical_commitment"))
+        # Among noncanonical sources, independently attested demand must precede
+        # generic geometry-only blockers. A public-looking alias never bypasses
+        # the transitive restriction guard below.
+        def source_order(pair):
+            row = pair[1]
+            if row.get("strict_canonical_commitment"):
+                return 0
+            count = row.get("active_registration_count")
+            attested = (not identities(row).intersection(canonical_ids)
+                and row.get("kind", "planted") in {"paid", "seated", "planted"}
+                and (row.get("operational_has_active_seat") is True
+                     or (row.get("count_available") is True and type(count) is int and count > 0)))
+            if attested:
+                return 1 if (str(row.get("visibility") or "").strip().casefold() == "public"
+                             and row.get("public_direct_booking") is True) else 2
+            return 3
+        ordered_occupancy.sort(key=source_order)
     for index, busy in ordered_occupancy:
         if not busy.get("start") or not busy.get("end"):
             raise ValueError("unresolved occupied interval")
@@ -231,16 +246,14 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
         elif isinstance(count, int) and count > 0 and kind == "planted":
             kind = "paid"
         if verified_demand_only:
-            # Equal physical intervals do not prove equal demand. A generic
-            # blocker must not erase independently attested restricted demand.
-            # Only recover internal gravity here, never a new public seat.
-            restricted = (str(busy.get("visibility") or "").strip().casefold()
-                          in {"private", "unlisted", "internal"}
-                          or busy.get("public_direct_booking") is False)
-            # Operational gravity does not depend on the requested course map.
-            # An independently verified restricted seat can belong to another family.
+            # Geometry proves a physical block, not the identity of demand.
+            # Retain distinct verified commitments; deduplicate only a known
+            # identity alias at the same geometry. Do not sum mirrored counts.
             has_gravity = kind in {"paid", "seated"}
-            recover_gravity = restricted and has_gravity and key not in gravity_keys
+            ids = identities(busy) if has_gravity else set()
+            prior_ids = gravity_identities.get(key, set())
+            recover_gravity = has_gravity and (
+                not ids or not ids.intersection(prior_ids))
             # A distinct hard source can carry safety effects beyond its
             # physical interval. Never erase those effects on geometry alone.
             retains_hard_effect = (
@@ -253,7 +266,8 @@ def build_shadow(windows, occupancy, courses, policy, resources, now,
                 continue
             source_keys.add(key)
             if has_gravity:
-                gravity_keys.add(key)
+                gravity_identities.setdefault(key, set()).update(
+                    alias_closure(occupancy, ids))
         fixture["sources"].append(dict(id=str(busy.get("source_event_id") or "occupied-"+str(index)),
             instructor=instructor, location=location, start=start.isoformat(), end=end.isoformat(),
             course=cid if cid in fixture["courses"] else None, kind=kind, headcount=count,
