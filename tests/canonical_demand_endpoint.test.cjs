@@ -243,8 +243,9 @@ test('authenticated HTTP response exposes an occupancy bit, never raw intake pro
     'operational_commitment_state','pending_payment_registration_count',
     'canonical_recorded_registration_count','source','session_status','active_registration_count',
     'count_available','demand_status','source_observed_at','reconciled_at','source_sha256',
-    'freshness_minutes','demand_basis',
+    'freshness_minutes','demand_basis','adopted_listing_lineage',
   ].sort());
+  assert.equal(row.adopted_listing_lineage,null);
   assert.equal(row.operational_has_active_seat,true);
   assert.equal(row.operational_has_stale_commitment,false);
   assert.equal(row.operational_commitment_state,'attested_active');
