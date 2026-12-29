@@ -11,23 +11,24 @@ $loopSource = Join-Path $PSScriptRoot 'Start-CodexWakeLoop.ps1'
 $installDirectory = Join-Path $env:LOCALAPPDATA '910CPR\CodexWake'
 $installedScript = Join-Path $installDirectory 'Invoke-CodexWake.ps1'
 $installedLoop = Join-Path $installDirectory 'Start-CodexWakeLoop.ps1'
+# This installer is for a new installation only. Existing workers must be
+# migrated in place under their existing lock, without resetting state or
+# launching another loop.
+$startupDirectory = [Environment]::GetFolderPath('Startup')
+$startupLauncher = Join-Path $startupDirectory '910CPR Codex Wake.cmd'
+if ((Test-Path -LiteralPath $installDirectory) -or (Test-Path -LiteralPath $startupLauncher)) {
+    throw 'Existing dispatcher installation detected; use the validated in-place migration instead.'
+}
+# A bare issue number belongs to no authoritative queue. Do not silently
+# reinterpret a legacy seed on a new installation.
+if ($SeedCurrentTask -ne 0) {
+    throw 'Unscoped issue seed is unsupported; use an explicitly verified repository-scoped preference.'
+}
 New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
 Copy-Item -LiteralPath $source -Destination $installedScript -Force
 Copy-Item -LiteralPath $loopSource -Destination $installedLoop -Force
 
-if ($SeedCurrentTask -gt 0) {
-    @{
-        current_task = $null
-        preferred_task = $SeedCurrentTask
-        last_dispatch_at = $null
-        worker_state = 'idle'
-        blocked_reason = $null
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installDirectory 'state.json') -Encoding utf8
-}
-
 Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
-$startupDirectory = [Environment]::GetFolderPath('Startup')
-$startupLauncher = Join-Path $startupDirectory '910CPR Codex Wake.cmd'
 $launcherText = "@echo off`r`nstart `"`" /min `"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$installedLoop`" -RepoPath `"$RepoPath`" -StateDirectory `"$installDirectory`"`r`n"
 Set-Content -LiteralPath $startupLauncher -Value $launcherText -Encoding ascii
 
