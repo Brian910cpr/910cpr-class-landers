@@ -57,6 +57,42 @@ function joinedLeadIdentity(row: any) {
     : { status: "unresolved", catalog_external_id: null };
 }
 
+// Protected lineage candidate only: not an occupancy, qualification, hold,
+// visibility, route, or purchase decision. The consumer must bind it to an
+// independently verified occurrence and current registration/hold evidence.
+function adoptedListingLineage(row: any) {
+  const evidence = row.external_session_evidence;
+  if (row.source !== "manual" || row.registration_backend !== "landerware"
+      || !["scheduled", "active"].includes(row.status)
+      || !evidence || evidence.kind !== "owner_authorized_future_listing_adoption"
+      || evidence.competing_course_choices !== true) return null;
+  const listing = catalogCourseId(evidence.legacy_listing_id);
+  const course = catalogCourseId(evidence.source_course_number);
+  const date = evidence.owner_directive_date;
+  const block = evidence.shared_instructor_block;
+  if (!listing || !course || typeof date !== "string"
+      || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+      || typeof block !== "string" || block.length > 160) return null;
+  const observed = Date.parse(date + "T00:00:00Z");
+  const start = Date.parse(row.start_at);
+  if (!Number.isFinite(observed) || !Number.isFinite(start)
+      || new Date(observed).toISOString().slice(0, 10) !== date || observed > start) return null;
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2}))\|([a-z0-9-]{1,60})\|([a-z0-9-]{1,60})$/.exec(block);
+  if (!match || Date.parse(match[1]) !== start) return null;
+  // Some adopted native courses intentionally have no external catalog ID.
+  // If a numeric catalog or session course ID is present, it must agree.
+  for (const candidate of [row.external_course_id, row.courses?.enrollware_course_id]) {
+    if (candidate != null && catalogCourseId(candidate) !== course) return null;
+  }
+  return {
+    kind: "owner_authorized_future_listing_adoption",
+    legacy_listing_id: listing,
+    source_course_number: course,
+    owner_directive_date: date,
+    shared_instructor_block: block,
+  };
+}
+
 export function projectDemand(row: any) {
   const now = new Date();
   const lifecycleActive = (item: any) => ACTIVE.has(item.status) && item.canceled_at == null;
@@ -125,6 +161,7 @@ export function projectDemand(row: any) {
   return {
     canonical_session_id: row.id,
     external_class_id: row.external_class_id || null,
+    adopted_listing_lineage: adoptedListingLineage(row),
     external_course_id: row.external_course_id || null,
     catalog_course_id: catalogCourseId(row.courses?.enrollware_course_id),
     course_key: row.courses?.course_key || null,

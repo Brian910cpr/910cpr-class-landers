@@ -469,3 +469,32 @@ test('pending payment lifecycle is distinguishable from empty and missing relati
   assert.equal(mixed.canonical_recorded_registration_count,1);
   assert.equal(mixed.operational_has_active_seat,true);
 });
+
+test('adopted listing lineage is restricted, typed and does not attest seat or hold state', () => {
+  const evidence = {kind:'owner_authorized_future_listing_adoption',competing_course_choices:true,
+    owner_directive_date:'2030-09-01',legacy_listing_id:'123456',source_course_number:'654321',
+    shared_instructor_block:'2030-10-03T14:00:00-04:00|fixture-instructor|fixture-room',
+    unapproved_detail:'private-fixture-value'};
+  const row = {id:'synthetic',source:'manual',status:'scheduled',registration_backend:'landerware',
+    visibility:'public',registration_status:'open',start_at:'2030-10-03T18:00:00Z',
+    end_at:'2030-10-03T20:00:00Z',registrations:[],external_session_evidence:evidence,
+    external_course_id:null,courses:{enrollware_course_id:null,course_key:'fixture-course'}};
+  const projection = api.projectDemand(row);
+  assert.deepEqual(JSON.parse(JSON.stringify(projection.adopted_listing_lineage)), {
+    kind:evidence.kind,legacy_listing_id:evidence.legacy_listing_id,source_course_number:evidence.source_course_number,
+    owner_directive_date:evidence.owner_directive_date,shared_instructor_block:evidence.shared_instructor_block});
+  assert.doesNotMatch(JSON.stringify(projection),/private-fixture-value/);
+  assert.equal(projection.operational_has_active_seat,false);
+  assert.equal(api.projectDemand({...row,registrations:null}).pending_payment_registration_count,null);
+  assert.equal(api.projectDemand({...row,registrations:[{status:'payment_pending'}]}).pending_payment_registration_count,1);
+  for (const override of [{source:'enrollware_reconciled'},{registration_backend:'enrollware'},
+    {status:'canceled'},{start_at:'2030-10-03T19:00:00Z'},{external_course_id:'1234'},
+    {courses:{enrollware_course_id:'1234'}},
+    ...[{kind:'other'},{competing_course_choices:'true'},{legacy_listing_id:'abc'},
+      {source_course_number:0},{owner_directive_date:'2030-02-30'},
+      {owner_directive_date:'2030-11-01'},{shared_instructor_block:'invalid'},
+      {shared_instructor_block:evidence.shared_instructor_block+'|extra'}]
+      .map(change=>({external_session_evidence:{...evidence,...change}}))]) {
+    assert.equal(api.projectDemand({...row,...override}).adopted_listing_lineage,null);
+  }
+});
