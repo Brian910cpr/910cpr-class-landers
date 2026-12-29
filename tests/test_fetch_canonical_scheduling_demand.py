@@ -166,6 +166,50 @@ class FetchCanonicalSchedulingDemandTests(unittest.TestCase):
     def test_validate_accepts_fresh_pii_free_contract(self):
         self.assertEqual(subject.validate_payload(payload(), now=NOW)["sessions"][0]["active_registration_count"], 2)
 
+    def test_adoption_candidate_shape_does_not_change_demand_or_intervals(self):
+        candidate = {
+            "kind": "owner_authorized_future_listing_adoption",
+            "legacy_listing_id": "98765", "source_course_number": "12345",
+            "owner_directive_date": "2026-09-10",
+            "shared_instructor_block": "2026-09-12T12:00:00-04:00|lead-a|room-a",
+        }
+        fields = dict(source="manual", registration_backend="landerware",
+                      session_status="scheduled", start_at="2026-09-12T16:00:00Z",
+                      consumption_end_at="2026-09-12T20:00:00Z",
+                      adopted_listing_lineage=candidate, visibility="private",
+                      pending_payment_registration_count=1)
+        for count in (0, 1, None):
+            overrides = dict(active_registration_count=count, count_available=count is not None,
+                             demand_basis="unknown" if count is None else "canonical_active_registrations")
+            original = payload(**fields, **overrides)
+            self.assertEqual(subject.validate_payload(original, now=NOW), original)
+        for change in (
+            {"legacy_listing_id": "0"}, {"legacy_listing_id": "１２"},
+            {"source_course_number": 12345}, {"owner_directive_date": "2026-02-30"},
+            {"owner_directive_date": "2026-09-13"}, {"extra": "unapproved"},
+            {"shared_instructor_block": "2026-09-12T16:00:00|lead-a|room-a"},
+            {"shared_instructor_block": "2026-09-12T17:00:00Z|lead-a|room-a"},
+            {"shared_instructor_block": "2026-09-12T16:00:00Z|lead-a|"},
+        ):
+            with self.subTest(change=change):
+                original = payload(**{**fields, "adopted_listing_lineage": {**candidate, **change}})
+                expected = {**original["sessions"][0], "adopted_listing_lineage": None}
+                self.assertEqual(subject.validate_payload(original, now=NOW)["sessions"][0], expected)
+                self.assertIsNotNone(original["sessions"][0]["adopted_listing_lineage"])
+        for change in ({"source": "enrollware"}, {"registration_backend": "manual"},
+                       {"session_status": "canceled"}, {"catalog_course_id": "54321"}):
+            original = payload(**{**fields, **change})
+            self.assertEqual(subject.validate_payload(original, now=NOW)["sessions"][0],
+                             {**original["sessions"][0], "adopted_listing_lineage": None})
+        duplicate = payload(**fields)
+        duplicate["sessions"].append({**duplicate["sessions"][0], "canonical_session_id": "session-2",
+            "adopted_listing_lineage": {**candidate,
+                "shared_instructor_block": "2026-09-12T16:00:00Z|lead-b|room-b"}})
+        result = subject.validate_payload(duplicate, now=NOW)
+        self.assertEqual(result["sessions"],
+                         [{**row, "adopted_listing_lineage": None} for row in duplicate["sessions"]])
+        self.assertEqual(subject.validate_payload(result, now=NOW), result)
+
     def test_validate_rejects_stale_payload(self):
         stale = payload()
         stale["generated_at"] = "2026-09-11T22:00:00Z"

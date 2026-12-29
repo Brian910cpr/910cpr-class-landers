@@ -5,6 +5,7 @@ from copy import deepcopy
 import hashlib
 import json
 import os
+import re
 import tempfile
 import urllib.error
 import urllib.parse
@@ -62,6 +63,67 @@ def _forbidden_key_path(value: Any, prefix: str = "$") -> str | None:
             if found := _forbidden_key_path(child, f"{prefix}[{index}]"):
                 return found
     return None
+
+
+def _validated_adoption_candidate(row: dict[str, Any]) -> tuple[str, datetime] | None:
+    """Validate the protected candidate shape, never attest demand or route eligibility."""
+    candidate = row.get("adopted_listing_lineage")
+    if not isinstance(candidate, dict) or set(candidate) != {
+        "kind", "legacy_listing_id", "source_course_number",
+        "owner_directive_date", "shared_instructor_block",
+    }:
+        return None
+    if (row.get("source") != "manual" or row.get("registration_backend") != "landerware"
+            or row.get("session_status") not in ("scheduled", "active")
+            or candidate["kind"] != "owner_authorized_future_listing_adoption"):
+        return None
+    for key in ("legacy_listing_id", "source_course_number"):
+        value = candidate[key]
+        if not isinstance(value, str) or re.fullmatch(r"[1-9][0-9]*", value) is None:
+            return None
+    for key in ("external_course_id", "catalog_course_id"):
+        value = row.get(key)
+        if value is not None and (type(value) not in (str, int)
+                                  or str(value) != candidate["source_course_number"]):
+            return None
+    directive = candidate["owner_directive_date"]
+    block = candidate["shared_instructor_block"]
+    if (not isinstance(directive, str)
+            or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", directive) is None
+            or not isinstance(block, str) or len(block) > 160):
+        return None
+    match = re.fullmatch(
+        r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2}))"
+        r"\|[a-z0-9-]{1,60}\|[a-z0-9-]{1,60}", block,
+    )
+    if match is None:
+        return None
+    try:
+        start = _parse_instant(row.get("start_at"))
+        if (_parse_instant(match.group(1)) != start
+                or datetime.combine(date.fromisoformat(directive), time.min, timezone.utc) > start):
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return candidate["legacy_listing_id"], start
+
+
+def _sanitize_adoption_candidates(sessions: list[dict[str, Any]]) -> None:
+    # Reject ambiguous or invalid evidence only; never drop an occurrence,
+    # its interval, a count, or a hold. Absent fields remain backward compatible.
+    claims: dict[tuple[str, datetime], list[dict[str, Any]]] = {}
+    for row in sessions:
+        if row.get("adopted_listing_lineage") is None:
+            continue
+        key = _validated_adoption_candidate(row)
+        if key is None:
+            row["adopted_listing_lineage"] = None
+        else:
+            claims.setdefault(key, []).append(row)
+    for rows in claims.values():
+        if len(rows) > 1:
+            for row in rows:
+                row["adopted_listing_lineage"] = None
 
 
 def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, Any]:
@@ -126,6 +188,7 @@ def validate_payload(payload: Any, *, now: datetime | None = None) -> dict[str, 
     # A fresh database response must not extend an almost-expired roster proof
     # through a long build or a later pass over the same runtime snapshot.
     payload = deepcopy(payload)
+    _sanitize_adoption_candidates(payload["sessions"])
     for index, row in enumerate(payload["sessions"]):
         if not str(row.get("canonical_session_id") or "").strip():
             raise ValueError(f"sessions[{index}] is missing canonical_session_id")
