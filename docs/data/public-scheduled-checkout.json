@@ -1,20 +1,10 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-29T15:27:50.135Z",
-  "validUntil": "2026-12-29T16:11:46.928Z",
+  "generatedAt": "2026-12-29T15:32:24.139Z",
+  "validUntil": "2026-12-29T16:16:37.722Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
-    {
-      "name": "AHA BLS Provider Renewal",
-      "date": "2026-12-29",
-      "startTime": "10:30",
-      "location": "910CPR Office - Shipyard Blvd",
-      "durationMinutes": 120,
-      "remainingSeats": 10,
-      "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-103451ed-1c40-448e-b32b-98901bba4cc0",
-      "registrationMode": "online_checkout"
-    },
     {
       "name": "AHA BLS Provider Renewal",
       "date": "2027-01-02",
