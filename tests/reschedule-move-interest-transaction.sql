@@ -1,5 +1,23 @@
 -- Synthetic fixture only. No production data, transfer, or email.
 begin;
+\ir helpers/reschedule-synthetic.sql
+do $
+declare source jsonb; invitation jsonb; original uuid; registration uuid;
+begin
+ if has_function_privilege('anon','public.issue_registration_move_interest_link(uuid,text,timestamptz,text,timestamptz)','execute')
+   or has_function_privilege('authenticated','public.issue_registration_move_interest_link(uuid,text,timestamptz,text,timestamptz)','execute') then
+  raise exception 'request link issuance not private';
+ end if;
+ source:=reschedule_test_fixture.registration('preserve-existing-invitation','359474',25);
+ registration:=(source->>'registration')::uuid;
+ select id into original from public.registration_reschedule_links where token_sha256=source->>'token';
+ if original is null then raise exception 'missing existing invitation fixture'; end if;
+ invitation:=public.issue_registration_move_interest_link(registration,repeat('a',64),now()+interval '1 day','Synthetic request');
+ if (invitation->>'linkId')::uuid=original or not exists(select 1 from public.registration_reschedule_links where id=original and revoked_at is null and used_at is null)
+  then raise exception 'issuing request invalidated existing transfer invitation'; end if;
+ if (select count(*) from public.registration_reschedule_links where registration_id=registration and revoked_at is null)<>2
+  then raise exception 'expected both invite modes to coexist'; end if;
+end $;
 insert into public.landerware_messages(id,operational_registration_id,template_key,subject,body_text,idempotency_key,created_at)
 values
  ('12000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001','registration-move-interest-v1','Move','{"originalSessionId":"original","targetSessionId":"target"}','synthetic-one',now()-interval '10 minutes'),

@@ -1,3 +1,20 @@
+-- A request-only invitation must not revoke an outstanding direct-transfer invitation.
+create function public.issue_registration_move_interest_link(p_registration_id uuid,p_token_sha256 text,p_expires_at timestamptz,p_reason text,p_deadline_at timestamptz default null)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare r public.registrations; c public.customers; link_id uuid;
+begin
+ select * into r from public.registrations where id=p_registration_id for update;
+ if r.id is null or r.status not in ('active','registered','confirmed') or exists(select 1 from public.participant_completions where registration_id=r.id) then raise exception 'registration_not_reschedulable'; end if;
+ select * into c from public.customers where id=r.customer_id;
+ if nullif(trim(c.email),'') is null then raise exception 'registration_email_missing'; end if;
+ if p_expires_at is null or p_expires_at<=now() or p_expires_at>now()+interval '90 days' or nullif(trim(p_reason),'') is null then raise exception 'invalid_link_policy'; end if;
+ insert into public.registration_reschedule_links(registration_id,token_sha256,expires_at,reason,deadline_at)
+ values(r.id,p_token_sha256,p_expires_at,p_reason,p_deadline_at) returning id into link_id;
+ return jsonb_build_object('linkId',link_id,'expiresAt',p_expires_at);
+end $$;
+revoke all on function public.issue_registration_move_interest_link(uuid,text,timestamptz,text,timestamptz) from public,anon,authenticated;
+grant execute on function public.issue_registration_move_interest_link(uuid,text,timestamptz,text,timestamptz) to service_role;
+
 -- Private handling state for move interest, separate from email and transfers.
 create table public.registration_move_interest_receipts (
   message_id uuid primary key references public.landerware_messages(id),

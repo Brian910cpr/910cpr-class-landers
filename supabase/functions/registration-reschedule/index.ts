@@ -139,7 +139,7 @@ export async function handler(req){
     const requestOnly=body.mode==='request';
     if(requestOnly&&!requestEnabled())return json(origin,{error:'not_found'},404);
     const token=newToken(requestOnly?'lw_m_':'lw_r_');
-    const issued=await rpc('issue_registration_reschedule_link',{p_registration_id:body.registrationId,p_token_sha256:await tokenHash(token),p_expires_at:body.expiresAt||new Date(Date.now()+30*86400000).toISOString(),p_reason:body.reason||(requestOnly?'Student requested a different time':'Instructor unavailable'),p_deadline_at:body.deadlineAt||null});
+    const issued=await rpc(requestOnly?'issue_registration_move_interest_link':'issue_registration_reschedule_link',{p_registration_id:body.registrationId,p_token_sha256:await tokenHash(token),p_expires_at:body.expiresAt||new Date(Date.now()+30*86400000).toISOString(),p_reason:body.reason||(requestOnly?'Student requested a different time':'Instructor unavailable'),p_deadline_at:body.deadlineAt||null});
     return json(origin,{...issued,url:`${SITE}/reschedule/#${token}`});
    }
    if(route==='block'){
@@ -174,7 +174,7 @@ export async function handler(req){
     customer_id:registration.customer_id,operational_registration_id:registration.id,template_key:'registration-move-interest-v1',
     channel:'email',recipient:'brian@910cpr.com',subject:'Student requested a class move',
     body_text:JSON.stringify({originalSessionId:registration.class_session_id,targetSessionId:target.id,startsAt:target.startsAt}),
-    delivery_provider:'gmail',delivery_status:'pending',idempotency_key:`registration-move-interest:${link.id}:${target.id}`
+    delivery_provider:'gmail',delivery_status:'pending',idempotency_key:`registration-move-interest:${registration.id}:${target.id}`
    })});
    return json(origin,{status:'requested',target});
   }

@@ -24,7 +24,7 @@ Dynamic validation: on an empty disposable local PostgreSQL 16 database, load `t
 
 ## Request-only move pilot (off by default)
 
-Set `LANDERWARE_MOVE_REQUESTS_ENABLED=true` only after independent hosted acceptance and wiring a protected Dot queue reader. The signed-in owner lookup then offers **Create request-only link**, preserving the original direct-transfer option. Request-only and transfer tokens are disjoint; issuing either continues the existing policy of replacing prior unused links for that registration. No link is emailed from the owner page.
+Set `LANDERWARE_MOVE_REQUESTS_ENABLED=true` only after independent hosted acceptance and wiring a protected Dot queue reader. The signed-in owner lookup then offers **Create request-only link**, preserving the original direct-transfer option. Request-only and transfer tokens are disjoint; issuing a request-only link does not revoke an existing transfer invitation. Direct-transfer issuance retains its existing replacement policy. Duplicate requests for one registration and target are suppressed even across distinct request-only invitations. No link is emailed from the owner page.
 
 A request-only token shows only same-course published public canonical sessions with active seats and remaining room; unknown, stale, unlisted, full, open-offer-only, and different-format sessions are omitted. The UI uses the existing personal date/time picker. The request route writes an idempotent **registration-move-interest-v1** record to the established LanderWare queue with original and requested session IDs. It does not invoke transfer, reserve a second seat, charge, deliver email, or make a registration change. The existing email worker does not claim this template.
 
