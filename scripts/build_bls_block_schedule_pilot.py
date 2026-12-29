@@ -2629,6 +2629,8 @@ def render_html(payload: dict[str, Any]) -> str:
     function renderBlsCourseTrail() {{
       const crumb = byId('bls-variant-crumb');
       if (!crumb) return;
+      const compare = byId('compare-toggle');
+      if (compare) compare.checked = compareMode;
       const option = courseOptions.find(course => course.courseId === selectedCourseId);
       const context = option?.skillsContexts?.find(item => item.key === selectedSkillsContext);
       const label = compareMode ? 'All AHA BLS options'
