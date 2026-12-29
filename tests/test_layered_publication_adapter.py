@@ -895,6 +895,36 @@ class LayeredPublicationTests(unittest.TestCase):
             for x in report['free_intervals']))
 
 
+    def test_offset_clear_window_preserves_half_hour_route_guards(self):
+        # A clear evening may start on a half-hour, not just an hour.
+        self.windows=[]; self.coverage=[]; self.sources=[]
+        self.window(11, '18:30', '23:30', next_day=False)
+        self.policy['slot_minutes'] = 30
+        calc = self.calculation()
+        candidates = {(c['course'], aware(c['start']).strftime('%H:%M'))
+                      for r in calc['reports'] for c in r['accepted']}
+        self.assertIn(('329495', '19:00'), candidates)
+        self.assertIn(('210549', '19:00'), candidates)
+        self.assertIn(('359474', '19:00'), candidates)
+
+        def route(window, start, cid):
+            if cid == '329495' and start.strftime('%H:%M') == '19:00':
+                return None, None, None, 'no_matching_appointment_container'
+            return ('fixture-day', 'fixture-container',
+                    f'https://fixture.test/enroll?appointmentDayId=fixture-day&courseId={cid}&startTime={start:%H:%M}', None)
+
+        payload = publish(calc, self.page, self.courses, self.windows, self.now,
+                          route, lambda *args: [])
+        feed = public_selector_availability_payload(payload)
+        rows = {(c['courseId'], t['startTime'])
+                for d in feed['dates'] for t in d['startTimes'] for c in t['courses']}
+        self.assertNotIn(('329495', '19:00'), rows)
+        self.assertIn(('329495', '18:30'), rows)
+        self.assertIn(('329495', '19:30'), rows)
+        self.assertIn(('210549', '19:00'), rows)
+        self.assertIn(('359474', '19:00'), rows)
+        self.assertIn('missing_owned_appointment_url', payload['rejectionReasonCounts'])
+
     def test_overnight_full_offer_preserves_next_date_end_and_free_day_grid(self):
         self.add(11,'20:00','21:30','359474')
         self.windows[0]['end']=self.at(12,'06:00').isoformat()
