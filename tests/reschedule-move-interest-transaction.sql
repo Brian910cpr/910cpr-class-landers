@@ -1,7 +1,7 @@
 -- Synthetic fixture only. No production data, transfer, or email.
 begin;
 \ir helpers/reschedule-synthetic.sql
-do $
+do $$
 declare source jsonb; invitation jsonb; original uuid; registration uuid;
 begin
  if has_function_privilege('anon','public.issue_registration_move_interest_link(uuid,text,timestamptz,text,timestamptz)','execute')
@@ -17,7 +17,7 @@ begin
   then raise exception 'issuing request invalidated existing transfer invitation'; end if;
  if (select count(*) from public.registration_reschedule_links where registration_id=registration and revoked_at is null)<>2
   then raise exception 'expected both invite modes to coexist'; end if;
-end $;
+end $$;
 insert into public.landerware_messages(id,operational_registration_id,template_key,subject,body_text,idempotency_key,created_at)
 values
  ('12000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001','registration-move-interest-v1','Move','{"originalSessionId":"original","targetSessionId":"target"}','synthetic-one',now()-interval '10 minutes'),
