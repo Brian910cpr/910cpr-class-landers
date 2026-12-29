@@ -41,6 +41,36 @@ function Get-IssueUpdateKey($Value) {
     return ([datetimeoffset]$Value).ToUniversalTime().ToString('o')
 }
 
+
+# A local commit, old receipt, or exit code alone cannot consume a queue update.
+function Get-PushedDispatchReceipt([string]$ReceiptName, [string]$DispatchId, [string]$IssueKey) {
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $fetch = & git -C $RepoPath fetch --prune origin 2>&1
+        if ($LASTEXITCODE -ne 0) { throw 'Receipt verification fetch failed' }
+        $remoteHeads = @(& git -C $RepoPath ls-remote --heads origin 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw 'Receipt remote head verification failed' }
+        $receiptCommit = (& git -C $RepoPath log --remotes=origin -1 --format=%H -- $ReceiptName 2>$null)
+        if ($LASTEXITCODE -ne 0 -or -not $receiptCommit) { return $null }
+        $candidateHeads = @(& git -C $RepoPath for-each-ref "--contains=$receiptCommit" '--format=%(objectname)' refs/remotes/origin 2>$null)
+        if ($LASTEXITCODE -ne 0) { throw 'Receipt candidate lookup failed' }
+        $remoteHashes = @($remoteHeads | ForEach-Object { ([string]$_ -split '\s+')[0] })
+        foreach ($candidate in ($candidateHeads | Select-Object -Unique)) {
+            if ($candidate -notmatch '^[0-9a-f]{40,64}$' -or $remoteHashes -notcontains $candidate) { continue }
+            $receiptLines = @(& git -C $RepoPath show "$($candidate):$ReceiptName" 2>$null)
+            if ($LASTEXITCODE -ne 0) { continue }
+            if ($receiptLines -cnotcontains "Dispatch-ID: $DispatchId" -or $receiptLines -cnotcontains "Assignment: $IssueKey") { continue }
+            $states = @($receiptLines | Where-Object { $_ -cmatch '^Work-item state: (IN_PROGRESS|BLOCKED|PR_OPEN|MERGED|DEPLOYED|VERIFIED)$' })
+            if ($states.Count -ne 1) { continue }
+            return [pscustomobject]@{ State = ($states[0] -replace '^Work-item state: ', ''); RemoteSha = $candidate }
+        }
+        return $null
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+}
+
 $lockStream = $null
 try {
     $lockStream = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
@@ -108,13 +138,18 @@ try {
     $codex = (Get-Command codex.exe -ErrorAction Stop).Source
     $issueNumber = [int]$selected.number
     $issueKey = "$queueRepository#$issueNumber"
-    $requiredReceipt = 'a unique repository-root Codex_Reply_*.md receipt'
+    $dispatchId = [guid]::NewGuid().ToString('N')
+    $requiredReceipt = "Codex_Reply_Dispatch_${issueNumber}_${dispatchId}.md"
     $prompt = @"
 Work GitHub issue #$issueNumber in $queueRepository. Read the full private issue, docs/CODEX_INSTRUCTIONS.md, repository AGENTS.md and CODEX_HANDOFF_PROTOCOL.md first. Keep detailed operational instructions and findings in the private tracker. The checkout at E:\GitHub\910cpr-class-landers may contain unrelated dirty work: preserve it and use a separate named codex/ branch/worktree when needed. Follow issue dependencies and safety gates, validate proportionately, commit and push only your intended files, and write the required unique repository-root Codex_Reply_*.md receipt. If blocked, record the exact blocker in that receipt and continue unrelated eligible backend work when safe.
 
-For this dispatch, the required receipt is $requiredReceipt. Push it to GitHub before exiting, whether the task completes or becomes blocked. Never use ops/handoff/next_task.md.
+For this dispatch, write the exact repository-root receipt $requiredReceipt on the code branch you push to origin. Include these three plain-text lines (substitute exactly one allowed state for STATE):
+Dispatch-ID: $dispatchId
+Assignment: $issueKey
+Work-item state: STATE
+Allowed states: IN_PROGRESS, BLOCKED, PR_OPEN, MERGED, DEPLOYED, VERIFIED. Keep receipt content safe for the repository visibility; detailed operational findings belong only in the private issue. Push before exiting, even if blocked. Never use ops/handoff/next_task.md.
 "@
-    Write-Heartbeat @{ last_dispatch_at = (Get-Date).ToString('o'); last_launch_status = 'started'; last_launch_issue = $issueKey; last_launch_command = 'codex.exe'; worker_state = 'working'; current_task = $issueKey; blocked_reason = $null; last_commit = $lastCommit; queue_count = $eligible.Count }
+    Write-Heartbeat @{ last_dispatch_at = (Get-Date).ToString('o'); last_launch_status = 'started'; last_launch_issue = $issueKey; last_dispatch_id = $dispatchId; last_receipt_name = $requiredReceipt; last_launch_command = 'codex.exe'; worker_state = 'working'; current_task = $issueKey; blocked_reason = $null; last_commit = $lastCommit; queue_count = $eligible.Count }
     "$(Get-Date -Format o) dispatching issue $issueKey" | Add-Content -LiteralPath $logPath
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -122,8 +157,16 @@ For this dispatch, the required receipt is $requiredReceipt. Push it to GitHub b
     $exitCode = $LASTEXITCODE
     $ErrorActionPreference = $previousPreference
     if ($exitCode -ne 0) { throw "Codex exited with code $exitCode" }
+    $receipt = Get-PushedDispatchReceipt $requiredReceipt $dispatchId $issueKey
+    if (-not $receipt) { throw 'Codex exit unproven: no matching pushed dispatch receipt' }
+    if ($receipt.State -in @('IN_PROGRESS', 'BLOCKED')) {
+        # Retain the existing bounded lease for nonterminal work; do not consume its update.
+        Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'receipt_nonterminal'; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $exitCode; last_receipt_state = $receipt.State; last_receipt_remote_sha = $receipt.RemoteSha; worker_state = 'idle'; next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $receipt.State }
+        exit 0
+    }
+    # This acknowledges dispatch delivery, not production health or issue closure.
     $completedIssueUpdates[$issueKey] = Get-IssueUpdateKey $selected.updatedAt
-    Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'completed'; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $exitCode; worker_state = 'idle'; current_task = $null; preferred_task = $null; last_completed_task = $issueKey; completed_issue_updates = $completedIssueUpdates; last_commit = ((& git -C $RepoPath rev-parse HEAD).Trim()); next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $null }
+    Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'receipt_confirmed'; last_receipt_state = $receipt.State; last_receipt_remote_sha = $receipt.RemoteSha; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $exitCode; worker_state = 'idle'; current_task = $null; preferred_task = $null; last_completed_task = $issueKey; completed_issue_updates = $completedIssueUpdates; last_commit = ((& git -C $RepoPath rev-parse HEAD).Trim()); next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $null }
 } catch {
     $_ | Out-String | Add-Content -LiteralPath $logPath
     Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'failed'; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $LASTEXITCODE; worker_state = 'error'; next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $_.Exception.Message }
