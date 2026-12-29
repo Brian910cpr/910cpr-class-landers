@@ -57,6 +57,10 @@ jobs:
             -f supabase/migrations/20261019225039_registration_reschedule_dynamic_offers.sql -f tests/reschedule-dynamic-transaction.sql \
             -f supabase/migrations/20261227224500_registration_move_interest_queue.sql \
             -f tests/reschedule-move-interest-transaction.sql
+      - name: Verify HTTP intake replay after a worker crash
+        env:
+          RESCHEDULE_MOVE_HTTP_TEST_DATABASE: reschedule_test
+        run: node --test tests/move-request.test.mjs
       - name: Verify simultaneous overlapping and identical choices
         env:
           RESCHEDULE_TEST_DATABASE: reschedule_concurrency_test
