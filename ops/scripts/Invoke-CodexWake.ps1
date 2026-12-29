@@ -85,7 +85,9 @@ try {
         $completedAtUpdate = $completedIssueUpdates["$queueRepository#$($_.number)"]
         return (-not $completedAtUpdate) -or ($completedAtUpdate -ne (Get-IssueUpdateKey $_.updatedAt))
     } | Sort-Object @{ Expression = {
-        if ($_.title -match '\bP0\b') { 0 } elseif ($_.title -match '\bP1\b') { 1 } else { 2 }
+        # Explicit urgent P0 marker wins only within the ordinary unleased queue.
+        if ($_.title -match '\bP0\b' -and $_.title -match '\[TONIGHT\]') { -1 }
+        elseif ($_.title -match '\bP0\b') { 0 } elseif ($_.title -match '\bP1\b') { 1 } else { 2 }
     } }, number)
 
     $currentTask = $state.current_task
