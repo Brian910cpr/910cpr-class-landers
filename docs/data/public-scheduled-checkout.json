@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-30T14:17:27.542Z",
-  "validUntil": "2026-12-30T15:01:40.125Z",
+  "generatedAt": "2026-12-30T14:22:43.003Z",
+  "validUntil": "2026-12-30T15:06:35.005Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -24,6 +24,16 @@
       "remainingSeats": 10,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-98f4f057-0efb-4ff1-a930-e2eb159287db",
       "registrationMode": "online_checkout"
+    },
+    {
+      "name": "AHA BLS Provider Renewal",
+      "date": "2027-01-04",
+      "startTime": "14:30",
+      "location": "Wilmington; Shipyard Blvd",
+      "durationMinutes": 120,
+      "remainingSeats": null,
+      "bookingUrl": null,
+      "registrationMode": "scheduled_only"
     },
     {
       "name": "AHA ACLS Provider Renewal",
