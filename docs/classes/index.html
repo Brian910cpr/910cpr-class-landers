@@ -7,8 +7,7 @@
 <meta name="description" content="Find upcoming CPR, BLS, ACLS, PALS, and First Aid classes by course, date, and location.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://www.910cpr.com/classes/index.html">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 <!-- Google Tag Manager -->
 <script>
@@ -626,6 +625,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     white-space: nowrap;
   }
 }
+.class-index-views{grid-column:1/-1;min-width:0;border:0;padding:0;margin:0 0 2px}
+.class-index-views legend{font-weight:700;margin-bottom:4px}
+.class-index-view-choices{display:flex;flex-wrap:wrap;column-gap:22px;row-gap:2px}
+.class-index-view-choices label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.class-index-kind{font-size:.78rem;font-weight:700;letter-spacing:.02em;margin:0 0 3px}
+.class-index-pages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.class-index-pages button[hidden]{display:none}
+@media(max-width:640px){.class-index-view-choices{column-gap:12px}.class-index-view-choices label{font-size:.9rem}.class-finder-card .class-finder-actions .class-finder-secondary{white-space:normal;text-align:center}}
 </style>
 <section class="class-finder-hero">
   <p class="course-eyebrow">Upcoming classes</p>
@@ -641,6 +648,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 
 <section class="class-filter-panel" aria-label="Class filters">
+  <fieldset class="class-index-views">
+    <legend>Show</legend>
+    <div class="class-index-view-choices">
+      <label><input type="radio" name="class-index-view" value="anchors" checked> Anchors</label>
+      <label><input type="radio" name="class-index-view" value="barnacles"> Anchors + Barnacles</label>
+      <label><input type="radio" name="class-index-view" value="all"> All Offers</label>
+    </div>
+  </fieldset>
   <div class="class-filter-field">
     <label for="class-filter-course">Course</label>
     <select id="class-filter-course">
@@ -662,14 +677,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <button class="class-filter-reset" id="class-filter-reset" type="button">Reset filters</button>
 </section>
 
-<p class="class-filter-summary" id="class-filter-count">0 classes found</p>
+<p class="class-filter-summary" id="class-filter-count" role="status" data-build-summary="0 classes found">Checking online availability…</p>
+<div class="class-filter-empty" id="class-index-feed-status" hidden>
+  <p></p>
+  <a href="/bls.html">BLS calendar</a> · <a href="/heartsaver.html">First Aid &amp; CPR calendar</a> · <a href="/courses/">Browse all courses</a>
+</div>
 <div class="class-filter-empty" id="class-filter-empty" hidden>No classes match those filters. Try changing the course, date, or location.</div>
 <section class="class-finder-results" aria-label="Class results">
   
 </section>
 
 <script src="/assets/class-finder-filter.js?v=20260829-1"></script>
-<script>ClassFinderFilter.init();</script>
+<div class="class-index-pages">
+  <button class="class-filter-reset" id="class-index-previous" type="button" hidden>Previous</button>
+  <button class="class-filter-reset" id="class-index-more" type="button" hidden>Next</button>
+</div>
+<p class="class-finder-meta">Need another time? <a href="mailto:brian@910cpr.com?subject=910CPR%20class%20request">Request a class by email</a>. This is not a reservation.</p>
+<script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
+<script src="/assets/live-class-index.js?v=20261226-class-filter-guide"></script>
+<script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 </div>
 
 <footer>

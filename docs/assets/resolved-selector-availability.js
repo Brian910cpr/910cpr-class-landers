@@ -80,6 +80,17 @@
         course.location === cap.location) {
       return {mode:'native',href:'https://www.910cpr.com/register/?session='+encodeURIComponent(sid),label:'Register',notice:''};
     }
+    // One-session checkout pilot. Require the exact fresh, seated public row.
+    // The checkout endpoint independently rechecks the session before taking payment.
+    const renewalPilot = 'lw-2ca91d11-4453-49ff-8b0f-f5112ecc4410';
+    if (context.pagePath === '/bls.html' && String(course.courseId) === '359474' &&
+        date === '2027-01-02' && time === '08:30' && course.offerType === 'seated_class' &&
+        ['seated:request-c15a3749c5143e50f6e24da4b84e36077cfa9184630020649e0dd920b0aa8b65',
+          'seated:' + renewalPilot, 'seated:' + renewalPilot.slice(3)].includes(course.availabilityBlockId) &&
+        !closed && scheduleViewEligible(course, date, time, context)) {
+      return {mode:'native',href:'https://www.910cpr.com/register/checkout/?session='+renewalPilot,
+        label:'Register',notice:''};
+    }
     if (context.showSchedulePreview === true && context.pagePath === '/bls.html' &&
         previewEligible(course, date, time)) {
       const clean = value => String(value || '').replace(/[\r\n]+/g, ' ').slice(0, 250);
@@ -339,10 +350,107 @@
     const local = context.scheduleViewClock || businessNow('America/New_York', new Date(now));
     if (date < local.dateKey || (date === local.dateKey && startMinutes(time) <= local.minutes)) return false;
     if (course.offerType === 'seated_class') {
+      if (course.authority === "native-bls-skills-seated.v1" &&
+          (path !== "/bls.html" || String(course.courseId) !== "210549" || !(Date.parse(course.validUntil)>now))) return false;
       return /^seated:[0-9a-z-]+$/i.test(course.availabilityBlockId) && Boolean(course.instructor);
     }
     return course.offerType === 'dynamic_appointment' && proof.validUntil > now &&
       (!course.validUntil || Date.parse(course.validUntil) > now);
+  }
+
+  // A menu row is informational. Only the same check used by checkout can
+  // turn a live schedule row into a payment link. Never dismiss into mailto.
+  const checkoutFormEndpoint = "https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/public-registration/generic/form";
+  const verifiedSession = /^(?:\d+|lw-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+  const checkoutEastern = new Intl.DateTimeFormat("en-CA", {timeZone:"America/New_York",
+    year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+  const liveCheckoutPending = new Map();
+  async function liveCheckoutOption(course, context, request = fetch) {
+    const date = context.date, time = context.startTime;
+    if (!scheduleViewEligible(course,date,time,context) || typeof course.instructor !== "string" ||
+        !course.instructor.trim()) return null;
+    const dynamic = course.offerType === "dynamic_appointment";
+    const blsSkills = context.pagePath === "/bls.html" && String(course.courseId) === "210549";
+    if (blsSkills && (course.instructor !== "Brian Ennis" || course.durationMinutes !== 45 ||
+        course.cleanupBufferMinutes !== 15 || course.location !== "Wilmington; Shipyard Blvd")) return null;
+    // A request-only placeholder lacks the native publisher's explicit selection and room proof.
+    if (dynamic && !blsSkills && (course.publicSelectable !== true || !Array.isArray(course.sourceSessionIds) ||
+        course.authority !== "native-full-course.v2" || course.nativeScopeId !== "brian-shipyard-b.v1" ||
+        course.resource !== "Wilmington; Shipyard Blvd" || course.location !== "Wilmington; Shipyard Blvd")) return null;
+    if (!dynamic && course.offerType !== "seated_class") return null;
+    const location = dynamic || blsSkills ? course.location : "910CPR Office - Shipyard Blvd";
+    const query = new URLSearchParams({course:String(course.courseId),date,startTime:time,
+      location,instructor:course.instructor});
+    if (blsSkills) query.set("skillsContext", "bls-skills");
+    const sessionId = !dynamic && !blsSkills && course.session_id ? String(course.session_id) : '';
+    if (sessionId) {
+      if (!verifiedSession.test(sessionId)) return null;
+      query.set('session', sessionId);
+    }
+    const key = query.toString();
+    async function verify() {
+      try {
+        const r = await request(checkoutFormEndpoint + "?" + key, {cache:"no-store",signal:AbortSignal.timeout(6500)});
+        if (!r.ok) return null;
+        const m = await r.json();
+        if (m.ok !== true || m.nativeReady === false || m.profile?.schemaVersion !== "native-checkout.form.v1" ||
+            m.selection?.course !== String(course.courseId) || !Number.isInteger(m.profile?.baseCents) ||
+            m.profile.baseCents <= 0 || !Number.isInteger(m.session?.remainingSeats) || m.session.remainingSeats < 1) return null;
+        const when = new Date(m.session.startsAt);
+        if (!Number.isFinite(+when)) return null;
+        const bits = Object.fromEntries(checkoutEastern.formatToParts(when).map(x => [x.type,x.value]));
+        if (bits.year+"-"+bits.month+"-"+bits.day !== date || bits.hour+":"+bits.minute !== time) return null;
+        if (blsSkills) {
+          if (m.selection.skillsContext !== "bls-skills" || m.profile.profileKey !== "native_bls_skills_only" ||
+              m.profile.baseCents !== 5500 || m.session.remainingSeats > 2 || m.session.durationMinutes !== 45 ||
+              !m.profile.fields?.some(f => f.wire === "onlineCompleted" && f.required === true) ||
+              JSON.stringify(m.profile.defaultChoices) !== '["skills_only"]' ||
+              typeof m.selection.selectionId !== "string" || !m.selection.selectionId.startsWith("skills:")) return null;
+          return {href:"/register/checkout/?" + key,remainingSeats:m.session.remainingSeats};
+        }
+        if (verifiedSession.test(m.selection.session || "")) {
+          if (sessionId && m.selection.session !== sessionId) return null;
+          return {href:"/register/checkout/?session=" + encodeURIComponent(m.selection.session),
+            remainingSeats:m.session.remainingSeats};
+        }
+        return dynamic && typeof m.selection.selectionId === "string" && m.selection.selectionId.length > 0
+          ? {href:"/register/checkout/?" + key, remainingSeats:m.session.remainingSeats} : null;
+      } catch { return null; }
+    }
+    if (request !== fetch) return verify();
+    if (!liveCheckoutPending.has(key)) {
+      liveCheckoutPending.set(key,verify().finally(() => liveCheckoutPending.delete(key)));
+    }
+    return liveCheckoutPending.get(key);
+  }
+  async function liveCheckoutHref(course, context, request = fetch) {
+    return (await liveCheckoutOption(course, context, request))?.href || null;
+  }
+
+  // Older cached course pages may still call this before their calendar renders.
+  function renderSeatedClasses(host) {
+    if (!host) return;
+    host.hidden = true;
+    host.innerHTML = '';
+  }
+  function applyCustomerCheckout(link, notice, course, context, action) {
+    if (action.mode === "skills-reservation") return;
+    link.removeAttribute("href");
+    link.hidden = true;
+    notice.textContent = "Checking online availability…";
+    liveCheckoutHref(course,context).then(href => {
+      if (!link.isConnected || !notice.isConnected) return;
+      if (href) {
+        link.href = href;
+        link.textContent = "Register";
+        link.className = "register-link";
+        link.hidden = false;
+        notice.textContent = "";
+        notice.hidden = true;
+      } else {
+        notice.textContent = "Online booking isn’t available for this time.";
+      }
+    });
   }
 
   function datesForPublication(dates, validUntil, instant = Date.now(), capabilities, options = {}) {
@@ -384,6 +492,11 @@
     hasSeatedPublication,
     datesForPublication,
     scheduleViewProof,
+    scheduleViewEligible,
+    liveCheckoutHref,
+    liveCheckoutOption,
+    renderSeatedClasses,
+    applyCustomerCheckout,
   };
 });
 

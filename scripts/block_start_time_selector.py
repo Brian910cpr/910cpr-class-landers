@@ -21,8 +21,8 @@ if str(ROOT) not in sys.path:
 
 from scripts import generate_dynamic_offers
 from scripts.anchor_state import anchor_promotion_reason
-from scripts.apply_anchor_policy import sessions_with_canonical_demand, resolve_selector_payload
-from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand
+from scripts.apply_anchor_policy import resolve_selector_payload
+from scripts.canonical_scheduling_demand import exclude_retired_session_sources, load_publication_demand, resolve_canonical_demand
 from scripts.build_seed_appointment_url_preview import (
     active_containers,
     build_registration_url,
@@ -750,6 +750,14 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             continue
         start = parse_dt(session.get("consumption_start_at") or session.get("start_at"))
         end = parse_dt(session.get("consumption_end_at") or session.get("end_at"))
+        instruction_start = parse_dt(session.get("start_at"))
+        instruction_end = parse_dt(session.get("end_at"))
+        # A valid consumption window cannot erase any independently recorded
+        # instructional time. Keep the existing invalid-window handling below.
+        if (start and end and start < end and instruction_start and instruction_end
+                and instruction_start < instruction_end):
+            start = min(start, instruction_start)
+            end = max(end, instruction_end)
         if (not start or not end or end <= start) and not allow_unresolved:
             raise BlockSelectorInputError("Canonical session has an invalid occupied window")
         canonical.append({
@@ -762,6 +770,7 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             "source_event_id": session.get("canonical_session_id"),
             "external_class_id": session.get("external_class_id"),
             "course_id": session.get("course_id") or session.get("external_course_id"),
+            "course_key": session.get("course_key"),
             "uncertainty_scope": session.get("uncertainty_scope", {}),
             "instructor_unassigned": not session.get("lead_instructor_name"),
             "count_available": session.get("count_available") is True,
@@ -996,6 +1005,16 @@ def seated_class_selector_offers(
         course_id = clean_text(session.get("course_id"))
         if course_id not in selected_course_ids or not public_direct_bookable_session(session):
             continue
+        # ACLS/PALS legacy alternatives can share an instructor block. When
+        # reconciliation explicitly found no operational class, a legacy URL
+        # alone does not establish a scheduled class. The dynamic-offer path
+        # remains available for a separately verified instructor window.
+        if (
+            course_id in {"241108", "209818", "209805", "251496"}
+            and clean_text(session.get("demand_status")) == "missing_canonical_session"
+            and not clean_text(session.get("canonical_session_id"))
+        ):
+            continue
         # The Dockmaster never mistakes a blank passenger count for an empty
         # vessel. Enrollment thresholds govern new-offer consolidation; they
         # cannot erase an existing committed class from the public manifest.
@@ -1012,7 +1031,8 @@ def seated_class_selector_offers(
                               parse_dt(session.get("consumption_end_at")) or end)
         scheduler_minutes = int((consumption_end - start).total_seconds() // 60)
         registration_url = clean_text(session.get("registration_url"))
-        if not registration_url:
+        request_only = session.get("public_request_only") is True
+        if not registration_url and not request_only:
             continue
         offers.append({
             "date": start.date().isoformat(),
@@ -1024,7 +1044,7 @@ def seated_class_selector_offers(
             "courseFamily": clean_text(course.get("course_family") or course.get("family") or session.get("mapped_family") or ""),
             "certifyingBody": clean_text(course.get("brand") or course.get("provider") or session.get("certifying_body") or UNKNOWN),
             "deliveryMode": clean_text(course.get("blended_classroom_skills") or course.get("delivery_type") or session.get("delivery_mode") or UNKNOWN),
-            "durationMinutes": int(rule.get("duration_minutes") or max(1, int((end - start).total_seconds() // 60))),
+            "durationMinutes": int((end - start).total_seconds() // 60) if request_only else int(rule.get("duration_minutes") or max(1, int((end - start).total_seconds() // 60))),
             "setupBufferMinutes": int(rule.get("setup_buffer_minutes") or 0),
             "cleanupBufferMinutes": int(rule.get("cleanup_buffer_minutes") or 0),
             "schedulerConsumptionMinutes": scheduler_minutes,
@@ -1045,6 +1065,9 @@ def seated_class_selector_offers(
             "location": clean_text(session.get("location_name") or session.get("location_display") or UNKNOWN),
             "offerType": "seated_class",
             "publicSelectable": True,
+            # Keep checkout identity separate from the scheduler's seated source.
+            **({"checkoutSessionId": session["native_checkout_session_id"]}
+               if session.get("native_checkout_session_id") and registration_url else {}),
             **({"session_id": clean_text(session.get("session_id")),
                 "resource": ":: Wilmington; Shipyard Blvd - B",
                 "sourceSessionIds": [clean_text(session.get("session_id"))],
@@ -1173,10 +1196,12 @@ def contextual_course(course_id, option, catalog, rules):
     return {**course, "schedule_page_option": option}
 
 
-def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
+def build_block_schedule_page(page_config: dict[str, Any], *, native_bls_preview: bool = False) -> dict[str, Any]:
+    from scripts import native_bls_offer_publication as bls_native
     page_key = normalize_key(page_config.get("page_key"))
     if not page_key:
         raise BlockSelectorInputError("Block schedule page config is missing page_key")
+    native_bls_enabled = page_key == "bls" and (native_bls_preview or bls_native.active(ROOT))
     allowed_course_ids = [clean_text(item) for item in page_config.get("allowed_course_ids", []) if clean_text(item)]
     if not allowed_course_ids:
         raise BlockSelectorInputError(f"Block schedule page {page_key} has no allowed course IDs")
@@ -1195,8 +1220,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
     }
     # Candidate consolidation and final daily_anchor_stack_v1 must read the same
     # canonical demand snapshot. Legacy seat snapshots cannot create anchors here.
-    loaded["schedule_future"]["sessions"], _demand_audit = sessions_with_canonical_demand(
-        loaded["schedule_future"].get("sessions", [])
+    loaded["schedule_future"]["sessions"], _demand_audit = resolve_canonical_demand(
+        loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"]["sessions"],
     )
     course_rules = course_rules_by_id(read_required_json(COURSE_RULES_PATH))
     course_catalog = courses_by_id(loaded["course_catalog"])
@@ -1211,6 +1236,11 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
     layered_policy = read_required_json(layered_policy_path) if layered_policy_path.exists() else {}
     from scripts.layered_publication_adapter import active as layered_active
     occupancy = build_occupancy(loaded, course_rules, allow_unresolved=layered_active(layered_policy))
+    # Request views add no second copy of canonical occupancy.
+    loaded["schedule_future"]["sessions"], _ = resolve_canonical_demand(
+        loaded["schedule_future"].get("sessions", []), loaded["canonical_demand"]["sessions"],
+        include_native_requests=True,
+    )
     occupancy_index = generate_dynamic_offers.occupancy_by_date(occupancy) if not layered_active(layered_policy) else {}
     reference_now = selector_reference_datetime()
     anchor_minimum_enrollment = max(1, int(page_config.get("same_day_anchor_minimum_enrollment") or 1))
@@ -1265,6 +1295,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             clean_text(w.get("location_name")), public_location_policy)) for w in windows]
         effective_layered_policy = dict(layered_policy,
             lead_minutes=int(public_offer_policy.get("minimum_lead_hours") or 0) * 60)
+        if native_bls_enabled:
+            effective_layered_policy["native_bls_offer_proof_version"] = "v2"
         calculation = cached_calculate(windows, occupancy, selected_courses, effective_layered_policy,
             loaded["location_resource_map"], reference_now, window_datetimes,
             lambda window, course: bool(people.get(normalize_key(window.get("person_id")))
@@ -1287,7 +1319,8 @@ def build_block_schedule_page(page_config: dict[str, Any]) -> dict[str, Any]:
             return reasons
         result = publish(calculation, page_config, selected_courses, windows, reference_now,
             lambda window, start, cid: find_url(window, start, cid, containers, loaded["location_resource_map"]),
-            layered_public_reasons, seated)
+            layered_public_reasons, seated,
+            native_bls_observed=(loaded['canonical_demand'].get('generated_at') if native_bls_enabled else None))
         result["inputFiles"] = {"liveAvailabilitySnapshot": str(LIVE_AVAILABILITY_PATH),
             "courseConsumptionRules": str(COURSE_RULES_PATH), "layeredPolicy": str(layered_policy_path)}
         result["horizonDays"] = 90

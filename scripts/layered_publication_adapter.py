@@ -7,9 +7,11 @@ missing bounds close the affected resource horizon. Existing records are immutab
 from copy import deepcopy
 from collections import Counter
 from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo
 from scripts.layered_selector_adapter import aware, build_shadow
 from scripts.layered_scheduling_engine import encode as encode_value
 import json
+from scripts import native_bls_offer_publication as bls_native
 
 
 def encode(value):
@@ -170,6 +172,8 @@ def calculate(windows, occupancy, courses, policy, resources, now, interval,
             matched = [p for p in fresh if p.get("instructor") == window["instructor_name"]
                 and p.get("location") == room and aware(p["start"]) <= ws and we <= aware(p["end"])]
             report["valid_until"] = min((aware(p["valid_until"]).astimezone(timezone.utc) for p in matched), default=now)
+            if scope_proof := bls_native.qualify_window(window, matched, ws, we, now):
+                report["native_bls_google_proof"] = scope_proof
             reports.append(report)
         except ValueError as error:
             issues.append(dict(reason=str(error), instructor=window.get("instructor_name"),
@@ -220,7 +224,7 @@ def _advanced_session_conflict(offer, identity, sources):
 
 
 def publish(calculation, page_config, courses, windows, now, url_for, public_reasons,
-            seated_offers=()):
+            seated_offers=(), native_bls_observed=None):
     """Translate accepted calculations to the existing URL/feed/renderer contract."""
     from scripts.apply_anchor_policy import _rebuild_dates
     now = aware(now).astimezone(timezone.utc)
@@ -241,7 +245,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             course = catalog[candidate["course"]]
             start, end = aware(candidate["start"]), aware(candidate["end"])
             window = origins[report["availability_window"]]
-            day_id, container_id, url, blocker = url_for(window, start, candidate["course"])
+            native = (bls_native.offer_fields(candidate, report, window, native_bls_observed, now)
+                      if native_bls_observed and page_config.get("page_key") == "bls" else None)
+            if native:
+                day_id, container_id, url, blocker = None, None, native["registrationUrl"], None
+            else:
+                day_id, container_id, url, blocker = url_for(window, start, candidate["course"])
             reasons = list(public_reasons(start, course))
             allowed_families = set(window.get("allowed_course_families", []))
             if allowed_families and (course.get("course_family") or course.get("family")) not in allowed_families:
@@ -270,6 +279,11 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 offerType="dynamic_appointment", scheduleRole="barnacle" if candidate["mode"]=="barnacle" else "open_day",
                 sourceSessionIds=candidate["source_ids"], edgeIds=candidate["edge_ids"],
                 validUntil=report["valid_until"].isoformat(), publicSelectable=True))
+            if native:
+                accepted[-1].pop("appointmentDayId", None)
+                accepted[-1].pop("matchedContainerId", None)
+                accepted[-1].update(native)
+
     # Never retire a source record. Confirmed-zero booking choices are retired
     # only from this projection; their occupied interval remains in calculation.
     counts = {}
@@ -314,6 +328,32 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
     for offer in accepted:
         if offer.get('offerType') == 'seated_class':
             anchored_days.add((offer['date'], instructor_key(offer.get('instructor'))))
+    # A verified BLS Initial or Renewal seat anchors only its exact course.
+    # The protected canonical feed may omit a legacy course ID.
+    regular_bls_courses = {
+        "aha-bls-provider": "209806",
+        "aha-bls-provider-renewal": "359474",
+    }
+    eastern = ZoneInfo("America/New_York")
+    seated_regular_bls = {
+        (aware(source["start"]).astimezone(eastern).date().isoformat(),
+         instructor_key(source["instructor"]),
+         regular_bls_courses.get(source.get("course_key"), str(source.get("course_id"))))
+        for source in calculation["projected_sources"]
+        if source.get("source_file") == "canonical_class_sessions"
+        and (source.get("course_key") in regular_bls_courses
+             or str(source.get("course_id")) in regular_bls_courses.values())
+        and str(source.get("visibility", "")).casefold() == "public"
+        and not _private(source)
+        and not source.get("instructor_unassigned")
+        and instructor_key(source.get("instructor"))
+        and source.get("count_available") is True
+        and type(source.get("active_registration_count")) is int
+        and source["active_registration_count"] > 0
+        and source.get("start") and source.get("end")
+        and not source.get("normalization_issue")
+        and aware(source["end"]) > aware(source["start"])
+    }
     retained = []
     for offer in accepted:
         course = catalog.get(str(offer['courseId']), {})
@@ -322,7 +362,12 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         # A retained skills seat occupies its actual interval; it does not consume
         # the whole day's eligible skills edges. Calculation already checks each
         # candidate's 45-minute instruction plus 15-minute cleanup and conflicts.
-        if offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
+        if (offer.get("offerType") == "dynamic_appointment"
+                and (offer["date"], instructor_key(offer.get("instructor")),
+                     str(offer["courseId"])) in seated_regular_bls
+                and not skills_edge):
+            rejected.append(dict(offer, reasons=["existing_course_day_anchor"]))
+        elif offer.get('offerType') != 'seated_class' and (offer['date'], str(offer['courseId'])) in day_anchors and not skills_edge:
             rejected.append(dict(offer, reasons=['existing_course_day_anchor']))
         elif offer.get('scheduleRole') == 'open_day' and (
                 (offer['date'], instructor_key(offer.get('instructor'))) in anchored_days or

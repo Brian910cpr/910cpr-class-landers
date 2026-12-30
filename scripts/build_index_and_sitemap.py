@@ -672,6 +672,7 @@ def render_classes_finder_index(
     show_category_cards: bool = False,
     show_inventory: bool = True,
 ) -> str:
+    live_index = canonical_path == "/classes/index.html"
     course_options = sorted({s["course_name"] for s in sessions if s.get("course_name")}, key=str.lower)
     date_options = []
     seen_dates = set()
@@ -1250,12 +1251,32 @@ def render_classes_finder_index(
     white-space: nowrap;
   }
 }
+.class-index-views{grid-column:1/-1;min-width:0;border:0;padding:0;margin:0 0 2px}
+.class-index-views legend{font-weight:700;margin-bottom:4px}
+.class-index-view-choices{display:flex;flex-wrap:wrap;column-gap:22px;row-gap:2px}
+.class-index-view-choices label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.class-index-kind{font-size:.78rem;font-weight:700;letter-spacing:.02em;margin:0 0 3px}
+.class-index-pages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.class-index-pages button[hidden]{display:none}
+@media(max-width:640px){.class-index-view-choices{column-gap:12px}.class-index-view-choices label{font-size:.9rem}.class-finder-card .class-finder-actions .class-finder-secondary{white-space:normal;text-align:center}}
 </style>
 """.rstrip()
 
     finder_script = """
 <script src="/assets/class-finder-filter.js?v=20260829-1"></script>
 <script>ClassFinderFilter.init();</script>
+""".rstrip()
+    if live_index:
+        finder_script = """
+<script src="/assets/class-finder-filter.js?v=20260829-1"></script>
+<div class="class-index-pages">
+  <button class="class-filter-reset" id="class-index-previous" type="button" hidden>Previous</button>
+  <button class="class-filter-reset" id="class-index-more" type="button" hidden>Next</button>
+</div>
+<p class="class-finder-meta">Need another time? <a href="mailto:brian@910cpr.com?subject=910CPR%20class%20request">Request a class by email</a>. This is not a reservation.</p>
+<script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
+<script src="/assets/live-class-index.js?v=20261226-class-filter-guide"></script>
+<script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 
     category_section = (
@@ -1267,9 +1288,23 @@ def render_classes_finder_index(
         if show_category_cards
         else ""
     )
+    live_summary = "Checking online availability…" if live_index else f"{len(sessions)} classes found"
+    live_status = """<div class="class-filter-empty" id="class-index-feed-status" hidden>
+  <p></p>
+  <a href="/bls.html">BLS calendar</a> · <a href="/heartsaver.html">First Aid &amp; CPR calendar</a> · <a href="/courses/">Browse all courses</a>
+</div>""" if live_index else ""
+    live_view_options = """  <fieldset class="class-index-views">
+    <legend>Show</legend>
+    <div class="class-index-view-choices">
+      <label><input type="radio" name="class-index-view" value="anchors" checked> Anchors</label>
+      <label><input type="radio" name="class-index-view" value="barnacles"> Anchors + Barnacles</label>
+      <label><input type="radio" name="class-index-view" value="all"> All Offers</label>
+    </div>
+  </fieldset>""" if live_index else ""
     inventory_section = (
         f"""
 <section class="class-filter-panel" aria-label="Class filters">
+{live_view_options}
   <div class="class-filter-field">
     <label for="class-filter-course">Course</label>
     <select id="class-filter-course">
@@ -1291,7 +1326,8 @@ def render_classes_finder_index(
   <button class="class-filter-reset" id="class-filter-reset" type="button">Reset filters</button>
 </section>
 
-<p class="class-filter-summary" id="class-filter-count">{len(sessions)} classes found</p>
+<p class="class-filter-summary" id="class-filter-count" role="status" data-build-summary="{len(sessions)} classes found">{live_summary}</p>
+{live_status}
 <div class="class-filter-empty" id="class-filter-empty" hidden>No classes match those filters. Try changing the course, date, or location.</div>
 <section class="class-finder-results" aria-label="Class results">
   {''.join(result_cards)}
@@ -1515,8 +1551,7 @@ def page_template(
 <meta name="description" content="{html_escape(description)}">
 <meta name="robots" content="{html_escape(robots_content)}">
 <link rel="canonical" href="{SITE_BASE}{canonical_path}">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 {render_gtm_head()}
 <style>
@@ -1764,8 +1799,7 @@ def render_homepage() -> str:
 <meta name="description" content="CPR, First Aid, BLS, ACLS, PALS, Red Cross, HSI, and USCG training classes in Wilmington, NC for work, school, licensing, and healthcare requirements.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="{SITE_BASE}/">
-<link rel="icon" type="image/png" href="/images/logo.png">
-<link rel="shortcut icon" href="/images/logo.png">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/images/logo.png">
 <link rel="stylesheet" href="/css/lander.css?v=20260926-home-mobile-tiles">
 {render_gtm_head()}
@@ -2150,7 +2184,7 @@ def build():
             sessions,
             title="Upcoming CPR Classes | 910CPR",
             h1="Upcoming CPR, BLS, ACLS, PALS, and First Aid classes",
-            intro="Use the filters to narrow current scheduled classes by course, date, and location. This page is for available class inventory; use Courses if you still need help choosing the right class.",
+            intro="Pick a date to see what you can take that day, or pick a course to compare dates. You can also narrow by location.",
             canonical_path="/classes/index.html",
             page_name="Class Inventory",
             eyebrow="Upcoming classes",

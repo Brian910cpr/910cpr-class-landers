@@ -1,0 +1,50 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {canonicalManifest,readManifest}=require('../docs/assets/live-class-index.js');
+const now=Date.parse('2026-12-26T16:20:00Z');
+const valid={canonical_session_id:'a',external_class_id:'1',course_name:'BLS',location_name:'Shipyard',
+  visibility:'public',session_status:'scheduled',registration_status:'open',registration_backend:'landerware',
+  start_at:'2027-01-03T17:00:00Z',end_at:'2027-01-03T19:00:00Z',student_name:'never project'};
+const snap=sessions=>({generated_at:new Date(now-60000).toISOString(),schema_version:'910cpr-canonical-scheduling-demand.v1',sessions});
+test('public classes with no verified checkout remain listed, without a registration link',async()=>{
+ const m=await canonicalManifest(snap([valid,{...valid,canonical_session_id:'b',visibility:'private'},
+  {...valid,canonical_session_id:'c',session_status:'canceled'}]),async()=>{throw Error('unavailable')},now);
+ assert.equal(m.classes.length,1);
+ assert.equal(m.classes[0].registrationMode,'scheduled_only');
+ assert.equal(m.classes[0].bookingUrl,null);
+ assert.ok(!JSON.stringify(m).includes('never project'));
+ const result=await readManifest(async()=>({ok:true,json:async()=>m}),now);
+ assert.equal(result.rows.length,1);assert.equal(result.rows[0].option,null);
+});
+test('only exact first-party checkout proof gets Register',async()=>{
+ const packet={ok:true,selection:{session:'1'},profile:{schemaVersion:'native-checkout.form.v1',baseCents:7500},
+  session:{startsAt:valid.start_at,remainingSeats:3}};
+ const m=await canonicalManifest(snap([valid]),async()=>({ok:true,json:async()=>packet}),now);
+ assert.equal(m.classes[0].registrationMode,'online_checkout');
+ assert.equal(m.classes[0].remainingSeats,3);
+ const wrong=await canonicalManifest(snap([valid]),async()=>({ok:true,json:async()=>({...packet,selection:{session:'2'}})}),now);
+ assert.equal(wrong.classes[0].bookingUrl,null);
+ await assert.rejects(readManifest(async()=>({ok:true,json:async()=>m}),now+46*60000));
+});
+
+test('pool links are exact, distinguish free and paid paths, and do not leak unlisted BLS',async()=>{
+ const shape={...valid,start_at:'2027-02-15T16:00:00Z',end_at:'2027-02-15T19:00:00Z',
+   location_name:'Earl Jackson Pool',canonical_session_id:'family',external_class_id:'nseaswim-pool-family-2027-02-15'};
+ const bls={...shape,canonical_session_id:'pool-bls',external_class_id:'nseaswim-pool-bls-2027-02-15'};
+ const source=snap([shape,{...bls,visibility:'unlisted'},{...bls,canonical_session_id:'wrong',start_at:'2027-02-16T16:00:00Z',end_at:'2027-02-16T19:00:00Z'}]);
+ const first=await canonicalManifest(source,()=>{throw Error('unexpected checkout')},now);
+ assert.deepEqual(first.classes.map(x=>x.bookingUrl),['https://www.910cpr.com/pool#register',null]);
+ const both=await canonicalManifest(snap([shape,bls]),()=>{throw Error('unexpected checkout')},now);
+ assert.deepEqual(both.classes.map(x=>x.bookingUrl),['https://www.910cpr.com/pool#register','https://www.910cpr.com/poolbls#register']);
+ assert.ok(both.classes.every(x=>x.remainingSeats===null));
+ const browser=await readManifest(async()=>({ok:true,json:async()=>both}),now);
+ assert.deepEqual(browser.rows.map(x=>x.option.label),['Reserve free spot','Register for BLS · $25']);
+ assert.deepEqual(browser.rows.map(x=>x.option.href),['/pool#register','/poolbls#register']);
+ const stale={...both,classes:[{...both.classes[0],bookingUrl:'https://www.910cpr.com/pool'},{...both.classes[1],bookingUrl:'https://www.910cpr.com/poolbls'}]};
+ const old=await readManifest(async()=>({ok:true,json:async()=>stale}),now);
+ assert.deepEqual(old.rows.map(x=>x.option.href),['/pool#register','/poolbls#register']);
+ const wrongHash={...both,classes:[both.classes[0],{...both.classes[1],bookingUrl:'https://www.910cpr.com/poolbls#wrong'}]};
+ const guarded=await readManifest(async()=>({ok:true,json:async()=>wrongHash}),now);
+ assert.deepEqual(guarded.rows.map(x=>x.option.href),['/pool#register']);
+});

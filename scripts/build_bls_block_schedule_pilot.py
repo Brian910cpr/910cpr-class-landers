@@ -45,11 +45,11 @@ def selector_registration_capabilities() -> dict[str, Any]:
 
 
 def selector_registration_action_script(page_path: str) -> str:
-    return f'''        const action = ResolvedSelectorAvailability.registrationAction(course, {{date:selectedDate, startTime:slot.startTime,
-          ...currentPublicationOptions()}}, nativeClassCapabilities);
+    return f'''        const registrationContext = {{date:selectedDate, startTime:slot.startTime, ...currentPublicationOptions()}};
+        const action = ResolvedSelectorAvailability.registrationAction(course, registrationContext, nativeClassCapabilities);
         if (action.href) link.href = action.href;
         link.textContent = action.label;
-        const requestNotice = action.notice ? document.createElement('p') : null;
+        const requestNotice = document.createElement('p');
         if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {{
           link.classList.remove('register-link');
           const cue = document.createElement('div');
@@ -173,7 +173,7 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     "scheduleRole": course.get("scheduleRole") or course.get("schedule_role"),
                     # Barnacle attachment IDs may refer to private appointments;
                     # publish a session ID only for a genuinely seated class.
-                    "session_id": (course.get("session_id")
+                    "session_id": (course.get("checkoutSessionId") or course.get("session_id")
                                    if (course.get("offerType") or "dynamic_appointment") == "seated_class"
                                    else None),
                     "instructor": course.get("instructor"),
@@ -184,6 +184,17 @@ def public_selector_availability_payload(payload: dict[str, Any]) -> dict[str, A
                     "date": day.get("date"),
                     "startTime": slot.get("startTime"),
                 }
+                if (payload.get("pageKey") == "bls" and course.get("authority") == "native-full-course.v2"
+                        and course.get("nativeScopeId") == "brian-shipyard-b.v1"
+                        and course.get("sourceSessionIds") == []):
+                    # Carry only the public lease envelope, never attachment/source identifiers.
+                    for field in ("authority", "nativeScopeId", "selectionId", "proofObservedAt", "publicSelectable"):
+                        compact_course[field] = course.get(field)
+                    compact_course["sourceSessionIds"] = []
+                if (payload.get("pageKey") == "bls" and course.get("courseId") == "210549"
+                        and course.get("offerType") == "seated_class"
+                        and course.get("authority") == "native-bls-skills-seated.v1"):
+                    compact_course["authority"] = course["authority"]
                 compact_courses.append({key: value for key, value in compact_course.items() if value not in (None, "")})
             if compact_courses:
                 compact_slots.append({
@@ -298,7 +309,7 @@ def render_report(payload: dict[str, Any]) -> str:
         for offer in sample_offers:
             lines.append(
                 f"| {offer['date']} | {offer['displayStartTime']} | {offer['courseName']} "
-                f"(`{offer['courseId']}`) | {offer['appointmentDayId']} | `{offer['appointmentUrl']}` |"
+                f"(`{offer['courseId']}`) | {offer.get('appointmentDayId') or 'not applicable'} | `{offer['appointmentUrl']}` |"
             )
     else:
         lines.append("- None")
@@ -393,6 +404,64 @@ def css() -> str:
     .back-link:focus {
       text-decoration: underline;
     }
+    .bls-course-trail {
+      display: flex;
+      width: fit-content;
+      max-width: 100%;
+      min-width: 0;
+      gap: .45em;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: clamp(.75rem, 3vw, .95rem);
+      padding: 3px 2px;
+    }
+    .bls-course-trail a { color: inherit; text-underline-offset: .18em; }
+    .bls-course-trail a:hover { text-decoration-thickness: 2px; }
+    .bls-course-trail a:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    .bls-breadcrumb-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: fit-content;
+      max-width: 100%;
+      margin-bottom: 14px;
+    }
+    .bls-breadcrumb-bar .bls-course-trail { margin-bottom: 0; }
+    .bls-course-trail:hover { text-decoration: none; }
+    .bls-share { font-size: .82rem; }
+    .bls-share-panel {
+      position: absolute;
+      inset-inline-start: 0;
+      top: 100%;
+      z-index: 4;
+      width: min(370px, calc(100vw - 48px));
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 4px 12px #0003;
+    }
+    .bls-share-row { display: flex; gap: 6px; align-items: center; }
+    .bls-share input {
+      flex: 1 1 24ch;
+      min-width: 0;
+      padding: 5px 7px;
+      border: 1px solid currentColor;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    .bls-share button {
+      min-height: 32px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+      font: inherit;
+    }
+    @media (pointer: coarse) { .bls-share button { min-height: 44px; } }
     .page-heading-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
@@ -1452,7 +1521,7 @@ def render_html(payload: dict[str, Any]) -> str:
     request_body = quote("I would like to request a class. I understand this is not a reservation.\n\nCourse or credential needed:\nPreferred date or time (optional):\nMy name: ", safe="")
     general_email_request = f'<p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject={request_subject}&amp;body={request_body}">Request a class by email</a>. This is not a reservation.</p>'
     registration_note = html.escape(str(
-        "Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm."
+        "Select a time to check online availability."
         if str(page_config.get("output_path", "docs/bls.html")) == "docs/bls.html"
         else page_config.get("registration_note") or "Times shown are start times. Please allow enough time for the course you selected."))
     documentation_note = page_config.get("documentation_note", {})
@@ -1485,6 +1554,24 @@ def render_html(payload: dict[str, Any]) -> str:
     </section>"""
     back_href = html.escape(str(page_config.get("back_link_href") or "/index.html"), quote=True)
     back_label = html.escape(str(page_config.get("back_link_label") or "Back to Find Your Class"))
+    course_trail_html = """<div class="bls-breadcrumb-bar">
+    <nav class="back-link bls-course-trail" aria-label="Course breadcrumb">
+      <a href="/index.html">Main Page</a><span aria-hidden="true">←</span>
+      <a href="#choose-your-class">AHA BLS</a><span aria-hidden="true">←</span>
+      <a href="#bls-calendar" id="bls-variant-crumb">Initial — In Person</a>
+    </nav>
+    <div class="bls-share" id="bls-share" hidden>
+      <button id="bls-share-toggle" type="button" aria-expanded="false" aria-controls="bls-share-panel">Share</button>
+      <div id="bls-share-panel" class="bls-share-panel" hidden>
+        <label for="bls-share-url">Link to this option</label>
+        <div class="bls-share-row">
+          <input id="bls-share-url" type="text" inputmode="url" value="https://www.910cpr.com/bls.html#initial" readonly>
+          <button id="bls-share-copy" type="button">Copy link</button>
+        </div>
+        <div id="bls-share-status" role="status"></div>
+      </div>
+    </div>
+    </div>""" if page_key == "bls" else f'<a class="back-link" href="{back_href}">← {back_label}</a>'
     course_aliases = sorted({
         str(alias).strip()
         for option in course_options
@@ -1619,7 +1706,7 @@ def render_html(payload: dict[str, Any]) -> str:
     <a class="selector-header-phone" href="tel:+19103955193" aria-label="Call 910CPR at 910-395-5193">910-395-5193</a>
   </div>
   <header>
-    <a class="back-link" href="{back_href}">← {back_label}</a>
+    {course_trail_html}
     <div class="page-heading-row">
       <div>
         <h1>{title}</h1>
@@ -1635,7 +1722,7 @@ def render_html(payload: dict[str, Any]) -> str:
       <div class="panel course-selector-panel">
         <div class="course-selector-top">
           <div>
-            <h2>Choose your class</h2>
+            <h2{' id="choose-your-class" tabindex="-1"' if page_key == "bls" else ''}>Choose your class</h2>
             <p class="muted">{selector_intro}</p>
           </div>
           <div class="option-tools">
@@ -1655,7 +1742,7 @@ def render_html(payload: dict[str, Any]) -> str:
       <div id="calendar-time-filters"></div>
       <div class="selector-grid">
         <div class="panel">
-          <h2>Calendar</h2>
+          <h2{' id="bls-calendar" tabindex="-1"' if page_key == "bls" else ''}>Calendar</h2>
           <div id="date-list" class="month-stack"></div>
         </div>
         <div class="panel">
@@ -1682,7 +1769,7 @@ def render_html(payload: dict[str, Any]) -> str:
   </main>
   <script src="{hero_script_url}" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261226-calendar-only1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = {data_json};
@@ -1703,7 +1790,7 @@ def render_html(payload: dict[str, Any]) -> str:
     let selectedCourseId = {json.dumps(first_course)};
     let selectedSkillsContext = "";
     let showAllOptions = false;
-    let compareMode = false;
+    let compareMode = {"new URLSearchParams(window.location.search).get('view') === 'compare'" if page_key == 'bls' else 'false'};
     let selectedDate = '';
     let selectedStart = '';
     let mobileMonthIndex = 0;
@@ -2493,7 +2580,9 @@ def render_html(payload: dict[str, Any]) -> str:
         const summary = document.createElement('div');
         summary.className = 'selected-summary';
         const title = document.createElement('h3');
-        title.textContent = course.courseName;
+        const blsSkillsOnly = (window.location.pathname.toLowerCase() === '/bls.html' ||
+          window.location.pathname.toLowerCase() === '/bls-schedule.html') && String(course.courseId) === '210549';
+        title.textContent = blsSkillsOnly ? 'In-person Skills Session Only' : course.courseName;
         const dateRow = document.createElement('div');
         dateRow.className = 'selected-summary-row';
         dateRow.textContent = selectedDateLabel();
@@ -2512,7 +2601,12 @@ def render_html(payload: dict[str, Any]) -> str:
         summary.append(title, dateRow, timeRow, locationRow);
         const badge = document.createElement('div');
         badge.className = 'delivery-badge';
-        badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
+        badge.textContent = blsSkillsOnly || String(course.courseId) === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
+        if (blsSkillsOnly) {{
+          const prerequisite = document.createElement('p');
+          prerequisite.textContent = '$55. AHA online course must already be completed; online course is not included.';
+          summary.appendChild(prerequisite);
+        }}
         const link = document.createElement('a');
         link.className = 'register-link';
 {selector_registration_action_script(str(page_config.get("output_path", "docs/bls.html")).removeprefix("docs"))}
@@ -2526,14 +2620,40 @@ def render_html(payload: dict[str, Any]) -> str:
           }}
         }});
         item.append(summary, badge);
-        if (action.href) item.appendChild(link);
-        if (requestNotice) item.appendChild(requestNotice);
+        item.append(link, requestNotice);
         host.appendChild(item);
+        ResolvedSelectorAvailability.applyCustomerCheckout(link, requestNotice, course, registrationContext, action);
       }});
+    }}
+
+    function renderBlsCourseTrail() {{
+      const crumb = byId('bls-variant-crumb');
+      if (!crumb) return;
+      const compare = byId('compare-toggle');
+      if (compare) compare.checked = compareMode;
+      const option = courseOptions.find(course => course.courseId === selectedCourseId);
+      const context = option?.skillsContexts?.find(item => item.key === selectedSkillsContext);
+      const label = compareMode ? 'All AHA BLS options'
+        : context?.label ? context.label + ' Skills Session'
+        : option?.optionLabel || option?.courseName;
+      crumb.hidden = !label;
+      const arrow = crumb.previousElementSibling;
+      if (arrow) arrow.hidden = !label;
+      if (label) crumb.textContent = label;
+      const share = byId('bls-share-url');
+      const fragment = option?.deepLinkAliases?.[0];
+      if (share) {{
+        const url = 'https://www.910cpr.com/bls.html' + (compareMode ? '?view=compare' : '') + (fragment ? '#' + encodeURIComponent(fragment) : '');
+        if (share.value !== url) {{
+          share.value = url;
+          byId('bls-share-status').textContent = '';
+        }}
+      }}
     }}
 
     function renderAll() {{
       syncCourseSelection();
+      renderBlsCourseTrail();
       if (!availabilityReady()) {{
         renderCourseOptions();
         renderAvailabilityPlaceholder();
@@ -2544,6 +2664,62 @@ def render_html(payload: dict[str, Any]) -> str:
       renderDates();
       renderStarts();
       renderCourses();
+    }}
+
+    const blsShareToggle = byId('bls-share-toggle');
+    if (blsShareToggle) {{
+      const bar = blsShareToggle.closest('.bls-breadcrumb-bar');
+      const panel = byId('bls-share-panel');
+      for (const link of bar.querySelectorAll('nav a[href^="#"]')) {{
+        link.addEventListener('click', event => {{
+          const heading = byId(link.hash.slice(1));
+          if (!heading || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          heading.scrollIntoView({{block: 'start'}});
+          heading.focus({{preventScroll: true}});
+        }});
+      }}
+      let pinned = false;
+      const showShare = open => {{
+        panel.hidden = !open;
+        blsShareToggle.setAttribute('aria-expanded', String(open));
+      }};
+      byId('bls-share').hidden = false;
+      blsShareToggle.addEventListener('pointerenter', event => {{
+        if (event.pointerType === 'mouse') showShare(true);
+      }});
+      bar.addEventListener('pointerleave', () => {{
+        if (!pinned && !panel.contains(document.activeElement)) showShare(false);
+      }});
+      blsShareToggle.addEventListener('click', () => {{
+        pinned = !pinned;
+        showShare(pinned);
+      }});
+      bar.addEventListener('keydown', event => {{
+        if (event.key === 'Escape' && !panel.hidden) {{
+          pinned = false;
+          showShare(false);
+          blsShareToggle.focus();
+        }}
+      }});
+      document.addEventListener('click', event => {{
+        if (!bar.contains(event.target)) {{
+          pinned = false;
+          showShare(false);
+        }}
+      }});
+      byId('bls-share-copy').addEventListener('click', async () => {{
+        const input = byId('bls-share-url');
+        const status = byId('bls-share-status');
+        try {{
+          await navigator.clipboard.writeText(input.value);
+          status.textContent = 'Link copied.';
+        }} catch {{
+          input.focus();
+          input.select();
+          status.textContent = 'Link selected. Press Ctrl+C or use Copy.';
+        }}
+      }});
     }}
 
     const compareToggle = byId('compare-toggle');
@@ -2598,6 +2774,7 @@ def render_html(payload: dict[str, Any]) -> str:
     setTimeout(focusDeepLinkedElement, 0);
 
     window.addEventListener('hashchange', () => {{
+      if (byId('bls-variant-crumb') && ['#choose-your-class', '#bls-calendar'].includes(window.location.hash)) return;
       const requestedCourse = courseIdFromDeepLink();
       if (requestedCourse) {{
         selectedCourseId = requestedCourse;

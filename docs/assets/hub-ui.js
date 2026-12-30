@@ -596,14 +596,15 @@
   function syncPanelInventory(panel) {
     const kicker = panel ? panel.querySelector(".slug-panel-kicker") : null;
     if (!kicker) return;
-    kicker.textContent = "Start here, more dates available";
+    kicker.textContent = panel.getAttribute("data-inquiry-only") === "true"
+      ? "Online + Skills" : "Start here, more dates available";
   }
 
-  function syncTriggerInventory(targetSelector, count) {
+  function syncTriggerInventory(targetSelector, count, inquiryOnly = false) {
     getTriggersForTarget(targetSelector).forEach((trigger) => {
       const countTarget = trigger.querySelector("[data-count-target]") || trigger.querySelector("strong");
       if (countTarget) {
-        countTarget.textContent = `${count} date${count === 1 ? "" : "s"}`;
+        countTarget.textContent = inquiryOnly ? "By request" : `${count} date${count === 1 ? "" : "s"}`;
       }
       trigger.setAttribute("data-visible-count", String(count));
     });
@@ -621,13 +622,14 @@
       syncPanelInventory(panel);
 
       const targetSelector = `#${panel.id}`;
-      const count = countVisibleSessions(panel);
-      const hasSessions = panelHasSessions(panel);
+      const inquiryOnly = panel.getAttribute("data-inquiry-only") === "true";
+      const count = inquiryOnly ? 0 : countVisibleSessions(panel);
+      const hasSessions = !inquiryOnly && panelHasSessions(panel);
       const keepEmptyTab = panel.getAttribute("data-keep-empty-tab") === "true";
       const shouldShowPanel = hasSessions || keepEmptyTab;
       panel.hidden = !shouldShowPanel;
       panel.classList.toggle("is-empty-panel", !hasSessions);
-      syncTriggerInventory(targetSelector, count);
+      syncTriggerInventory(targetSelector, count, inquiryOnly);
 
       getTriggersForTarget(targetSelector).forEach((trigger) => {
         trigger.hidden = !shouldShowPanel;

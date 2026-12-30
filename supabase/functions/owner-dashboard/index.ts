@@ -24,12 +24,12 @@ async function get(url:string, init:RequestInit={}) {
   return r;
 }
 
-async function snapshot() {
+async function snapshot(rpc:'owner_dashboard_snapshot'|'owner_now_timeline'='owner_dashboard_snapshot') {
   const url=Deno.env.get('SUPABASE_URL');
   const configured=Deno.env.get('SUPABASE_SECRET_KEYS');
   const key=configured?JSON.parse(configured).default:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if(!url||!key) throw new Error('database_configuration_missing');
-  return (await get(`${url}/rest/v1/rpc/owner_dashboard_snapshot`,{
+  return (await get(`${url}/rest/v1/rpc/${rpc}`,{
     method:'POST',headers:{apikey:key,authorization:`Bearer ${key}`,'content-type':'application/json'},body:'{}'
   })).json();
 }
@@ -99,12 +99,12 @@ Deno.serve(async(req:Request)=>{
   try {
     if(!await authorized(req)) return response(req,{error:'Admin key not accepted'},401);
   } catch { return response(req,{error:'Admin access check is unavailable. Try again shortly.'},503); }
-  const [db,mailbox,reports]=await Promise.allSettled([snapshot(),readMailbox(),readReports()]);
+  const [db,mailbox,reports,timeline]=await Promise.allSettled([snapshot(),readMailbox(),readReports(),snapshot('owner_now_timeline')]);
   const data=db.status==='fulfilled'?db.value:null;
   const handoffs=mailbox.status==='fulfilled'?mailbox.value:{state:'unavailable',messages:[],blockers:[]};
   const finance=financeWindow(data?.finance);
   const prompts=[...(data?boardPrompts(data.board):[]),...finance.prompts];
   return response(req,{generated_at:new Date().toISOString(),operations_state:data?'connected':'unavailable',
-    ecards:data?.ecards||null,products:data?.products||null,upcoming:data?.upcoming||[],board:data?.board||[],finance,mailbox:handoffs,
+    timeline:timeline.status==='fulfilled'?timeline.value:null,ecards:data?.ecards||null,products:data?.products||null,upcoming:data?.upcoming||[],board:data?.board||[],finance,mailbox:handoffs,
     reports:reports.status==='fulfilled'?reports.value:{checked_at:null,entries:REPORT_FILES.map(f=>({path:f.path,label:f.label,state:'unavailable',reason:'Report reader unavailable'}))},prompts});
 });

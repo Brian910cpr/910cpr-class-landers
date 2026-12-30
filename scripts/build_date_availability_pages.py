@@ -371,7 +371,7 @@ def render(page: dict, future_pages: list[dict], now: date, build_id: str) -> tu
 <link rel="canonical" href="{escape(canonical)}"><meta property="og:type" content="website"><meta property="og:title" content="{escape(title)}">
 <meta property="og:description" content="{escape(description)}"><meta property="og:url" content="{escape(canonical)}"><meta property="og:image" content="{SITE}/images/910CPR_wave.jpg">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title)}"><meta name="twitter:description" content="{escape(description)}">
-<meta name="twitter:image" content="{SITE}/images/910CPR_wave.jpg"><link rel="icon" href="/images/910CPR round __ PNG.png">
+<meta name="twitter:image" content="{SITE}/images/910CPR_wave.jpg"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-910cpr-arches-v1.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/date-availability.css?v=20260724"><script type="application/ld+json">{schema}</script>{GTM_HEAD_SNIPPET}{ATTRIBUTION_SCRIPT_SNIPPET}</head>
 <body data-page-id="{escape(key)}-{escape(slug(city))}-{page['date']}" data-page-state="{state}">
 {GTM_NOSCRIPT_SNIPPET}{data_layer_script(page, state)}

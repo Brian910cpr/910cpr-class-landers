@@ -1,0 +1,35 @@
+# BLS Skills Session Only: launch gate
+
+This check does not enable a context, checkout, or publisher. Run tests/helpers/bls-skills-only-default-off.sql in a read-only SQL session against the preactivation database.
+
+- Public BLS selector 210549 is **In-person Skills Session**, $55. PR #178 records the price; the existing customer-facing prerequisite is independently purchased and completed AHA online coursework. Do not ship the historical 210549 alias in PR #455: it defaults to the online-and-skills bundle, which is a different purchase.
+- Production has physical course 509474 and Brian Ennis's active skills-session-policy.v1 qualification. Production skills_session_native_option(text,jsonb) enforces $55, two seats, 45 minutes instruction and 15 minutes cleanup, fresh precise offer proof, Shipyard Room B resource/instructor/occupancy, and existing seat inventory. PR #442 is the atomic skills hold foundation; reuse its hold/payment/settlement path rather than opening a parallel one.
+- The production native_checkout_profile('210549','bls-skills') rejects with native_profile_not_configured. The production skills_session_context_config has no bls-skills row, though the separate Heartsaver, ARC and HSI contexts exist. No native skills publication policy/RPC is installed in production. The 210549 feed rows historically contain legacy Enrollware links and do not meet skills_session_native_option's Room B resource and source-session proof contract.
+- Existing draft #455 scripts/native_bls_routes.py and NATIVE_PUBLICATION_RUNNER.md, SQL 20261111202622_native_skills_publication_guard.sql, skills-session-reservation/policy.mjs and docs/assets/resolved-selector-availability.js deliberately scope native skills publication away from BLS. The generic Edge function is the existing customer payment entry point; a browser-only link or an enabled DB row alone cannot fix the end-to-end path.
+
+Review a BLS-scoped publisher and an explicit **skills_only** alias before considering activation. Require fresh canonical, server-stamped Room B offers with exact source occupancy, preserve the online-completed acknowledgment, and reject stale offers, wrong course/context/venue, missing or revoked instructor qualification, incompatible dates, and an online-course add-on under this alias. Verify that two concurrent valid buyers cannot take a third seat, one successful sandbox payment produces one roster entry and one authorized confirmation, retries do not duplicate them, and no other agency context or Initial/Renewal is changed. No activation, payment or messages are part of this check.
+
+## Hosted v25 integration order
+
+1. Provision an inactive BLS-only profile version for physical 509474, independently review its activation and rollback against the existing shared inactive profile and legacy agency endpoints. Alias 210549 explicitly selects skills_only. The profile must require onlineCompleted=true, expose no online-course choice/add-on and enforce 5500 cents per student. Verify immutable resume and settlement under the new profile before activation. The BLS context must use the active canonical qualification; don't activate other contexts or turn on any shared skills publisher.
+2. In deployed v25 public-registration/generic.mjs, narrowly route 210549 + bls-skills (not naked 210549 or 509474) into the existing leased_skills_v1 branch when server activation and exact profile checks pass. New class proof uses the included dual-row helper; run skills_session_native_option followed by the existing reserve_native_checkout_order. Never create a class on GET. ReResolve at reserve with the opaque selection ID compared to a newly derived authoritative offer. Do not trust browser-provided proof objects.
+3. Preserve seats two ways: first via short-leased dual-row Room B evidence, and after the first hold via a fresh server-owned projection into the same class. Deployed materialize_native_skills_checkout records external_session_evidence.selectorOffer.context and .materializedBy, source_offer_id, the generated witness, and a canonical LanderWare session. Admit the second seat only using a fresh authenticated snapshot of exact 509474/Brian/Shipyard Room B/time/operational open public class and context materialization witness. Seat state must be positive; emit seated_class with sourceSessionId from canonical ID, retain the same occupancy geometry, independently call skills_session_native_option then reserve under existing locks. Do not extend the old dynamic lease or require a competing Initial/Renewal offer after a Skills hold. The service-only projection is staged in `tests/bls-skills-review/stage-seated-projection.sql`; the existing canonical-demand GET and main refresh provide the BLS-only publication path, gated independently by the explicit Actions variable.
+4. Publish the BLS summary copy from the generator. Do not enable any Register action until a real form probe proves 5500 cents / positive seats / exact selection / skills-only choices. Sandbox 2 competing seats plus third rejection, exact causal confirmation + one roster row per paid seat, reconsideration after hold expires, conflict revocation, two full-course controls, three other-agency controls, and single exact production probe are mandatory before public rollout.
+
+
+## Rehearse in the already authorized Stripe Sandbox, never live
+
+Run from this branch's repository root in a disposable test workspace. Placeholder output is a **new private file**, not a checked-in artifact.
+
+1. Start the authorized test-mode Stripe CLI listener:
+   `stripe listen --events checkout.session.completed --forward-to http://127.0.0.1:45691/stripe`.
+2. Set its emitted signing secret privately as STRIPE_WEBHOOK_TEST_SECRET and run
+   `node tests/bls-skills-review/stripe-test-capture.mjs listen <private-new-capture-file>`.
+3. With the already authorized Stripe test key (STRIPE_SECRET_KEY, only sk_test/rk_test accepted), run
+   `node tests/bls-skills-review/stripe-test-capture.mjs create`. Complete both test-only Checkout URLs using Stripe test payment details. Synthetic test emails are under example.com; no 910CPR customer data or live key is accepted.
+4. Install local harness dependencies:
+   `npm install --no-save --ignore-scripts --package-lock=false @electric-sql/pglite@0.6.1 pg@8.16.3`.
+   Then run `node tests/bls-skills-review/disposable-v25-proof.mjs <private-new-capture-file>`.
+   The loopback server verifies Stripe signatures before emitting minimal evidence, and the PGlite proof binds the exact two fixture order IDs to the Stripe checkout IDs. It must report two $55 settlements, two rows on one roster, two queued confirmations, no extra online-course fulfillment, and idempotent replay. It sends no confirmation mail.
+
+The scheduled branch CI runs the same harness against a separate fresh PostgreSQL 17 service with a four-connection pool and synthetic evidence. This checks actual lock concurrency but is not a substitute for the real Sandbox test above. Neither test writes production tables or signs in as a customer.

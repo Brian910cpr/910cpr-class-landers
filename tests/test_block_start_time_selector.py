@@ -1012,6 +1012,41 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
         self.assertNotIn("Schedule Pilot", html)
         self.assertNotIn("public-selectable offers", html.lower())
 
+    def test_canonical_occupancy_keeps_instruction_and_consumption_bounds(self):
+        for consumption_start, consumption_end, expected_start, expected_end in [
+            ("12:30", "13:30", "12:00", "14:00"),
+            ("11:30", "14:30", "11:30", "14:30"),
+            ("11:30", "13:30", "11:30", "14:00"),
+            ("12:30", "14:30", "12:00", "14:30"),
+            (None, None, "12:00", "14:00"),
+        ]:
+            with self.subTest(start=consumption_start, end=consumption_end):
+                def at(value):
+                    return f"2026-07-04T{value}:00-04:00" if value else None
+                row = {
+                    "canonical_session_id": "fixture-occupied",
+                    "session_status": "scheduled",
+                    "visibility": "unlisted",
+                    "active_registration_count": 1,
+                    "count_available": True,
+                    "start_at": at("12:00"),
+                    "end_at": at("14:00"),
+                    "consumption_start_at": at(consumption_start),
+                    "consumption_end_at": at(consumption_end),
+                }
+                blocks = block_start_time_selector.build_occupancy({
+                    "canonical_demand": {"sessions": [row]},
+                    "sessions_current": {"sessions": []},
+                    "schedule_future": {"sessions": []},
+                    "live_availability_snapshot": {"availability_blocks": []},
+                }, {})
+                self.assertEqual(1, len(blocks))
+                self.assertEqual("fixture-occupied", blocks[0]["source_event_id"])
+                self.assertEqual("unlisted", blocks[0]["visibility"])
+                self.assertEqual(1, blocks[0]["active_registration_count"])
+                self.assertEqual(expected_start, blocks[0]["start"].strftime("%H:%M"))
+                self.assertEqual(expected_end, blocks[0]["end"].strftime("%H:%M"))
+
     def test_blocked_calendar_interval_occupancy_rejects_hsi_overlap_boundaries(self):
         live_payload = {
             "availability_blocks": [{

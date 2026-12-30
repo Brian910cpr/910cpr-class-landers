@@ -9,14 +9,14 @@
       "title": "AHA BLS Certification & Renewal in Wilmington, NC",
       "meta_description": "Choose AHA BLS Provider, BLS Renewal, or HeartCode BLS skills in Wilmington, NC. View current 910CPR dates at 4018 Shipyard Boulevard and register online.",
       "subtitle": "For healthcare workers and students who need an American Heart Association BLS Provider eCard",
-      "intro": "New or expired card: choose BLS Provider. Current BLS card: choose Renewal. Prefer online coursework: choose HeartCode BLS plus an in-person skills session.",
+      "intro": "New to BLS? Choose BLS Provider. Renewing your BLS training? Choose Renewal. Prefer online coursework: choose HeartCode BLS plus an in-person skills session.",
       "explanation": "910CPR provides American Heart Association Basic Life Support training for nurses, EMTs, dental professionals, healthcare students, clinical staff, and others whose employer or school requires AHA BLS.",
       "documentation_note": {
         "title": "Choose the BLS path that matches your requirement",
         "body": "This page shows current availability and registration for all three public AHA BLS paths in Wilmington.",
         "bullets": [
-          "BLS Provider is the instructor-led option for new students or anyone returning after expiration.",
-          "BLS Renewal is for currently certified providers who qualify for the focused renewal format.",
+          "BLS Provider is the full instructor-led course.",
+          "BLS Renewal is a focused, instructor-led refresher for people who have taken BLS before.",
           "HeartCode BLS starts with AHA online coursework and finishes with an in-person skills session."
         ]
       },
@@ -81,7 +81,7 @@
           "price": 75,
           "display_label": "AHA BLS Provider Renewal",
           "icon_label": "RN",
-          "clarification": "Renewal path for providers who already hold current or recently expired BLS.",
+          "clarification": "Focused in-person renewal for providers who have taken BLS before.",
           "delivery_mode": "in-person",
           "variant": "renewal",
           "deep_link_aliases": [

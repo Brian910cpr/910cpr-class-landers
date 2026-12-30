@@ -15,6 +15,8 @@ on:
   push:
     branches:
       - main
+      # Exact same-repository branch; only the read-only job below may run here.
+      - codex/native-bls-offer-publication-preview
     paths:
       - '.github/workflows/refresh-admin-availability.yml'
       - 'scripts/build_sessions_current.py'
@@ -31,6 +33,9 @@ on:
       - 'scripts/publish_admin_reference_data.py'
       - 'scripts/block_start_time_selector.py'
       - 'scripts/layered_publication_adapter.py'
+      - 'scripts/native_bls_offer_publication.py'
+      - 'scripts/maintain_native_publication.py'
+      - 'data/config/native_publication_scope.json'
       - 'scripts/layered_day_cache.py'
       - 'scripts/build_bls_block_schedule_pilot.py'
       - 'scripts/anchor_state.py'
@@ -84,7 +89,7 @@ jobs:
         run: pip install python-dateutil openpyxl certifi==2025.10.5
 
       - name: Test scheduling reconciliation before generating output
-        run: python -B -m unittest tests.test_zero_duration_pipeline tests.test_enrollware_ical_import tests.test_scheduling_reconciliation tests.test_canonical_scheduling_demand tests.test_apply_anchor_policy tests.test_anchor_state tests.test_publish_scheduling_landscape tests.test_native_public_anchor tests.test_layered_publication_adapter tests.test_layered_day_cache tests.test_validate_public_refresh_output
+        run: python -B -m unittest tests.test_zero_duration_pipeline tests.test_enrollware_ical_import tests.test_scheduling_reconciliation tests.test_canonical_scheduling_demand tests.test_apply_anchor_policy tests.test_anchor_state tests.test_publish_scheduling_landscape tests.test_native_public_anchor tests.test_layered_publication_adapter tests.test_native_bls_offer_publication tests.test_layered_day_cache tests.test_validate_public_refresh_output
 
       - name: Refresh Enrollware seated and committed class source
         # Resolve occupied windows before canonical schedule, selectors or anchors.
@@ -94,6 +99,14 @@ jobs:
         env:
           HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
         run: python -m scripts.fetch_hot_sync_snapshot
+
+      # Independent expiry sweep; run only after the reviewed native scope is enabled.
+      # The trusted main refresh is the only workflow that may perform this POST.
+      - name: Reopen expired native checkout holds
+        if: github.repository == 'Brian910cpr/910cpr-class-landers' && github.ref == 'refs/heads/main'
+        env:
+          HOT_SYNC_ADMIN_KEY: ${{ secrets.HOT_SYNC_ADMIN_KEY }}
+        run: python -B -m scripts.maintain_native_publication
 
       - name: Fetch current canonical registration demand
         env:
@@ -131,10 +144,14 @@ jobs:
         run: python -m scripts.publish_admin_availability
 
       - name: Rebuild selector feeds and their matching customer pages
+        env:
+          BLS_SKILLS_ONLY_PUBLICATION_ENABLED: ${{ vars.BLS_SKILLS_ONLY_PUBLICATION_ENABLED }}
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
+          from scripts.bls_skills_seated_overlay import overlay_bls_skills_seated
           from scripts.block_start_time_selector import (
               build_block_schedule_page,
               load_block_schedule_page_configs,
@@ -150,6 +167,10 @@ jobs:
           configs = load_block_schedule_page_configs()
           for page_key, page_config in configs.items():
               payload = apply_final_live_availability_guard(build_block_schedule_page(page_config))
+              if page_key == 'bls' and os.environ.get('BLS_SKILLS_ONLY_PUBLICATION_ENABLED') == 'true':
+                  owner_path = Path('data/runtime/canonical_scheduling_demand.json')
+                  if owner_path.is_file():
+                      payload = overlay_bls_skills_seated(payload, json.loads(owner_path.read_text()), enabled=True)
               if page_config.get("render_html") is not False:
                   html_path = Path(page_config["output_path"]).resolve()
                   html_path.parent.mkdir(parents=True, exist_ok=True)
@@ -220,6 +241,10 @@ jobs:
       - name: Validate reconciled public inventory before publication
         run: python -m scripts.validate_public_refresh_output
 
+      - name: Publish verified scheduled checkout for class index and Google post preparation
+        continue-on-error: true
+        run: node scripts/publish_public_scheduled_checkout.cjs
+
       - name: Commit changed dashboard data
         run: |
           git config user.name "910CPR Availability Bot"
@@ -237,13 +262,8 @@ jobs:
           subprocess.run(['git', 'add', '--', *paths], check=True)
           PY
           git add \
-            data/runtime/calendar_snapshots \
             data/audit/enrollware_ical_import_summary.json \
             data/audit/enrollware_ical_import_report.md \
-            data/audit/calendar_snapshot_export_summary.json \
-            data/audit/calendar_snapshot_export_report.md \
-            data/audit/live_availability_snapshot_preview.json \
-            data/audit/live_availability_snapshot_report.md \
             docs/data/schedule_future.json \
             docs/data/admin_schedule.json \
             docs/data/landerware.ics \
@@ -253,6 +273,7 @@ jobs:
             docs/data/admin/scheduling_landscape.json \
             docs/data/anchor_state.json \
             docs/data/block-selector-availability \
+            docs/data/public-scheduled-checkout.json \
             docs/classes \
             docs/sitemap.xml \
             docs/admin/dashboard.html \
@@ -274,6 +295,12 @@ jobs:
           if paths:
               subprocess.run(['git', 'add', '-u', '--', *sorted(paths)], check=True)
           PY
+          # Calendar source intermediates remain local to this runner.
+          # Reject accidental staging without printing any source content.
+          if ! git diff --cached --quiet -- data/runtime/calendar_snapshots data/audit/calendar_snapshot_export_summary.json data/audit/calendar_snapshot_export_report.md data/audit/live_availability_snapshot_preview.json data/audit/live_availability_snapshot_report.md; then
+            echo 'Calendar source intermediates must not enter a publication commit.'
+            exit 1
+          fi
           if git diff --cached --quiet; then
             echo "No schedule, availability, selector, anchor, calendar, or admin reference changes to commit."
             exit 0
@@ -308,7 +335,11 @@ jobs:
     concurrency:
       group: v2-release-probe-${{ github.ref_name }}
       cancel-in-progress: false
-    if: github.event_name == 'workflow_dispatch' && inputs.v2_release_probe
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.v2_release_probe) ||
+      (github.event_name == 'push' &&
+       github.repository == 'Brian910cpr/910cpr-class-landers' &&
+       github.ref == 'refs/heads/codex/native-bls-offer-publication-preview')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -333,13 +364,18 @@ jobs:
           python -B -m scripts.build_schedule_future
           python -B -m scripts.export_calendar_snapshots
           python -B -m scripts.build_live_availability_snapshot
+      - name: Verify exact Room B native BLS preview without publishing
+        run: python -B -m scripts.probe_native_bls_offer_publication
       - name: Calculate existing V2 and customer previews
+        if: github.event_name == 'workflow_dispatch'
         run: python -B -m scripts.run_layered_release_probe
       - name: Upload public-safe proof only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v2-release-probe-${{ github.run_id }}
-          path: data/runtime/audit_previews/v2_release_probe/proof.json
+          path: |
+            data/runtime/audit_previews/v2_release_probe/proof.json
+            data/runtime/audit_previews/v2_release_probe/native_bls_checkout_proof.json
           if-no-files-found: warn
           retention-days: 7

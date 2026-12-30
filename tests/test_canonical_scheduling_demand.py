@@ -38,6 +38,67 @@ def demand(**overrides):
 
 
 class CanonicalSchedulingDemandTests(unittest.TestCase):
+    def test_native_seated_provider_uses_request_only_publication(self):
+        source = demand(
+            canonical_session_id="12345678-0000-4000-8000-000000000001",
+            external_course_id=None,
+            course_key="aha-bls-provider",
+            source="manual",
+            registration_backend="landerware",
+            session_status="scheduled",
+            visibility="public",
+            registration_status="open",
+            workspace_projection_status="current",
+            count_available=True,
+            max_students=12,
+            location_id="fd44e20f-af86-4198-ab7c-fa13dad6a7fd",
+        )
+        rows, _ = resolve_canonical_demand([], [source], include_native_requests=True)
+        self.assertEqual(1, len(rows))
+        row = rows[0]
+        self.assertEqual("209806", row["course_id"])
+        self.assertTrue(row["public_request_only"])
+        self.assertNotIn("registration_url", row)
+        exact = dict(source, external_class_id="lw-" + source["canonical_session_id"])
+        bound, audit = resolve_canonical_demand([], [exact], include_native_requests=True)
+        self.assertEqual(1, len(bound))
+        self.assertEqual(row["session_id"], bound[0]["session_id"])
+        self.assertEqual(exact["external_class_id"], bound[0]["external_class_id"])
+        self.assertEqual(exact["active_registration_count"], bound[0]["active_registration_count"])
+        self.assertTrue(bound[0]["public_request_only"])
+        self.assertEqual(exact["external_class_id"], bound[0]["native_checkout_session_id"])
+        self.assertEqual("https://www.910cpr.com/register/checkout/?session=" + exact["external_class_id"], bound[0]["registration_url"])
+        self.assertEqual("external_class_id", audit[0]["match_basis"])
+        verified_empty = dict(exact, active_registration_count=0, native_manual_seat_proof=True, demand_status="current")
+        empty_rows, _ = resolve_canonical_demand([], [verified_empty], include_native_requests=True)
+        self.assertEqual(1, len(empty_rows))
+        self.assertEqual(0, empty_rows[0]["active_registration_count"])
+        for inactive in (
+            dict(verified_empty, native_manual_seat_proof=False),
+            dict(verified_empty, native_manual_seat_proof="true"),
+            dict(verified_empty, demand_status="unknown"),
+            dict(verified_empty, external_class_id=None),
+            dict(verified_empty, workspace_projection_status="stale"),
+            dict(verified_empty, max_students=0),
+        ):
+            self.assertEqual([], resolve_canonical_demand([], [inactive], include_native_requests=True)[0])
+        for fields in (
+            {"visibility": "private"},
+            {"external_class_id": "lw-12345678-0000-4000-8000-000000000002"},
+            {"external_class_id": "13800001"},
+            {"registration_status": "closed"},
+            {"active_registration_count": 0},
+            {"active_registration_count": 12},
+            {"count_available": False},
+            {"workspace_projection_status": "stale"},
+            {"location_id": "different-venue"},
+        ):
+            with self.subTest(fields=fields):
+                rows, _ = resolve_canonical_demand(
+                    [], [dict(source, **fields)], include_native_requests=True
+                )
+                self.assertEqual([], rows)
+
     def test_sep_14_regression_matches_without_inventing_class_id(self):
         sessions, audit = resolve_canonical_demand([occurrence()], [demand()])
         self.assertEqual("durable-sep-14-bls-renewal", sessions[0]["canonical_session_id"])

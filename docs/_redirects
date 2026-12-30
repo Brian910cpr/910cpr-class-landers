@@ -26,3 +26,8 @@
 /pals/ /pals.html 301
 /heartsaver /heartsaver.html 301
 /heartsaver/ /heartsaver.html 301
+
+# Private owner dashboard shortcut. Redirect rather than rewrite so the
+# request lands under /admin/* and retains its private response headers.
+/now /admin/now 302
+/now/ /admin/now 302

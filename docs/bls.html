@@ -79,6 +79,64 @@
     .back-link:focus {
       text-decoration: underline;
     }
+    .bls-course-trail {
+      display: flex;
+      width: fit-content;
+      max-width: 100%;
+      min-width: 0;
+      gap: .45em;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: clamp(.75rem, 3vw, .95rem);
+      padding: 3px 2px;
+    }
+    .bls-course-trail a { color: inherit; text-underline-offset: .18em; }
+    .bls-course-trail a:hover { text-decoration-thickness: 2px; }
+    .bls-course-trail a:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    .bls-breadcrumb-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: fit-content;
+      max-width: 100%;
+      margin-bottom: 14px;
+    }
+    .bls-breadcrumb-bar .bls-course-trail { margin-bottom: 0; }
+    .bls-course-trail:hover { text-decoration: none; }
+    .bls-share { font-size: .82rem; }
+    .bls-share-panel {
+      position: absolute;
+      inset-inline-start: 0;
+      top: 100%;
+      z-index: 4;
+      width: min(370px, calc(100vw - 48px));
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 4px 12px #0003;
+    }
+    .bls-share-row { display: flex; gap: 6px; align-items: center; }
+    .bls-share input {
+      flex: 1 1 24ch;
+      min-width: 0;
+      padding: 5px 7px;
+      border: 1px solid currentColor;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    .bls-share button {
+      min-height: 32px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+      font: inherit;
+    }
+    @media (pointer: coarse) { .bls-share button { min-height: 44px; } }
     .page-heading-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
@@ -831,7 +889,7 @@
       }
     }
     </style>
-  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Course", "name": "AHA BLS Provider", "description": "Full classroom BLS certification for healthcare providers and clinical students.", "provider": {"@type": "Organization", "name": "910CPR", "url": "https://www.910cpr.com/"}, "offers": {"@type": "Offer", "price": "75.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://www.910cpr.com/bls.html?course=209806"}}, {"@type": "Course", "name": "AHA BLS Provider Renewal", "description": "Renewal path for providers who already hold current or recently expired BLS.", "provider": {"@type": "Organization", "name": "910CPR", "url": "https://www.910cpr.com/"}, "offers": {"@type": "Offer", "price": "75.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://www.910cpr.com/bls.html?course=359474"}}, {"@type": "Course", "name": "AHA HeartCode BLS", "description": "For students who already purchased and completed the AHA online course separately.", "provider": {"@type": "Organization", "name": "910CPR", "url": "https://www.910cpr.com/"}, "offers": {"@type": "Offer", "price": "55.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://www.910cpr.com/bls.html?course=210549"}}]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Course", "name": "AHA BLS Provider", "description": "Full classroom BLS certification for healthcare providers and clinical students.", "provider": {"@type": "Organization", "name": "910CPR", "url": "https://www.910cpr.com/"}, "offers": {"@type": "Offer", "price": "75.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://www.910cpr.com/bls.html?course=209806"}}, {"@type": "Course", "name": "AHA BLS Provider Renewal", "description": "Focused in-person renewal for providers who have taken BLS before.", "provider": {"@type": "Organization", "name": "910CPR", "url": "https://www.910cpr.com/"}, "offers": {"@type": "Offer", "price": "75.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://www.910cpr.com/bls.html?course=359474"}}, {"@type": "Course", "name": "AHA HeartCode BLS", "description": "For students who already purchased and completed the AHA online course separately.", "provider": {"@type": "Organization", "name": "910CPR", "url": "https://www.910cpr.com/"}, "offers": {"@type": "Offer", "price": "55.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://www.910cpr.com/bls.html?course=210549"}}]}</script>
   <!-- Google Tag Manager -->
 <script>
 (function(w,d,s,l,i,m){
@@ -863,12 +921,29 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <a class="selector-header-phone" href="tel:+19103955193" aria-label="Call 910CPR at 910-395-5193">910-395-5193</a>
   </div>
   <header>
-    <a class="back-link" href="/index.html">← Back to Find Your Class</a>
+    <div class="bls-breadcrumb-bar">
+    <nav class="back-link bls-course-trail" aria-label="Course breadcrumb">
+      <a href="/index.html">Main Page</a><span aria-hidden="true">←</span>
+      <a href="#choose-your-class">AHA BLS</a><span aria-hidden="true">←</span>
+      <a href="#bls-calendar" id="bls-variant-crumb">Initial — In Person</a>
+    </nav>
+    <div class="bls-share" id="bls-share" hidden>
+      <button id="bls-share-toggle" type="button" aria-expanded="false" aria-controls="bls-share-panel">Share</button>
+      <div id="bls-share-panel" class="bls-share-panel" hidden>
+        <label for="bls-share-url">Link to this option</label>
+        <div class="bls-share-row">
+          <input id="bls-share-url" type="text" inputmode="url" value="https://www.910cpr.com/bls.html#initial" readonly>
+          <button id="bls-share-copy" type="button">Copy link</button>
+        </div>
+        <div id="bls-share-status" role="status"></div>
+      </div>
+    </div>
+    </div>
     <div class="page-heading-row">
       <div>
         <h1>AHA BLS Certification &amp; Renewal in Wilmington, NC</h1>
         <p class="page-subtitle">For healthcare workers and students who need an American Heart Association BLS Provider eCard</p>
-        <p class="muted">New or expired card: choose BLS Provider. Current BLS card: choose Renewal. Prefer online coursework: choose HeartCode BLS plus an in-person skills session.</p>
+        <p class="muted">New to BLS? Choose BLS Provider. Renewing your BLS training? Choose Renewal. Prefer online coursework: choose HeartCode BLS plus an in-person skills session.</p>
       </div>
       
       <div class="family-hero-media is-character is-rotating">
@@ -882,7 +957,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="panel course-selector-panel">
         <div class="course-selector-top">
           <div>
-            <h2>Choose your class</h2>
+            <h2 id="choose-your-class" tabindex="-1">Choose your class</h2>
             <p class="muted">Pick the option you need, then choose a date and start time.</p>
           </div>
           <div class="option-tools">
@@ -913,7 +988,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div id="calendar-time-filters"></div>
       <div class="selector-grid">
         <div class="panel">
-          <h2>Calendar</h2>
+          <h2 id="bls-calendar" tabindex="-1">Calendar</h2>
           <div id="date-list" class="month-stack"></div>
         </div>
         <div class="panel">
@@ -922,7 +997,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </div>
         <div class="panel">
           <h2>Register</h2>
-          <p class="register-note">Register online where offered. For a possible time, send an email request and wait for 910CPR to confirm.</p>
+          <p class="register-note">Select a time to check online availability.</p>
           <div id="course-list" class="course-list"></div>
           <p class="register-note">Don’t see a time that works? <a href="mailto:brian@910cpr.com?subject=BLS%20class%20request&amp;body=I%20would%20like%20to%20request%20a%20class.%20I%20understand%20this%20is%20not%20a%20reservation.%0A%0ACourse%20or%20credential%20needed%3A%0APreferred%20date%20or%20time%20%28optional%29%3A%0AMy%20name%3A%20">Request a class by email</a>. This is not a reservation.</p>
         </div>
@@ -937,7 +1012,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="page-note">
         <h2>Choose the BLS path that matches your requirement</h2>
         <p>This page shows current availability and registration for all three public AHA BLS paths in Wilmington.</p>
-        <ul><li>BLS Provider is the instructor-led option for new students or anyone returning after expiration.</li><li>BLS Renewal is for currently certified providers who qualify for the focused renewal format.</li><li>HeartCode BLS starts with AHA online coursework and finishes with an in-person skills session.</li></ul>
+        <ul><li>BLS Provider is the full instructor-led course.</li><li>BLS Renewal is a focused, instructor-led refresher for people who have taken BLS before.</li><li>HeartCode BLS starts with AHA online coursework and finishes with an in-person skills session.</li></ul>
       </div>
       
     </section>
@@ -975,12 +1050,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </main>
   <script src="/assets/family-hero.js?v=461d80e849d9" defer></script>
   <script src="/assets/interaction-motion.js?v=20260809.1"></script>
-  <script src="/assets/resolved-selector-availability.js?v=20261203-session-request1"></script>
+  <script src="/assets/resolved-selector-availability.js?v=20261226-calendar-only1"></script>
   <script src="/assets/calendar-time-filters.js?v=20261128-shifts"></script>
   <script>
     const embeddedScheduleDates = [];
-    const availabilityUrl = "/data/block-selector-availability/bls.json?v=2026-12-10T09%3A01%3A53.320330%2B00%3A00";
-    const courseOptions = [{"courseId": "209806", "courseName": "AHA BLS Provider", "family": "BLS", "variant": "initial", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["initial", "provider", "bls-provider"], "iconLabel": "BLS", "imageUrl": "/images/bls_general.png", "imageFit": "contain", "imageAlt": "AHA BLS Provider course option", "deliveryBadge": "IN-PERSON", "clarification": "Full classroom BLS certification for healthcare providers and clinical students.", "familyGroup": "bls-provider", "familyLabel": "BLS Provider", "optionLabel": "Initial — In Person", "price": 75, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_bls_provider", "title": "AHA BLS Provider", "certifying_body": "AHA", "family": "BLS", "short_description": "Healthcare provider BLS for clinical workers, dental teams, EMS students, and healthcare students.", "who_this_is_for": "Students who need an American Heart Association BLS Provider card for patient care, school, licensing, or healthcare employment.", "topics_covered": ["High-quality CPR", "AED use", "Ventilations", "Choking response", "Team-based resuscitation"], "required_materials": ["Current AHA BLS Provider Student Manual or accepted eBook when required."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Use Heartsaver instead when your requirement is non-healthcare CPR/AED or first aid."], "full_course_page": "/bls.html"}}, {"courseId": "359474", "courseName": "AHA BLS Provider Renewal", "family": "BLS", "variant": "renewal", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["renewal", "provider-renewal", "bls-renewal"], "iconLabel": "RN", "imageUrl": "/images/bls_general.png", "imageFit": "contain", "imageAlt": "AHA BLS Provider Renewal course option", "deliveryBadge": "IN-PERSON", "clarification": "Renewal path for providers who already hold current or recently expired BLS.", "familyGroup": "bls-provider", "familyLabel": "BLS Provider", "optionLabel": "Renewal — In Person", "price": 75, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_bls_provider_renewal", "title": "AHA BLS Provider Renewal", "certifying_body": "AHA", "family": "BLS", "short_description": "Focused BLS renewal for students who already hold or recently held BLS certification.", "who_this_is_for": "Current or recently expired BLS providers renewing an AHA BLS Provider card.", "topics_covered": ["BLS skills review", "CPR and AED practice", "Ventilation practice", "Choking response"], "required_materials": ["Current AHA BLS Provider Student Manual or accepted eBook when required."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Choose the full Provider option if your employer or school requires an initial course."], "full_course_page": "/bls.html"}}, {"courseId": "210549", "courseName": "AHA HeartCode BLS", "family": "BLS", "variant": "heartcode", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["heartcode", "heartcode-bls"], "iconLabel": "HC", "imageUrl": "/images/hc_b.png", "imageFit": "contain", "imageAlt": "AHA HeartCode BLS course option", "deliveryBadge": "ONLINE + SKILLS", "clarification": "For students who already purchased and completed the AHA online course separately.", "familyGroup": "bls-skills-session", "familyLabel": "BLS Skills Session Only", "optionLabel": "In-person Skills Session", "price": 55, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_heartcode_bls", "title": "AHA HeartCode BLS", "certifying_body": "AHA", "family": "BLS", "short_description": "In-person skills session for students who completed the AHA HeartCode BLS online course.", "who_this_is_for": "Healthcare students and providers who already completed the official AHA HeartCode BLS online portion.", "topics_covered": ["BLS skills practice", "CPR and AED skills testing", "Ventilation skills", "Choking response"], "required_materials": ["Completed AHA HeartCode BLS certificate of completion before the skills session."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["This is the skills session, not the online course purchase."], "full_course_page": "/courses/heartcode-bls.html"}}];
+    const availabilityUrl = "/data/block-selector-availability/bls.json?v=2026-12-30T06%3A07%3A01.747883%2B00%3A00";
+    const courseOptions = [{"courseId": "209806", "courseName": "AHA BLS Provider", "family": "BLS", "variant": "initial", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["initial", "provider", "bls-provider"], "iconLabel": "BLS", "imageUrl": "/images/bls_general.png", "imageFit": "contain", "imageAlt": "AHA BLS Provider course option", "deliveryBadge": "IN-PERSON", "clarification": "Full classroom BLS certification for healthcare providers and clinical students.", "familyGroup": "bls-provider", "familyLabel": "BLS Provider", "optionLabel": "Initial — In Person", "price": 75, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_bls_provider", "title": "AHA BLS Provider", "certifying_body": "AHA", "family": "BLS", "short_description": "Healthcare provider BLS for clinical workers, dental teams, EMS students, and healthcare students.", "who_this_is_for": "Students who need an American Heart Association BLS Provider card for patient care, school, licensing, or healthcare employment.", "topics_covered": ["High-quality CPR", "AED use", "Ventilations", "Choking response", "Team-based resuscitation"], "required_materials": ["Current AHA BLS Provider Student Manual or accepted eBook when required."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Use Heartsaver instead when your requirement is non-healthcare CPR/AED or first aid."], "full_course_page": "/bls.html"}}, {"courseId": "359474", "courseName": "AHA BLS Provider Renewal", "family": "BLS", "variant": "renewal", "deliveryMode": "in-person", "recommended": true, "deepLinkAliases": ["renewal", "provider-renewal", "bls-renewal"], "iconLabel": "RN", "imageUrl": "/images/bls_general.png", "imageFit": "contain", "imageAlt": "AHA BLS Provider Renewal course option", "deliveryBadge": "IN-PERSON", "clarification": "Focused in-person renewal for providers who have taken BLS before.", "familyGroup": "bls-provider", "familyLabel": "BLS Provider", "optionLabel": "Renewal — In Person", "price": 75, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_bls_provider_renewal", "title": "AHA BLS Provider Renewal", "certifying_body": "AHA", "family": "BLS", "short_description": "Focused BLS renewal for students who have taken BLS before.", "who_this_is_for": "Students returning to renew their AHA BLS Provider training.", "topics_covered": ["BLS skills review", "CPR and AED practice", "Ventilation practice", "Choking response"], "required_materials": ["Current AHA BLS Provider Student Manual or accepted eBook when required."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["Choose the full Provider option if your employer or school requires an initial course."], "full_course_page": "/bls.html"}}, {"courseId": "210549", "courseName": "AHA HeartCode BLS", "family": "BLS", "variant": "heartcode", "deliveryMode": "skills-session", "recommended": true, "deepLinkAliases": ["heartcode", "heartcode-bls"], "iconLabel": "HC", "imageUrl": "/images/hc_b.png", "imageFit": "contain", "imageAlt": "AHA HeartCode BLS course option", "deliveryBadge": "ONLINE + SKILLS", "clarification": "For students who already purchased and completed the AHA online course separately.", "familyGroup": "bls-skills-session", "familyLabel": "BLS Skills Session Only", "optionLabel": "In-person Skills Session", "price": 55, "fullWidth": false, "skillsContexts": [], "details": {"course_key": "aha_heartcode_bls", "title": "AHA HeartCode BLS", "certifying_body": "AHA", "family": "BLS", "short_description": "In-person skills session for students who completed the AHA HeartCode BLS online course.", "who_this_is_for": "Healthcare students and providers who already completed the official AHA HeartCode BLS online portion.", "topics_covered": ["BLS skills practice", "CPR and AED skills testing", "Ventilation skills", "Choking response"], "required_materials": ["Completed AHA HeartCode BLS certificate of completion before the skills session."], "certification_issued": "American Heart Association BLS Provider eCard, valid for two years after successful completion.", "compliance_acceptance_notes": ["This is the skills session, not the online course purchase."], "full_course_page": "/courses/heartcode-bls.html"}}];
     const nativeClassCapabilities = {"sessions": {"14996400": {"courseId": "209806", "date": "2026-12-01", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15026275": {"courseId": "209806", "date": "2026-11-20", "startTime": "11:00", "location": "Wilmington; Shipyard Blvd"}, "15000715": {"courseId": "209806", "date": "2026-11-22", "startTime": "15:00", "location": "Wilmington; Shipyard Blvd"}, "15007373": {"courseId": "209806", "date": "2026-11-23", "startTime": "10:00", "location": "Wilmington; Shipyard Blvd"}, "14999858": {"courseId": "209806", "date": "2026-11-24", "startTime": "11:30", "location": "Wilmington; Shipyard Blvd"}, "15026054": {"courseId": "209806", "date": "2026-11-25", "startTime": "09:30", "location": "Wilmington; Shipyard Blvd"}}};
     const showSchedulePreview = true;
     const publicationOptions = {showSchedulePreview, pagePath:"/bls.html",
@@ -996,7 +1071,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     let selectedCourseId = "209806";
     let selectedSkillsContext = "";
     let showAllOptions = false;
-    let compareMode = false;
+    let compareMode = new URLSearchParams(window.location.search).get('view') === 'compare';
     let selectedDate = '';
     let selectedStart = '';
     let mobileMonthIndex = 0;
@@ -1786,7 +1861,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         const summary = document.createElement('div');
         summary.className = 'selected-summary';
         const title = document.createElement('h3');
-        title.textContent = course.courseName;
+        const blsSkillsOnly = (window.location.pathname.toLowerCase() === '/bls.html' ||
+          window.location.pathname.toLowerCase() === '/bls-schedule.html') && String(course.courseId) === '210549';
+        title.textContent = blsSkillsOnly ? 'In-person Skills Session Only' : course.courseName;
         const dateRow = document.createElement('div');
         dateRow.className = 'selected-summary-row';
         dateRow.textContent = selectedDateLabel();
@@ -1805,14 +1882,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         summary.append(title, dateRow, timeRow, locationRow);
         const badge = document.createElement('div');
         badge.className = 'delivery-badge';
-        badge.textContent = course.courseId === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
+        badge.textContent = blsSkillsOnly || String(course.courseId) === '509474' ? 'SKILLS SESSION ONLY' : deliveryLabel(course.deliveryMode);
+        if (blsSkillsOnly) {
+          const prerequisite = document.createElement('p');
+          prerequisite.textContent = '$55. AHA online course must already be completed; online course is not included.';
+          summary.appendChild(prerequisite);
+        }
         const link = document.createElement('a');
         link.className = 'register-link';
-        const action = ResolvedSelectorAvailability.registrationAction(course, {date:selectedDate, startTime:slot.startTime,
-          ...currentPublicationOptions()}, nativeClassCapabilities);
+        const registrationContext = {date:selectedDate, startTime:slot.startTime, ...currentPublicationOptions()};
+        const action = ResolvedSelectorAvailability.registrationAction(course, registrationContext, nativeClassCapabilities);
         if (action.href) link.href = action.href;
         link.textContent = action.label;
-        const requestNotice = action.notice ? document.createElement('p') : null;
+        const requestNotice = document.createElement('p');
         if (action.mode === 'schedule-preview' || (action.mode === 'schedule-view' && course.offerType !== 'seated_class')) {
           link.classList.remove('register-link');
           const cue = document.createElement('div');
@@ -1837,14 +1919,40 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           }
         });
         item.append(summary, badge);
-        if (action.href) item.appendChild(link);
-        if (requestNotice) item.appendChild(requestNotice);
+        item.append(link, requestNotice);
         host.appendChild(item);
+        ResolvedSelectorAvailability.applyCustomerCheckout(link, requestNotice, course, registrationContext, action);
       });
+    }
+
+    function renderBlsCourseTrail() {
+      const crumb = byId('bls-variant-crumb');
+      if (!crumb) return;
+      const compare = byId('compare-toggle');
+      if (compare) compare.checked = compareMode;
+      const option = courseOptions.find(course => course.courseId === selectedCourseId);
+      const context = option?.skillsContexts?.find(item => item.key === selectedSkillsContext);
+      const label = compareMode ? 'All AHA BLS options'
+        : context?.label ? context.label + ' Skills Session'
+        : option?.optionLabel || option?.courseName;
+      crumb.hidden = !label;
+      const arrow = crumb.previousElementSibling;
+      if (arrow) arrow.hidden = !label;
+      if (label) crumb.textContent = label;
+      const share = byId('bls-share-url');
+      const fragment = option?.deepLinkAliases?.[0];
+      if (share) {
+        const url = 'https://www.910cpr.com/bls.html' + (compareMode ? '?view=compare' : '') + (fragment ? '#' + encodeURIComponent(fragment) : '');
+        if (share.value !== url) {
+          share.value = url;
+          byId('bls-share-status').textContent = '';
+        }
+      }
     }
 
     function renderAll() {
       syncCourseSelection();
+      renderBlsCourseTrail();
       if (!availabilityReady()) {
         renderCourseOptions();
         renderAvailabilityPlaceholder();
@@ -1855,6 +1963,62 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       renderDates();
       renderStarts();
       renderCourses();
+    }
+
+    const blsShareToggle = byId('bls-share-toggle');
+    if (blsShareToggle) {
+      const bar = blsShareToggle.closest('.bls-breadcrumb-bar');
+      const panel = byId('bls-share-panel');
+      for (const link of bar.querySelectorAll('nav a[href^="#"]')) {
+        link.addEventListener('click', event => {
+          const heading = byId(link.hash.slice(1));
+          if (!heading || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          heading.scrollIntoView({block: 'start'});
+          heading.focus({preventScroll: true});
+        });
+      }
+      let pinned = false;
+      const showShare = open => {
+        panel.hidden = !open;
+        blsShareToggle.setAttribute('aria-expanded', String(open));
+      };
+      byId('bls-share').hidden = false;
+      blsShareToggle.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') showShare(true);
+      });
+      bar.addEventListener('pointerleave', () => {
+        if (!pinned && !panel.contains(document.activeElement)) showShare(false);
+      });
+      blsShareToggle.addEventListener('click', () => {
+        pinned = !pinned;
+        showShare(pinned);
+      });
+      bar.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !panel.hidden) {
+          pinned = false;
+          showShare(false);
+          blsShareToggle.focus();
+        }
+      });
+      document.addEventListener('click', event => {
+        if (!bar.contains(event.target)) {
+          pinned = false;
+          showShare(false);
+        }
+      });
+      byId('bls-share-copy').addEventListener('click', async () => {
+        const input = byId('bls-share-url');
+        const status = byId('bls-share-status');
+        try {
+          await navigator.clipboard.writeText(input.value);
+          status.textContent = 'Link copied.';
+        } catch {
+          input.focus();
+          input.select();
+          status.textContent = 'Link selected. Press Ctrl+C or use Copy.';
+        }
+      });
     }
 
     const compareToggle = byId('compare-toggle');
@@ -1909,6 +2073,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     setTimeout(focusDeepLinkedElement, 0);
 
     window.addEventListener('hashchange', () => {
+      if (byId('bls-variant-crumb') && ['#choose-your-class', '#bls-calendar'].includes(window.location.hash)) return;
       const requestedCourse = courseIdFromDeepLink();
       if (requestedCourse) {
         selectedCourseId = requestedCourse;
