@@ -51,7 +51,8 @@ function Get-PushedDispatchReceipt([string]$ReceiptName, [string]$DispatchId, [s
         if ($LASTEXITCODE -ne 0) { throw 'Receipt verification fetch failed' }
         $remoteHeads = @(& git -C $RepoPath ls-remote --heads origin 2>&1)
         if ($LASTEXITCODE -ne 0) { throw 'Receipt remote head verification failed' }
-        $receiptCommit = (& git -C $RepoPath log --remotes=origin -1 --format=%H -- $ReceiptName 2>$null)
+        $acknowledgedName = $ReceiptName -creplace '^Codex_Reply_', 'Codex_Read_'
+        $receiptCommit = (& git -C $RepoPath log --remotes=origin -1 --format=%H -- $ReceiptName $acknowledgedName 2>$null)
         if ($LASTEXITCODE -ne 0 -or -not $receiptCommit) { return $null }
         $candidateHeads = @(& git -C $RepoPath for-each-ref "--contains=$receiptCommit" '--format=%(objectname)' refs/remotes/origin 2>$null)
         if ($LASTEXITCODE -ne 0) { throw 'Receipt candidate lookup failed' }
@@ -59,7 +60,30 @@ function Get-PushedDispatchReceipt([string]$ReceiptName, [string]$DispatchId, [s
         foreach ($candidate in ($candidateHeads | Select-Object -Unique)) {
             if ($candidate -notmatch '^[0-9a-f]{40,64}$' -or $remoteHashes -notcontains $candidate) { continue }
             $receiptLines = @(& git -C $RepoPath show "$($candidate):$ReceiptName" 2>$null)
-            if ($LASTEXITCODE -ne 0) { continue }
+            $replyExists = ($LASTEXITCODE -eq 0)
+            $ackLines = @(& git -C $RepoPath show "$($candidate):$acknowledgedName" 2>$null)
+            $ackExists = ($LASTEXITCODE -eq 0)
+            if ($replyExists -and $ackExists) { continue }
+            if (-not $replyExists) {
+                if (-not $ackExists) { continue }
+                # The supervisor may acknowledge a receipt before the worker exits.
+                # Require the unchanged original blob in the same remote history;
+                # a manufactured or modified acknowledgement is not a receipt.
+                $ackBlob = (& git -C $RepoPath rev-parse "$($candidate):$acknowledgedName" 2>$null)
+                if ($LASTEXITCODE -ne 0 -or -not $ackBlob) { continue }
+                $replyHistory = @(& git -C $RepoPath log --format=%H --diff-filter=AM --no-renames $candidate -- $ReceiptName 2>$null)
+                if ($LASTEXITCODE -ne 0) { continue }
+                $originalProven = $false
+                foreach ($priorCommit in $replyHistory) {
+                    $priorBlob = (& git -C $RepoPath rev-parse "$($priorCommit):$ReceiptName" 2>$null)
+                    if ($LASTEXITCODE -eq 0 -and $priorBlob -ceq $ackBlob) {
+                        $originalProven = $true
+                        break
+                    }
+                }
+                if (-not $originalProven) { continue }
+                $receiptLines = $ackLines
+            }
             if ($receiptLines -cnotcontains "Dispatch-ID: $DispatchId" -or $receiptLines -cnotcontains "Assignment: $IssueKey") { continue }
             $states = @($receiptLines | Where-Object { $_ -cmatch '^Work-item state: (IN_PROGRESS|BLOCKED|PR_OPEN|MERGED|DEPLOYED|VERIFIED)$' })
             if ($states.Count -ne 1) { continue }
