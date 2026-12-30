@@ -173,7 +173,7 @@
         !Number.isFinite(generated) || !Number.isFinite(expires) || generated > now ||
         now >= expires || expires - generated > 45 * 60 * 1000) throw Error('Class inventory expired');
     const local = localMinute(now);
-    const seen = new Set(), rows = [];
+    const seen = new Set(), rows = [], protectedChoiceBlocks = new Set();
     for (const c of m.classes) {
       const href = typeof c?.bookingUrl === 'string' && c.bookingUrl.startsWith('https://www.910cpr.com/')
         ? c.bookingUrl.slice('https://www.910cpr.com'.length) : '';
@@ -183,9 +183,15 @@
       const event = c && communityOption(c,href);
       const scheduledOnly = c?.bookingUrl === null && ['scheduled_only','closed'].includes(c?.registrationMode);
       const key = bookable || event ? href : [name,location,c?.date,c?.startTime,c?.durationMinutes].join('|');
-      if ((!bookable && !scheduledOnly && !event) || seen.has(key) || !name || !location ||
+      if ((!bookable && !scheduledOnly && !event) || !name || !location ||
           !/^\d{4}-\d{2}-\d{2}$/.test(c.date) ||
           !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.startTime) || c.date+'T'+c.startTime <= local) continue;
+      // Display deduplication must not discard a distinct protective choice membership.
+      if (choiceToken(c.choiceBlockId) && choiceToken(c.choiceAlternativeId) &&
+          !(scheduledOnly && c.registrationMode==='scheduled_only' && c.demandState==='empty' && !c.scheduleRole)) {
+        protectedChoiceBlocks.add(c.choiceBlockId);
+      }
+      if (seen.has(key)) continue;
       seen.add(key);
       rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
         registrationMode:c.registrationMode,
@@ -197,7 +203,7 @@
         option:bookable?{href,remainingSeats:c.remainingSeats}
           :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
-    return {rows, partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires,
+    return {rows, protectedChoiceBlocks:[...protectedChoiceBlocks], partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires,
       choiceGenerationId:m.coverage==='complete' && choiceToken(m.choiceGenerationId) ? m.choiceGenerationId : null};
   }
 
@@ -208,7 +214,7 @@
   function replaceableShell(row) {
     return row.demandState==='empty' && !row.scheduleRole && row.registrationMode==='scheduled_only' && !row.option;
   }
-  function modeRows(scheduled, offers, mode, choiceGenerationId = null) {
+  function modeRows(scheduled, offers, mode, choiceGenerationId = null, protectedChoiceBlocks = []) {
     if (mode==='anchors') return scheduled.filter(row=>row.scheduleRole==='anchor');
     // Only a positively empty nonbookable shell may yield to an eligible offer.
     // Keep unknown demand, occupied rows, closed rows and approved routes intact.
@@ -219,6 +225,7 @@
       // A newer manifest must never be combined with an older choice packet.
       // Unknown, held, closed or occupied siblings cannot yield to a choice.
       return choiceToken(choiceGenerationId) && row.choiceGenerationId===choiceGenerationId &&
+        !protectedChoiceBlocks.includes(row.course.choiceBlockId) &&
         !scheduled.some(s=>s.choiceBlockId===row.course.choiceBlockId && !replaceableShell(s));
     });
     const replacementKeys=new Set(admitted.map(visibleKey));
@@ -392,7 +399,7 @@
       if (!(scheduled.validUntil>now)) partial=true;
       const source=modeRows(rows,offers.filter(row=>row.validUntil>now && (!clock ||
         (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode,
-        scheduled.validUntil>now && !partial ? scheduled.choiceGenerationId : null);
+        scheduled.validUntil>now && !partial ? scheduled.choiceGenerationId : null, scheduled.protectedChoiceBlocks || []);
       const universe=selectView(source,{}).available;
       for(const k of Object.keys(controls)) if(state[k]&&!universe[k].has(state[k])) {
         // Preserve a deep-linked date until expanded inventory can be checked.

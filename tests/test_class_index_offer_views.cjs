@@ -243,3 +243,24 @@ test('attested advanced choice alternatives are request-only, generation-bound a
   assert.equal(Boolean(resolver.scheduleViewEligible({...c,...bad},date,startTime,context)),false);
  }
 });
+
+test('display dedup retains protection for distinct choice blocks and conflicting demand',async()=>{
+ const gen='fixture-generation';
+ const shell={name:'Synthetic same display',location,date,startTime:'14:00',durationMinutes:120,
+  remainingSeats:null,bookingUrl:null,registrationMode:'scheduled_only',demandState:'empty',
+  choiceBlockId:'block-a',choiceAlternativeId:'a1'};
+ const classes=[shell,{...shell,choiceBlockId:'block-b',choiceAlternativeId:'b1',demandState:'unknown'},
+  {...shell,demandState:'unknown'}];
+ const manifest=await rows.readManifest(async()=>({ok:true,json:async()=>({
+  schemaVersion:'landerware.public-scheduled-checkout.v1',generatedAt:new Date(now-1000).toISOString(),
+  validUntil:new Date(now+600000).toISOString(),coverage:'complete',choiceGenerationId:gen,classes})}),now);
+ assert.equal(manifest.rows.length,1,'retain existing display dedup');
+ assert.deepEqual(new Set(manifest.protectedChoiceBlocks),new Set(['block-a','block-b']));
+ const option=block=>({requestOnlyChoice:true,choiceGenerationId:gen,kind:'offer',
+  course:{courseName:'Synthetic other course '+block,location,choiceBlockId:block,choiceAlternativeId:'alt-'+block},
+  context:{date,startTime:'14:00'}});
+ const visible=rows.modeRows([...manifest.rows,canonical],[option('block-a'),option('block-b'),option('block-c')],
+  'all',manifest.choiceGenerationId,manifest.protectedChoiceBlocks);
+ assert.deepEqual(visible.filter(x=>x.requestOnlyChoice).map(x=>x.course.choiceBlockId),['block-c']);
+ assert.ok(visible.includes(canonical),'unrelated seated anchor remains');
+});
