@@ -253,7 +253,7 @@ test('display dedup retains protection for distinct choice blocks and conflictin
   {...shell,demandState:'unknown'}];
  const manifest=await rows.readManifest(async()=>({ok:true,json:async()=>({
   schemaVersion:'landerware.public-scheduled-checkout.v1',generatedAt:new Date(now-1000).toISOString(),
-  validUntil:new Date(now+600000).toISOString(),coverage:'complete',choiceGenerationId:gen,classes})}),now);
+  validUntil:new Date(now+600000).toISOString(),coverage:'complete',choiceGenerationId:gen,choiceProtection:{generationId:gen,complete:true,blockIds:[]},classes})}),now);
  assert.equal(manifest.rows.length,1,'retain existing display dedup');
  assert.deepEqual(new Set(manifest.protectedChoiceBlocks),new Set(['block-a','block-b']));
  const option=block=>({requestOnlyChoice:true,choiceGenerationId:gen,kind:'offer',
@@ -263,4 +263,30 @@ test('display dedup retains protection for distinct choice blocks and conflictin
   'all',manifest.choiceGenerationId,manifest.protectedChoiceBlocks);
  assert.deepEqual(visible.filter(x=>x.requestOnlyChoice).map(x=>x.course.choiceBlockId),['block-c']);
  assert.ok(visible.includes(canonical),'unrelated seated anchor remains');
+});
+
+test('non-display protection requires complete matching generation and never creates a scheduled row',async()=>{
+ const gen='fixture-generation';
+ const protection={generationId:gen,complete:true,blockIds:['blocked']};
+ const packet={schemaVersion:'landerware.public-scheduled-checkout.v1',
+  generatedAt:new Date(now-1000).toISOString(),validUntil:new Date(now+600000).toISOString(),
+  coverage:'complete',choiceGenerationId:gen,classes:[],choiceProtection:protection};
+ const option=block=>({requestOnlyChoice:true,choiceGenerationId:gen,kind:'offer',
+  course:{courseName:'Synthetic '+block,location,choiceBlockId:block,choiceAlternativeId:'alt-'+block},
+  context:{date,startTime:'14:00'}});
+ const choices=[option('blocked'),option('unrelated')];
+ const read=async p=>rows.readManifest(async()=>({ok:true,json:async()=>p}),now);
+ const visible=m=>rows.modeRows(m.rows,choices,'all',m.choiceGenerationId,m.protectedChoiceBlocks);
+ const valid=await read(packet);
+ assert.deepEqual(valid.rows,[]);
+ assert.deepEqual(visible(valid),[choices[1]]);
+ const negatives=[{...packet,choiceProtection:undefined},{...packet,coverage:'partial'},
+  ...[{generationId:'older'},{complete:false},{blockIds:['blocked','blocked']},
+      {blockIds:['invalid token']},{blockIds:null}].map(p=>({...packet,choiceProtection:{...protection,...p}}))];
+ for(const p of negatives) {
+  const manifest=await read(p);
+  assert.equal(manifest.choiceGenerationId,null);
+  assert.deepEqual(visible(manifest),[]);
+ }
+ assert.deepEqual(visible(await read({...packet,choiceProtection:{...protection,blockIds:[]}})),choices);
 });

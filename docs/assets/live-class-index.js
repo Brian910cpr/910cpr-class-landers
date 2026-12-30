@@ -173,7 +173,13 @@
         !Number.isFinite(generated) || !Number.isFinite(expires) || generated > now ||
         now >= expires || expires - generated > 45 * 60 * 1000) throw Error('Class inventory expired');
     const local = localMinute(now);
-    const seen = new Set(), rows = [], protectedChoiceBlocks = new Set();
+    // A generation must explicitly cover non-display resource vetoes before choices can be admitted.
+    const protection=m.choiceProtection;
+    const protectionValid=m.coverage==='complete' && choiceToken(m.choiceGenerationId) &&
+      protection?.generationId===m.choiceGenerationId && protection.complete===true &&
+      Array.isArray(protection.blockIds) && protection.blockIds.every(choiceToken) &&
+      new Set(protection.blockIds).size===protection.blockIds.length;
+    const seen = new Set(), rows = [], protectedChoiceBlocks = new Set(protectionValid?protection.blockIds:[]);
     for (const c of m.classes) {
       const href = typeof c?.bookingUrl === 'string' && c.bookingUrl.startsWith('https://www.910cpr.com/')
         ? c.bookingUrl.slice('https://www.910cpr.com'.length) : '';
@@ -204,7 +210,7 @@
           :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
     return {rows, protectedChoiceBlocks:[...protectedChoiceBlocks], partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires,
-      choiceGenerationId:m.coverage==='complete' && choiceToken(m.choiceGenerationId) ? m.choiceGenerationId : null};
+      choiceGenerationId:protectionValid ? m.choiceGenerationId : null};
   }
 
   const PAGE_SIZE = 48;
