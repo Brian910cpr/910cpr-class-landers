@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2026-12-30T12:56:23.836762-05:00`
+- Generated at: `2026-12-30T13:01:21.232058-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `120`
-- Public sessions created: `120`
+- iCal events read: `119`
+- Public sessions created: `119`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `106`
+- Registration unavailable sessions marked not direct-bookable: `105`
 - Unmapped sessions: `2`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14288234` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-01T18:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14382096` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-10-02T10:45:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14501248` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-10-02T12:45:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14186226` | enrollware_registration_closed | AHA BLS HeartCode® | 2026-10-03T12:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,6 +72,7 @@ They remain separate registration-signal/audit inputs only.
 | `14814871` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-11-02T10:00:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14817927` | enrollware_registration_closed | AHA BLS Provider (Initial) | 2026-11-03T09:30:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14719012` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-11-03T12:00:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14850638` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-11-04T03:00:00-05:00 | CT - Colchester Town Hall, 127 Norwich Ave |
 
 ## Unmapped Examples
 
