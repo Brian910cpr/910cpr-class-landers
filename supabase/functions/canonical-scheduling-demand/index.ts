@@ -65,6 +65,7 @@ export function projectDemand(row: any, seat: any = null) {
   // rows cannot create an occupied anchor or count as a confirmed active seat.
   const registrations = Array.isArray(row.registrations) ? row.registrations.filter(lifecycleActive) : null;
   const proofRow = { ...row, registrations };
+  const manualSeatRequired = hasSelfBoundManualCheckout(row);
   const manual = manualCheckoutProof(row, seat);
   const proof = manual || registrationProof(proofRow, now);
   const countAvailable = proof.count_available;
@@ -115,7 +116,7 @@ export function projectDemand(row: any, seat: any = null) {
   // but do not elevate an unverified external roster to current demand.
   const operationalCommitmentState = !["scheduled", "active"].includes(row.status) ? "non_live"
     : registrations == null ? "unknown_relationship"
-    : registrations.length === 0 ? (manual && seat.holds > 0 ? "unverified_external_hard_only" : "empty")
+    : registrations.length === 0 ? (manualSeatRequired && (!manual || seat.holds > 0) ? "unverified_external_hard_only" : "empty")
     : operationalHasActiveSeat ? "attested_active"
     : operationalHasStaleCommitment ? "stale_external_hard_only"
     : "unverified_external_hard_only";
@@ -152,6 +153,11 @@ export function projectDemand(row: any, seat: any = null) {
     operational_commitment_state: operationalCommitmentState,
     // A prior exact roster can reserve time, but must never create current paid-seat gravity.
     operational_has_stale_commitment: operationalHasStaleCommitment,
+    // Internal evidence only: null is not a verified zero. Scope to the exact
+    // self-bound manual checkout and validated seat-state RPC response.
+    effective_checkout_hold_count: manual ? seat.holds : null,
+    effective_checkout_hold_status: manual ? "verified" : manualSeatRequired ? "unknown" : "not_evaluated",
+    effective_checkout_hold_observed_at: manual ? now.toISOString() : null,
     pending_payment_registration_count: Array.isArray(row.registrations)
       ? row.registrations.filter((item: any) => item.status === "payment_pending" && item.canceled_at == null).length
       : null,

@@ -541,3 +541,25 @@ test('exact coverage and manual read-only seat RPC remain compatible; skills exp
     assert.equal(body.bls_skills_seated_offers,undefined);
   }
 });
+
+test('verified manual hold evidence is distinct from unknown and confirmed seats',()=>{
+  const row={...manualSeatFixture(),registrations:[]};
+  const seat={...manualSeatState,registered:0,nativeRegistered:0,remaining:2};
+  const cases=[
+    [row,seat,'verified',0,'empty'],
+    [row,{...seat,holds:1,remaining:1},'verified',1,'unverified_external_hard_only'],
+    [row,null,'unknown',null,'unverified_external_hard_only'],
+    [row,{...seat,holds:1},'unknown',null,'unverified_external_hard_only'],
+    [{...row,registrations:[{status:'payment_pending'}]},seat,'verified',0,'empty'],
+    [{...row,registrations:[{status:'registered'}]},{...seat,registered:1,nativeRegistered:1,holds:1,remaining:0},'verified',1,'attested_active'],
+    [{...row,visibility:'private'},seat,'not_evaluated',null,'empty']
+  ];
+  for(const [r,s,status,count,state] of cases){
+    const p=api.projectDemand(r,s);
+    assert.equal(p.effective_checkout_hold_status,status);
+    assert.equal(p.effective_checkout_hold_count,count);
+    assert.equal(p.operational_commitment_state,state);
+    assert.equal(Number.isFinite(Date.parse(p.effective_checkout_hold_observed_at)),status==='verified');
+    assert.equal(p.operational_has_active_seat,state==='attested_active');
+  }
+});
