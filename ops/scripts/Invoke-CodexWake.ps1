@@ -20,11 +20,14 @@ function Read-State {
     if (-not (Test-Path -LiteralPath $statePath)) { return @{} }
     try {
         $object = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        if ($null -eq $object -or $object -isnot [pscustomobject]) {
+            throw 'State must be a JSON object'
+        }
         $result = @{}
         foreach ($property in $object.PSObject.Properties) { $result[$property.Name] = $property.Value }
         return $result
     }
-    catch { return @{} }
+    catch { throw 'Dispatcher state is unreadable; refusing to reset existing lease or completion records.' }
 }
 
 function Write-Heartbeat([hashtable]$Values) {
@@ -33,7 +36,21 @@ function Write-Heartbeat([hashtable]$Values) {
     $prior['worker_name'] = $taskName
     $prior['repo_path'] = $RepoPath
     $json = $prior | ConvertTo-Json -Depth 6
-    $json | Set-Content -LiteralPath $statePath -Encoding utf8
+    # Commit authoritative state atomically under the worker lock. A failed
+    # write must not truncate the last known lease or completion records.
+    $tempPath = Join-Path $StateDirectory ('state.' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        $json | Set-Content -LiteralPath $tempPath -Encoding utf8
+        if (Test-Path -LiteralPath $statePath) {
+            [System.IO.File]::Replace($tempPath, $statePath, $null)
+        } else {
+            [System.IO.File]::Move($tempPath, $statePath)
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tempPath) {
+            Remove-Item -LiteralPath $tempPath -ErrorAction SilentlyContinue
+        }
+    }
     $json | Set-Content -LiteralPath $heartbeatPath -Encoding utf8
 }
 
@@ -201,7 +218,13 @@ Allowed states: IN_PROGRESS, BLOCKED, PR_OPEN, MERGED, DEPLOYED, VERIFIED. Keep 
     Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'receipt_confirmed'; last_receipt_state = $receipt.State; last_receipt_remote_sha = $receipt.RemoteSha; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $exitCode; worker_state = 'idle'; current_task = $null; preferred_task = $null; last_completed_task = $issueKey; completed_issue_updates = $completedIssueUpdates; last_commit = ((& git -C $RepoPath rev-parse HEAD).Trim()); next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $null }
 } catch {
     $_ | Out-String | Add-Content -LiteralPath $logPath
-    Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'failed'; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $LASTEXITCODE; worker_state = 'error'; next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $_.Exception.Message }
+    $failure = $_.Exception.Message
+    try {
+        Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'failed'; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $LASTEXITCODE; worker_state = 'error'; next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $failure }
+    } catch {
+        # In particular, do not reset malformed authoritative state to log an error.
+        $_ | Out-String | Add-Content -LiteralPath $logPath
+    }
     exit 1
 } finally {
     if ($lockStream) { $lockStream.Dispose() }
