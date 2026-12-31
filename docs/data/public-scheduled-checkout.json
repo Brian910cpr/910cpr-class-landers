@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-31T17:22:48.903Z",
-  "validUntil": "2026-12-31T18:06:50.192Z",
+  "generatedAt": "2026-12-31T17:27:20.017Z",
+  "validUntil": "2026-12-31T18:11:28.340Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -18,6 +18,16 @@
     {
       "name": "AHA BLS Provider Renewal",
       "date": "2027-01-03",
+      "startTime": "09:30",
+      "location": "910CPR Office — 4018 Shipyard Blvd, Room B, Wilmington",
+      "durationMinutes": 120,
+      "remainingSeats": 5,
+      "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-f61df0c1-c4a6-4a38-bbd6-791735060f96",
+      "registrationMode": "online_checkout"
+    },
+    {
+      "name": "AHA BLS Provider Renewal",
+      "date": "2027-01-03",
       "startTime": "12:00",
       "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
@@ -28,11 +38,41 @@
     {
       "name": "AHA BLS Provider Renewal",
       "date": "2027-01-04",
+      "startTime": "14:30",
+      "location": "910CPR Office - Shipyard Blvd, Room B, Wilmington, NC",
+      "durationMinutes": 120,
+      "remainingSeats": 5,
+      "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-4432c261-b42d-483a-8b53-d7de473271dd",
+      "registrationMode": "online_checkout"
+    },
+    {
+      "name": "AHA BLS Provider Renewal",
+      "date": "2027-01-04",
       "startTime": "17:00",
       "location": "Wilmington; Shipyard Blvd",
       "durationMinutes": 120,
       "remainingSeats": 5,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-3fb6a32b-3e1f-7ccf-42e7-35d1741f3136",
+      "registrationMode": "online_checkout"
+    },
+    {
+      "name": "AHA Heartsaver First Aid CPR AED",
+      "date": "2027-01-08",
+      "startTime": "09:30",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 120,
+      "remainingSeats": 11,
+      "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-08dff813-24a7-4f8f-afca-d218060a78c4",
+      "registrationMode": "online_checkout"
+    },
+    {
+      "name": "AHA Heartsaver First Aid CPR AED",
+      "date": "2027-01-08",
+      "startTime": "12:30",
+      "location": "910CPR Office - Shipyard Blvd",
+      "durationMinutes": 120,
+      "remainingSeats": 10,
+      "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-00e23010-4b4f-4888-a40d-8ddf058999c8",
       "registrationMode": "online_checkout"
     },
     {
