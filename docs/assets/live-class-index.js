@@ -220,8 +220,22 @@
   function replaceableShell(row) {
     return row.demandState==='empty' && !row.scheduleRole && row.registrationMode==='scheduled_only' && !row.option;
   }
+  // Preserve validated existing registration destinations without claiming they
+  // establish operational demand. Pool paths are independently validated by readManifest.
+  function existingRegistrationKind(row) {
+    const href=row.option?.href;
+    if (checkoutPath.test(href || '') && Number.isInteger(row.option.remainingSeats) &&
+        row.option.remainingSeats>0 && (!row.registrationMode || row.registrationMode==='online_checkout')) return 'registration';
+    if ((href==='/pool#register' && row.registrationMode==='free_registration') ||
+        (href==='/poolbls#register' && row.registrationMode==='event_registration')) return 'event';
+    return null;
+  }
+  function scheduledRowKind(row) {
+    return row.scheduleRole==='anchor' ? 'anchor' : existingRegistrationKind(row) || 'scheduled';
+  }
+  const isScheduledKind=kind=>['anchor','scheduled','registration','event'].includes(kind);
   function modeRows(scheduled, offers, mode, choiceGenerationId = null, protectedChoiceBlocks = []) {
-    if (mode==='anchors') return scheduled.filter(row=>row.scheduleRole==='anchor');
+    if (mode==='anchors') return scheduled.filter(row=>row.scheduleRole==='anchor' || existingRegistrationKind(row));
     // Only a positively empty nonbookable shell may yield to an eligible offer.
     // Keep unknown demand, occupied rows, closed rows and approved routes intact.
     const protectedKeys=new Set(scheduled.filter(row=>!replaceableShell(row)).map(visibleKey));
@@ -335,7 +349,7 @@
     };
     let mode='anchors', offers=[], unavailable=[], offerPartial=false, offerLoaded=false, loading=null, pageStart=0, nextExpiry=0;
     let scheduled = await readManifest(request).catch(() => ({rows:[], partial:true, generatedAt:0, validUntil:0}));
-    for (const row of scheduled.rows) row.kind=row.scheduleRole==='anchor'?'anchor':'scheduled';
+    for (const row of scheduled.rows) row.kind=scheduledRowKind(row);
     let rows=scheduledRowsAt(scheduled), partial=scheduled.partial, scheduledLoading=null;
     const state=Object.fromEntries(Object.keys(controls).map(k=>[k,'']));
     const queried=new URL(win.location.href).searchParams.get('date');
@@ -353,8 +367,8 @@
       const article = el('article', '', 'class-finder-card js-class-result');
       Object.assign(article.dataset, {course:name, date:context.date, location, kind});
       const body = el('div');
-      const scheduledKind=kind==='anchor'||kind==='scheduled';
-      const label=scheduledKind ? (row.scheduleRole==='anchor'?'Scheduled Anchor':row.scheduleRole==='barnacle'?'Scheduled class · Barnacle':'Scheduled class') : kind==='barnacle' ? 'Available time · Barnacle' : 'Available time · Open offer';
+      const scheduledKind=isScheduledKind(kind);
+      const label=scheduledKind ? (kind==='event'?'Special event · Registration available':kind==='registration'?'Registration available':row.scheduleRole==='anchor'?'Scheduled Anchor':row.scheduleRole==='barnacle'?'Scheduled class · Barnacle':'Scheduled class') : kind==='barnacle' ? 'Available time · Barnacle' : 'Available time · Open offer';
       body.append(el('p',label,'class-index-kind'),el('h2', name),
         el('p', day + ' · ' + (course.displayStartTime || context.startTime) + ' Eastern', 'class-finder-meta'),
         el('p', location + (Number.isInteger(option?.remainingSeats) ? ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available') : ''), 'class-finder-meta'));
@@ -424,7 +438,7 @@
         Number(b.kind==='anchor')-Number(a.kind==='anchor') || a.course.courseName.localeCompare(b.course.courseName));
       pageStart=Math.min(pageStart,Math.max(0,Math.floor((ordered.length-1)/PAGE_SIZE)*PAGE_SIZE));
       host.replaceChildren(...ordered.slice(pageStart,pageStart+PAGE_SIZE).map(card));
-      const scheduledCount=matched.filter(r=>r.kind==='anchor'||r.kind==='scheduled').length;
+      const scheduledCount=matched.filter(r=>isScheduledKind(r.kind)).length;
       const extra=matched.length-scheduledCount;
       summary.textContent=expanded ? `${scheduledCount} scheduled · ${extra} available ${extra===1?'time':'times'}` :
         `${scheduledCount} class${scheduledCount===1?'':'es'} found`;
@@ -458,7 +472,7 @@
       scheduledLoading=readManifest(request).then(incoming=>{
         if (incoming.generatedAt < scheduled.generatedAt || incoming.validUntil <= Date.now()) return;
         if (incoming.generatedAt === scheduled.generatedAt && !partial) return;
-        for (const row of incoming.rows) row.kind=row.scheduleRole==='anchor'?'anchor':'scheduled';
+        for (const row of incoming.rows) row.kind=scheduledRowKind(row);
         scheduled=incoming;
         partial=incoming.partial;
         nextExpiry=0;

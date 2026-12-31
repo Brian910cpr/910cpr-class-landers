@@ -169,13 +169,13 @@ test('expanded inventory expires even when its refresh is pending',async()=>{
  } finally {release?.();Date.now=originalNow}
 });
 
-test('strict anchor view excludes unknown and empty shells; only proven empty nonbookable shells yield',async()=>{
+test('anchor view excludes unknown and empty shells but preserves separately labeled verified event routes; only proven empty nonbookable shells yield',async()=>{
  const shell={...canonical,kind:'scheduled',scheduleRole:null,demandState:'empty',registrationMode:'scheduled_only',option:null};
  const unknown={...shell,demandState:'unknown'};
  const event={...shell,registrationMode:'event_registration',option:{href:'/poolbls#register'}};
  const offer=(await rows.loadOffers(feed(packet([course('10:00',{scheduleRole:'barnacle'})])),[],now,{bls:page})).offers[0];
  assert.ok(offer);
- assert.deepEqual(rows.modeRows([shell,unknown,event],[],'anchors'),[]);
+ assert.deepEqual(rows.modeRows([shell,unknown,event],[],'anchors'),[event]);
  assert.deepEqual(rows.modeRows([canonical],[offer],'anchors'),[canonical]);
  for(const mode of ['barnacles','all']){
   assert.deepEqual(rows.modeRows([shell],[offer],mode),[offer]);
@@ -289,4 +289,45 @@ test('non-display protection requires complete matching generation and never cre
   assert.deepEqual(visible(manifest),[]);
  }
  assert.deepEqual(visible(await read({...packet,choiceProtection:{...protection,blockIds:[]}})),choices);
+});
+
+test('default mount preserves existing three native routes and both Pool routes without inventing anchors',async()=>{
+ const originalNow=Date.now; Date.now=()=>now;
+ try {
+  const element=()=>({dataset:{},children:[],handlers:{},value:'',
+   append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+   querySelector(){return this.children.find(n=>n.tag==='h2')||element()},
+   addEventListener(k,f){this.handlers[k]=f},setAttribute(){}});
+  const host=element(),status=element();status.firstElementChild=element();
+  const ids=Object.fromEntries(['class-filter-count','class-filter-empty','class-filter-reset',
+   'class-index-more','class-index-previous','class-filter-course','class-filter-date','class-filter-location'].map(k=>[k,element()]));
+  ids['class-index-feed-status']=status;
+  const radio=Object.assign(element(),{checked:true,value:'anchors'});
+  const doc={defaultView:{location:{href:'https://www.910cpr.com/classes/'},setInterval(){}},
+   querySelector:()=>host,getElementById:k=>ids[k],querySelectorAll:()=>[radio],
+   createElement:tag=>Object.assign(element(),{tag}),addEventListener(){}};
+  const basic={location:'910CPR Office - Shipyard Blvd',date:'2027-01-14',startTime:'14:00',durationMinutes:240};
+  const shells=Array.from({length:12},(_,i)=>({...basic,name:'Synthetic course '+i,registrationMode:'scheduled_only',bookingUrl:null}));
+  const routes=Array.from({length:3},(_,i)=>({...basic,name:'Existing registration '+i,registrationMode:'online_checkout',
+   bookingUrl:'https://www.910cpr.com/register/checkout/?session='+String(101+i),remainingSeats:3}));
+  const pool={date:'2027-02-15',startTime:'11:00',durationMinutes:180,location:'Earl Jackson Pool',remainingSeats:null};
+  const events=[{...pool,name:'Community event',registrationMode:'free_registration',bookingUrl:'https://www.910cpr.com/pool#register'},
+   {...pool,name:'Community BLS',registrationMode:'event_registration',bookingUrl:'https://www.910cpr.com/poolbls#register'}];
+  const packet={schemaVersion:'landerware.public-scheduled-checkout.v1',generatedAt:new Date(now-1000).toISOString(),
+   validUntil:new Date(now+600000).toISOString(),coverage:'complete',classes:[...shells,...routes,...events]};
+  const request=async()=>({ok:true,json:async()=>packet});
+  const parsed=await rows.readManifest(request,now);
+  assert.equal(parsed.rows.filter(r=>r.scheduleRole==='anchor').length,0);
+  assert.equal(rows.modeRows(parsed.rows,[],'anchors').length,5);
+  await rows.mount(doc,{validCalendarDate:()=>false},request,undefined);
+  assert.equal(host.children.length,5);
+  assert.deepEqual(host.children.map(c=>c.dataset.kind).sort(),['event','event','registration','registration','registration']);
+  assert.deepEqual(host.children.map(c=>c.children[1].children[0].href).sort(),
+   ['/pool#register','/poolbls#register','/register/checkout/?session=101','/register/checkout/?session=102','/register/checkout/?session=103']);
+  assert.ok(host.children.every(c=>!c.children[0].children[0].textContent.includes('Anchor')));
+  packet.classes.push({...basic,name:'Confirmed course',bookingUrl:null,registrationMode:'scheduled_only',scheduleRole:'anchor',demandState:'occupied'});
+  await rows.mount(doc,{validCalendarDate:()=>false},request,undefined);
+  assert.equal(host.children.length,6);
+  assert.equal(host.children.filter(c=>c.dataset.kind==='anchor').length,1);
+ } finally {Date.now=originalNow}
 });
