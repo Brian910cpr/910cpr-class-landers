@@ -18,6 +18,26 @@ def monday(key="aha-bls-provider-renewal", **override):
 
 
 class NativeSeatedRequests(unittest.TestCase):
+    def test_self_bound_intake_and_reschedule_require_native_seats(self):
+        for source, start, end in [
+            ("verified_email_reschedule", "2027-01-03T14:30:00Z", "2027-01-03T16:30:00Z"),
+            ("confirmed_booking_intake", "2027-01-04T19:30:00Z", "2027-01-04T21:30:00Z"),
+        ]:
+            case = monday(source=source, start_at=start, end_at=end, max_students=6,
+                          native_manual_seat_proof=True, demand_status="current",
+                          external_class_id="lw-" + monday()["canonical_session_id"])
+            rows, _ = project([], [case])
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["registration_url"],
+                             "https://www.910cpr.com/register/checkout/?session=" + case["external_class_id"])
+            self.assertEqual(rows[0]["active_registration_count"], 1)
+            for change in (dict(native_manual_seat_proof=False), dict(active_registration_count=0),
+                           dict(active_registration_count=6), dict(visibility="private"),
+                           dict(registration_status="closed"), dict(external_class_id=""),
+                           dict(location_id="offsite"), dict(workspace_projection_status="stale"),
+                           dict(demand_status="stale_reconciliation")):
+                self.assertEqual(project([], [dict(case, **change)])[0], [], change)
+
     def test_report_accepts_native_offer_without_legacy_appointment_day(self):
         from scripts.build_bls_block_schedule_pilot import render_report
         offer = dict(date="2031-01-03",displayStartTime="10:30 AM",courseName="Synthetic BLS",
