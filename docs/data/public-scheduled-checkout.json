@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-31T13:07:37.661Z",
-  "validUntil": "2026-12-31T13:51:34.408Z",
+  "generatedAt": "2026-12-31T13:12:21.039Z",
+  "validUntil": "2026-12-31T13:56:34.032Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -151,9 +151,9 @@
       "startTime": "12:00",
       "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
-      "remainingSeats": null,
-      "bookingUrl": null,
-      "registrationMode": "scheduled_only"
+      "remainingSeats": 11,
+      "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-9e68f425-413b-4039-a050-89317c9c7ca0",
+      "registrationMode": "online_checkout"
     },
     {
       "name": "AHA BLS Provider",
