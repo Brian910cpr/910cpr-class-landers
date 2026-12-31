@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2026-12-31T18:17:35.037Z",
-  "validUntil": "2026-12-31T19:01:41.008Z",
+  "generatedAt": "2026-12-31T18:22:44.508Z",
+  "validUntil": "2026-12-31T19:06:57.310Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -41,7 +41,7 @@
       "startTime": "14:30",
       "location": "910CPR Office - Shipyard Blvd, Room B, Wilmington, NC",
       "durationMinutes": 120,
-      "remainingSeats": 5,
+      "remainingSeats": 4,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-4432c261-b42d-483a-8b53-d7de473271dd",
       "registrationMode": "online_checkout"
     },
