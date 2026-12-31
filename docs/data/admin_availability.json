@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-31T23:21:33.104052+00:00",
+  "generated_at": "2026-12-31T23:26:33.014990+00:00",
   "purpose": "Read-only sanitized calendar visibility for the 910CPR admin dashboard.",
   "sources": [
     {
@@ -8,7 +8,7 @@
       "display_name": "910CPR - Amy Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-31T23:21:32.624277+00:00",
+      "generated_at": "2026-12-31T23:26:32.628487+00:00",
       "event_count": 3
     },
     {
@@ -16,15 +16,15 @@
       "display_name": "910CPR - Brian DoNotSchedule",
       "source_type": "inverse_google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-31T23:21:33.104052+00:00",
-      "event_count": 76
+      "generated_at": "2026-12-31T23:26:33.014990+00:00",
+      "event_count": 83
     },
     {
       "source_key": "nick_availability",
       "display_name": "910CPR - Nick Availability",
       "source_type": "google_calendar",
       "export_status": "ok",
-      "generated_at": "2026-12-31T23:21:32.787507+00:00",
+      "generated_at": "2026-12-31T23:26:32.742701+00:00",
       "event_count": 0
     }
   ],
@@ -48,6 +48,17 @@
       "title": "Busy",
       "start": "2027-01-01T06:30:00-05:00",
       "end": "2027-01-01T07:30:00-05:00",
+      "location": "",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
+      "start": "2027-01-03T23:00:00+00:00",
+      "end": "2027-01-04T11:00:00+00:00",
       "location": "",
       "status": "CONFIRMED"
     },
@@ -123,6 +134,17 @@
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
       "title": "Busy",
+      "start": "2027-01-07T23:00:00+00:00",
+      "end": "2027-01-08T11:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
       "start": "2027-01-08T06:30:00-05:00",
       "end": "2027-01-08T07:30:00-05:00",
       "location": "",
@@ -136,6 +158,17 @@
       "title": "Busy",
       "start": "2027-01-08T17:30:00+00:00",
       "end": "2027-01-08T20:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
+      "start": "2027-01-10T23:00:00+00:00",
+      "end": "2027-01-11T11:00:00+00:00",
       "location": "",
       "status": "CONFIRMED"
     },
@@ -204,6 +237,17 @@
       "end": "2027-01-14T21:45:00+00:00",
       "location": "",
       "status": "UNKNOWN"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
+      "start": "2027-01-14T23:00:00+00:00",
+      "end": "2027-01-15T11:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
     },
     {
       "source_key": "brian_do_not_schedule",
@@ -310,6 +354,17 @@
       "source_type": "inverse_google_calendar",
       "instructor_key": "brian",
       "title": "Busy",
+      "start": "2027-01-22T23:00:00+00:00",
+      "end": "2027-01-23T11:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
       "start": "2027-01-25T06:30:00-05:00",
       "end": "2027-01-25T07:30:00-05:00",
       "location": "",
@@ -325,6 +380,17 @@
       "end": "2027-01-25T22:45:00+00:00",
       "location": "",
       "status": "UNKNOWN"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
+      "start": "2027-01-25T23:00:00+00:00",
+      "end": "2027-01-26T11:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
     },
     {
       "source_key": "brian_do_not_schedule",
@@ -380,6 +446,17 @@
       "end": "2027-01-28T23:00:00+00:00",
       "location": "",
       "status": "UNKNOWN"
+    },
+    {
+      "source_key": "brian_do_not_schedule",
+      "display_name": "910CPR - Brian DoNotSchedule",
+      "source_type": "inverse_google_calendar",
+      "instructor_key": "brian",
+      "title": "Busy",
+      "start": "2027-01-28T23:00:00+00:00",
+      "end": "2027-01-29T11:00:00+00:00",
+      "location": "",
+      "status": "CONFIRMED"
     },
     {
       "source_key": "brian_do_not_schedule",
