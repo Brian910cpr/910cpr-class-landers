@@ -142,7 +142,13 @@ def _native_seated_request(demand: dict[str, Any]) -> dict[str, Any] | None:
         # A manual Session may be bound to its own native lw UUID after checkout
         # verification; it remains the same source rather than disappearing.
         and external_id in ("", "lw-" + canonical_id)
-        and demand.get("source") == "manual"
+        and (demand.get("source") == "manual" or (
+            demand.get("source") in ("confirmed_booking_intake", "verified_email_reschedule")
+            and external_id == "lw-" + canonical_id
+            and demand.get("native_manual_seat_proof") is True
+            and demand.get("demand_status") == "current"
+            and type(count) is int and count > 0
+        ))
         and demand.get("registration_backend") == "landerware"
         and demand.get("session_status") in ("scheduled", "active")
         and demand.get("visibility") == "public"
