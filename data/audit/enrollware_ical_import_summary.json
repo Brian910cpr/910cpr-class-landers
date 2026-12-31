@@ -1,28 +1,19 @@
 {
-  "generated_at": "2026-12-31T06:41:52.019704-05:00",
+  "generated_at": "2026-12-31T07:56:25.787827-05:00",
   "source": "enrollware_ical",
-  "ical_events_read": 118,
-  "public_sessions_created": 118,
+  "ical_events_read": 117,
+  "public_sessions_created": 117,
   "skipped_events": 0,
-  "registration_unavailable_sessions_marked_not_direct_bookable": 104,
+  "registration_unavailable_sessions_marked_not_direct_bookable": 103,
   "unmapped_sessions": 2,
   "prior_sessions_read": 0,
-  "sessions_added_compared_with_prior_source": 118,
+  "sessions_added_compared_with_prior_source": 117,
   "classes_removed_compared_with_prior_source": 0,
   "stale_zapier_sheet_sessions_excluded": 0,
   "stale_manual_class_report_sessions_excluded": 0,
   "participant_truth": "canonical_registrations_only",
   "removed_examples": [],
   "inferred_occupied_windows": [
-    {
-      "session_id": "14501248",
-      "course_id": "209806",
-      "start_at": "2026-10-02T12:45:00-04:00",
-      "source_end": "2026-10-02T12:45:00-04:00",
-      "end_at": "2026-10-02T14:45:00-04:00",
-      "occupied_minutes": 120,
-      "rule_source": "data/inventory/course_consumption_rules.json"
-    },
     {
       "session_id": "14662338",
       "course_id": "209806",
