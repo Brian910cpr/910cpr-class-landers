@@ -495,6 +495,10 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 continue
             if conflict == "multiple_verified_advanced_seats":
                 advanced_issues.add(original["date"])
+                # Preserve both source commitments, but neither may admit
+                # another public seat until the collision is reconciled.
+                rejected.append(dict(reasons=[conflict]))
+                continue
             accepted.append(deepcopy(original))
     # Every retained existing class is that exact course's day anchor,
     # including when its roster count is unknown. Consolidate across separate

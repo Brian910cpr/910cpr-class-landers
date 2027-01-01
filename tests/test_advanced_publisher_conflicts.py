@@ -62,10 +62,19 @@ class AdvancedPublisherTests(unittest.TestCase):
                        {"canonical_recorded_registration_count":True}):
             self.assertFalse(native_occupied_lower_bound(dict(snapshot, **change)))
 
-    def test_two_verified_collisions_flag_neither_erased(self):
-        result = project([self.pals, self.acls], [*self.sources, canonical("legacy-a")])
-        self.assertCountEqual(result["offers"], [self.pals, self.acls])
-        self.assertIn(dict(date=DAY, reason="multiple_verified_advanced_seats"), result["reconciliationIssues"])
+    def test_two_verified_collisions_preserve_commitments_without_public_admission(self):
+        from copy import deepcopy
+        from itertools import permutations
+        sources = [*self.sources, canonical("legacy-a")]
+        original = deepcopy(sources)
+        for rows in permutations(sources):
+            for offers in ([self.pals, self.acls], [self.pals], [self.acls]):
+                result = project(offers, list(rows))
+                self.assertEqual(result["offers"], [])
+                self.assertEqual(result["dates"], [])
+                self.assertIn(dict(date=DAY, reason="multiple_verified_advanced_seats"), result["reconciliationIssues"])
+                self.assertEqual(len(result["layeredDiagnostics"]["projected_sources"]), 2)
+        self.assertEqual(sources, original)
 
     def test_other_instructor_or_nonoverlap_or_nonadvanced_unaffected(self):
         choices = [offer("pals", "PALS", "other", instructor="Other Instructor"),
