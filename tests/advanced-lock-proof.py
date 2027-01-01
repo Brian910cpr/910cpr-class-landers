@@ -220,3 +220,49 @@ for broad in (True,False):
    assert blocked==(broad or row<=4),(row,broad,blocked)
   assert probe.execute("select count(*) from lock_fixture.class_sessions").fetchone()[0]==8
 print('Verified broad lock blocks unrelated writes; isolated cohort rows allow unrelated writes')
+
+# Synthetic staff and checkout writers share a cohort lock. A conversion
+# temporarily counts both rows; validate only the committed end state.
+with conn() as c:
+ c.execute("""
+ create table fixture.claims(cohort int not null,slot int not null,kind text not null,
+  ref int not null,qty int not null check(qty>0),primary key(cohort,kind,ref));
+ create function fixture.capacity_guard() returns trigger language plpgsql as $$
+ begin
+  if exists(select 1 from fixture.claims where cohort=new.cohort
+      having sum(qty)>4 or count(distinct slot)>1) then
+   raise exception 'capacity_conflict';
+  end if;
+  return null;
+ end $$;
+ create constraint trigger capacity_guard after insert or update on fixture.claims
+ deferrable initially deferred for each row execute function fixture.capacity_guard();
+ """)
+def claim(action):
+ barrier.wait(timeout=8)
+ try:
+  with conn() as c:
+   c.execute("select pg_advisory_xact_lock(900,1)")
+   if action in ('paid','bad'):
+    c.execute("insert into fixture.claims values(1,1,'registered',100,3)")
+    ref=100 if action=='paid' else 101
+    assert c.execute("delete from fixture.claims where cohort=1 and slot=1 and kind='hold' and ref=%s and qty=3",(ref,)).rowcount==int(action=='paid')
+   elif action=='other':
+    c.execute("insert into fixture.claims values(1,2,'staff',102,1)")
+   else:
+    c.execute("insert into fixture.claims values(1,1,'staff',%s,1)",(action,))
+  return True
+ except pg.errors.RaiseException as e:
+  assert e.diag.message_primary=='capacity_conflict'
+  return False
+with cf.ThreadPoolExecutor(4) as pool:
+ for i in range(20):
+  with conn() as c:
+   c.execute("truncate fixture.claims;insert into fixture.claims values(1,1,'hold',100,3)")
+  barrier=threading.Barrier(4)
+  mode='paid' if i%2 else 'bad'
+  results=list(pool.map(claim,[mode,'other',1,2]))
+  assert results[0]==(mode=='paid') and not results[1] and sum(results[2:])==1,results
+  with conn() as c:
+   assert c.execute("select sum(qty),count(distinct slot),count(*) filter(where kind='hold') from fixture.claims").fetchone()==(4,1,int(mode=='bad'))
+print('20 isolated staff/checkout conversion races passed')
