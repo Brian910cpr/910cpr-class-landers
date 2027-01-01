@@ -665,3 +665,113 @@ with cf.ThreadPoolExecutor(2) as ex:
   with conn() as c:
    assert c.execute("select (select count(*) from sched.registrations where status='registered')+(select count(*) from sched.landerware_public_orders where status='pending')").fetchone()[0]==4
 print('16 single-seat reservation vs staff reactivation races passed')
+
+# Use actual seat-state SQL with synthetic authority and roster data.
+with conn() as c:
+ c.execute(r"""create schema occup;
+ create table occup.class_sessions(id uuid,max_students integer,external_class_id text,registration_backend text,record_scope text,external_reconciliation jsonb);
+ create table occup.landerware_public_session_inventory(external_class_id text,capacity int);
+ create table occup.registrations(class_session_id uuid,status text,external_registration_id text,registration_source text,external_checkout_url text,external_checkout_state text,external_checkout_started_at timestamptz,external_reconciled_at timestamptz,external_reconciliation_evidence jsonb);
+ create table occup.landerware_public_orders(id uuid,class_session_id uuid,status text,hold_expires_at timestamptz,payment_evidence jsonb);
+ create table occup.landerware_public_order_students(order_id uuid);
+ create function occup.native_session_authority_state(uuid) returns jsonb language sql as $$select '{"capacityCeiling":4,"unreconciledReserved":0,"version":"fixture","revision":1}'::jsonb$$;
+ CREATE OR REPLACE FUNCTION occup.landerware_public_seat_state(p_session_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare s occup.class_sessions; v_registered integer; v_holds integer; v_external integer:=0; v_native integer;
+  proof jsonb; observed timestamptz; v_capacity integer; authority jsonb; v_reserved integer:=0;
+begin
+  select * into s from occup.class_sessions where id=p_session_id;
+  if s.id is null then raise exception 'session_not_open'; end if;
+  -- Honor a stricter existing published inventory limit as well as the canonical
+  -- physical class limit. Never increase an established seat limit at checkout.
+  select least(s.max_students,coalesce((select i.capacity from occup.landerware_public_session_inventory i where i.external_class_id=s.external_class_id),s.max_students)) into v_capacity;
+  if v_capacity is null or v_capacity<1 then raise exception 'unverified_capacity'; end if;
+  select count(*) into v_registered from occup.registrations where class_session_id=s.id and status in ('registered','confirmed','completed','active');
+  authority:=occup.native_session_authority_state(s.id);
+  if authority is not null then
+    v_capacity:=least(v_capacity,(authority->>'capacityCeiling')::integer);
+    v_reserved:=(authority->>'unreconciledReserved')::integer;
+    select count(*) into v_external from occup.registrations r where r.class_session_id=s.id
+      and r.status in ('registered','confirmed','completed','active')
+      and ((r.external_registration_id is not null and not coalesce(
+        s.registration_backend='landerware' and s.record_scope='operational'
+        and (s.external_class_id is null or s.external_class_id ~ '^lw-[0-9a-f-]{36}$')
+        and r.registration_source='gmail_class_request'
+        and r.external_registration_id ~ '^gmail:[a-f0-9]{12,32}$'
+        and r.external_checkout_url is null and r.external_checkout_state is null
+        and r.external_checkout_started_at is null and r.external_reconciled_at is null
+        and coalesce(r.external_reconciliation_evidence,'{}'::jsonb)='{}'::jsonb,
+        false)) or r.registration_source in ('enrollware','enrollware_history','enrollware_reconciled','gmail_enrollware','enrollware_owner_reconciliation'));
+  -- Sessions without an explicit native cutover retain the existing gate.
+  elsif s.registration_backend='enrollware' or s.external_class_id ~ '^\d+$'
+    or exists(select 1 from occup.registrations r where r.class_session_id=s.id
+      and r.status in ('registered','confirmed','completed','active')
+      and ((r.external_registration_id is not null and not coalesce(
+        s.registration_backend='landerware' and s.record_scope='operational'
+        and (s.external_class_id is null or s.external_class_id ~ '^lw-[0-9a-f-]{36}$')
+        and r.registration_source='gmail_class_request'
+        and r.external_registration_id ~ '^gmail:[a-f0-9]{12,32}$'
+        and r.external_checkout_url is null and r.external_checkout_state is null
+        and r.external_checkout_started_at is null and r.external_reconciled_at is null
+        and coalesce(r.external_reconciliation_evidence,'{}'::jsonb)='{}'::jsonb,
+        false)) or r.registration_source in ('enrollware','enrollware_history','enrollware_reconciled','gmail_enrollware','enrollware_owner_reconciliation'))) then
+    proof:=coalesce(s.external_reconciliation,'{}'::jsonb);
+    observed:=nullif(proof->>'source_observed_at','')::timestamptz;
+    if coalesce((proof->>'complete')::boolean,false) is not true or observed is null or observed<now()-interval '1 hour' or observed>now()+interval '5 minutes'
+      or jsonb_typeof(proof->'active_external_registration_ids') is distinct from 'array' then raise exception 'external_reconciliation_required'; end if;
+    v_external:=jsonb_array_length(proof->'active_external_registration_ids');
+    if v_external is distinct from (proof->>'active_registration_count')::integer
+      or v_external<>(select count(distinct value) from jsonb_array_elements_text(proof->'active_external_registration_ids')) then raise exception 'external_reconciliation_required'; end if;
+    -- Every external seat must be reconciled to the operational roster exactly once.
+    if v_external<>(select count(*) from occup.registrations r where r.class_session_id=s.id and r.status in ('registered','confirmed','completed','active') and proof->'active_external_registration_ids' ? r.external_registration_id)
+      or exists(select 1 from occup.registrations r where r.class_session_id=s.id and r.status in ('registered','confirmed','completed','active')
+        and ((r.external_registration_id is not null and not coalesce(
+        s.registration_backend='landerware' and s.record_scope='operational'
+        and (s.external_class_id is null or s.external_class_id ~ '^lw-[0-9a-f-]{36}$')
+        and r.registration_source='gmail_class_request'
+        and r.external_registration_id ~ '^gmail:[a-f0-9]{12,32}$'
+        and r.external_checkout_url is null and r.external_checkout_state is null
+        and r.external_checkout_started_at is null and r.external_reconciled_at is null
+        and coalesce(r.external_reconciliation_evidence,'{}'::jsonb)='{}'::jsonb,
+        false)) or r.registration_source in ('enrollware','enrollware_history','enrollware_reconciled','gmail_enrollware','enrollware_owner_reconciliation'))
+        and not coalesce(proof->'active_external_registration_ids' ? r.external_registration_id,false)) then raise exception 'external_reconciliation_required'; end if;
+  end if;
+  v_native:=v_registered-v_external;
+  select count(*) into v_holds from occup.landerware_public_order_students st join occup.landerware_public_orders o on o.id=st.order_id
+    where o.class_session_id=s.id and o.status in ('held','checkout_open') and (o.hold_expires_at>now() or (o.payment_evidence->>'payment_status'='paid' and o.payment_evidence->>'seat_hold_protected'='true'));
+  -- Never let a finalizer add its own hold to a clamped zero and conceal a deficit.
+  if authority is not null and v_registered+v_holds+v_reserved>v_capacity then raise exception 'native_occupancy_conflict'; end if;
+  return jsonb_build_object('capacity',v_capacity,'registered',v_registered,'externallyRegistered',v_external,'nativeRegistered',v_native,'holds',v_holds,'remaining',greatest(v_capacity-v_registered-v_holds-v_reserved,0))
+    ||case when authority is null then '{}'::jsonb else jsonb_build_object('registrationAuthority',authority->>'version','authorityRevision',authority->'revision','unreconciledReserved',v_reserved) end;
+end $function$
+;
+ insert into occup.class_sessions values(gen_random_uuid(),4,'test','landerware','operational',null);
+ insert into occup.landerware_public_orders select gen_random_uuid(),id,'held',now()+interval '20 minutes','{}' from occup.class_sessions;
+ """)
+ def seats():
+  return c.execute('select occup.landerware_public_seat_state(id) from occup.class_sessions').fetchone()[0]
+ for qty in range(1,5):
+  with c.transaction(force_rollback=True):
+   c.execute('insert into occup.landerware_public_order_students select id from occup.landerware_public_orders,generate_series(1,%s)',(qty,))
+   assert seats()['remaining']==4-qty and seats()['holds']==qty
+   c.execute("update occup.landerware_public_orders set status='checkout_open'")
+   assert seats()['holds']==qty
+   with c.transaction(force_rollback=True):
+    c.execute("insert into occup.landerware_public_session_inventory values ('test',3)")
+    if qty<4:assert seats()['remaining']==3-qty
+    else:
+     try:
+      with c.transaction():seats()
+     except pg.errors.RaiseException as e:assert e.diag.message_primary=='native_occupancy_conflict'
+     else:raise AssertionError('capacity deficit hidden')
+   c.execute("update occup.landerware_public_orders set hold_expires_at=now()-interval '1 minute'")
+   # Characterize current behavior, not permission to release an unresolved remote payment.
+   assert seats()['holds']==0
+   c.execute("""update occup.landerware_public_orders set payment_evidence='{"payment_status":"paid","seat_hold_protected":true}'""")
+   assert seats()['holds']==qty
+   c.execute("update occup.landerware_public_orders set status='paid';insert into occup.registrations(class_session_id,status) select class_session_id,'confirmed' from occup.landerware_public_orders join occup.landerware_public_order_students on id=order_id")
+   assert seats()['registered']==qty and seats()['holds']==0 and seats()['remaining']==4-qty
+print('24 live-definition seat accounting checks passed in isolated fixtures')
