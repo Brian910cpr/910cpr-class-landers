@@ -42,7 +42,11 @@ function Write-Heartbeat([hashtable]$Values) {
     try {
         $json | Set-Content -LiteralPath $tempPath -Encoding utf8
         if (Test-Path -LiteralPath $statePath) {
-            [System.IO.File]::Replace($tempPath, $statePath, $null)
+            # Windows PowerShell 5.1 coerces a null string backup path to an invalid empty path.
+            # Use an explicit same-directory backup; retain it if replacement throws.
+            $backupPath = $tempPath + '.bak'
+            [System.IO.File]::Replace($tempPath, $statePath, $backupPath)
+            Remove-Item -LiteralPath $backupPath -ErrorAction SilentlyContinue
         } else {
             [System.IO.File]::Move($tempPath, $statePath)
         }
