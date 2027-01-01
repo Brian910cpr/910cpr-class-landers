@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2027-01-01T07:26:18.179591-05:00`
+- Generated at: `2027-01-01T07:31:37.754147-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `117`
-- Public sessions created: `117`
+- iCal events read: `116`
+- Public sessions created: `116`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `103`
+- Registration unavailable sessions marked not direct-bookable: `102`
 - Unmapped sessions: `2`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14186226` | enrollware_registration_closed | AHA BLS HeartCode® | 2026-10-03T12:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14495100` | enrollware_registration_closed | AHA - Family & Friends® CPR | 2026-10-03T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14565877` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-04T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662120` | enrollware_registration_closed | AHA - Heartsaver® CPR AED - In-person ?? | 2026-10-06T09:00:00-04:00 | Surf City Fire Station #23 |
@@ -73,6 +72,7 @@ They remain separate registration-signal/audit inputs only.
 | `14850638` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-11-04T03:00:00-05:00 | CT - Colchester Town Hall, 127 Norwich Ave |
 | `14830698` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-11-05T09:45:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14797324` | enrollware_registration_closed | AHA Heartsaver® CPR AED | 2026-11-05T12:15:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14732870` | enrollware_registration_closed | AHA ACLS Provider (Initial) | 2026-11-05T14:00:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
