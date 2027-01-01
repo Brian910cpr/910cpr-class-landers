@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2027-01-01T07:56:16.645346-05:00`
+- Generated at: `2027-01-01T08:01:20.707172-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `116`
-- Public sessions created: `116`
+- iCal events read: `115`
+- Public sessions created: `115`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `102`
+- Registration unavailable sessions marked not direct-bookable: `101`
 - Unmapped sessions: `2`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14495100` | enrollware_registration_closed | AHA - Family & Friends® CPR | 2026-10-03T13:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14565877` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-04T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662120` | enrollware_registration_closed | AHA - Heartsaver® CPR AED - In-person ?? | 2026-10-06T09:00:00-04:00 | Surf City Fire Station #23 |
 | `14354087` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-07T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,6 +72,7 @@ They remain separate registration-signal/audit inputs only.
 | `14830698` | enrollware_registration_closed | AHA BLS Provider (Renewal) | 2026-11-05T09:45:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14797324` | enrollware_registration_closed | AHA Heartsaver® CPR AED | 2026-11-05T12:15:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14732870` | enrollware_registration_closed | AHA ACLS Provider (Initial) | 2026-11-05T14:00:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
+| `14875849` | enrollware_registration_closed | AHA Heartsaver® Pediatric First Aid / CPR / AED | 2026-11-05T17:00:00-05:00 | Colchester Kids 224 Norwich Ave Colchester CT 06415 |
 
 ## Unmapped Examples
 
