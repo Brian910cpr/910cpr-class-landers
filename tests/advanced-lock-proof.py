@@ -904,23 +904,7 @@ begin
  select * into o from occup.landerware_public_orders where id=p_order_id for update;
  if s.id is null or o.class_session_id is distinct from s.id then raise exception 'session_binding_changed'; end if;
  if exists(select 1 from occup.native_advanced_offer_cohort ac where ac.session_id=s.id)
- and (p_evidence->>'payment_intent' is distinct from p_stripe_payment_intent_id or p_evidence->>'status' is distinct from 'complete' or p_stripe_payment_intent_id !~ '^pi_[a-zA-Z0-9]+'payment_status' is distinct from 'paid' or p_evidence->>'mode' is distinct from 'payment'
-  or p_evidence->>'id' is distinct from o.stripe_checkout_session_id or o.stripe_checkout_session_id is null
-  or p_evidence->'metadata'->>'landerware_order_id' is distinct from o.id::text
-  or (p_evidence->>'amount_total')::integer is distinct from o.total or p_evidence->>'currency' is distinct from o.currency
-  or nullif(p_stripe_payment_intent_id,'') is null or p_stripe_payment_intent_id not like 'pi_%'
-  or (o.stripe_payment_intent_id is not null and o.stripe_payment_intent_id is distinct from p_stripe_payment_intent_id)
- then raise exception 'payment_evidence_mismatch'; end if;
- if o.status='refunded' then return jsonb_build_object('recorded',false,'status','refunded','idempotentReplay',true); end if;
- if o.payment_evidence->>'payment_status'='paid' then return jsonb_build_object('recorded',true,'idempotentReplay',true); end if;
- protect:=o.status in ('held','checkout_open') and (o.hold_expires_at>now() or exists(select 1 from occup.native_advanced_offer_cohort ac where ac.session_id=o.class_session_id)) and s.status in ('scheduled','active') and s.registration_status='open' and s.start_at>now();
- update occup.product_inventory_units u set public_order_payment_observed=true,updated_at=now()
- from occup.landerware_public_order_students st where st.order_id=o.id and u.public_order_student_id=st.id and u.status='reserved';
- update occup.landerware_public_orders set payment_evidence=p_evidence||jsonb_build_object('seat_hold_protected',coalesce(protect,false)),
- stripe_payment_intent_id=p_stripe_payment_intent_id,updated_at=now() where id=o.id;
- return jsonb_build_object('recorded',true,'idempotentReplay',false);
-end $function$
-) then raise exception 'payment_evidence_mismatch'; end if;
+ and (p_evidence->>'payment_intent' is distinct from p_stripe_payment_intent_id or p_evidence->>'status' is distinct from 'complete' or p_stripe_payment_intent_id !~ '^pi_[a-zA-Z0-9]+$') then raise exception 'payment_evidence_mismatch'; end if;
  if p_evidence->>'payment_status' is distinct from 'paid' or p_evidence->>'mode' is distinct from 'payment'
   or p_evidence->>'id' is distinct from o.stripe_checkout_session_id or o.stripe_checkout_session_id is null
   or p_evidence->'metadata'->>'landerware_order_id' is distinct from o.id::text
