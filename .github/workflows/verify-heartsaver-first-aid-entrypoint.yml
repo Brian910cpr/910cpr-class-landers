@@ -37,3 +37,18 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Click both course-format links in Chromium
         run: python tests/heartsaver-first-aid-browser.py
+
+  public-route-observation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Observe both public format links without registration
+        run: python tests/heartsaver-first-aid-browser.py --public
