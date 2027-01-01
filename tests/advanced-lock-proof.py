@@ -99,3 +99,28 @@ with cf.ThreadPoolExecutor(3) as pool:
   assert sum(pool.map(race_step,['begin']*3))==1
   assert list(pool.map(race_step,['cs_test_A','cs_test_B','cs_test_A'])) in ([True,False,True],[False,True,False])
 print('60 simulated start, seal and replay races passed')
+
+# A retargeted paid seat requires one exact, used, non-revoked transfer.
+with conn() as c:
+ result=c.execute("""with cases as (
+ select v,phase from generate_series(0,13) v cross join unnest(array['registered','active','confirmed','completed','cancelled','rescheduled',null]) phase
+), proof as (
+ select v,phase,(select count(*)=1 from (
+  select case when v=1 then null else now() end used_at,case when v=2 then now() end revoked_at,
+  jsonb_build_object('registrationId',case when v=3 then 0 else 21 end,'sessionId',case when v=4 then 0 else 22 end) result,
+  case when v=5 then 0 else 11 end registration_id from generate_series(1,case when v=12 then 2 when v=13 then 0 else 1 end)
+ ) l join (values(11,12,13,'rescheduled')) src(id,class_session_id,customer_id,status) on src.id=l.registration_id
+ cross join lateral (select 21 id,22 class_session_id,case when v=6 then 0 else 13 end customer_id,
+ jsonb_build_object('transferredFromRegistrationId',case when v=7 then 0 else 11 end) external_reconciliation_evidence,
+ jsonb_build_object('publicOrderId',case when v=8 then 0 else 31 end,'stripePaymentIntentId',case when v=9 then null else 'pi_test' end) optional_survey) r
+ cross join lateral (select case when v=10 then 0 else 12 end class_session_id,31 id,'pi_test' stripe_payment_intent_id) o
+ join (values(12,14)) a(id,course_id) on a.id=o.class_session_id
+ join lateral (select 22 id,case when v=11 then 0 else 14 end course_id) b on b.id=r.class_session_id
+ where l.used_at is not null and l.revoked_at is null and phase in ('registered','active','confirmed','completed')
+ and l.result->>'registrationId'=r.id::text and l.result->>'sessionId'=r.class_session_id::text
+ and src.class_session_id=o.class_session_id and src.customer_id=r.customer_id and src.status='rescheduled' and a.course_id=b.course_id
+ and r.external_reconciliation_evidence->>'transferredFromRegistrationId'=src.id::text and r.optional_survey->>'publicOrderId'=o.id::text
+ and r.optional_survey->>'stripePaymentIntentId'=o.stripe_payment_intent_id) exact from cases
+) select count(*) cases,count(*) filter(where exact) accepted,count(*) filter(where exact is distinct from coalesce(v=0 and phase in ('registered','active','confirmed','completed'),false)) from proof""").fetchone()
+ assert result==(98,4,0),result
+print('98 simulated paid-transfer evidence checks passed')
