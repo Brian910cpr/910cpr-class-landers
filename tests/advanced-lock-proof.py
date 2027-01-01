@@ -1077,3 +1077,28 @@ end $function$
  assert c.execute('select count(distinct reserved_for_registration_id) from occup.product_inventory_units').fetchone()[0]==3
  assert c.execute("select count(distinct recipient), count(*) from occup.landerware_messages where delivery_status='pending'").fetchone()==(3,3)
 print('18 simulated group finalization and replay checks passed')
+
+# Model the advanced checkout payment-link conditional save. No provider requests.
+with conn() as c:
+ c.execute("create table link_trial(id int primary key, sess int, total int, expires timestamptz, status text, stripe_id text)")
+ c.execute("insert into link_trial select n,1,22500,now()+interval '10 min','held',null from generate_series(1,12)n")
+def save_link(n, token, gate=None):
+ with conn() as c:
+  if gate: gate.wait(timeout=8)
+  return c.execute("""update link_trial set stripe_id=%s,status='checkout_open'
+   where id=%s and sess=1 and total=22500 and expires>clock_timestamp()
+   and status in ('held','checkout_open') and (stripe_id is null or stripe_id=%s)
+   returning stripe_id""",(token,n,token)).fetchone()
+with cf.ThreadPoolExecutor(max_workers=2) as pool:
+ for n in range(1,13):
+  gate=threading.Barrier(2)
+  jobs=[pool.submit(save_link,n,t,gate) for t in ('cs_A','cs_B')]
+  winners=[x for j in jobs if (x:=j.result())]
+  assert len(winners)==1
+  assert save_link(n,winners[0][0])==winners[0]
+  for change in ["sess=2","total=22501","status='paid'","expires=now()-interval '1 minute'"]:
+   with conn() as c:
+    c.execute("update link_trial set sess=1,total=22500,status='held',expires=now()+interval '10 min',stripe_id=null where id=%s",(n,))
+    c.execute("update link_trial set "+change+" where id=%s",(n,))
+   assert save_link(n,'cs_stale') is None
+print('12 payment-link races, 12 same-session retries and 48 stale save rejections passed')
