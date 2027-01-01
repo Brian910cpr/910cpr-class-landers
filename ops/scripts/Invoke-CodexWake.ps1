@@ -59,8 +59,39 @@ function Get-IssueUpdateKey($Value) {
 }
 
 
+# Read a stable, paginated comment watermark without exposing private text in
+# the public receipt or logging the issue body. The worker must independently
+# inspect the complete issue body and all comments through this revision.
+function Get-IssueRevision([int]$IssueNumber) {
+    $endpoint = "repos/$queueRepository/issues/$IssueNumber"
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+        $beforeJson = & gh api $endpoint --jq '{updated_at,comments,state}' 2>&1
+        if ($LASTEXITCODE -ne 0) { throw 'Issue revision read failed' }
+        $before = ConvertFrom-Json -InputObject ($beforeJson -join [Environment]::NewLine)
+        if ($before.state -ne 'open') { throw 'Selected issue is no longer open' }
+        $rawIds = @(& gh api --paginate "$endpoint/comments?per_page=100" --jq '.[].id' 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw 'Issue comment pagination failed' }
+        $ids = @()
+        foreach ($rawId in $rawIds) {
+            if ([string]$rawId -notmatch '^[0-9]+$') { throw 'Invalid comment identity in revision snapshot' }
+            $ids += [long]$rawId
+        }
+        $afterJson = & gh api $endpoint --jq '{updated_at,comments,state}' 2>&1
+        if ($LASTEXITCODE -ne 0) { throw 'Issue revision recheck failed' }
+        $after = ConvertFrom-Json -InputObject ($afterJson -join [Environment]::NewLine)
+        $updated = Get-IssueUpdateKey $before.updated_at
+        if ($after.state -eq 'open' -and $updated -eq (Get-IssueUpdateKey $after.updated_at) -and
+            [int]$before.comments -eq [int]$after.comments -and $ids.Count -eq [int]$after.comments -and
+            @($ids | Select-Object -Unique).Count -eq $ids.Count) {
+            $highest = if ($ids.Count -gt 0) { ($ids | Measure-Object -Maximum).Maximum } else { 0 }
+            return [pscustomobject]@{ UpdatedAt = $updated; HighestCommentId = [long]$highest; CommentCount = $ids.Count }
+        }
+    }
+    throw 'Issue changed during revision snapshot; no dispatch consumed'
+}
+
 # A local commit, old receipt, or exit code alone cannot consume a queue update.
-function Get-PushedDispatchReceipt([string]$ReceiptName, [string]$DispatchId, [string]$IssueKey) {
+function Get-PushedDispatchReceipt([string]$ReceiptName, [string]$DispatchId, [string]$IssueKey, $Revision) {
     $oldPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -110,6 +141,12 @@ function Get-PushedDispatchReceipt([string]$ReceiptName, [string]$DispatchId, [s
                 $receiptLines = $ackLines
             }
             if ($receiptLines -cnotcontains "Dispatch-ID: $DispatchId" -or $receiptLines -cnotcontains "Assignment: $IssueKey") { continue }
+            $revisions = @($receiptLines | Where-Object { $_ -cmatch '^Inspected-Issue-Updated-At:' })
+            $watermarks = @($receiptLines | Where-Object { $_ -cmatch '^Inspected-Through-Comment-ID:' })
+            $counts = @($receiptLines | Where-Object { $_ -cmatch '^Inspected-Comment-Count:' })
+            if ($revisions.Count -ne 1 -or $revisions[0] -cne "Inspected-Issue-Updated-At: $($Revision.UpdatedAt)" -or
+                $watermarks.Count -ne 1 -or $watermarks[0] -cne "Inspected-Through-Comment-ID: $($Revision.HighestCommentId)" -or
+                $counts.Count -ne 1 -or $counts[0] -cne "Inspected-Comment-Count: $($Revision.CommentCount)") { continue }
             $states = @($receiptLines | Where-Object { $_ -cmatch '^Work-item state: (IN_PROGRESS|BLOCKED|PR_OPEN|MERGED|DEPLOYED|VERIFIED)$' })
             if ($states.Count -ne 1) { continue }
             return [pscustomobject]@{ State = ($states[0] -replace '^Work-item state: ', ''); RemoteSha = $candidate }
@@ -187,18 +224,22 @@ try {
     $codex = (Get-Command codex.exe -ErrorAction Stop).Source
     $issueNumber = [int]$selected.number
     $issueKey = "$queueRepository#$issueNumber"
+    $revision = Get-IssueRevision $issueNumber
     $dispatchId = [guid]::NewGuid().ToString('N')
     $requiredReceipt = "Codex_Reply_Dispatch_${issueNumber}_${dispatchId}.md"
     $prompt = @"
 Work GitHub issue #$issueNumber in $queueRepository. Read the full private issue, docs/CODEX_INSTRUCTIONS.md, repository AGENTS.md and CODEX_HANDOFF_PROTOCOL.md first. Keep detailed operational instructions and findings in the private tracker. The checkout at E:\GitHub\910cpr-class-landers may contain unrelated dirty work: preserve it and use a separate named codex/ branch/worktree when needed. Follow issue dependencies and safety gates, validate proportionately, commit and push only your intended files, and write the required unique repository-root Codex_Reply_*.md receipt. If blocked, record the exact blocker in that receipt and continue unrelated eligible backend work when safe.
 
-For this dispatch, write the exact repository-root receipt $requiredReceipt on the code branch you push to origin. Include these three plain-text lines (substitute exactly one allowed state for STATE):
+For this dispatch, write the exact repository-root receipt $requiredReceipt on the code branch you push to origin. Independently read the private issue body and all paginated comments, checking the issue revision before and after the read. The selected revision is $($revision.UpdatedAt), with $($revision.CommentCount) comments through highest ID $($revision.HighestCommentId). Only attest these values if they match what you actually inspected; do not merely echo them. If the revision changed, do not claim delivery of the selected revision. Keep private contents out of the receipt. Include these six plain-text lines (substitute exactly one allowed state for STATE, and attest only the actual inspected revision):
 Dispatch-ID: $dispatchId
 Assignment: $issueKey
+Inspected-Issue-Updated-At: $($revision.UpdatedAt)
+Inspected-Through-Comment-ID: $($revision.HighestCommentId)
+Inspected-Comment-Count: $($revision.CommentCount)
 Work-item state: STATE
 Allowed states: IN_PROGRESS, BLOCKED, PR_OPEN, MERGED, DEPLOYED, VERIFIED. Keep receipt content safe for the repository visibility; detailed operational findings belong only in the private issue. Push before exiting, even if blocked. Never use ops/handoff/next_task.md.
 "@
-    Write-Heartbeat @{ last_dispatch_at = (Get-Date).ToString('o'); last_launch_status = 'started'; last_launch_issue = $issueKey; last_dispatch_id = $dispatchId; last_receipt_name = $requiredReceipt; last_launch_command = 'codex.exe'; worker_state = 'working'; current_task = $issueKey; blocked_reason = $null; last_commit = $lastCommit; queue_count = $eligible.Count }
+    Write-Heartbeat @{ last_dispatch_at = (Get-Date).ToString('o'); last_launch_status = 'started'; last_launch_issue = $issueKey; last_dispatch_id = $dispatchId; last_dispatch_revision = $revision.UpdatedAt; last_dispatch_comment_id = $revision.HighestCommentId; last_dispatch_comment_count = $revision.CommentCount; last_receipt_name = $requiredReceipt; last_launch_command = 'codex.exe'; worker_state = 'working'; current_task = $issueKey; blocked_reason = $null; last_commit = $lastCommit; queue_count = $eligible.Count }
     "$(Get-Date -Format o) dispatching issue $issueKey" | Add-Content -LiteralPath $logPath
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -206,7 +247,7 @@ Allowed states: IN_PROGRESS, BLOCKED, PR_OPEN, MERGED, DEPLOYED, VERIFIED. Keep 
     $exitCode = $LASTEXITCODE
     $ErrorActionPreference = $previousPreference
     if ($exitCode -ne 0) { throw "Codex exited with code $exitCode" }
-    $receipt = Get-PushedDispatchReceipt $requiredReceipt $dispatchId $issueKey
+    $receipt = Get-PushedDispatchReceipt $requiredReceipt $dispatchId $issueKey $revision
     if (-not $receipt) { throw 'Codex exit unproven: no matching pushed dispatch receipt' }
     if ($receipt.State -in @('IN_PROGRESS', 'BLOCKED')) {
         # Retain the existing bounded lease for nonterminal work; do not consume its update.
@@ -214,7 +255,15 @@ Allowed states: IN_PROGRESS, BLOCKED, PR_OPEN, MERGED, DEPLOYED, VERIFIED. Keep 
         exit 0
     }
     # This acknowledges dispatch delivery, not production health or issue closure.
-    $completedIssueUpdates[$issueKey] = Get-IssueUpdateKey $selected.updatedAt
+    $currentRevision = Get-IssueRevision $issueNumber
+    if ($currentRevision.UpdatedAt -ceq $revision.UpdatedAt -and
+        $currentRevision.HighestCommentId -eq $revision.HighestCommentId -and
+        $currentRevision.CommentCount -eq $revision.CommentCount) {
+        $completedIssueUpdates[$issueKey] = $revision.UpdatedAt
+    } else {
+        # A newer instruction remains eligible even after an otherwise valid receipt.
+        $completedIssueUpdates.Remove($issueKey)
+    }
     Write-Heartbeat @{ last_check_at = (Get-Date).ToString('o'); last_launch_status = 'receipt_confirmed'; last_receipt_state = $receipt.State; last_receipt_remote_sha = $receipt.RemoteSha; last_launch_completed_at = (Get-Date).ToString('o'); last_launch_exit_code = $exitCode; worker_state = 'idle'; current_task = $null; preferred_task = $null; last_completed_task = $issueKey; completed_issue_updates = $completedIssueUpdates; last_commit = ((& git -C $RepoPath rev-parse HEAD).Trim()); next_check_due = (Get-Date).AddMinutes(15).ToString('o'); blocked_reason = $null }
 } catch {
     $_ | Out-String | Add-Content -LiteralPath $logPath
