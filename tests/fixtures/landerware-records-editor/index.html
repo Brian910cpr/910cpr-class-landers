@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Records · LanderWare</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1727;--panel:#17253a;--line:#425471;--text:#f4f7fc;--muted:#b4c3d8;--accent:#a7e2ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(16px,4vw,40px)}h1,h2,p{margin:0 0 .65rem}small,.muted{color:var(--muted)}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:1.25rem 0}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:#101c2d;padding:.62rem .8rem}button{cursor:pointer}button[aria-pressed=true]{background:var(--accent);color:#102032}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1;min-width:0}#fields{display:grid;gap:10px}#list{display:grid;gap:8px;margin-top:12px}#list button{text-align:left}form{display:grid;gap:10px}label{display:grid;gap:4px}#actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.primary{background:var(--accent);color:#102032;font-weight:650}.badge{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:20px;color:var(--muted)}[hidden]{display:none!important}@media(max-width:620px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><small>910CPR · LanderWare</small><h1>Records</h1><p><span class="badge">Interactive prototype · Sample data only</span></p><p class="muted">Create and edit records in this preview. Changes reset when you reload and never touch a live record.</p></header>
+<nav id="tabs" aria-label="Record types"></nav>
+<div class="grid"><section class="panel" aria-label="Record list"><div class="row"><input id="search" type="search" aria-label="Search records" placeholder="Search records"><button id="new" type="button">+ New</button></div><div id="list"></div></section>
+<section class="panel" aria-labelledby="title"><h2 id="title"></h2><p id="hint" class="muted"></p><form id="editor"><div id="fields"></div><div id="actions"><button class="primary" type="submit">Save sample</button><button id="cancel" type="button">Cancel</button></div></form><p id="status" role="status" style="margin-top:12px"></p><p id="history" class="muted"></p></section></div>
+</main>
+<script>
+"use strict";
+const config={
+ Courses:{one:"course",hint:"The reusable class definition. Existing bookings preserve their original price and terms.",fields:[["name","Course name"],["family","Family"],["duration","Length (minutes)","integer"],["price","Base price (USD)","money"]]},
+ "Add-ons":{one:"add-on",hint:"Set the price and link it to an eligible course. See related courses here instead of editing checkout.",fields:[["name","Add-on name"],["price","Price (USD)","money"],["course","Eligible course","Courses"]]},
+ Sessions:{one:"session",hint:"A specific class on the calendar. The live editor needs to check conflicts and show any impact on seated students before saving.",fields:[["name","Session label"],["course","Course","Courses"],["location","Location","Locations"],["instructor","Instructor","People"],["client","Client (optional)","Clients","optional"],["start","Start (Eastern)","datetime-local"],["capacity","Seats","integer"]]},
+ People:{one:"person",hint:"One person record may have several roles. Existing class history stays attached.",fields:[["name","Name"],["role","Role"],["email","Email","email"],["client","Client (optional)","Clients","optional"]]},
+ Locations:{one:"location",hint:"An address or training room. In the live editor, capacity and room changes need an impact preview.",fields:[["name","Location name"],["address","Address"],["room","Room (optional)","text","optional"],["capacity","Room capacity","integer"]]},
+ Clients:{one:"client",hint:"An organization and its contacts. Billing is kept separate from student communications.",fields:[["name","Client name"],["contact","Billing contact (optional)","text","optional"],["email","Billing email (optional)","email","optional"]]}
+};
+const records={
+ Courses:[{id:"c1",name:"Example BLS Provider",family:"BLS",duration:"120",price:"75.00"},{id:"c2",name:"Example First Aid / CPR / AED",family:"Heartsaver",duration:"150",price:"95.00"}],
+ "Add-ons":[{id:"a1",name:"Provider manual (example)",price:"20.00",course:"c1"}],
+ Sessions:[{id:"s1",name:"Saturday morning (example)",course:"c1",location:"l1",instructor:"p1",client:"o1",start:"2027-01-09T10:00",capacity:"12"}],
+ People:[{id:"p1",name:"Example Instructor",role:"Instructor",email:"instructor@example.test",client:""},{id:"p2",name:"Example Participant",role:"Participant",email:"participant@example.test",client:"o1"}],
+ Locations:[{id:"l1",name:"Example Training Center",address:"100 Example Way",room:"Room B",capacity:"12"}],
+ Clients:[{id:"o1",name:"Example Workplace",contact:"Example Coordinator",email:"billing@example.test"}]
+};
+const $=id=>document.getElementById(id);
+const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el};
+let current="Courses",id="c1",n=0;
+function list(){
+ const q=$("search").value.trim().toLowerCase();
+ const rows=records[current].filter(r=>r.name.toLowerCase().includes(q));
+ $("list").replaceChildren();
+ for(const r of rows){const b=node("button",r.name);b.type="button";b.setAttribute("aria-pressed",String(r.id===id));b.onclick=()=>{id=r.id;draw()};$("list").append(b)}
+ if(!rows.length)$("list").append(node("small","No matching records."));
+}
+function draw(){
+ for(const b of $("tabs").children)b.setAttribute("aria-pressed",String(b.textContent===current));
+ const meta=config[current],r=records[current].find(v=>v.id===id);
+ $("title").textContent=r?r.name:"New "+meta.one;
+ $("hint").textContent=meta.hint;$("status").textContent="";
+ $("history").textContent=r?.edited?"Sample history: "+r.edited:"";
+ $("fields").replaceChildren();
+ for(const [key,title,type="text",optional] of meta.fields){
+   const label=node("label",title);let input;
+   if(records[type]){
+     input=node("select");const blank=node("option","Select "+config[type].one);blank.value="";input.append(blank);
+     for(const row of records[type].filter(r2=>key!=="instructor"||r2.role.toLowerCase().includes("instructor"))){const opt=node("option",row.name);opt.value=row.id;input.append(opt)}
+   }else{input=node("input");input.type=["integer","money"].includes(type)?"number":type;if(type==="integer"){input.min="1";input.step="1"}if(type==="money"){input.min="0";input.step="0.01"}}
+   input.name=key;input.required=!optional;input.value=r?.[key]??"";label.append(input);$("fields").append(label);
+ }
+ list();
+}
+for(const key of Object.keys(config)){const b=node("button",key);b.type="button";b.onclick=()=>{current=key;id=records[key][0]?.id;$("search").value="";draw()};$("tabs").append(b)}
+$("new").onclick=()=>{id=null;draw();$("editor").elements.namedItem("name").focus()};
+$("cancel").onclick=()=>{if(!id)id=records[current][0]?.id;draw();$("status").textContent="Unsaved edits discarded."};
+$("search").addEventListener("input",list);
+$("editor").onsubmit=e=>{
+ e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));
+ data.name=data.name.trim();if(!data.name){$("status").textContent="Enter a name.";return}
+ const row=records[current].find(r=>r.id===id);
+ if(row)Object.assign(row,data,{edited:"Updated in this preview."});
+ else {id="sample-"+(++n);records[current].push({...data,id,edited:"Created in this preview."})}
+ $("search").value="";draw();$("status").textContent="Saved to this preview only.";
+};
+draw();
+</script>
+</html>
