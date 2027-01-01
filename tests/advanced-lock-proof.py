@@ -388,8 +388,8 @@ with conn() as c:
  create table sched.native_advanced_travel_policy(from_location_id uuid,to_location_id uuid,minutes int,verified bool,evidence text);
  create table sched.registration_reschedule_blocks(class_session_id uuid);
  create table sched.closure_test(info jsonb);
- create function sched.public_registration_closure_policy() returns jsonb language sql as $select jsonb_build_object('closures',coalesce(jsonb_agg(info),'[]')) from sched.closure_test$;
- create function sched.landerware_public_seat_state(uuid) returns jsonb language sql as $select '{"remaining":4,"capacity":4,"holds":0,"registered":0}'::jsonb$;
+ create function sched.public_registration_closure_policy() returns jsonb language sql as $$select jsonb_build_object('closures',coalesce(jsonb_agg(info),'[]')) from sched.closure_test$$;
+ create function sched.landerware_public_seat_state(uuid) returns jsonb language sql as $$select '{"remaining":4,"capacity":4,"holds":0,"registered":0}'::jsonb$$;
  CREATE OR REPLACE FUNCTION sched.native_advanced_interval_ready(p_target_id uuid, p_course_id uuid, p_instructor_id uuid, p_location_id uuid, teaching_start timestamp with time zone, occupied_start timestamp with time zone, occupied_end timestamp with time zone)
  RETURNS boolean
  LANGUAGE plpgsql
