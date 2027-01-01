@@ -65,7 +65,7 @@ async function request(action,body,query={}){
  const r=await fetch(url,{method:body?'POST':'GET',headers:{...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(30000)});
  const p=await r.json();if(!r.ok||p.ok===false)throw Error(p.error||'service_unavailable');return p;
 }
-const errors={ambiguous_saved_reservation:'More than one saved registration matches this time. Contact 910CPR before reserving or paying again.',session_not_available:'This time is no longer available. Please choose another time.',calendar_refresh_required:'Please return to the calendar and select a current time.',profile_changed:'Course options changed. Reload this page before continuing.',hold_expired:'Your reservation hold expired. Please select a time again.',required_document_missing:'Upload the required document before proceeding.',document_storage_pending:'The file was not received. Retry the upload. For optional files, you may remove the file and bring it to class.',invalid_document:'Choose a supported file within the displayed size limit.',option_unavailable:'That option is currently unavailable. Please choose another.',insufficient_seats:'There are not enough seats for this selection.',idempotency_conflict:'This saved reservation has different details. Return to the calendar to make another selection.',payment_processing:'Payment is processing. Check payment status before trying again.',payment_reconciliation_required:'Payment needs review. Please contact 910CPR before trying again.',payment_unavailable:'Secure payment is temporarily unavailable. Your saved hold has not been charged.',native_registration_unavailable:'Online checkout is not available for this class yet.'};
+const errors={sms_phone:'Enter a valid US mobile number or leave both text options unchecked.',ambiguous_saved_reservation:'More than one saved registration matches this time. Contact 910CPR before reserving or paying again.',session_not_available:'This time is no longer available. Please choose another time.',calendar_refresh_required:'Please return to the calendar and select a current time.',profile_changed:'Course options changed. Reload this page before continuing.',hold_expired:'Your reservation hold expired. Please select a time again.',required_document_missing:'Upload the required document before proceeding.',document_storage_pending:'The file was not received. Retry the upload. For optional files, you may remove the file and bring it to class.',invalid_document:'Choose a supported file within the displayed size limit.',option_unavailable:'That option is currently unavailable. Please choose another.',insufficient_seats:'There are not enough seats for this selection.',idempotency_conflict:'This saved reservation has different details. Return to the calendar to make another selection.',payment_processing:'Payment is processing. Check payment status before trying again.',payment_reconciliation_required:'Payment needs review. Please contact 910CPR before trying again.',payment_unavailable:'Secure payment is temporarily unavailable. Your saved hold has not been charged.',native_registration_unavailable:'Online checkout is not available for this class yet.'};
 function errorText(e){return errors[e.message]||'We could not complete that step. Your payment is not confirmed. Please retry or contact 910CPR.';}
 
 const rosterKeys=['first_name','last_name','email','phone'];
@@ -167,6 +167,7 @@ function wireRosterImport(){
    let last;
    for(const [i,row] of rows.entries()){
     last=i===0&&reuse?reuse:addStudent();
+    for(const box of last.querySelectorAll('[data-sms]'))box.checked=false;
     for(const el of last.querySelectorAll('[data-field]'))if(rosterKeys.includes(el.dataset.field))el.value=row[el.dataset.field];
    }
    paste.value='';reset();activate(last);update();box.open=false;
@@ -198,6 +199,7 @@ function update(){
    const policy=model.profile.uploads.find(p=>p.key===wrapper.dataset.uploadWrapper),el=wrapper.querySelector('input');
    wrapper.hidden=!conditionApplies(policy,choices);el.disabled=wrapper.hidden;el.required=!wrapper.hidden&&policy.required&&!receipt?.students?.[cards().indexOf(card)]?.uploads?.[policy.key];
   }
+  for(const box of card.querySelectorAll('.sms-options'))box.hidden=!!receipt;
   for(const el of card.querySelectorAll('[data-choice],.remove'))if(receipt)el.disabled=true;
   for(const el of card.querySelectorAll('[data-manual-preference]'))if(receipt)el.disabled=true;
   const amount=model.profile.baseCents+model.profile.optionGroups.flatMap(g=>g.choices).filter(c=>choices.includes(c.key)).reduce((n,c)=>n+c.amountCents,0);
@@ -217,6 +219,35 @@ function update(){
  updateCopyButtons();
  announceSize();
 }
+function smsOptions(index){
+ const row=(key,label,short,full)=>`<div class="sms-row"><label><input type="checkbox" autocomplete="off" data-sms="${key}" aria-describedby="sms-${index}-${key} sms-note-${index}"><span>${label} <small id="sms-${index}-${key}">${short}</small></span></label><button type="button" class="sms-info" aria-label="Details: ${label}" aria-controls="info-${index}-${key}" aria-expanded="false">ⓘ</button><div id="info-${index}-${key}" class="sms-copy" hidden>${full}</div></div>`;
+ return `<div class="sms-options" role="group" aria-label="Optional texts from 910CPR">
+ ${row('class','Text me about this class.','Up to 3 texts: confirmation, 3 days before, and class morning.','I agree to receive up to 3 automated texts from 910CPR at the number above: my registration confirmation, a reminder 3 days before class, and another the morning of class.')}
+ ${row('renewal','Remind me when it’s time to renew.','1 marketing text about 2 months before expiry.','I agree to receive 1 automated marketing text from 910CPR about renewing my certification, about 2 months before my card expires.')}
+ <div id="sms-note-${index}">Optional automated texts from 910CPR. Only opt in for your own number. No consent required to purchase. Msg &amp; data rates may apply. STOP to opt out, HELP for help. Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></div></div>`;
+}
+function bindSms(card){
+ const phone=card.querySelector('[data-field="phone"]');
+ if(!phone)return;
+ for(const b of card.querySelectorAll('.sms-info')){
+  const show=on=>{b.nextElementSibling.hidden=!on;b.setAttribute('aria-expanded',String(on));announceSize();};
+  let pinned=false;
+  b.onclick=()=>{pinned=!pinned;show(pinned)};
+  b.onfocus=()=>{if(b.matches(':focus-visible'))show(true)};
+  b.onblur=()=>{pinned=false;show(false)};
+  b.onkeydown=e=>{if(e.key==='Escape'){pinned=false;show(false)}};
+  b.onpointerenter=e=>{if(e.pointerType==='mouse')show(true)};
+  b.parentElement.onpointerleave=()=>{if(!pinned&&!b.matches(':focus-visible'))show(false)};
+ }
+ phone.addEventListener('input',()=>{for(const box of card.querySelectorAll('[data-sms]'))box.checked=false;});
+}
+function smsInput(card,fields){
+ const checked=k=>card.querySelector('[data-sms="'+k+'"]')?.checked===true;
+ const classTexts=checked('class'),renewal=checked('renewal');
+ if(!classTexts&&!renewal)return {};
+ if(!/^[+]?(?:1)?[2-9]\d{9}$/.test(String(fields.phone||'').replace(/[().\s-]/g,'')))throw Error('sms_phone');
+ return {smsConsent:{version:'910cpr-sms-v1',classTexts,renewal}};
+}
 function addStudent(event,savedChoices=[]){
  if(receipt||busy||cards().length>=model.profile.maxStudents)return;
  const index=studentCount++,card=document.createElement('fieldset');card.className='student';
@@ -230,11 +261,12 @@ function addStudent(event,savedChoices=[]){
  const bookLinks=manualLinks(model.profile,index);
  const copyAddons=model.profile.optionGroups.some(g=>g.choices.filter(c=>c.available).length>1)
   ? '<button class="copy-action" data-copy="addons" type="button" hidden>Copy add-ons to other students</button>':'';
- const fields=model.profile.fields.filter(f=>!billing.includes(f)).map(field).join('');
+ const fields=model.profile.fields.filter(f=>!billing.includes(f)).map(f=>field(f)+(f.key==='phone'&&f.type==='tel'?smsOptions(index):'')).join('');
  const uploads=model.profile.uploads.map(p=>`<label class="wide" data-upload-wrapper="${esc(p.key)}">${esc(p.label)} (${p.required?'required':'optional'})<input data-upload="${esc(p.key)}" type="file" accept="${esc(p.mimeTypes.join(','))}"><small>Maximum ${Math.round(p.maxBytes/1048576*10)/10} MB. ${p.required?'':'You may bring the document to class instead.'} Files are private; receiving a file does not mean it has been approved.</small></label>`).join('');
  card.innerHTML=`<legend class="sr-only">Student details</legend><button class="student-toggle secondary" type="button" aria-controls="student-editor-${index}"><span class="student-label"></span><span class="row-estimate"></span><span class="student-chevron" aria-hidden="true">⌄</span></button><div class="student-editor" id="student-editor-${index}"><section><h3>Student details</h3><div class="fields">${fields}</div></section><section><h3>Per-student add-ons</h3>${groups||(!bookLinks?'<p class="hint">No add-ons for this class.</p>':'')}${bookLinks}${uploads}${copyAddons}</section><section><h3>Billing &amp; total</h3>${billingHtml}${billing.length?'<button class="copy-action" data-copy="billing" type="button" hidden>Copy code to other students</button>':''}<p class="student-estimate"></p><button class="remove secondary" type="button">Remove student</button></section></div>`;
  card.querySelector('.student-toggle').addEventListener('click',()=>activate(card));
  card.querySelector('.remove').addEventListener('click',()=>{if(cards().length>1&&!receipt&&!busy){const previous=card.previousElementSibling||card.nextElementSibling;card.remove();activate(previous);update();previous.querySelector('.student-toggle').focus();}});
+ bindSms(card);
  for(const button of card.querySelectorAll('[data-copy]'))button.addEventListener('click',()=>copyOptions(card,button.dataset.copy==='billing'?'[data-billing-field]':'[data-choice]'));
  card.addEventListener('input',e=>{if(e.target?.matches?.('[data-billing-field]'))updateCopyButtons();});
  card.addEventListener('change',update);
@@ -258,7 +290,7 @@ async function submit(event){
  event.preventDefault();if(busy)return;busy=true;const button=document.getElementById('pay');button.disabled=true;message('Saving your selection.');
  try{
   if(!receipt){
-   const students=cards().map(card=>{const fields=inputs(card),selectedChoices=selected(card);checkoutSelection(model.profile,fields,selectedChoices);return {fields,selectedChoices};});
+   const students=cards().map(card=>{const fields=inputs(card),selectedChoices=selected(card);checkoutSelection(model.profile,fields,selectedChoices);return {fields,selectedChoices,...smsInput(card,fields)};});
    key=key||crypto.randomUUID();save(selectionKey,key);
    const p=await request('reserve',{selection:model.selection,profileKey:model.profile.profileKey,profileVersion:model.profile.profileVersion,students});receipt=p.receipt;rememberReceipt();update();
   }
@@ -302,7 +334,7 @@ async function init(){
   const length=model.session.durationMinutes||(Date.parse(model.session.endsAt)-Date.parse(model.session.startsAt))/60000;
   const details=(Number.isFinite(length)&&length>0?'Class length: '+length+' minutes. ':'')+(model.session.capacity?'Class capacity: '+model.session.capacity+'. ':'')+(Number.isInteger(model.session.remainingSeats)?'Seats currently available: '+model.session.remainingSeats+'.':'');
   const venue=String(model.session.location||'').trim().replace(/^::\s*/,'').replace(/;\s*/g,', ');
-  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><p>Providing a phone number does not opt you in to texts. <a href="/privacy-terms/">SMS Privacy &amp; Terms</a></p><div class="roster-tools"><button id="add-student" type="button" class="secondary">Add another student</button><details id="roster-import" hidden><summary>Paste a student roster</summary><label for="roster-file" class="roster-file-label">Choose a CSV or TSV file (optional)</label><input id="roster-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" aria-describedby="roster-help"><label for="roster-paste">Or paste roster text</label><p id="roster-help">Use UTF-8 CSV or TSV, or paste spreadsheet cells in this order: first name, last name, email, phone (if required). A header row is optional. Files are read in your browser, not uploaded. PDF files and scans are not supported.</p><textarea id="roster-paste" aria-describedby="roster-help" maxlength="32000" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="roster-actions"><button id="roster-review" type="button" class="secondary">Preview roster</button><button id="roster-apply" type="button" class="secondary" disabled>Add reviewed students</button></div><p id="roster-notice" role="status"></p><ol id="roster-preview"></ol></details></div><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
+  app.innerHTML=`<header><p class="checkout-step">1. Your selected class</p><h1>${esc(p.title)}</h1><div class="class-facts"><p>${stepIcon('M4 6h16v14H4z M4 10h16 M8 4v4 M16 4v4')}<span>${esc(date)} Eastern</span></p><p>${stepIcon('M12 22s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z M12 10h.01')}<span>${esc(venue)}</span></p><p class="class-capacity">${esc(details)}</p></div></header><section class="formwrap"><p>${esc(p.description)}</p><a href="${esc(p.backUrl)}">Choose another class or time</a><form id="checkout-form"><h2>2. Students, add-ons &amp; options</h2><div id="students"></div><div class="roster-tools"><button id="add-student" type="button" class="secondary">Add another student</button><details id="roster-import" hidden><summary>Paste a student roster</summary><label for="roster-file" class="roster-file-label">Choose a CSV or TSV file (optional)</label><input id="roster-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" aria-describedby="roster-help"><label for="roster-paste">Or paste roster text</label><p id="roster-help">Use UTF-8 CSV or TSV, or paste spreadsheet cells in this order: first name, last name, email, phone (if required). A header row is optional. Files are read in your browser, not uploaded. PDF files and scans are not supported.</p><textarea id="roster-paste" aria-describedby="roster-help" maxlength="32000" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="roster-actions"><button id="roster-review" type="button" class="secondary">Preview roster</button><button id="roster-apply" type="button" class="secondary" disabled>Add reviewed students</button></div><p id="roster-notice" role="status"></p><ol id="roster-preview"></ol></details></div><section class="review"><h2>3. Review &amp; pay</h2><p id="total"></p><p id="status" role="status" aria-live="polite"></p><button id="pay" type="submit">Continue to secure payment</button><button id="check-status" type="button" class="status-link">Check payment status</button></section></form><p id="result" role="status" aria-live="polite"></p></section>`;
   // Render participants from configuration only; never put saved contact fields in HTML.
   const saved=receipt;receipt=null;for(let i=0;i<(saved?.students?.length||1);i++)addStudent(null,saved?.students?.[i]?.selectedChoices??[]);receipt=saved;
   if(receipt)cards().forEach((card,i)=>{if(receipt.students[i].selectedChoices.length)for(const el of card.querySelectorAll('[data-choice]'))el.checked=receipt.students[i].selectedChoices.includes(el.value);});
