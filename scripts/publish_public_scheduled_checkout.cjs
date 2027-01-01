@@ -10,6 +10,17 @@ const index = require('../docs/assets/live-class-index.js');
 const directory = path.join(__dirname, '../docs/data');
 const outfile = path.join(directory, 'public-scheduled-checkout.json');
 
+// Retry transport failures only; the existing validator still owns every eligibility decision.
+function probeWithRecovery(request) {
+  return async (url, init) => {
+    try { return await request(url, init); }
+    catch (error) {
+      if (!(error?.name === 'TimeoutError' || (error?.name === 'TypeError' && !init?.signal?.aborted)) || (init?.method ?? 'GET') !== 'GET') throw error;
+      return request(url, {...init, signal: AbortSignal.timeout(6500)});
+    }
+  };
+}
+
 async function main() {
   const fromPublic = process.argv.includes('--from-public');
   const check = {...resolver};
@@ -29,7 +40,7 @@ async function main() {
     ? index.publicManifest(await index.load(check))
     : await index.canonicalManifest(JSON.parse(await fs.readFile(
         path.join(__dirname, '../data/runtime/canonical_scheduling_demand.json'), 'utf8'
-      )), fetch);
+      )), probeWithRecovery(fetch));
   if (process.argv.includes('--stdout')) {
     process.stdout.write(JSON.stringify(data, null, 2) + '\n');
   } else {
@@ -39,4 +50,5 @@ async function main() {
     console.log('Published ' + data.classes.length + ' verified scheduled checkout classes (' + data.coverage + ').');
   }
 }
-main().catch(err => { console.error(err.message); process.exitCode = 1; });
+module.exports = {probeWithRecovery};
+if (require.main === module) main().catch(err => { console.error(err.message); process.exitCode = 1; });
