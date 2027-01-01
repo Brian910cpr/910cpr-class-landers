@@ -548,3 +548,75 @@ end $function$
     assert not eligible(),change
   c.execute('truncate sched.courses,sched.native_advanced_course_policy,sched.native_advanced_offer_cohort,sched.class_sessions,sched.native_advanced_instructor_scopes,sched.instructor_qualifications,sched.landerware_registration_catalog,sched.landerware_registration_profiles')
 print('76 scheduled policy and interval checks passed')
+
+# Exercise the candidate wrapper against a synthetic final insert and a competing staff seat.
+with conn() as c:
+ c.execute("""create table sched.locations(id uuid);
+ alter table sched.landerware_public_orders add column idempotency_key text unique;
+ create function sched.reserve_native_checkout_order(text,text,int,text,text,jsonb,jsonb,jsonb,int) returns jsonb language plpgsql as $body$
+ begin
+ insert into sched.landerware_public_orders select id,'pending','public-order:'||$1 from sched.class_sessions where external_class_id=$5;
+ return '{"reserved":true}'::jsonb;
+ end $body$;
+ CREATE OR REPLACE FUNCTION sched.reserve_native_advanced_checkout_order(p_key text, p_profile_key text, p_version integer, p_context text, p_external_id text, p_offer jsonb, p_students jsonb, p_inputs jsonb, p_expected_total integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare p sched.native_advanced_course_policy; option jsonb;
+begin
+ if p_key is null or p_key !~ '^[a-f0-9-]{36}$' or coalesce(p_context,'')<>'' then raise exception 'invalid_request'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('skills-claim|'||p_key,0));perform pg_advisory_xact_lock(hashtextextended('native-checkout-key|'||p_key,0));
+ if exists(select 1 from sched.landerware_public_orders where idempotency_key='public-order:'||p_key) then
+  return sched.reserve_native_checkout_order(p_key,p_profile_key,p_version,p_context,p_external_id,p_offer,p_students,p_inputs,p_expected_total);
+ end if;
+ lock table sched.class_sessions in share row exclusive mode;
+ lock table sched.native_advanced_course_policy,sched.native_advanced_instructor_scopes,sched.native_advanced_travel_policy,sched.courses,sched.people,sched.locations,sched.resources,sched.instructor_qualifications in share mode;
+ lock table sched.native_advanced_offer_cohort,sched.landerware_registration_profiles,sched.landerware_registration_catalog in share mode;
+ perform 1 from sched.class_sessions x join sched.native_advanced_offer_cohort a on a.session_id=x.id join sched.class_sessions t on t.external_class_id=p_external_id where a.starts_at=t.start_at and a.instructor_id=t.lead_instructor_id order by x.id for update of x;
+ select * into p from sched.native_advanced_course_policy where profile_key=p_profile_key;
+ if p.course_number is null or (nullif(p_external_id,'') is null and sched.native_advanced_course_runtime_policy(p.course_number)->>'materializationEnabled' is distinct from 'true') then raise exception 'native_profile_not_configured'; end if;
+ if nullif(p_external_id,'') is null then
+  option:=sched.materialize_native_advanced_checkout(p.course_number,p_offer);p_external_id:=option->>'externalId';
+ end if;
+ if not sched.native_advanced_existing_session_ready(p.course_number,p_external_id) then raise exception 'session_not_available'; end if;
+ return sched.reserve_native_checkout_order(p_key,p_profile_key,p_version,p_context,p_external_id,p_offer,p_students,p_inputs,p_expected_total);
+end $function$
+;
+ create function sched.guard_staff() returns trigger language plpgsql as $body$
+ declare s sched.class_sessions;
+ begin
+ select * into strict s from sched.class_sessions where id=new.class_session_id;
+ perform 1 from sched.class_sessions x join sched.native_advanced_offer_cohort a on a.session_id=x.id where a.starts_at=s.start_at and a.instructor_id=s.lead_instructor_id order by x.id for update of x;
+ if not sched.native_advanced_interval_ready(s.id,s.course_id,s.lead_instructor_id,s.location_id,s.start_at,s.consumption_start_at,s.consumption_end_at) then raise exception 'session_not_available';end if;
+ return new;
+ end $body$;
+ create trigger staff before insert on sched.registrations for each row execute function sched.guard_staff();
+ insert into sched.courses values(gen_random_uuid(),'aha-pals-provider-renewal','renew',225,4);
+ insert into sched.native_advanced_course_policy select '251496',c.id,'renew','test',22500,240,0,0,4,r.location_id,'B','site',true,true,true,'{"price":"yes","instruction":"yes","buffers":"yes","capacity":"yes","identity":"yes"}' from sched.courses c,sched.resources r;
+ insert into sched.native_advanced_offer_cohort select gen_random_uuid(),course_id,now()+interval '5 days',t.id,p.location_id from sched.native_advanced_course_policy p,sched.people t;
+ insert into sched.native_advanced_offer_cohort select gen_random_uuid(),gen_random_uuid(),starts_at,instructor_id,location_id from sched.native_advanced_offer_cohort;
+ insert into sched.class_sessions select session_id,a.course_id,starts_at,a.location_id,instructor_id,'lw-'||session_id::text,'operational','landerware',225,4,r.id,'public','open','scheduled',starts_at+interval '4 hours',starts_at,starts_at+interval '4 hours' from sched.native_advanced_offer_cohort a,sched.resources r;
+ insert into sched.native_advanced_instructor_scopes select course_number,id,'test','{cal}',true,'verified' from sched.native_advanced_course_policy,sched.people;
+ insert into sched.instructor_qualifications select instructor_id,course_id,'active',now()+interval '6 days' from sched.native_advanced_offer_cohort;
+ insert into sched.landerware_registration_catalog values('251496',true,22500,'usd');
+ insert into sched.landerware_registration_profiles values('renew','aha-pals-provider-renewal',true,'native_public_checkout')""")
+ external=c.execute('select external_class_id from sched.class_sessions where course_id in (select id from sched.courses)').fetchone()[0]
+def compete(staff):
+ try:
+  with conn() as c:
+   barrier.wait(timeout=5)
+   if staff:c.execute("insert into sched.registrations select id,'registered' from sched.class_sessions where external_class_id<>%s",(external,))
+   else:
+    assert c.execute("select sched.reserve_native_advanced_checkout_order(gen_random_uuid()::text,'renew',1,'',%s,'{}','[]','{}',22500)",(external,)).fetchone()[0]['reserved']
+  return True
+ except pg.errors.RaiseException as ex:
+  assert ex.diag.message_primary=='session_not_available'
+  return False
+with cf.ThreadPoolExecutor(2) as ex:
+ for i in range(16):
+  barrier=threading.Barrier(2)
+  with conn() as c:c.execute('truncate sched.registrations,sched.landerware_public_orders')
+  assert sum(ex.map(compete,[True,False]))==1
+  with conn() as c:assert c.execute('select (select count(*) from sched.registrations)+(select count(*) from sched.landerware_public_orders)').fetchone()[0]==1
+print('16 guarded staff vs advanced wrapper races passed')
