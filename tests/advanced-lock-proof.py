@@ -124,3 +124,64 @@ with conn() as c:
 ) select count(*) cases,count(*) filter(where exact) accepted,count(*) filter(where exact is distinct from coalesce(v=0 and phase in ('registered','active','confirmed','completed'),false)) from proof""").fetchone()
  assert result==(98,4,0),result
 print('98 simulated paid-transfer evidence checks passed')
+
+# Disposable schema; no migration or external checkout. Identity is stubbed.
+with conn() as c:
+ c.execute("""
+ create schema fixture;
+ create table fixture.native_advanced_course_policy(course_number text,course_id text,profile_key text,enabled boolean,verified boolean,publication_enabled boolean,session_cents int);
+ create table fixture.courses(id text,registration_profile_key text,course_key text,base_price numeric);
+ create table fixture.landerware_registration_profiles(profile_key text,course_id text,active boolean,registration_mode text,form_schema jsonb);
+ create table fixture.landerware_registration_catalog(course_id text,course_name text,currency text,unit_amount int,addons jsonb,active boolean);
+ create table fixture.native_advanced_offer_cohort(course_id text,starts_at timestamptz,session_id text);
+ create function fixture.native_advanced_checkout_identity(text,boolean) returns text language sql as $$ select $1 $$;
+ create function fixture.resolve(p_public_course_id text,p_context text) returns jsonb language plpgsql set search_path to '' as $$
+ declare advanced_result jsonb;
+ begin
+ if p_public_course_id in ('241108','209818','209805','251496') then
+  begin
+   select jsonb_build_object('profile',to_jsonb(rp),'physicalCourseId',ap.course_number,'catalog',jsonb_build_object('course_id',cat.course_id,'course_name',cat.course_name,'unit_amount',cat.unit_amount,'currency',cat.currency,'addons',cat.addons)) into strict advanced_result
+from fixture.native_advanced_course_policy ap
+join fixture.courses x on x.id=ap.course_id and x.registration_profile_key=ap.profile_key
+join fixture.landerware_registration_profiles rp on rp.profile_key=ap.profile_key and rp.course_id=x.course_key
+join fixture.landerware_registration_catalog cat on cat.course_id=ap.course_number
+where ap.course_number=p_public_course_id and coalesce(p_context,'')=''
+ and ap.enabled and ap.verified and ap.publication_enabled and rp.active and cat.active
+ and rp.registration_mode='native_public_checkout' and cat.currency='usd' and cat.unit_amount>0 and cat.unit_amount=ap.session_cents and cat.unit_amount=x.base_price*100
+ and case ap.course_number when '241108' then x.course_key='aha-acls-provider-initial' when '209818' then x.course_key='aha-acls-provider-renewal' when '209805' then x.course_key='aha-pals-provider' when '251496' then x.course_key='aha-pals-provider-renewal' else false end
+ and not exists(select 1 from fixture.landerware_registration_profiles z cross join lateral jsonb_array_elements(coalesce(z.form_schema->'public_aliases','[]')) a where z.active and a->>'public_course_id'=ap.course_number)
+ and exists(select 1 from fixture.native_advanced_offer_cohort ac where ac.course_id=x.id and ac.starts_at>now() and fixture.native_advanced_checkout_identity(ac.session_id,true)=ap.course_number);
+  exception when no_data_found or too_many_rows then raise exception 'native_profile_not_configured';
+  end;
+  return advanced_result;
+ end if;
+ return null;
+ end $$;
+ insert into fixture.native_advanced_course_policy select n,n,'profile_'||n,true,true,true,case when n='209805' then 27500 else 22500 end from unnest(array['241108','209818','209805','251496']) n;
+ insert into fixture.courses select course_id,profile_key,case course_number when '241108' then 'aha-acls-provider-initial' when '209818' then 'aha-acls-provider-renewal' when '209805' then 'aha-pals-provider' else 'aha-pals-provider-renewal' end,session_cents/100 from fixture.native_advanced_course_policy;
+ insert into fixture.landerware_registration_profiles select registration_profile_key,course_key,true,'native_public_checkout','{}' from fixture.courses;
+ insert into fixture.landerware_registration_catalog select course_number,course_number,'usd',session_cents,'[]',true from fixture.native_advanced_course_policy;
+ insert into fixture.native_advanced_offer_cohort select course_id,now()+interval '1 day',course_number from fixture.native_advanced_course_policy;
+ """)
+ for code in ['241108','209818','209805','251496']:
+  for ctx in (None,''):
+   assert c.execute("select fixture.resolve(%s,%s)->>'physicalCourseId'",(code,ctx)).fetchone()[0]==code
+  for mutation in [
+   "update fixture.native_advanced_course_policy set enabled=false",
+   "update fixture.native_advanced_course_policy set verified=false",
+   "update fixture.native_advanced_course_policy set publication_enabled=false",
+   "update fixture.landerware_registration_profiles set active=false",
+   "update fixture.landerware_registration_catalog set active=false",
+   "update fixture.courses set base_price=null",
+   "update fixture.native_advanced_offer_cohort set session_id='wrong'",
+   "insert into fixture.native_advanced_course_policy select * from fixture.native_advanced_course_policy",
+   "update fixture.landerware_registration_profiles set form_schema=jsonb_build_object('public_aliases',jsonb_build_array(jsonb_build_object('public_course_id',"+code+"::text)))",
+   None]:
+   try:
+    with c.transaction():
+     if mutation: c.execute(mutation)
+     c.execute('select fixture.resolve(%s,%s)',(code,'' if mutation else 'bls-skills'))
+     raise AssertionError((code,mutation))
+   except pg.errors.RaiseException as e:
+    assert e.diag.message_primary=='native_profile_not_configured'
+print('48 isolated advanced profile checks passed')
