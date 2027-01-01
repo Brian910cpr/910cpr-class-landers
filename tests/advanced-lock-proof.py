@@ -369,7 +369,7 @@ with conn() as c:
   assert c.execute("select email from fixture.landerware_public_order_students where order_id=%s order by selected_options->>'clientIndex'",(code,)).fetchall()==[(b,),(a,)]
 print('32 group membership checks passed')
 
-# Isolated policy proof only; interval and historical paths are explicit stubs.
+# Isolated policy proof only; seat counter and historical paths are explicit stubs.
 with conn() as c:
  c.execute("""create schema sched;
  create table sched.native_advanced_course_policy(course_number text,course_id uuid,profile_key text,page_key text,session_cents int,instruction_minutes int,setup_minutes int,cleanup_minutes int,max_students int,location_id uuid,resource_label text,location_label text,enabled bool,publication_enabled bool,verified bool,evidence jsonb);
@@ -383,7 +383,65 @@ with conn() as c:
  create table sched.landerware_registration_catalog(course_id text,active bool,unit_amount int,currency text);
  create table sched.landerware_registration_profiles(profile_key text,course_id text,active bool,registration_mode text);
  create function sched.native_advanced_course_runtime_policy(text) returns jsonb language sql as $$select '{}'::jsonb$$;
- create function sched.native_advanced_interval_ready(uuid,uuid,uuid,uuid,timestamptz,timestamptz,timestamptz) returns boolean language sql as $$select true$$;
+ create table sched.registrations(class_session_id uuid,status text);
+ create table sched.landerware_public_orders(class_session_id uuid,status text);
+ create table sched.native_advanced_travel_policy(from_location_id uuid,to_location_id uuid,minutes int,verified bool,evidence text);
+ create table sched.registration_reschedule_blocks(class_session_id uuid);
+ create table sched.closure_test(info jsonb);
+ create function sched.public_registration_closure_policy() returns jsonb language sql as $select jsonb_build_object('closures',coalesce(jsonb_agg(info),'[]')) from sched.closure_test$;
+ create function sched.landerware_public_seat_state(uuid) returns jsonb language sql as $select '{"remaining":4,"capacity":4,"holds":0,"registered":0}'::jsonb$;
+ CREATE OR REPLACE FUNCTION sched.native_advanced_interval_ready(p_target_id uuid, p_course_id uuid, p_instructor_id uuid, p_location_id uuid, teaching_start timestamp with time zone, occupied_start timestamp with time zone, occupied_end timestamp with time zone)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare neighbor sched.class_sessions; travel integer;
+begin
+ if occupied_start is null or occupied_end is null or occupied_end<=occupied_start then return false; end if;
+ if exists(select 1 from sched.class_sessions s where s.record_scope='operational' and s.id is distinct from p_target_id
+  and s.status in ('scheduled','active','tentative','pending','proposed_window') and (s.location_id=p_location_id or s.lead_instructor_id=p_instructor_id)
+  and coalesce(s.consumption_start_at,s.start_at)<occupied_end and coalesce(s.consumption_end_at,s.end_at,s.start_at+interval '1 day')>occupied_start and not exists (
+ select 1 from sched.native_advanced_offer_cohort t
+ join sched.native_advanced_offer_cohort b on b.starts_at=t.starts_at and b.course_id<>t.course_id
+ where t.session_id=p_target_id and t.course_id=p_course_id and t.starts_at=teaching_start
+ and b.session_id=s.id and b.course_id=s.course_id and s.start_at=b.starts_at
+ and s.lead_instructor_id=p_instructor_id and t.instructor_id=p_instructor_id and b.instructor_id=p_instructor_id
+ and s.location_id=p_location_id and t.location_id=p_location_id and b.location_id=p_location_id
+ and s.status='scheduled' and s.visibility='public' and s.registration_status='open'
+ and s.consumption_start_at=occupied_start and s.consumption_end_at=occupied_end
+ and s.start_at=occupied_start and s.end_at=occupied_end and occupied_end=occupied_start+interval '4 hours'
+ and s.max_students=4 and sched.landerware_public_seat_state(s.id) @> '{"remaining":4,"capacity":4,"holds":0,"registered":0}'::jsonb
+ and not exists(select 1 from sched.registrations r where r.class_session_id=s.id and r.status::text not in ('cancelled','canceled'))
+ and not exists(select 1 from sched.landerware_public_orders o where o.class_session_id=s.id and o.status::text not in ('expired','cancelled','canceled'))
+ )) then return false; end if;
+ -- Recheck the nearest real commitments in each direction under the same
+ -- materialization lock. Occupied bounds already include setup/cleanup.
+ for neighbor in
+  (select cs.* from sched.class_sessions cs where cs.record_scope='operational' and cs.id is distinct from p_target_id
+   and cs.lead_instructor_id=p_instructor_id and cs.status in ('scheduled','active','tentative','pending','proposed_window')
+   and coalesce(cs.consumption_end_at,cs.end_at,cs.start_at+interval '1 day')<=occupied_start
+   order by coalesce(cs.consumption_end_at,cs.end_at,cs.start_at+interval '1 day') desc limit 1)
+  union all
+  (select cs.* from sched.class_sessions cs where cs.record_scope='operational' and cs.id is distinct from p_target_id
+   and cs.lead_instructor_id=p_instructor_id and cs.status in ('scheduled','active','tentative','pending','proposed_window')
+   and coalesce(cs.consumption_start_at,cs.start_at)>=occupied_end order by coalesce(cs.consumption_start_at,cs.start_at) limit 1)
+ loop
+  if neighbor.location_id is distinct from p_location_id then
+   if coalesce(neighbor.consumption_end_at,neighbor.end_at,neighbor.start_at+interval '1 day')<=occupied_start then
+    select minutes into travel from sched.native_advanced_travel_policy where from_location_id=neighbor.location_id and to_location_id=p_location_id and verified and nullif(trim(evidence),'') is not null;
+    if travel is null or coalesce(neighbor.consumption_end_at,neighbor.end_at,neighbor.start_at+interval '1 day')+make_interval(mins=>travel)>occupied_start then return false; end if;
+   else
+    select minutes into travel from sched.native_advanced_travel_policy where from_location_id=p_location_id and to_location_id=neighbor.location_id and verified and nullif(trim(evidence),'') is not null;
+    if travel is null or occupied_end+make_interval(mins=>travel)>coalesce(neighbor.consumption_start_at,neighbor.start_at) then return false; end if;
+   end if;
+  end if;
+ end loop;
+ if exists(select 1 from jsonb_array_elements(sched.public_registration_closure_policy()->'closures') closure where occupied_start<(closure->>'endsAt')::timestamptz and occupied_end>(closure->>'startsAt')::timestamptz)
+  or exists(select 1 from sched.registration_reschedule_blocks b join sched.class_sessions s on s.id=b.class_session_id where s.course_id=p_course_id and s.start_at=teaching_start) then return false; end if;
+ return true;
+end $function$
+;
  CREATE OR REPLACE FUNCTION sched.native_advanced_cohort_number(p_session_id uuid)
  RETURNS text
  LANGUAGE sql
@@ -473,9 +531,20 @@ end $function$
   def eligible():
    return c.execute('select sched.native_advanced_existing_session_ready(%s,external_class_id) from sched.class_sessions',(code,)).fetchone()[0]
   assert eligible()
+  with c.transaction(force_rollback=True):
+   c.execute("insert into sched.class_sessions select gen_random_uuid(),gen_random_uuid(),start_at,location_id,lead_instructor_id,'sibling',record_scope,registration_backend,price,max_students,resource_id,visibility,registration_status,status,end_at,consumption_start_at,consumption_end_at from sched.class_sessions")
+   assert not eligible()
+   c.execute("insert into sched.native_advanced_offer_cohort select id,course_id,start_at,lead_instructor_id,location_id from sched.class_sessions where external_class_id='sibling';update sched.class_sessions set external_class_id='lw-'||id::text")
+   def target():
+    return c.execute("select sched.native_advanced_existing_session_ready(%s,external_class_id) from sched.class_sessions join sched.courses c on course_id=c.id",(code,)).fetchone()[0]
+   assert target()
+   for stmt in ["insert into sched.registrations select id,'registered' from sched.class_sessions where course_id not in (select id from sched.courses)","insert into sched.landerware_public_orders select id,'pending' from sched.class_sessions where course_id not in (select id from sched.courses)","insert into sched.registration_reschedule_blocks select id from sched.class_sessions","insert into sched.closure_test select jsonb_build_object('startsAt',start_at,'endsAt',end_at) from sched.class_sessions"]:
+    with c.transaction(force_rollback=True):
+     c.execute(stmt)
+     assert not target(),stmt
   for change in ["resources set active=false","resources set capacity=3","native_advanced_course_policy set enabled=false","native_advanced_course_policy set evidence='{}'","instructor_qualifications set expires_at=null","instructor_qualifications set expires_at=now()+interval '5 days'","native_advanced_instructor_scopes set calendar_source_keys='{NULL}'","landerware_registration_profiles set active=false","courses set course_key='historical'","class_sessions set resource_id=null","class_sessions set external_class_id='251496'","class_sessions set registration_status='closed'"]:
    with c.transaction(force_rollback=True):
     c.execute('update sched.'+change)
     assert not eligible(),change
   c.execute('truncate sched.courses,sched.native_advanced_course_policy,sched.native_advanced_offer_cohort,sched.class_sessions,sched.native_advanced_instructor_scopes,sched.instructor_qualifications,sched.landerware_registration_catalog,sched.landerware_registration_profiles')
-print('52 scheduled policy checks passed')
+print('76 scheduled policy and interval checks passed')
