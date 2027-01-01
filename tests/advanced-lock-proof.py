@@ -620,3 +620,48 @@ with cf.ThreadPoolExecutor(2) as ex:
   assert sum(ex.map(compete,[True,False]))==1
   with conn() as c:assert c.execute('select (select count(*) from sched.registrations)+(select count(*) from sched.landerware_public_orders)').fetchone()[0]==1
 print('16 guarded staff vs advanced wrapper races passed')
+
+# Single-seat synthetic orders. The guard is fixture-only, not a production transfer implementation.
+with conn() as c:
+ c.execute("""truncate sched.registrations,sched.landerware_public_orders;
+ alter table sched.registrations add column id uuid default gen_random_uuid();
+ create function sched.guard_count() returns trigger language plpgsql as $body$
+ declare n int; lim int; skip_id uuid;
+ begin
+ if tg_table_name='registrations' then
+  if new.status='cancelled' then return new; end if;
+  skip_id:=new.id;
+ end if;
+ select max_students into strict lim from sched.class_sessions where id=new.class_session_id for update;
+ select count(*) into n from sched.registrations where class_session_id=new.class_session_id and status<>'cancelled' and id is distinct from skip_id;
+ select n+count(*) into n from sched.landerware_public_orders where class_session_id=new.class_session_id and status='pending';
+ if n>=lim then raise exception 'capacity_exceeded'; end if;
+ return new;
+ end $body$;
+ create trigger zz_count before insert or update on sched.registrations for each row execute function sched.guard_count();
+ create trigger zz_order before insert on sched.landerware_public_orders for each row execute function sched.guard_count();
+ create trigger reactivate before update on sched.registrations for each row when (new.status='registered') execute function sched.guard_staff();
+ """)
+def last_seat(staff):
+ try:
+  with conn() as c:
+   barrier.wait(timeout=5)
+   if staff:
+    assert c.execute("update sched.registrations set class_session_id=(select id from sched.class_sessions where external_class_id=%s),status='registered' where status='cancelled'",(external,)).rowcount==1
+   else:
+    assert c.execute("select sched.reserve_native_advanced_checkout_order(gen_random_uuid()::text,'renew',1,'',%s,'{}','[]','{}',22500)",(external,)).fetchone()[0]['reserved']
+  return True
+ except pg.errors.RaiseException as err:
+  assert err.diag.message_primary=='capacity_exceeded'
+  return False
+with cf.ThreadPoolExecutor(2) as ex:
+ for i in range(16):
+  barrier=threading.Barrier(2)
+  with conn() as c:
+   c.execute('truncate sched.registrations,sched.landerware_public_orders')
+   c.execute("insert into sched.registrations(class_session_id,status) select id,'cancelled' from sched.class_sessions where external_class_id<>%s",(external,))
+   c.execute("insert into sched.registrations(class_session_id,status) select id,'registered' from sched.class_sessions,generate_series(1,3) where external_class_id=%s",(external,))
+  assert sum(ex.map(last_seat,[True,False]))==1
+  with conn() as c:
+   assert c.execute("select (select count(*) from sched.registrations where status='registered')+(select count(*) from sched.landerware_public_orders where status='pending')").fetchone()[0]==4
+print('16 single-seat reservation vs staff reactivation races passed')
