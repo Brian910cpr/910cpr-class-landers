@@ -368,3 +368,114 @@ with conn() as c:
   assert group([b,a])['physicalCourseId']==code
   assert c.execute("select email from fixture.landerware_public_order_students where order_id=%s order by selected_options->>'clientIndex'",(code,)).fetchall()==[(b,),(a,)]
 print('32 group membership checks passed')
+
+# Isolated policy proof only; interval and historical paths are explicit stubs.
+with conn() as c:
+ c.execute("""create schema sched;
+ create table sched.native_advanced_course_policy(course_number text,course_id uuid,profile_key text,page_key text,session_cents int,instruction_minutes int,setup_minutes int,cleanup_minutes int,max_students int,location_id uuid,resource_label text,location_label text,enabled bool,publication_enabled bool,verified bool,evidence jsonb);
+ create table sched.courses(id uuid,course_key text,registration_profile_key text,base_price numeric,max_students_default int);
+ create table sched.people(id uuid,display_name text,active bool);
+ create table sched.native_advanced_instructor_scopes(course_number text,instructor_id uuid,availability_person_id text,calendar_source_keys text[],verified bool,evidence text);
+ create table sched.instructor_qualifications(instructor_id uuid,course_id uuid,status text,expires_at timestamptz);
+ create table sched.resources(id uuid,location_id uuid,name text,capacity int,active bool);
+ create table sched.native_advanced_offer_cohort(session_id uuid,course_id uuid,starts_at timestamptz,instructor_id uuid,location_id uuid);
+ create table sched.class_sessions(id uuid,course_id uuid,start_at timestamptz,location_id uuid,lead_instructor_id uuid,external_class_id text,record_scope text,registration_backend text,price numeric,max_students int,resource_id uuid,visibility text,registration_status text,status text,end_at timestamptz,consumption_start_at timestamptz,consumption_end_at timestamptz);
+ create table sched.landerware_registration_catalog(course_id text,active bool,unit_amount int,currency text);
+ create table sched.landerware_registration_profiles(profile_key text,course_id text,active bool,registration_mode text);
+ create function sched.native_advanced_course_runtime_policy(text) returns jsonb language sql as $$select '{}'::jsonb$$;
+ create function sched.native_advanced_interval_ready(uuid,uuid,uuid,uuid,timestamptz,timestamptz,timestamptz) returns boolean language sql as $$select true$$;
+ CREATE OR REPLACE FUNCTION sched.native_advanced_cohort_number(p_session_id uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+select p.course_number from sched.native_advanced_offer_cohort a
+join sched.class_sessions s on s.id=a.session_id and s.course_id=a.course_id and s.start_at=a.starts_at and s.location_id=a.location_id and s.lead_instructor_id=a.instructor_id
+join sched.native_advanced_course_policy p on p.course_id=s.course_id and p.location_id=s.location_id
+join sched.courses c on c.id=p.course_id and c.registration_profile_key=p.profile_key
+join sched.landerware_registration_profiles r on r.profile_key=p.profile_key and r.course_id=c.course_key and r.registration_mode='native_public_checkout'
+join sched.landerware_registration_catalog cat on cat.course_id=p.course_number and cat.currency='usd' and cat.unit_amount=p.session_cents
+where a.session_id=p_session_id and s.record_scope='operational' and s.registration_backend='landerware' and s.external_class_id='lw-'||s.id::text
+and s.price*100=p.session_cents and s.max_students=p.max_students
+and case p.course_number when '241108' then c.course_key='aha-acls-provider-initial' when '209818' then c.course_key='aha-acls-provider-renewal' when '209805' then c.course_key='aha-pals-provider' when '251496' then c.course_key='aha-pals-provider-renewal' else false end
+$function$;
+CREATE OR REPLACE FUNCTION sched.native_advanced_scheduled_policy(p_course_number text,p_external_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare p sched.native_advanced_course_policy; c sched.courses; ready boolean; teachers jsonb;
+begin
+ select * into p from sched.native_advanced_course_policy where course_number=p_course_number;
+ if p.course_number is null then return jsonb_build_object('materializationEnabled',false,'nativePublicationEnabled',false); end if;
+ select * into c from sched.courses where id=p.course_id;
+ select coalesce(jsonb_agg(jsonb_build_object('id',person.id,'name',person.display_name,'availabilityPersonId',s.availability_person_id,
+  'calendarSourceKeys',s.calendar_source_keys,'qualificationValidThrough',q.expires_at)),'[]') into teachers
+ from sched.native_advanced_instructor_scopes s join sched.people person on person.id=s.instructor_id and person.active
+ join sched.instructor_qualifications q on q.instructor_id=person.id and q.course_id=p.course_id and q.status='active'
+ where s.course_number=p_course_number and s.verified and nullif(trim(s.evidence),'') is not null
+  and cardinality(s.calendar_source_keys)>0 and q.expires_at>now() and nullif(trim(s.availability_person_id),'') is not null and not exists(select 1 from unnest(s.calendar_source_keys) k where nullif(trim(k),'') is null);
+ ready:=p.enabled and p.verified and p.setup_minutes is not null and p.cleanup_minutes is not null and p.max_students is not null
+  and p.location_id is not null and nullif(p.resource_label,'') is not null and nullif(p.location_label,'') is not null
+  and c.id is not null and p.publication_enabled and c.base_price*100=p.session_cents
+  and exists(select 1 from sched.native_advanced_offer_cohort ac join sched.class_sessions cs on cs.id=ac.session_id
+    where ac.course_id=c.id and cs.external_class_id=p_external_id and cs.external_class_id='lw-'||cs.id::text
+    and sched.native_advanced_cohort_number(cs.id)=p.course_number and exists(select 1 from sched.resources res where res.id=cs.resource_id and res.active and res.location_id=cs.location_id and res.capacity>=cs.max_students and res.name=p.resource_label)) and c.registration_profile_key=p.profile_key
+  and c.max_students_default>=p.max_students and p.evidence ?& array['price','instruction','buffers','capacity','identity']
+  and exists(select 1 from sched.landerware_registration_catalog cat where cat.course_id=p.course_number and cat.active and cat.unit_amount=p.session_cents and cat.currency='usd')
+  and exists(select 1 from sched.landerware_registration_profiles x where x.profile_key=p.profile_key and x.course_id=c.course_key and x.active and x.registration_mode='native_public_checkout')
+  and not exists(select 1 from unnest(array['price','instruction','buffers','capacity','identity']) as k(key)
+   where jsonb_typeof(p.evidence->k.key) is distinct from 'string' or nullif(btrim(p.evidence->>k.key),'') is null)
+  and jsonb_array_length(teachers)>0;
+ return jsonb_build_object('materializationEnabled',coalesce(ready,false),'nativePublicationEnabled',false,
+  'pageKey',p.page_key,'nativeScopeId','qualified-advanced-shipyard-b.v1','coursePolicyKey','advanced-full:'||p.course_number||'.v1',
+  'canonicalCourseId',p.course_id,'instructionMinutes',p.instruction_minutes,'setupMinutes',p.setup_minutes,'cleanupMinutes',p.cleanup_minutes,
+  'maxStudents',p.max_students,'sessionCents',p.session_cents,'resource',p.resource_label,'location',p.location_label,'instructors',teachers);
+end $function$
+;
+CREATE OR REPLACE FUNCTION sched.native_advanced_existing_session_ready(p_course_number text, p_external_id text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare p sched.native_advanced_course_policy; policy jsonb; s sched.class_sessions;
+begin
+ if exists(select 1 from sched.native_advanced_offer_cohort ac join sched.class_sessions cs on cs.id=ac.session_id where cs.external_class_id=p_external_id) then
+  policy:=sched.native_advanced_scheduled_policy(p_course_number,p_external_id);
+ else policy:=sched.native_advanced_course_runtime_policy(p_course_number); end if;
+ if policy->>'materializationEnabled' is distinct from 'true' then return false; end if;
+ select * into p from sched.native_advanced_course_policy where course_number=p_course_number;
+ if (select count(*) from sched.class_sessions where external_class_id=p_external_id and record_scope='operational')<>1 then return false; end if;
+ select * into s from sched.class_sessions where external_class_id=p_external_id and record_scope='operational';
+ if sched.native_advanced_interval_ready(s.id,s.course_id,s.lead_instructor_id,s.location_id,s.start_at,s.consumption_start_at,s.consumption_end_at) is not true then return false; end if;
+ return coalesce(s.course_id=p.course_id and s.location_id=p.location_id and s.registration_backend='landerware' and s.visibility='public'
+  and s.registration_status='open' and s.status in ('scheduled','active') and s.start_at>now()
+  and s.end_at=s.start_at+make_interval(mins=>p.instruction_minutes)
+  and s.consumption_start_at=s.start_at-make_interval(mins=>p.setup_minutes) and s.consumption_end_at=s.end_at+make_interval(mins=>p.cleanup_minutes)
+  and exists(select 1 from jsonb_array_elements(policy->'instructors') t where t->>'id'=s.lead_instructor_id::text and (t->>'qualificationValidThrough')::timestamptz>=s.consumption_end_at),false);
+end $function$
+;
+ insert into sched.people values(gen_random_uuid(),'Test',true);
+ insert into sched.resources values(gen_random_uuid(),gen_random_uuid(),'B',4,true);
+ """)
+ for code,key,price in [('241108','aha-acls-provider-initial',225),('209818','aha-acls-provider-renewal',225),('209805','aha-pals-provider',275),('251496','aha-pals-provider-renewal',225)]:
+  c.execute('insert into sched.courses values(gen_random_uuid(),%s,%s,%s,4)',(key,key,price))
+  c.execute("""insert into sched.native_advanced_course_policy select %s,c.id,course_key,'test',base_price*100,240,0,0,4,r.location_id,'B','site',true,true,true,'{"price":"yes","instruction":"yes","buffers":"yes","capacity":"yes","identity":"yes"}' from sched.courses c,sched.resources r""",(code,))
+  c.execute("""insert into sched.native_advanced_offer_cohort select gen_random_uuid(),course_id,now()+interval '5 days',t.id,p.location_id from sched.native_advanced_course_policy p,sched.people t;
+  insert into sched.class_sessions select session_id,a.course_id,starts_at,a.location_id,instructor_id,'lw-'||session_id::text,'operational','landerware',base_price,4,r.id,'public','open','scheduled',starts_at+interval '4 hours',starts_at,starts_at+interval '4 hours' from sched.native_advanced_offer_cohort a,sched.resources r,sched.courses;
+  insert into sched.native_advanced_instructor_scopes select course_number,id,'test','{cal}',true,'verified' from sched.native_advanced_course_policy,sched.people;
+  insert into sched.instructor_qualifications select instructor_id,course_id,'active',now()+interval '6 days' from sched.native_advanced_offer_cohort;
+  insert into sched.landerware_registration_catalog select course_number,true,session_cents,'usd' from sched.native_advanced_course_policy;
+  insert into sched.landerware_registration_profiles select course_key,course_key,true,'native_public_checkout' from sched.courses""")
+  def eligible():
+   return c.execute('select sched.native_advanced_existing_session_ready(%s,external_class_id) from sched.class_sessions',(code,)).fetchone()[0]
+  assert eligible()
+  for change in ["resources set active=false","resources set capacity=3","native_advanced_course_policy set enabled=false","native_advanced_course_policy set evidence='{}'","instructor_qualifications set expires_at=null","instructor_qualifications set expires_at=now()+interval '5 days'","native_advanced_instructor_scopes set calendar_source_keys='{NULL}'","landerware_registration_profiles set active=false","courses set course_key='historical'","class_sessions set resource_id=null","class_sessions set external_class_id='251496'","class_sessions set registration_status='closed'"]:
+   with c.transaction(force_rollback=True):
+    c.execute('update sched.'+change)
+    assert not eligible(),change
+  c.execute('truncate sched.courses,sched.native_advanced_course_policy,sched.native_advanced_offer_cohort,sched.class_sessions,sched.native_advanced_instructor_scopes,sched.instructor_qualifications,sched.landerware_registration_catalog,sched.landerware_registration_profiles')
+print('52 scheduled policy checks passed')
