@@ -939,3 +939,141 @@ end $function$
  assert c.execute("select payment_evidence->>'seat_hold_protected' from occup.landerware_public_orders").fetchone()[0]=='true'
  assert seats()['holds']==3
 print('25 synthetic advanced payment recording checks passed')
+
+# Exercise finalization without any message transport. Interval truth table tested separately.
+with conn() as c:
+ c.execute(r"""alter table occup.class_sessions add column course_id uuid default gen_random_uuid(), add column location_id uuid default gen_random_uuid(),add column lead_instructor_id uuid default gen_random_uuid(), add column consumption_start_at timestamptz, add column consumption_end_at timestamptz;
+ alter table occup.landerware_public_orders add column checkout_runtime_version text default 'native-v1', add column registration_profile_snapshot jsonb default '{"inputs":[{},{},{}]}', add column course_id text default '251496',add column reconciliation_error text,add column paid_at timestamptz;
+ alter table occup.landerware_public_order_students add column email text, add column first_name text default 'Synthetic',add column last_name text default 'Fixture',add column phone text,add column selected_options jsonb default '{}',add column selected_addons jsonb default '[]';
+ update occup.landerware_public_order_students set email=id::text||'@example.invalid';
+ alter table occup.product_inventory_units add column id uuid default gen_random_uuid();
+ alter table occup.registrations add column id uuid default gen_random_uuid(),add column customer_id uuid,add column optional_survey jsonb,add column native_checkout_profile_snapshot jsonb;
+ create table occup.customers(id uuid primary key default gen_random_uuid(),first_name text,last_name text,email text unique,phone text,updated_at timestamptz);
+ create table occup.courses(id uuid,name text);
+ insert into occup.courses select course_id,'Test PALS' from occup.class_sessions;
+ create table occup.locations(id uuid,name text,address_line1 text,address_line2 text,city text,state text,postal_code text);
+ create table occup.landerware_messages(template_key text,recipient text,subject text,body_text text,delivery_provider text,delivery_status text,idempotency_key text unique);
+ create table occup.native_checkout_upload_intents(id uuid,public_order_student_id uuid,state text);
+ create function occup.native_checkout_record_received(uuid,uuid) returns boolean language sql as $$ select false $$;
+ create table occup.avail(ok bool);
+ insert into occup.avail values(true);
+ create function occup.native_advanced_interval_ready(uuid,uuid,uuid,uuid,timestamptz,timestamptz,timestamptz) returns boolean language sql as $$select ok from occup.avail$$;
+ CREATE OR REPLACE FUNCTION occup.native_checkout_finalize_order(p_order_id uuid, p_stripe_payment_intent_id text, p_evidence jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare o occup.landerware_public_orders; s occup.class_sessions; st occup.landerware_public_order_students; person occup.customers;
+ reg occup.registrations; seats jsonb; v_needed integer; v_own_hold integer:=0; v_result jsonb; v_name text; v_location text; v_error text;
+begin
+ -- Same session row lock as seat allocation. Avoid order/session lock inversion.
+ select * into o from occup.landerware_public_orders where id=p_order_id;
+ if o.id is null then raise exception 'order_not_found'; end if;
+ if o.checkout_runtime_version<>'native-v1' then raise exception 'unsupported_order_version'; end if;
+ select * into s from occup.class_sessions where id=o.class_session_id for update;
+ select * into o from occup.landerware_public_orders where id=p_order_id for update;
+ if s.id is null or o.class_session_id is distinct from s.id then raise exception 'session_binding_changed'; end if;
+ if exists(select 1 from occup.native_advanced_offer_cohort ac where ac.session_id=s.id)
+ and (p_evidence->>'payment_intent' is distinct from p_stripe_payment_intent_id or p_evidence->>'status' is distinct from 'complete' or p_stripe_payment_intent_id !~ '^pi_[a-zA-Z0-9]+$') then raise exception 'payment_evidence_mismatch'; end if;
+ if p_evidence->>'payment_status' is distinct from 'paid' or p_evidence->>'mode' is distinct from 'payment'
+   or p_evidence->>'id' is distinct from o.stripe_checkout_session_id or o.stripe_checkout_session_id is null
+   or p_evidence->'metadata'->>'landerware_order_id' is distinct from o.id::text
+   or (p_evidence->>'amount_total')::integer is distinct from o.total or p_evidence->>'currency' is distinct from o.currency
+   or nullif(p_stripe_payment_intent_id,'') is null or p_stripe_payment_intent_id not like 'pi_%'
+   or (o.stripe_payment_intent_id is not null and o.stripe_payment_intent_id is distinct from p_stripe_payment_intent_id) then raise exception 'payment_evidence_mismatch'; end if;
+ if o.status='refunded' then return jsonb_build_object('orderId',o.id,'status','refunded','idempotentReplay',true); end if;
+ if o.status='paid' then return jsonb_build_object('orderId',o.id,'status','paid','idempotentReplay',true); end if;
+ if exists(select 1 from occup.native_advanced_offer_cohort ac where ac.session_id=s.id) and
+ (o.status not in ('held','checkout_open') or occup.native_advanced_interval_ready(s.id,s.course_id,s.lead_instructor_id,s.location_id,s.start_at,s.consumption_start_at,s.consumption_end_at) is not true)
+ then v_error:='advanced_recheck_required'; end if;
+ if o.status='cancelled' then v_error:='order_cancelled'; end if;
+ select count(*) into v_needed from occup.landerware_public_order_students where order_id=o.id;
+ if s.id is null or s.status not in ('scheduled','active') or s.registration_status<>'open' or s.start_at<=now() then v_error:='session_not_open';
+ else
+   begin seats:=occup.landerware_public_seat_state(s.id); exception when others then
+    v_error:=case when sqlerrm in ('native_occupancy_conflict','native_authority_identity_changed','native_authority_disabled') then sqlerrm else 'external_reconciliation_required' end; end;
+ end if;
+ if o.status in ('held','checkout_open') and ((o.hold_expires_at>now() or exists(select 1 from occup.native_advanced_offer_cohort ac where ac.session_id=o.class_session_id)) or (o.payment_evidence->>'payment_status'='paid' and o.payment_evidence->>'seat_hold_protected'='true')) then v_own_hold:=v_needed; end if;
+ if v_error is null and (seats->>'remaining')::integer+v_own_hold<v_needed then v_error:='paid_seat_unavailable'; end if;
+ -- Late paid events may recover expired holds only after a fresh seat check.
+ if v_error is null and exists(select 1 from occup.landerware_public_order_students os join occup.customers p on lower(trim(p.email))=os.email join occup.registrations r on r.customer_id=p.id and r.class_session_id=s.id where os.order_id=o.id and r.status in ('registered','confirmed','completed','active')) then v_error:='duplicate_paid_registration'; end if;
+ if v_error is null and exists(select 1 from occup.landerware_public_order_students os join occup.customers p on lower(trim(p.email))=os.email where os.order_id=o.id and (lower(trim(p.first_name))<>lower(os.first_name) or lower(trim(p.last_name))<>lower(os.last_name))) then v_error:='identity_review_required'; end if;
+ if v_error is null then
+   perform 1 from occup.product_inventory_units u join occup.landerware_public_order_students os on os.id=u.public_order_student_id where os.order_id=o.id order by u.id for update of u;
+   if exists(select 1 from occup.landerware_public_order_students os cross join lateral jsonb_array_elements(os.selected_addons) a
+     where os.order_id=o.id and a->>'inventory_required'='true' and not exists(
+      select 1 from occup.product_inventory_units u where u.public_order_student_id=os.id
+       and u.product_id=(a->>'product_id')::uuid and u.status='reserved'
+       and u.reserved_for_registration_id is null and u.exposed_at is null and u.fulfilled_at is null))
+   then v_error:='paid_inventory_unavailable'; end if;
+ end if;
+ if v_error is not null then
+   -- native_authority_paid_review_v1
+   update occup.landerware_public_orders set status=case
+     when o.payment_evidence->>'payment_status'='paid' and o.payment_evidence->>'seat_hold_protected'='true' then status
+     when status in ('held','checkout_open') and exists(select 1 from occup.native_advanced_offer_cohort ac where ac.session_id=s.id) then status
+     when status in ('held','checkout_open') then 'expired' else status end,
+     payment_evidence=p_evidence||jsonb_build_object('seat_hold_protected',coalesce(o.payment_evidence->>'payment_status'='paid' and o.payment_evidence->>'seat_hold_protected'='true',false)),
+     reconciliation_error=v_error,updated_at=now() where id=o.id;
+   return jsonb_build_object('orderId',o.id,'status','payment_review','reason',v_error);
+ end if;
+ select name into v_name from occup.courses where id=s.course_id;
+ select concat_ws(E'\n',name,nullif(concat_ws(', ',nullif(address_line1,''),nullif(address_line2,''),nullif(city,''),nullif(state,''),nullif(postal_code,'')),'')) into v_location from occup.locations where id=s.location_id;
+ -- Deterministic identity lock ordering also protects concurrent different classes.
+ for st in select * from occup.landerware_public_order_students where order_id=o.id order by email loop
+   perform pg_advisory_xact_lock(hashtextextended('public-person|'||st.email,0));
+   select * into person from occup.customers where lower(trim(email))=st.email order by updated_at desc,id limit 1 for update;
+   if person.id is null then
+     insert into occup.customers(first_name,last_name,email,phone) values(st.first_name,st.last_name,st.email,st.phone) returning * into person;
+   elsif lower(trim(person.first_name))<>lower(st.first_name) or lower(trim(person.last_name))<>lower(st.last_name) then
+     raise exception 'identity_review_required';
+   end if;
+   insert into occup.registrations(customer_id,class_session_id,status,registration_source,optional_survey)
+   values(person.id,s.id,'registered','landerware_native_checkout',jsonb_build_object('publicOrderId',o.id,'stripePaymentIntentId',p_stripe_payment_intent_id,'learningPath',st.selected_options->>'learningPath','skillsContext',st.selected_options->>'skillsContext','certificateDocumentId',st.selected_options->>'certificateDocumentId')) returning * into reg;
+   update occup.landerware_public_order_students set registration_id=reg.id where id=st.id;
+   if to_regclass('occup.native_checkout_upload_intents') is not null then
+     update occup.registrations set native_checkout_profile_snapshot=o.registration_profile_snapshot||jsonb_build_object('inputs',jsonb_build_array(coalesce(o.registration_profile_snapshot->'inputs'->coalesce((st.selected_options->>'clientIndex')::integer,0),'{}'::jsonb))) where id=reg.id;
+     perform occup.native_checkout_record_received(reg.id,i.id) from occup.native_checkout_upload_intents i where i.public_order_student_id=st.id and i.state='received';
+   end if;
+   update occup.product_inventory_units set reserved_for_registration_id=reg.id,public_order_hold_expires_at=null,updated_at=now() where public_order_student_id=st.id and status='reserved';
+   -- Message registration_id references the older canonical model: use durable order key,
+   -- not an invalid cross-model FK. Operational registration provenance is in body/key.
+   insert into occup.landerware_messages(template_key,recipient,subject,body_text,delivery_provider,delivery_status,idempotency_key)
+   values('retail-paid-confirmation-v3',st.email,'Registration confirmed - '||v_name,
+     'Hi '||st.first_name||E',\n\nYou are registered for '||v_name||E'.\n'||to_char(s.start_at at time zone 'America/New_York','FMDay, FMMonth FMDD, YYYY')||E'\n'||to_char(s.start_at at time zone 'America/New_York','FMHH12:MI AM')||' Eastern'||E'\n'||coalesce(v_location,'Contact 910CPR to confirm your class location.')||E'\n\nPayment received. Your Stripe payment receipt is separate.\n'||
+     case when o.course_id in ('209806','359474') then
+       case when exists(select 1 from jsonb_array_elements(st.selected_addons) a where a->>'key'='aha_bls_provider_manual_ebook') then E'Your purchased BLS eManual will be provided separately by 910CPR.\n' else E'Have your current 2025 AHA BLS Student Manual available for class.\n' end
+       else '' end||E'\nQuestions, changes or cancellation? Reply to this email or call 910-395-5193. Please include your name and class date.\n\n910CPR',
+     'cloudflare','pending','public-order-paid:'||o.id||':'||st.email) on conflict(idempotency_key) do nothing;
+ end loop;
+ if exists(select 1 from occup.landerware_public_order_students where order_id=o.id and selected_addons<>'[]'::jsonb) then
+   insert into occup.landerware_messages(template_key,recipient,subject,body_text,delivery_provider,delivery_status,idempotency_key)
+   values('retail-addon-fulfillment-v2','ops@example.invalid','Paid add-ons require fulfillment - '||v_name,
+     'Order '||o.id||E' is paid. Manual fulfillment required; do not auto-release codes or materials.\n'||
+     (select string_agg(os.first_name||' '||os.last_name||': '||coalesce(a->>'display_name',a->>'key')||
+       coalesce(' [SKU '||nullif(a->>'manufacturer_sku','')||']','')||
+       case when a->>'includes_student_ebook'='true' then ' (student eBook included)' else '' end||
+       case when jsonb_typeof(a->'component_skus')='array' then ' [component SKUs: '||(select string_agg(v.value,', ') from jsonb_array_elements_text(a->'component_skus') v(value))||']' else '' end,E'\n' order by os.email,a->>'key')
+      from occup.landerware_public_order_students os cross join lateral jsonb_array_elements(os.selected_addons) a where os.order_id=o.id),
+     'cloudflare','pending','public-order-fulfillment:'||o.id) on conflict(idempotency_key) do nothing;
+ end if;
+ update occup.landerware_public_orders set status='paid',paid_at=now(),stripe_payment_intent_id=p_stripe_payment_intent_id,payment_evidence=p_evidence,reconciliation_error=null,updated_at=now() where id=o.id;
+ return jsonb_build_object('orderId',o.id,'status','paid','registrations',v_needed,'idempotentReplay',false);
+end $function$
+;
+ """)
+ def finish():
+  return c.execute("select occup.native_checkout_finalize_order(%s,'pi_test001',%s)",(oid,Jsonb(payload))).fetchone()[0]
+ for mutation in ["update occup.avail set ok=false","update occup.class_sessions set registration_status='closed'","update occup.landerware_public_orders set status='expired'","insert into occup.landerware_public_session_inventory values ('test',2)"]:
+  with c.transaction(force_rollback=True):
+   c.execute(mutation)
+   assert finish()['status']=='payment_review'
+   assert not c.execute('select count(*) from occup.registrations').fetchone()[0]
+   assert not c.execute('select count(*) from occup.landerware_messages').fetchone()[0]
+ assert finish()['registrations']==3
+ assert finish()['idempotentReplay']
+ assert seats()['registered']==3 and seats()['holds']==0
+ assert c.execute('select count(distinct registration_id) from occup.landerware_public_order_students').fetchone()[0]==3
+ assert c.execute('select count(distinct reserved_for_registration_id) from occup.product_inventory_units').fetchone()[0]==3
+ assert c.execute("select count(distinct recipient), count(*) from occup.landerware_messages where delivery_status='pending'").fetchone()==(3,3)
+print('18 simulated group finalization and replay checks passed')
