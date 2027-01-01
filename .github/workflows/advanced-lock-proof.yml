@@ -1,0 +1,28 @@
+name: Isolated advanced course contention
+on:
+  push:
+    branches: [review/advanced-lock-proof]
+permissions:
+  contents: read
+jobs:
+  advanced-pg17:
+    if: github.ref == 'refs/heads/review/advanced-lock-proof'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-fixture-only
+          POSTGRES_DB: advanced_disposable
+        ports:
+          - 55448:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d advanced_disposable"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'psycopg[binary]==3.3.11'
+      - run: python tests/advanced-lock-proof.py
