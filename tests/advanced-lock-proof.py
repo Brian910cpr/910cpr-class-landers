@@ -185,3 +185,38 @@ where ap.course_number=p_public_course_id and coalesce(p_context,'')=''
    except pg.errors.RaiseException as e:
     assert e.diag.message_primary=='native_profile_not_configured'
 print('48 isolated advanced profile checks passed')
+
+# Compare relation-wide locking to exact cohort rows. Fixture only.
+with conn() as c:
+ c.execute("""create schema lock_fixture;
+ create table lock_fixture.class_sessions(id int primary key);
+ create table lock_fixture.native_advanced_course_policy(id int primary key);
+ create table lock_fixture.native_advanced_instructor_scopes(id int primary key);
+ create table lock_fixture.native_advanced_travel_policy(id int primary key);
+ create table lock_fixture.courses(id int primary key);
+ create table lock_fixture.people(id int primary key);
+ create table lock_fixture.locations(id int primary key);
+ create table lock_fixture.instructor_qualifications(id int primary key);
+ create table lock_fixture.native_advanced_offer_cohort(id int primary key);
+ create table lock_fixture.landerware_registration_profiles(id int primary key);
+ create table lock_fixture.landerware_registration_catalog(id int primary key);
+ insert into lock_fixture.class_sessions select generate_series(1,8);""")
+for broad in (True,False):
+ with conn() as owner,conn() as probe:
+  if broad:
+   owner.execute(""" lock table lock_fixture.class_sessions in share row exclusive mode;
+ lock table lock_fixture.native_advanced_course_policy,lock_fixture.native_advanced_instructor_scopes,lock_fixture.native_advanced_travel_policy,lock_fixture.courses,lock_fixture.people,lock_fixture.locations,lock_fixture.instructor_qualifications in share mode;
+ lock table lock_fixture.native_advanced_offer_cohort,lock_fixture.landerware_registration_profiles,lock_fixture.landerware_registration_catalog in share mode;""")
+  else:
+   owner.execute("select id from lock_fixture.class_sessions where id<=4 order by id for update")
+  for row in [1,4,5,8]:
+   try:
+    with probe.transaction():
+     probe.execute("set local lock_timeout='150ms'")
+     probe.execute("update lock_fixture.class_sessions set id=id where id=%s",(row,))
+    blocked=False
+   except pg.errors.LockNotAvailable:
+    blocked=True
+   assert blocked==(broad or row<=4),(row,broad,blocked)
+  assert probe.execute("select count(*) from lock_fixture.class_sessions").fetchone()[0]==8
+print('Verified broad lock blocks unrelated writes; isolated cohort rows allow unrelated writes')
