@@ -266,3 +266,82 @@ with cf.ThreadPoolExecutor(4) as pool:
   with conn() as c:
    assert c.execute("select sum(qty),count(distinct slot),count(*) filter(where kind='hold') from fixture.claims").fetchone()==(4,1,int(mode=='bad'))
 print('20 isolated staff/checkout conversion races passed')
+
+# Profile binding with no legacy course number. Disposable tables and stub identity only.
+with conn() as c:
+ c.execute("""
+ alter table fixture.courses add column enrollware_course_id text;
+ alter table fixture.landerware_registration_profiles add column version int default 1;
+ create table fixture.class_sessions(id text,course_id text);
+ create table fixture.landerware_public_orders(id text,idempotency_key text,class_session_id text,course_id text,external_class_id text,checkout_runtime_version text,registration_profile_snapshot jsonb);
+ create table fixture.skills_session_claim_receipts(idempotency_key text,registration_id text);
+ create table fixture.registrations(id text,class_session_id text,native_checkout_profile_snapshot jsonb);
+ create table fixture.landerware_public_order_students(order_id text,email text,selected_options jsonb);
+ insert into fixture.class_sessions select id,id from fixture.courses;
+ insert into fixture.landerware_public_orders select id,'public-order:'||id,id,id,'lw-'||id,'native-v1','{}' from fixture.courses;
+ insert into fixture.landerware_public_order_students select id,'test@example.invalid','{}' from fixture.courses;
+ CREATE OR REPLACE FUNCTION fixture.native_checkout_bind_profile(p_key text, p_profile_key text, p_version integer, p_driver text, p_context text, p_selection jsonb, p_inputs jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare physical_id text; p fixture.landerware_registration_profiles; c fixture.courses; o fixture.landerware_public_orders; receipt fixture.skills_session_claim_receipts; r fixture.registrations; snap jsonb;
+begin
+ if p_driver is null or p_driver not in ('native_order','public_session','skills_reservation','skills_bundle') then raise exception 'invalid_checkout_profile'; end if;
+ select * into strict p from fixture.landerware_registration_profiles where profile_key=p_profile_key and version=p_version and active and registration_mode='native_public_checkout' for share;
+ select * into o from fixture.landerware_public_orders where idempotency_key='public-order:'||p_key for update;
+ select * into receipt from fixture.skills_session_claim_receipts where idempotency_key=p_key;
+ if o.id is not null and receipt.registration_id is not null then raise exception 'ambiguous_checkout_receipt'; end if;
+ if o.id is not null then select x.* into c from fixture.class_sessions s join fixture.courses x on x.id=s.course_id where s.id=o.class_session_id;
+ else select * into r from fixture.registrations where id=receipt.registration_id for update;select x.* into c from fixture.class_sessions s join fixture.courses x on x.id=s.course_id where s.id=r.class_session_id; end if;
+ if c.id is null or c.registration_profile_key is distinct from p.profile_key or c.course_key is distinct from p.course_id then raise exception 'invalid_checkout_profile'; end if;
+ if exists(select 1 from fixture.native_advanced_course_policy ap where ap.course_id=c.id)
+    or o.course_id in ('241108','209818','209805','251496') then
+  physical_id:=fixture.native_advanced_checkout_identity(o.class_session_id,true);
+  if physical_id is null or physical_id is distinct from o.course_id
+    or o.external_class_id is distinct from 'lw-'||o.class_session_id::text
+    or o.checkout_runtime_version is distinct from 'native-v1'
+    or (p_selection->>'externalId') is distinct from o.external_class_id
+    or p_driver is distinct from 'native_order' or coalesce(p_context,'')<>''
+    then raise exception 'invalid_checkout_profile'; end if;
+ else physical_id:=c.enrollware_course_id; end if;
+ snap:=fixture.resolve(physical_id,p_context)||jsonb_build_object('driver',p_driver,'context',p_context,'selection',p_selection,'inputs',p_inputs);
+ if o.course_id in ('241108','209818','209805','251496') and (
+   snap->>'physicalCourseId' is distinct from o.course_id or snap->'profile'->>'profile_key' is distinct from p_profile_key
+   or (snap->'profile'->>'version')::integer is distinct from p_version
+   or (o.registration_profile_snapshot<>'{}'::jsonb and o.registration_profile_snapshot is distinct from snap)
+ ) then raise exception 'invalid_checkout_profile'; end if;
+ if o.id is not null then
+  if o.registration_profile_snapshot<>'{}'::jsonb then return o.registration_profile_snapshot; end if;
+  update fixture.landerware_public_orders set registration_profile_snapshot=snap where id=o.id;
+  if jsonb_array_length(p_inputs)>0 then
+   update fixture.landerware_public_order_students st set selected_options=st.selected_options||jsonb_build_object('clientIndex',input.ordinality-1)
+   from jsonb_array_elements(p_inputs) with ordinality input(value,ordinality)
+   where st.order_id=o.id and st.email=lower(trim(input.value->'wire'->>'email'));
+   if (select count(*) from fixture.landerware_public_order_students st where st.order_id=o.id and st.selected_options ? 'clientIndex')<>jsonb_array_length(p_inputs) then raise exception 'invalid_request'; end if;
+  end if;
+ else
+  if r.native_checkout_profile_snapshot<>'{}'::jsonb then return r.native_checkout_profile_snapshot; end if;
+  update fixture.registrations set native_checkout_profile_snapshot=snap where id=r.id;
+ end if;
+ return snap;
+end $function$
+;
+ """)
+ for code in ['241108','209818','209805','251496']:
+  def bind(ext,driver='native_order',context=None,mail='test@example.invalid'):
+   return c.execute("""select fixture.native_checkout_bind_profile(%s,%s,1,%s,%s,jsonb_build_object('externalId',%s::text),jsonb_build_array(jsonb_build_object('wire',jsonb_build_object('email',%s::text))))""",(code,'profile_'+code,driver,context,ext,mail)).fetchone()[0]
+  ext='lw-'+code
+  for bad in [('other',),(ext,'public_session'),(ext,'native_order','skills'),(ext,'native_order',None,'wrong@example.invalid')]:
+   try:
+    with c.transaction():bind(*bad)
+   except pg.errors.RaiseException as ex:assert ex.diag.message_primary in ('invalid_checkout_profile','invalid_request')
+   else:raise AssertionError(bad)
+  first=bind(ext)
+  assert first['physicalCourseId']==code and first==bind(ext)
+  assert c.execute("select selected_options->>'clientIndex' from fixture.landerware_public_order_students where order_id=%s",(code,)).fetchone()==('0',)
+  try:
+   with c.transaction():bind(ext,mail='changed@example.invalid')
+  except pg.errors.RaiseException as ex:assert ex.diag.message_primary=='invalid_checkout_profile'
+  else:raise AssertionError('changed replay accepted')
+print('28 isolated checkout profile binding checks passed')
