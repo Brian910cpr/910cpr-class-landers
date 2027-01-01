@@ -1,0 +1,22 @@
+name: Isolated dispatcher Windows fixtures
+on:
+  push:
+    branches:
+      - 'supervisor/codex-private-queue-routing-20261229'
+    paths:
+      - 'ops/scripts/Invoke-CodexWake.ps1'
+      - 'tests/test_codex_wake_isolated.ps1'
+      - '.github/workflows/dispatcher-windows-fixtures.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise actual dispatcher functions using temporary local fixtures
+        shell: powershell
+        run: .\tests\test_codex_wake_isolated.ps1
