@@ -55,13 +55,11 @@ class CBPTReadabilityTests(unittest.TestCase):
      self.assertEqual(text.count(),1)
      self.assertEqual(text.inner_text(),'Text 910-395-5193')
      self.assertEqual(page.locator('.registration a[href^="mailto:"]').count(),1)
-     # The live contact card has no form. Verify existing field CSS with a local-only synthetic control.
-     page.locator('.registration').evaluate("e=>e.insertAdjacentHTML('beforeend','<div class=field><label for=fixture>Test field</label><input id=fixture placeholder=Example></div>')")
-     self.check(page.locator('label[for=fixture]'))
-     field=page.locator('#fixture');self.check(field)
-     placeholder=field.evaluate("e=>{const p=getComputedStyle(e,'::placeholder');return {color:p.color,opacity:p.opacity}}")
-     field.evaluate("(e,c)=>e.style.setProperty('color',c,'important')",placeholder['color']);self.check(field)
-     self.assertEqual(placeholder['opacity'],'1')
-     self.assertEqual(page.locator('form').count(),0)
+     self.assertEqual(page.locator('form#cbpt-signup').count(),1)
+     self.assertEqual(page.locator('#cbpt-signup input[required]').count(),4)
+     self.check(page.locator('#cbpt-signup label:not([hidden])'))
+     self.check(page.locator('#cbpt-signup input[required]'))
+     self.assertTrue(page.get_by_role('button',name='Register for free').is_enabled())
+
 
 if __name__=='__main__':unittest.main()

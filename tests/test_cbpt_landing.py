@@ -24,10 +24,10 @@ class CBPTLandingTests(unittest.TestCase):
         cls.html = (ROOT / 'docs/cbpt.html').read_text()
         cls.tags = Tags(cls.html).tags
 
-    def test_primary_contact_is_text_without_changing_email(self):
-        self.assertIn('<a class="cta" href="sms:+19103955193">Text 910-395-5193</a>', self.html)
+    def test_signup_has_text_and_email_as_fallbacks(self):
+        self.assertIn('<a href="sms:+19103955193">Text 910-395-5193</a>', self.html)
         self.assertNotIn('Call 910-395-5193', self.html)
-        self.assertIn('>Email 910CPR</a>', self.html)
+        self.assertIn('>email 910CPR</a>', self.html)
 
     def test_event_metadata_matches_page(self):
         schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', self.html, re.S)[1])
@@ -41,9 +41,21 @@ class CBPTLandingTests(unittest.TestCase):
     def test_no_pool_registration_or_capacity_promise(self):
         for stale in ('2027', 'Earl Jackson', 'nseaswim', '/pool', '30 people', 'public-event-registration'):
             self.assertNotIn(stale.lower(), self.html.lower())
-        self.assertFalse(any(tag == 'form' for tag, _ in self.tags))
-        self.assertIn('Online seat reservations are not yet available', self.html)
+        self.assertNotIn('Online seat reservations are not yet available', self.html)
         self.assertIn('No certification card is issued', self.html)
+
+    def test_free_registration_uses_only_the_four_attendee_fields(self):
+        forms = [attrs for tag, attrs in self.tags if tag == 'form']
+        self.assertEqual(forms, [{'id': 'cbpt-signup'}])
+        inputs = {attrs.get('name'): attrs for tag, attrs in self.tags if tag == 'input' and 'required' in attrs}
+        self.assertEqual(set(inputs), {'name', 'phone', 'email', 'count'})
+        self.assertEqual(inputs['phone']['type'], 'tel')
+        self.assertEqual(inputs['email']['type'], 'email')
+        self.assertEqual(inputs['count']['min'], '1')
+        self.assertIn('/functions/v1/cbpt-dec6-signup', self.html)
+        self.assertNotIn('checkout.stripe.com', self.html)
+        self.assertIn("response.ok&&result.code==='ok'", self.html)
+        self.assertIn('The email hasn’t been confirmed.', self.html)
 
     def test_partner_images_are_decodable_formats(self):
         images = [a['src'] for tag, a in self.tags if tag == 'img']
