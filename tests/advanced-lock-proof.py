@@ -297,6 +297,13 @@ begin
  if c.id is null or c.registration_profile_key is distinct from p.profile_key or c.course_key is distinct from p.course_id then raise exception 'invalid_checkout_profile'; end if;
  if exists(select 1 from fixture.native_advanced_course_policy ap where ap.course_id=c.id)
     or o.course_id in ('241108','209818','209805','251496') then
+  if jsonb_typeof(p_inputs) is distinct from 'array' then raise exception 'invalid_request'; end if;
+  if jsonb_array_length(p_inputs) not between 1 and 4
+   or jsonb_array_length(p_inputs)<>(select count(*) from fixture.landerware_public_order_students where order_id=o.id)
+   or jsonb_array_length(p_inputs)<>(select count(distinct nullif(lower(trim(el->'wire'->>'email')),'')) from jsonb_array_elements(p_inputs) el)
+   or exists(select 1 from jsonb_array_elements(p_inputs) el where not exists (
+     select 1 from fixture.landerware_public_order_students st where st.order_id=o.id and st.email=lower(trim(el->'wire'->>'email'))
+   )) then raise exception 'invalid_request'; end if;
   physical_id:=fixture.native_advanced_checkout_identity(o.class_session_id,true);
   if physical_id is null or physical_id is distinct from o.course_id
     or o.external_class_id is distinct from 'lw-'||o.class_session_id::text
@@ -342,6 +349,22 @@ end $function$
   assert c.execute("select selected_options->>'clientIndex' from fixture.landerware_public_order_students where order_id=%s",(code,)).fetchone()==('0',)
   try:
    with c.transaction():bind(ext,mail='changed@example.invalid')
-  except pg.errors.RaiseException as ex:assert ex.diag.message_primary=='invalid_checkout_profile'
+  except pg.errors.RaiseException as ex:assert ex.diag.message_primary in ('invalid_checkout_profile','invalid_request')
   else:raise AssertionError('changed replay accepted')
 print('28 isolated checkout profile binding checks passed')
+
+with conn() as c:
+ c.execute("""update fixture.landerware_public_orders set registration_profile_snapshot='{}';
+ insert into fixture.landerware_public_order_students select id,'second@example.invalid','{}' from fixture.courses""")
+ for code in ['241108','209818','209805','251496']:
+  def group(emails):
+   return c.execute("""select fixture.native_checkout_bind_profile(%s,%s,1,'native_order',null,jsonb_build_object('externalId',%s::text),(select coalesce(jsonb_agg(jsonb_build_object('wire',jsonb_build_object('email',v)) order by i),'[]'::jsonb) from unnest(%s::text[]) with ordinality e(v,i)))""",(code,'profile_'+code,'lw-'+code,emails)).fetchone()[0]
+  a,b='test@example.invalid','second@example.invalid'
+  for emails in [[],[a],[b],[a,a.upper()],[a,None],[a,'other@example.invalid'],[a,b,b]]:
+   try:
+    with c.transaction():group(emails)
+   except pg.errors.RaiseException as ex:assert ex.diag.message_primary=='invalid_request'
+   else:raise AssertionError('bad group accepted')
+  assert group([b,a])['physicalCourseId']==code
+  assert c.execute("select email from fixture.landerware_public_order_students where order_id=%s order by selected_options->>'clientIndex'",(code,)).fetchall()==[(b,),(a,)]
+print('32 group membership checks passed')
