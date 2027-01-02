@@ -423,6 +423,39 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
         count = source.get("active_registration_count")
         return (source.get("operational_has_active_seat") is True or
                 (source.get("count_available") is True and type(count) is int and count > 0))
+    def strict_seated_conflict(source):
+        """Verified joinability is separate from physical resource contention."""
+        def person(row):
+            key = str(row.get("instructor") or "").strip().casefold()
+            return "brian ennis" if key == "brian" else key
+
+        def room(row):
+            if (row.get("location_resolution") != "location_resource_map"
+                    or row.get("availability_location_mode") == "instructor_time_only"):
+                return ""
+            return str(row.get("resource") or "").strip().casefold()
+
+        own_component = component_for(source)
+        for other in sources:
+            if not verified(other) or component_for(other) & own_component:
+                continue
+            same_person = bool(person(source)) and person(source) == person(other)
+            same_room = bool(room(source)) and room(source) == room(other)
+            if not (same_person or same_room):
+                continue
+            try:
+                start, end = (aware(source[key]).astimezone(timezone.utc)
+                              for key in ("start", "end"))
+                other_start, other_end = (aware(other[key]).astimezone(timezone.utc)
+                                          for key in ("start", "end"))
+                if not (start < end and other_start < other_end):
+                    return True
+                if start < other_end and other_start < end:
+                    return True
+            except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+                return True
+        return False
+
     def matched_source(offer):
         identity = (offer.get("session_id") or offer.get("sourceSessionId")
                     or offer.get("sourceAvailabilityBlock", {}).get("sessionId"))
@@ -480,6 +513,8 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                     exact = False
                 if not exact:
                     reason = "seated_source_geometry_mismatch"
+                elif strict_seated_conflict(source):
+                    reason = "seated_verified_resource_conflict"
                 elif (not original.get("registrationUrl") or seated_route_verified is None
                       or seated_route_verified(source, original) is not True):
                     reason = "seated_hosted_route_not_verified"

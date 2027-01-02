@@ -180,6 +180,43 @@ class LayeredPublicationTests(unittest.TestCase):
                 self.assertEqual(result['rejectedCourseStartTimes'],[{'reasons':[reason]}])
         self.assertEqual(run([row],offer,verifier)['offers'],[offer])
 
+    def test_strict_seated_admission_rejects_distinct_verified_resource_overlap(self):
+        from itertools import permutations
+        row = self.add(11, '12:00', '13:00', count=1, visibility='public',
+                       public_direct_booking=True, kind='paid',
+                       strict_canonical_commitment=True, gravity_disposition='candidate',
+                       external_class_id='fixture-own-alias')
+        offer = dict(session_id=row['source_event_id'], date='2026-10-11',
+                     startTime='12:00', courseId='210549', courseName='fixture',
+                     offerType='seated_class', instructor='Brian Ennis',
+                     registrationUrl='https://fixture.invalid/verified')
+        other = dict(row, source_event_id='fixture-other', external_class_id='fixture-other-alias',
+                     course_id='209809', visibility='private', public_direct_booking=False)
+        bridge = dict(row, source_event_id='fixture-own-alias', external_class_id='fixture-own-tail',
+                      strict_canonical_commitment=False)
+        def render(rows):
+            return publish(dict(reports=[], projected_sources=rows, issues=[], counts={}),
+                self.page, self.courses, self.windows, self.now,
+                lambda *args: (None,None,None,None), lambda *args: [],
+                [offer], verified_demand_only=True, seated_route_verified=lambda *args: True)
+
+        for conflict in (dict(other, resource='Different room'),
+                         dict(other, instructor='Other instructor')):
+            for rows in permutations([row, bridge, conflict]):
+                result = render(list(rows))
+                self.assertEqual(result['offers'], [])
+                self.assertIn('seated_verified_resource_conflict', result['rejectionReasonCounts'])
+                self.assertEqual(result['rejectedCourseStartTimes'],
+                                 [{'reasons': ['seated_verified_resource_conflict']}])
+                self.assertEqual(len(result['layeredDiagnostics']['projected_sources']), 3)
+        adjacent = dict(other, start=self.at(11,'13:00').isoformat(),
+                        instruction_start=self.at(11,'13:00').isoformat(),
+                        end=self.at(11,'14:00').isoformat())
+        independent = dict(other, instructor='Other instructor', resource='Different room')
+        for safe in (adjacent, independent):
+            self.assertEqual(render([row, bridge, safe])['offers'], [offer])
+        self.assertEqual(render([row, bridge])['offers'], [offer])
+
     def test_strict_seated_publication_vetoes_conflicting_and_transitive_aliases(self):
         from itertools import permutations
         row = self.add(11, '12:00', '13:00', count=1, visibility='public',
