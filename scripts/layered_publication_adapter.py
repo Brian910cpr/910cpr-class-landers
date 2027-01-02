@@ -452,7 +452,17 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 and other.get("gravity_disposition") == "candidate"
                 and demand_start(other) is not None
             )
-            if not verified(other) and not disputed_occupied:
+            # Canonical hard-only rows are emitted as holds by bind_commitment.
+            # They protect physical capacity without creating demand gravity.
+            # Restrict this gate to that explicit contract, not arbitrary zero
+            # counts or unclassified native choice rows.
+            hard_commitment = (
+                other.get("strict_canonical_commitment") is True
+                and other.get("kind") == "hold"
+                and bool(other.get("gravity_disposition"))
+                and other.get("gravity_disposition") != "candidate"
+            )
+            if not verified(other) and not disputed_occupied and not hard_commitment:
                 continue
             same_person = bool(person(source)) and person(source) == person(other)
             same_room = bool(room(source)) and room(source) == room(other)

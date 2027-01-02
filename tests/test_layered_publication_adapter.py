@@ -216,6 +216,23 @@ class LayeredPublicationTests(unittest.TestCase):
         for safe in (adjacent, independent):
             self.assertEqual(render([row, bridge, safe])['offers'], [offer])
         self.assertEqual(render([row, bridge])['offers'], [offer])
+        # Explicit canonical hard-only commitments reserve capacity, but a
+        # known-zero ordinary choice is not itself a verified commitment.
+        hard = dict(other, kind='hold', gravity_disposition='stale_external_hard_only',
+                    active_registration_count=None, count_available=False)
+        for conflict in (dict(hard, resource='Different room'),
+                         dict(hard, instructor='Other instructor')):
+            for rows in permutations([row, bridge, conflict]):
+                result = render(list(rows))
+                self.assertEqual(result['offers'], [])
+                self.assertEqual(result['rejectedCourseStartTimes'],
+                                 [{'reasons': ['seated_verified_resource_conflict']}])
+                self.assertEqual(len(result['layeredDiagnostics']['projected_sources']), 3)
+        for safe in (dict(adjacent, kind='hold', gravity_disposition='hard_only'),
+                     dict(independent, kind='hold', gravity_disposition='hard_only'),
+                     dict(other, strict_canonical_commitment=False, kind='planted',
+                          count_available=True, active_registration_count=0)):
+            self.assertEqual(render([row, bridge, safe])['offers'], [offer])
         # Disputed room aliases must not make a real conflicting seat vanish
         # from the protection of an independent seated class.
         disputed = dict(other, source_event_id='fixture-disputed',
