@@ -252,6 +252,34 @@ export function genericCheckout(deps){
   if(v.status==='processing')return {ok:true,receipt:v};
   if(!['held','checkout_open'].includes(v.status))throw Error(v.status==='expired'?'hold_expired':'payment_reconciliation_required');
   if(!await rpc('native_checkout_payment_allowed',{p_key:key}))throw Error('required_document_missing');
+  const snap=r.profileSnapshot,course=snap?.physicalCourseId;
+  if(numbers.has(String(course))||numbers.has(String(r.physicalCourseId))||
+     numbers.has(String(snap?.catalog?.course_id))||advancedMarker(snap?.profile)||
+     String(snap?.profile?.profile_key).startsWith('native_advanced_')){
+   const fail=()=>{throw Error('payment_reconciliation_required');};
+   if(deps.advancedScheduledEnabled?.()!==true||!numbers.has(course)||r.kind!=='public_order'||
+      !r.orderId||snap.driver!=='native_order'||snap.context!==''||r.currency!=='usd'||
+      !external.test(snap.selection?.externalId)||snap.selection.externalId!=='lw-'+r.sessionId||
+      snap.selection.offerId!=null||courses.get(snap.profile?.course_id)!==course||
+      snap.profile.profile_key!=='native_advanced_'+course+'_draft'||snap.catalog?.course_id!==course||
+      !(Date.parse(r.holdExpiresAt)>now())||!(Date.parse(r.startsAt)>now())||
+      !Array.isArray(snap.inputs)||!snap.inputs.length||!Array.isArray(r.students)||
+      r.students.length!==snap.inputs.length||r.students.length>4)fail();
+   if(await rpc('native_advanced_checkout_identity',{p_session_id:r.sessionId,p_require_ready:true})!==course)fail();
+   const live=await rpc('native_checkout_profile',{p_public_course_id:course,p_context:''});
+   const cat=await deps.catalog(course);
+   if(live?.physicalCourseId!==course||!sameJSON(live.profile,snap.profile)||!sameJSON(cat,snap.catalog))fail();
+   const view=normalizeCheckoutProfile(live.profile,cat,{context:'',publicCourse:course});
+   if(r.students.length>view.maxStudents)fail();
+   let total=0;
+   for(const [i,x] of snap.inputs.entries()){
+    const choice=checkoutSelection(view,x.submitted.fields,x.submitted.selectedChoices);
+    if(choice.driver!=='native_order'||choice.amountCents!==x.amountCents||
+       r.students[i]?.options?.clientIndex!==i||!Number.isSafeInteger(choice.amountCents))fail();
+    total+=choice.amountCents;
+   }
+   if(total!==r.amountCents||total<=0||!(Date.parse(r.holdExpiresAt)>now()))fail();
+  }
   const result=r.kind==='skills_reservation'?await deps.legacyPayment(key,r.context,false):await deps.checkout(r.orderId,r.profileSnapshot);
   if(result.paymentStatus==='paid')return {ok:true,receipt:receiptView(await receipt(key),now())};
   if(result.checkoutUrl)result.url=result.checkoutUrl;
