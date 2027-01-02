@@ -60,3 +60,61 @@ test('verified cohort keeps selling the seated class, never its conflicting sibl
     assert.deepEqual(visibleAdvancedIds(g.slice(1)),[]);
   }
 });
+
+import {createRequire} from 'node:module';
+const {canonicalManifest}=createRequire(import.meta.url)('../docs/assets/live-class-index.js');
+
+// Synthetic integration test only. Expected prices are test inputs, not a live price source.
+function checkedReadback(m,row){
+ if(!row||row.verified!==true||row.unresolved!==false||row.capacity!==4||
+   !Number.isInteger(row.occupied)||row.occupied<0||row.occupied>=4||
+   m?.nativeReady===false||m?.profile?.schemaVersion!=='native-checkout.form.v1'||m?.ok!==true||m.selection?.session!==row.id||m.selection?.course!==row.course||
+   m.profile?.profileKey!=='native_advanced_'+row.course+'_draft'||
+   m.profile?.baseCents!==row.expectedCents||!Number.isSafeInteger(row.expectedCents)||row.expectedCents<=0||
+   m.session?.capacity!==row.capacity||m.session?.remainingSeats!==row.capacity-row.occupied||
+   Date.parse(m.session?.endsAt)!==Date.parse(row.end_at)||Date.parse(m.session?.startsAt)!==Date.parse(row.start_at))return {ok:false};
+ return m;
+}
+test('advanced publisher checks the exact course, price and remaining seats before exposing a link',async()=>{
+  const now=Date.parse('2027-01-02T05:20:00Z');
+  const start_at='2027-01-14T19:00:00Z',end_at='2027-01-14T23:00:00Z';
+  const slot='verified instructor, room and interval';
+  const baseRows=['241108','209818','209805','251496'].map((course,i)=>({
+    course,id:'lw-11111111-1111-4111-8111-11111111111'+i,slot,capacity:4,verified:true,
+    unresolved:false,start_at,end_at,expectedCents:course==='209805'?27500:22500
+  }));
+  async function publish(rows,mutate=()=>{}){
+    const keep=new Set(visibleAdvancedIds(rows));
+    const sessions=rows.filter(r=>keep.has(r.id)).map(r=>({
+      canonical_session_id:r.id.slice(3),external_class_id:r.id,
+      course_name:'AHA '+(['209805','251496'].includes(r.course)?'PALS':'ACLS')+' Provider',
+      location_name:'910CPR Office - Shipyard Blvd',start_at,end_at,visibility:'public',
+      registration_status:'open',registration_backend:'landerware',session_status:'scheduled'
+    }));
+    const snapshot={sessions,schema_version:'910cpr-canonical-scheduling-demand.v1',generated_at:new Date(now).toISOString()};
+    const result=await canonicalManifest(snapshot,async url=>{
+      const id=new URL(url).searchParams.get('session'),r=rows.find(x=>x.id===id);
+      const model={ok:true,nativeReady:true,selection:{session:id,course:r.course},
+        profile:{profileKey:'native_advanced_'+r.course+'_draft',schemaVersion:'native-checkout.form.v1',baseCents:r.expectedCents},
+        session:{capacity:4,startsAt:start_at,endsAt:end_at,remainingSeats:4-r.occupied}};
+      if(r.course==='209805')mutate(model);
+      return {ok:true,json:async()=>checkedReadback(model,r)};
+    },now);
+    return result.classes;
+  }
+  for(let k=0;k<625;k++){
+    const rows=baseRows.map((r,i)=>({...r,occupied:Math.floor(k/5**i)%5}));
+    const output=await publish(rows);
+    const expected=rows.filter(r=>r.occupied<4&&rows.every(y=>y===r||!y.occupied));
+    assert.equal(output.length,expected.length);
+    for(const r of expected)assert.ok(output.some(x=>x.bookingUrl?.endsWith('session='+r.id)&&
+      x.remainingSeats===4-r.occupied&&x.startTime==='14:00'));
+  }
+  for(const mutate of [m=>m.profile.baseCents=22500,m=>m.selection.course='209806',
+    m=>m.session.capacity=5,m=>m.session.remainingSeats=3,m=>m.nativeReady=false,
+    m=>m.session.endsAt='2027-01-14T22:00:00Z',m=>m.profile.profileKey='wrong']){
+    const output=await publish(baseRows.map(r=>({...r,occupied:0})),mutate);
+    assert.equal(output.filter(x=>x.bookingUrl).length,3);
+    assert.ok(!output.some(x=>x.bookingUrl?.endsWith('session='+baseRows[2].id)));
+  }
+});
