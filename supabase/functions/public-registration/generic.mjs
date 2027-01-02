@@ -268,13 +268,14 @@ export function genericCheckout(deps){
    if(await rpc('native_advanced_checkout_identity',{p_session_id:r.sessionId,p_require_ready:true})!==course)fail();
    const live=await rpc('native_checkout_profile',{p_public_course_id:course,p_context:''});
    const cat=await deps.catalog(course);
-   if(live?.physicalCourseId!==course||!sameJSON(live.profile,snap.profile)||!sameJSON(cat,snap.catalog))fail();
+   if(live?.physicalCourseId!==course||!sameJSON(live.profile,snap.profile)||!sameJSON(live.catalog,snap.catalog)||
+      cat?.course_id!==course||cat.currency!==snap.catalog.currency||cat.unit_amount!==snap.catalog.unit_amount)fail();
    const view=normalizeCheckoutProfile(live.profile,cat,{context:'',publicCourse:course});
    if(r.students.length>view.maxStudents)fail();
    let total=0;
    for(const [i,x] of snap.inputs.entries()){
     const choice=checkoutSelection(view,x.submitted.fields,x.submitted.selectedChoices);
-    if(choice.driver!=='native_order'||choice.amountCents!==x.amountCents||
+    if(choice.driver!=='native_order'||choice.amountCents!==x.amountCents||!sameJSON(choice.addons,x.addons)||
        r.students[i]?.options?.clientIndex!==i||!Number.isSafeInteger(choice.amountCents))fail();
     total+=choice.amountCents;
    }
