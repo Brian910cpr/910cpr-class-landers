@@ -1102,3 +1102,45 @@ with cf.ThreadPoolExecutor(max_workers=2) as pool:
     c.execute("update link_trial set "+change+" where id=%s",(n,))
    assert save_link(n,'cs_stale') is None
 print('12 payment-link races, 12 same-session retries and 48 stale save rejections passed')
+
+# Isolated review only: no production migrations, IDs or price writes.
+with conn() as c:
+ c.execute("""create schema identity_trial;
+ create table identity_trial.courses(id uuid primary key,course_key text,registration_profile_key text,enrollware_course_id text,base_price numeric);
+ create table identity_trial.native_advanced_course_policy(course_id uuid primary key,course_number text,profile_key text,session_cents int);
+ create function identity_trial.physical(p_course_uuid uuid) returns text language sql stable set search_path='' as $id$
+ select case when c.course_key in ('aha-acls-provider-initial','aha-acls-provider-renewal','aha-pals-provider','aha-pals-provider-renewal') then
+ (select p.course_number from identity_trial.native_advanced_course_policy p where p.course_id=c.id and p.profile_key=c.registration_profile_key and p.profile_key='native_advanced_'||p.course_number||'_draft'
+ and p.course_number=case c.course_key when 'aha-acls-provider-initial' then '241108' when 'aha-acls-provider-renewal' then '209818' when 'aha-pals-provider' then '209805' when 'aha-pals-provider-renewal' then '251496' end)
+ when c.enrollware_course_id not in ('241108','209818','209805','251496') then c.enrollware_course_id end from identity_trial.courses c where c.id=p_course_uuid
+ $id$;
+ create table identity_trial.catalog(course_id text primary key,unit_amount int,currency text);
+ create function identity_trial.price(k uuid) returns int language sql stable set search_path='' as $p$
+ select cat.unit_amount from identity_trial.courses c join identity_trial.native_advanced_course_policy p on p.course_id=c.id
+ join identity_trial.catalog cat on cat.course_id=identity_trial.physical(c.id) and cat.currency='usd' and cat.unit_amount=p.session_cents
+ where c.id=k and c.base_price*100=cat.unit_amount and cat.unit_amount>0
+ $p$;""")
+ for key,num,cents in [('aha-acls-provider-initial','241108',22500),('aha-acls-provider-renewal','209818',22500),('aha-pals-provider','209805',27500),('aha-pals-provider-renewal','251496',22500)]:
+  pid='native_advanced_'+num+'_draft'
+  k=c.execute("insert into identity_trial.courses values(gen_random_uuid(),%s,%s,null,null) returning id",(key,pid)).fetchone()[0]
+  c.execute("insert into identity_trial.native_advanced_course_policy values(%s,%s,%s,%s)",(k,num,pid,cents))
+  c.execute("insert into identity_trial.catalog values(%s,%s,'usd')",(num,cents))
+  def read_trial():return c.execute("select identity_trial.physical(%s),identity_trial.price(%s)",(k,k)).fetchone()
+  assert read_trial()==(num,None)
+  c.execute("update identity_trial.courses set base_price=%s::numeric/100 where id=%s",(cents,k))
+  assert read_trial()==(num,cents)
+  for stmt,args,expected in [
+   ("update identity_trial.catalog set unit_amount=%s where course_id=%s",(22500 if cents==27500 else 27500,num),(num,None)),
+   ("update identity_trial.catalog set currency='cad' where course_id=%s",(num,),(num,None)),
+   ("update identity_trial.courses set registration_profile_key='wrong' where id=%s",(k,),(None,None)),
+   ("update identity_trial.native_advanced_course_policy set course_number='000000' where course_id=%s",(k,),(None,None)),
+   ("delete from identity_trial.native_advanced_course_policy where course_id=%s",(k,),(None,None))]:
+   c.execute('savepoint bad_case')
+   c.execute(stmt,args)
+   assert read_trial()==expected
+   c.execute('rollback to bad_case')
+   c.execute('release bad_case')
+ for legacy,want in [('251496',None),('359474','359474'),('209809','209809')]:
+  row=c.execute("insert into identity_trial.courses values(gen_random_uuid(),'historical',null,%s,null) returning id",(legacy,)).fetchone()[0]
+  assert c.execute('select identity_trial.physical(%s)',(row,)).fetchone()[0]==want
+print('Advanced identity and price gate: 28 course checks plus 3 legacy controls passed')
