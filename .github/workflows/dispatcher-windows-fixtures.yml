@@ -1,0 +1,26 @@
+name: Isolated dispatcher Windows fixtures
+on:
+  push:
+    branches:
+      - 'supervisor/codex-private-queue-routing-20261229'
+    # Revalidate the exact branch tip, including integration-only merges.
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse installer without executing it
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'ops/scripts/Install-CodexWake.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count) { throw ($errors | Out-String) }
+      - name: Exercise actual dispatcher functions using temporary local fixtures
+        shell: powershell
+        run: .\tests\test_codex_wake_isolated.ps1
