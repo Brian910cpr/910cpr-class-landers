@@ -101,13 +101,52 @@
     return 'unknown';
   }
 
+  // Optional internal classifier output. This is not a public input or a
+  // source of eligibility: the producer must supply a complete same-snapshot
+  // resource/choice classification, including non-display protected blocks.
+  // Without it, do not manufacture a generation or retire any class.
+  function verifiedChoiceMembership(snapshot, proof, now) {
+    if (proof?.complete !== true || proof.snapshotGeneratedAt !== snapshot.generated_at ||
+        !choiceToken(proof.generationId) || !Array.isArray(proof.members) || !proof.members.length ||
+        !Array.isArray(proof.protectedBlockIds) || !proof.protectedBlockIds.every(choiceToken) ||
+        new Set(proof.protectedBlockIds).size !== proof.protectedBlockIds.length) return null;
+    const members = new Map(), alternatives = new Set(), blocked = new Set(proof.protectedBlockIds);
+    const rows = new Map();
+    for (const s of snapshot.sessions) {
+      if (!s?.canonical_session_id) continue;
+      const id = s.canonical_session_id;
+      rows.set(id, rows.has(id) ? null : s);
+    }
+    for (const m of proof.members) {
+      const s = rows.get(m?.canonicalSessionId);
+      if (!s || members.has(m.canonicalSessionId) || !choiceToken(m.choiceBlockId) ||
+          !choiceToken(m.choiceAlternativeId) ||
+          !['verified_uncommitted','protected'].includes(m.state)) return null;
+      const key = m.choiceBlockId+'|'+m.choiceAlternativeId;
+      if (alternatives.has(key)) return null;
+      alternatives.add(key);
+      if (m.state === 'verified_uncommitted') {
+        const starts=Date.parse(s.start_at), ends=Date.parse(s.end_at);
+        if (attestedDemand(s) !== 'empty' || s.visibility !== 'public' ||
+            !['scheduled','active'].includes(s.session_status) || s.registration_status !== 'open' ||
+            s.registration_backend !== 'landerware' || !exactSession.test(s.external_class_id || '') ||
+            !(starts > now) || !(ends > starts) || starts > now + 90*86400000) return null;
+      } else {
+        blocked.add(m.choiceBlockId);
+      }
+      members.set(m.canonicalSessionId,m);
+    }
+    return {generationId:proof.generationId,members,blocked:[...blocked].sort()};
+  }
+
   // The authenticated canonical snapshot already limits input to operational
   // rows. Nothing outside these explicit public display fields escapes it.
-  async function canonicalManifest(snapshot, request, now = Date.now()) {
+  async function canonicalManifest(snapshot, request, now = Date.now(), choiceProof = null) {
     const generated = Date.parse(snapshot?.generated_at);
     if (snapshot?.schema_version !== '910cpr-canonical-scheduling-demand.v1' ||
         !Number.isFinite(generated) || generated > now || now - generated >= 45*60*1000 ||
         !Array.isArray(snapshot.sessions)) throw Error('Unavailable canonical schedule');
+    const choice = verifiedChoiceMembership(snapshot, choiceProof, now);
     const seen = new Set();
     const prepared = [];
     for (const s of snapshot.sessions) {
@@ -118,6 +157,8 @@
           !name || !location || !(starts > now) || !(ends > starts) ||
           starts > now + 90*86400000 || !s.canonical_session_id || seen.has(s.canonical_session_id)) continue;
       seen.add(s.canonical_session_id);
+      const member=choice?.members.get(s.canonical_session_id);
+      if (member?.state==='verified_uncommitted') continue;
       const bits = Object.fromEntries(tz.formatToParts(new Date(starts)).map(x => [x.type,x.value]));
       const date = bits.year+'-'+bits.month+'-'+bits.day;
       const startTime = bits.hour+':'+bits.minute;
@@ -127,7 +168,8 @@
       const durationMinutes = (ends-starts)/60000;
       const event = special && communityOption({date,startTime,location,durationMinutes,registrationMode:special.mode},special.path);
       const demandState=attestedDemand(s);
-      prepared.push({starts, id:event?null:id, row:{name,date,startTime,location,
+      prepared.push({starts, id:event||member?null:id, row:{name,date,startTime,location,
+        ...(member?{choiceBlockId:member.choiceBlockId,choiceAlternativeId:member.choiceAlternativeId}:{}),
         demandState, ...(demandState==='occupied'?{scheduleRole:'anchor'}:{}),
         durationMinutes,remainingSeats:null,bookingUrl:event?base+event.path:null,
         registrationMode:event?event.mode:s.registration_status === 'closed' ? 'closed' : 'scheduled_only'}});
@@ -151,7 +193,9 @@
     }));
     return {schemaVersion:'landerware.public-scheduled-checkout.v1',
       generatedAt:new Date(now).toISOString(),validUntil:new Date(generated+45*60*1000).toISOString(),
-      timeZone:'America/New_York',coverage:'complete', classes:ordered.map(x=>x.row)};
+      timeZone:'America/New_York',coverage:'complete',
+      ...(choice?{choiceGenerationId:choice.generationId,choiceProtection:{generationId:choice.generationId,complete:true,blockIds:choice.blocked}}:{}),
+      classes:ordered.map(x=>x.row)};
   }
 
   function localMinute(now) {
