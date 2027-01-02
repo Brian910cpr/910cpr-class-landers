@@ -466,18 +466,35 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
                 continue
             same_person = bool(person(source)) and person(source) == person(other)
             same_room = bool(room(source)) and room(source) == room(other)
-            if not (same_person or same_room):
+            # An explicitly occupied, unresolved lead cannot certify an
+            # independent instructor. Likewise an uncertain physical room
+            # cannot certify independent capacity. Neither is a demand anchor.
+            unresolved_person = hard_commitment and (
+                other.get("instructor_unassigned") is True
+                or person(other) in {"", "unknown", "unassigned"})
+            unresolved_room = hard_commitment and (
+                other.get("availability_location_mode") != "instructor_time_only"
+                and (other.get("resource_uncertain") is True or not room(other)))
+            if not (same_person or same_room or unresolved_person or unresolved_room):
                 continue
-            try:
-                start, end = (aware(source[key]).astimezone(timezone.utc)
-                              for key in ("start", "end"))
-                other_start, other_end = (aware(other[key]).astimezone(timezone.utc)
-                                          for key in ("start", "end"))
-                if not (start < end and other_start < other_end):
-                    return True
-                if start < other_end and other_start < end:
-                    return True
-            except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+            def occupied_interval(row):
+                try:
+                    left, right = (aware(row[key]).astimezone(timezone.utc)
+                                   for key in ("start", "end"))
+                    if left < right:
+                        return left, right
+                except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+                    pass
+                return None
+            own = occupied_interval(source)
+            theirs = occupied_interval(other)
+            if theirs is None and hard_commitment:
+                scope = other.get("uncertainty_scope")
+                if isinstance(scope, dict):
+                    theirs = occupied_interval(scope)
+            if own is None or theirs is None:
+                return True
+            if own[0] < theirs[1] and theirs[0] < own[1]:
                 return True
         return False
 

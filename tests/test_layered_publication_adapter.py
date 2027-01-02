@@ -233,6 +233,25 @@ class LayeredPublicationTests(unittest.TestCase):
                      dict(other, strict_canonical_commitment=False, kind='planted',
                           count_available=True, active_registration_count=0)):
             self.assertEqual(render([row, bridge, safe])['offers'], [offer])
+        # Unresolved hard commitments protect only their applicable time,
+        # including a bounded uncertainty scope if actual bounds are invalid.
+        unknown_lead = dict(hard, instructor='Unknown', instructor_unassigned=True,
+                            resource='Different room')
+        unknown_room = dict(hard, instructor='Other instructor',
+                            resource_uncertain=True, resource='Different room')
+        for conflict in (unknown_lead, unknown_room,
+                         dict(unknown_room, start=None, end=None,
+                              uncertainty_scope={'start': row['start'], 'end': row['end']})):
+            for rows in permutations([row, bridge, conflict]):
+                result = render(list(rows))
+                self.assertEqual(result['offers'], [])
+                self.assertEqual(result['rejectedCourseStartTimes'],
+                                 [{'reasons': ['seated_verified_resource_conflict']}])
+        for safe in (dict(unknown_lead, start=adjacent['start'], end=adjacent['end']),
+                     dict(unknown_room, start=None, end=None,
+                          uncertainty_scope={'start': adjacent['start'], 'end': adjacent['end']}),
+                     dict(unknown_room, availability_location_mode='instructor_time_only')):
+            self.assertEqual(render([row, bridge, safe])['offers'], [offer])
         # Disputed room aliases must not make a real conflicting seat vanish
         # from the protection of an independent seated class.
         disputed = dict(other, source_event_id='fixture-disputed',
