@@ -17,6 +17,7 @@ export function stageScheduledIdentity(source,version){
  source=source.slice(begin,end);
  once('if(!s)throw Error("session_not_open");if(newRegistration)','if(!s||advancedMarker(s))throw Error("session_not_open");if(newRegistration)');
  source=prefix+source+suffix;
+ once('if(!s)throw Error("session_not_open");if(newRegistration)','if(!s||(newRegistration&&advancedMarker(s)))throw Error("session_not_open");if(newRegistration)');
  once('genericCheckout({rpc,catalog,scheduleSession,fallbackUrl','genericCheckout({rpc,catalog,scheduleSession,advancedScheduledEnabled:()=>Deno.env.get("ENABLE_ADVANCED_SCHEDULED")==="true",fallbackUrl');
  return source;
 }
