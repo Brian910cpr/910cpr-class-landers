@@ -26,3 +26,37 @@ for(const [course_key,course] of Object.entries({'aha-acls-provider-initial':'24
 test('ordinary BLS keeps existing path',()=>{
  assert.equal(routeScheduled({packet:{physicalCourseId:'359474'},view:{profileKey:'native_bls_359474_v1'},selection:{course:'359474'}}),'reserve_native_checkout_order');
 });
+
+function visibleAdvancedIds(group) {
+  // Server-only, single verified cohort. Unknown is never treated as empty.
+  if (!Array.isArray(group) || group.length !== 4) return [];
+  const ids = new Set(), courses = new Set(['241108','209818','209805','251496']);
+  const slot = group[0]?.slot;
+  if (!slot || typeof slot !== 'string') return [];
+  for (const row of group) {
+    if (!row?.id || typeof row.id !== 'string' || ids.has(row.id) || row.slot !== slot ||
+        !courses.delete(row.course) || row.verified !== true || row.capacity !== 4 ||
+        !Number.isInteger(row.occupied) || row.occupied < 0 || row.occupied > row.capacity ||
+        row.unresolved !== false) return [];
+    ids.add(row.id);
+  }
+  const occupied = group.filter(row => row.occupied > 0);
+  return (occupied.length ? occupied.length === 1 ? occupied : [] : group)
+    .filter(row => row.occupied < row.capacity).map(row => row.id);
+}
+
+// Review-only publisher contract. Never close sibling records to hide a competing offer.
+test('verified cohort keeps selling the seated class, never its conflicting siblings',()=>{
+  const rows=['241108','209818','209805','251496'].map((course,i)=>({
+    id:'id'+i,slot:'one-verified-instructor-room-and-interval',course,capacity:4,verified:true,unresolved:false
+  }));
+  for(let k=0;k<625;k++){
+    const g=rows.map((r,i)=>Object.freeze({...r,occupied:Math.floor(k/5**i)%5}));
+    const expected=g.filter(x=>x.occupied<4&&g.every(y=>x===y||!y.occupied)).map(x=>x.id);
+    assert.deepEqual(visibleAdvancedIds(Object.freeze(g)),expected);
+    for(const patch of [{verified:false},{unresolved:true},{slot:'other'},{course:'209818'},
+      {occupied:null},{capacity:1},{id:'id1'},{occupied:-1},{occupied:1.5},{occupied:5}])
+      assert.deepEqual(visibleAdvancedIds([{...g[0],...patch},...g.slice(1)]),[]);
+    assert.deepEqual(visibleAdvancedIds(g.slice(1)),[]);
+  }
+});
