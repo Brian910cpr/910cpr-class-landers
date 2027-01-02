@@ -203,6 +203,18 @@ export function genericCheckout(deps){
   let existing;try{existing=await receipt(key);}catch(e){if(e.message!=='reservation_not_found')throw e;}
   if(existing){
    const snap=existing.profileSnapshot,old=snap?.inputs||[];
+   const course=snap?.physicalCourseId, sel=body.selection;
+   if(numbers.has(String(course))||numbers.has(String(sel?.course))||
+      [snap?.profile?.profile_key,body.profileKey].some(k=>String(k).startsWith('native_advanced_'))){
+    if(!numbers.has(course)||sel?.course!==course||existing.kind!=='public_order'||
+       snap.driver!=='native_order'||snap.context!==''||snap.catalog?.course_id!==course||
+       courses.get(snap.profile?.course_id)!==course||snap.profile.profile_key!=='native_advanced_'+course+'_draft'||
+       body.profileKey!==snap.profile.profile_key||body.profileVersion!==snap.profile.version||
+       !external.test(sel.session)||sel.session!=='lw-'+existing.sessionId||
+       snap.selection?.externalId!==sel.session||snap.selection.offerId!=null||
+       sel.selectionId!=null||(sel.skillsContext??'')!==''||!Array.isArray(body.students)||!old.length||
+       old.length!==existing.students?.length)throw Error('idempotency_conflict');
+   }
    if(old.length!==body.students?.length)throw Error('idempotency_conflict');
    const prior=normalizeCheckoutProfile(snap.profile,snap.catalog,{context:snap.context,publicCourse:snap.physicalCourseId});
    if(snap.selection&&(body.selection?.session&&body.selection.session!==snap.selection.externalId||body.selection?.selectionId&&body.selection.selectionId!==snap.selection.offerId)||body.selection?.skillsContext&&body.selection.skillsContext!==snap.context)throw Error('idempotency_conflict');
