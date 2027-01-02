@@ -14,6 +14,12 @@ from typing import Any, Callable
 from dateutil.rrule import rrulestr
 from zoneinfo import ZoneInfo
 
+# Use the same blocker classification as the downstream snapshot builder.
+if __package__:
+    from .build_live_availability_snapshot import is_blocking_event, is_confirmed_training_class
+else:
+    from build_live_availability_snapshot import is_blocking_event, is_confirmed_training_class
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CALENDAR_SOURCES_PATH = ROOT / "data" / "config" / "calendar_sources.json"
@@ -196,7 +202,9 @@ def parse_ics_datetime(value: str, params: dict[str, str] | None = None) -> date
                 try:
                     return parsed.replace(tzinfo=ZoneInfo(tzid))
                 except Exception:
-                    return parsed.replace(tzinfo=LOCAL_TZ)
+                    # An unknown zone is not evidence of an Eastern local time.
+                    # Existing recurrence/bounds validation must handle uncertainty.
+                    return None
             return parsed
         except ValueError:
             continue
@@ -209,18 +217,19 @@ def ics_datetime_to_iso(value: str, params: dict[str, str] | None = None) -> str
 
 
 def comparable_dt(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    # Use the same floating-time interpretation as recurrence_key.
+    aware = value if value.tzinfo is not None else value.replace(tzinfo=LOCAL_TZ)
+    return aware.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def rrule_window_bounds(dtstart: datetime, window_start: datetime, window_end: datetime) -> tuple[datetime, datetime]:
-    if dtstart.tzinfo is None:
-        return comparable_dt(window_start), comparable_dt(window_end)
-    return (
-        window_start.astimezone(dtstart.tzinfo) if window_start.tzinfo else window_start.replace(tzinfo=dtstart.tzinfo),
-        window_end.astimezone(dtstart.tzinfo) if window_end.tzinfo else window_end.replace(tzinfo=dtstart.tzinfo),
-    )
+    def in_master_zone(value: datetime) -> datetime:
+        aware = value if value.tzinfo is not None else value.replace(tzinfo=LOCAL_TZ)
+        if dtstart.tzinfo is None:
+            return aware.astimezone(LOCAL_TZ).replace(tzinfo=None)
+        return aware.astimezone(dtstart.tzinfo)
+
+    return in_master_zone(window_start), in_master_zone(window_end)
 
 
 def in_export_window(start: datetime, window_start: datetime, window_end: datetime) -> bool:
@@ -228,10 +237,14 @@ def in_export_window(start: datetime, window_start: datetime, window_end: dateti
 
 
 def recurrence_key(uid: Any, start: datetime | None) -> tuple[str, str]:
-    return clean_text(uid), start.isoformat() if start else ""
+    # A Google override can identify a local master occurrence in UTC.
+    if start is None:
+        return clean_text(uid), ""
+    aware = start if start.tzinfo is not None else start.replace(tzinfo=LOCAL_TZ)
+    return clean_text(uid), aware.astimezone(timezone.utc).isoformat()
 
 
-def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
+def parse_recurrence_values(event: dict[str, Any], name: str, skipped: Counter) -> list[datetime]:
     values: list[datetime] = []
     raw_items = event.get("recurrence", [])
     if not isinstance(raw_items, list):
@@ -241,9 +254,12 @@ def parse_recurrence_values(event: dict[str, Any], name: str) -> list[datetime]:
             continue
         raw_value = clean_text(item.get(name.lower()))
         for part in raw_value.split(","):
-            parsed = parse_ics_datetime(part)
+            params = item.get("params") if isinstance(item.get("params"), dict) else {}
+            parsed = parse_ics_datetime(part, params)
             if parsed:
                 values.append(parsed)
+            else:
+                skipped[f"invalid_recurrence_value:{name}"] += 1
     return values
 
 
@@ -253,6 +269,11 @@ def recurrence_rules(event: dict[str, Any]) -> list[str]:
         if isinstance(item, dict) and item.get("rrule"):
             rules.append(clean_text(item["rrule"]))
     return [rule for rule in rules if rule]
+
+
+def has_recurrence(event: dict[str, Any]) -> bool:
+    return any(isinstance(item, dict) and any(key in item for key in ("rrule", "rdate", "exdate"))
+               for item in event.get("recurrence", []))
 
 
 def normalize_rrule_for_dtstart(rule: str, dtstart: datetime) -> str:
@@ -288,12 +309,20 @@ def clone_event_for_occurrence(event: dict[str, Any], occurrence_start: datetime
     return cloned
 
 
+def retains_ongoing_block(source: dict[str, Any], event: dict[str, Any]) -> bool:
+    return (source_type(source) in {"inverse_google_calendar", "blocking_calendar", "occupancy_calendar"}
+            or is_blocking_event(event) or is_confirmed_training_class(source, event)
+            or event.get("recurrence_revision_conflict") is True)
+
+
 def expand_recurring_event(
     event: dict[str, Any],
     window_start: datetime,
     window_end: datetime,
     duplicate_keys: set[tuple[str, str]],
     override_keys: set[tuple[str, str]],
+    conflicting_keys: set[tuple[str, str]] | None = None,
+    *, source: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], Counter]:
     skipped = Counter()
     start_raw = clean_text(event.get("start_raw"))
@@ -305,27 +334,69 @@ def expand_recurring_event(
     if not start_dt or not end_dt:
         skipped["recurring_missing_parseable_start_or_end"] += 1
         return [], skipped
-    duration = end_dt - start_dt
+    if (start_dt.tzinfo is None) != (end_dt.tzinfo is None):
+        skipped["recurring_mixed_bound_awareness"] += 1
+        return [], skipped
+    # RFC 5545 §3.8.5.3: timed DTEND recurrences inherit exact elapsed
+    # duration. Python same-zone subtraction/addition otherwise uses wall
+    # time and can release an hour of a fall-back-spanning commitment.
+    # Leave floating and DATE-only behavior unchanged in this narrow fix.
+    exact_timed_duration = (start_dt.tzinfo is not None
+                            and "T" in start_raw and "T" in end_raw)
+    duration = (comparable_dt(end_dt) - comparable_dt(start_dt)
+                if exact_timed_duration else end_dt - start_dt)
     if duration.total_seconds() <= 0:
         skipped["recurring_invalid_duration"] += 1
         return [], skipped
 
-    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE")}
-    rdates = parse_recurrence_values(event, "RDATE")
+    exclusions = {comparable_dt(value) for value in parse_recurrence_values(event, "EXDATE", skipped)}
+    rdates = parse_recurrence_values(event, "RDATE", skipped)
+    uncertain_dates = bool(skipped)
     occurrence_starts: list[datetime] = []
+    retain_carry_in = retains_ongoing_block(source or {"mode": event.get("source_type")}, event)
+
+    def end_for_occurrence(occurrence_start: datetime) -> datetime:
+        if not exact_timed_duration:
+            return occurrence_start + duration
+        zone = occurrence_start.tzinfo or LOCAL_TZ
+        aware_start = occurrence_start if occurrence_start.tzinfo else occurrence_start.replace(tzinfo=zone)
+        end = (aware_start.astimezone(timezone.utc) + duration).astimezone(zone)
+        return end if occurrence_start.tzinfo else end.replace(tzinfo=None)
+
+    def relevant(occurrence_start: datetime) -> bool:
+        if in_export_window(occurrence_start, window_start, window_end):
+            return True
+        return (retain_carry_in
+                and comparable_dt(occurrence_start) < comparable_dt(window_start)
+                and comparable_dt(end_for_occurrence(occurrence_start)) > comparable_dt(window_start))
+    if any(isinstance(item, dict) and "rrule" in item and not clean_text(item["rrule"])
+           for item in event.get("recurrence", [])):
+        skipped["empty_recurrence_rule"] += 1
+        uncertain_dates = True
+    if not recurrence_rules(event) and relevant(start_dt):
+        occurrence_starts.append(start_dt)
     bounded_start, bounded_end = rrule_window_bounds(start_dt, window_start, window_end)
+    if retain_carry_in:
+        # Look back by the occurrence length plus offset-transition slack;
+        # exact interval overlap below excludes already-ended occurrences.
+        bounded_start -= duration + timedelta(days=1)
     for rule in recurrence_rules(event):
         try:
             rule_set = rrulestr(normalize_rrule_for_dtstart(rule, start_dt), dtstart=start_dt)
             occurrence_starts.extend(rule_set.between(bounded_start, bounded_end, inc=True))
         except (ValueError, TypeError) as exc:
             skipped[f"rrule_parse_error:{type(exc).__name__}"] += 1
-    occurrence_starts.extend(value for value in rdates if in_export_window(value, window_start, window_end))
+            uncertain_dates = True
+    if uncertain_dates and relevant(start_dt):
+        occurrence_starts.append(start_dt)
+    occurrence_starts.extend(value for value in rdates if relevant(value))
 
     expanded: list[dict[str, Any]] = []
     seen_occurrences: set[str] = set()
     uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
     for occurrence_start in sorted(occurrence_starts, key=comparable_dt):
+        if not relevant(occurrence_start):
+            continue
         comparable_start = comparable_dt(occurrence_start)
         occurrence_key = comparable_start.isoformat()
         if occurrence_key in seen_occurrences:
@@ -333,17 +404,24 @@ def expand_recurring_event(
             continue
         seen_occurrences.add(occurrence_key)
         key = recurrence_key(uid, occurrence_start)
-        if comparable_start in exclusions:
-            skipped["excluded_by_exdate"] += 1
-            continue
-        if key in override_keys:
-            skipped["suppressed_by_recurrence_override"] += 1
-            continue
-        if key in duplicate_keys:
-            skipped["duplicate_explicit_event_same_uid_start"] += 1
-            continue
-        occurrence_end = occurrence_start + duration
-        expanded.append(clone_event_for_occurrence(event, occurrence_start, occurrence_end, "recurring_expanded_instance"))
+        conflict = uncertain_dates or event.get("recurrence_revision_conflict") is True or key in (conflicting_keys or set())
+        # Conflicting revisions cannot establish release of the original interval,
+        # even when a replacement has the same DTSTART or EXDATE is also present.
+        if not conflict:
+            if comparable_start in exclusions:
+                skipped["excluded_by_exdate"] += 1
+                continue
+            if key in override_keys:
+                skipped["suppressed_by_recurrence_override"] += 1
+                continue
+            if key in duplicate_keys:
+                skipped["duplicate_explicit_event_same_uid_start"] += 1
+                continue
+        occurrence_end = end_for_occurrence(occurrence_start)
+        occurrence = clone_event_for_occurrence(event, occurrence_start, occurrence_end, "recurring_expanded_instance")
+        if conflict:
+            occurrence["recurrence_revision_conflict"] = True
+        expanded.append(occurrence)
     return expanded, skipped
 
 
@@ -352,6 +430,12 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     parsed_events: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     skipped = Counter()
+    override_keys: set[tuple[str, str]] = set()
+    cancelled_override_keys: set[tuple[str, str]] = set()
+    active_override_keys: set[tuple[str, str]] = set()
+    active_revision_signatures: dict[tuple[str, str], set[str]] = {}
+    ambiguous_series: set[str] = set()
+    invalid_active_override_keys: set[tuple[str, str]] = set()
     source_id = source_key(source)
     calendar_id = calendar_id_from_source(source)
     stype = source_type(source)
@@ -359,7 +443,7 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
     def event_in_window(event: dict[str, Any], start_dt: datetime) -> bool:
         if in_export_window(start_dt, window_start, window_end):
             return True
-        if stype != "inverse_google_calendar" or comparable_dt(start_dt) >= comparable_dt(window_start):
+        if not retains_ongoing_block(source, event) or comparable_dt(start_dt) >= comparable_dt(window_start):
             return False
         end_raw = event.get("end_raw")
         end_dt = parse_ics_datetime(end_raw, event.get("end_params")) if end_raw else None
@@ -372,14 +456,73 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         if line == "END:VEVENT":
             if current is None:
                 continue
+            # Preserve the original recurrence identity even if the replacement
+            # is outside the snapshot window or a cancellation has no DTSTART.
+            recurrence_id = parse_ics_datetime(current.get("recurrence_id_raw", ""), current.get("recurrence_id_params"))
+            uid = current.get("event_id") or current.get("raw_properties", {}).get("UID")
+            recurrence_present = "recurrence_id_raw" in current
+            recurrence_params = current.get("recurrence_id_params", {})
+            unsupported_range = bool(recurrence_params.get("RANGE"))
+            if recurrence_present and (not recurrence_id or not clean_text(uid) or unsupported_range):
+                # No independently established precedence or range semantics.
+                # Keep known intervals as blocking evidence; don't suppress the master.
+                skipped["unresolved_recurrence_revision_identity"] += 1
+                current["recurrence_revision_conflict"] = True
+                if clean_text(uid):
+                    ambiguous_series.add(clean_text(uid))
+                if clean_text(current.get("status")).upper() == "CANCELLED":
+                    current = None
+                    continue
+            elif recurrence_id and clean_text(uid):
+                key = recurrence_key(uid, recurrence_id)
+                if clean_text(current.get("status")).upper() != "CANCELLED":
+                    replacement_start = parse_ics_datetime(current.get("start_raw", ""), current.get("start_params"))
+                    replacement_end = parse_ics_datetime(current.get("end_raw", ""), current.get("end_params"))
+                    # Malformed active revisions cannot establish release or availability.
+                    if (replacement_start is None or replacement_end is None
+                            or recurrence_key(uid, replacement_end)[1] <= recurrence_key(uid, replacement_start)[1]):
+                        invalid_active_override_keys.add(key)
+                        skipped["invalid_active_recurrence_bounds"] += 1
+                        current = None
+                        continue
+                override_keys.add(key)
+                if clean_text(current.get("status")).upper() == "CANCELLED":
+                    # A recurrence tombstone suppresses the master occurrence,
+                    # but its own DTSTART is not a live calendar interval.
+                    cancelled_override_keys.add(key)
+                    skipped["cancelled_recurrence_override"] += 1
+                    current = None
+                    continue
+                active_override_keys.add(key)
+                # Record all revisions before window filtering. A matching identity
+                # does not establish which divergent revision is authoritative.
+                signature_fields = {k: v for k, v in current.items()
+                                    if k not in {"recurrence_id", "recurrence_id_raw", "recurrence_id_params"}}
+                raw = dict(signature_fields.get("raw_properties", {}))
+                raw.pop("RECURRENCE-ID", None)
+                signature_fields["raw_properties"] = raw
+                signature = json.dumps(signature_fields, sort_keys=True)
+                signatures = active_revision_signatures.setdefault(key, set())
+                if signature in signatures:
+                    skipped["duplicate_explicit_event_same_uid_start"] += 1
+                    current = None
+                    continue
+                signatures.add(signature)
             start_raw = current.get("start_raw")
             start_dt = parse_ics_datetime(start_raw, current.get("start_params")) if start_raw else None
             if not start_dt:
                 skipped["missing_parseable_start"] += 1
             else:
-                if event_in_window(current, start_dt) or recurrence_rules(current):
+                end_dt = parse_ics_datetime(current.get("end_raw", ""), current.get("end_params"))
+                if (clean_text(current.get("status")).upper() != "CANCELLED"
+                        and (end_dt is None or recurrence_key(uid, end_dt)[1] <= recurrence_key(uid, start_dt)[1])):
+                    # Unknown geometry is not ordinary outside-window evidence.
+                    # DURATION-only and implicit-end semantics need separate validation.
+                    skipped["invalid_active_event_bounds"] += 1
+                    current["recurrence_revision_conflict"] = True
+                if event_in_window(current, start_dt) or has_recurrence(current):
                     parsed_events.append(current)
-                else:
+                elif not current.get("recurrence_revision_conflict"):
                     skipped["outside_export_window"] += 1
             current = None
             continue
@@ -420,32 +563,42 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         elif name == "CREATED":
             current["created"] = ics_datetime_to_iso(value) or value
         elif name in {"RRULE", "RDATE", "EXDATE"}:
-            current.setdefault("recurrence", []).append({name.lower(): value})
+            current.setdefault("recurrence", []).append({name.lower(): value, **({"params": params} if params else {})})
 
         current["calendar_source_id"] = source_id
         current["calendar_id"] = calendar_id
         current["source_type"] = stype
         current["read_only_snapshot"] = True
 
+    dual_active_conflicts = {key for key, signatures in active_revision_signatures.items() if len(signatures) > 1}
+    conflicting_keys = (cancelled_override_keys & active_override_keys) | dual_active_conflicts | invalid_active_override_keys
+    if conflicting_keys:
+        skipped["conflicting_recurrence_revisions"] += len(conflicting_keys)
     duplicate_keys: set[tuple[str, str]] = set()
-    override_keys: set[tuple[str, str]] = set()
     for event in parsed_events:
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
         uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
-        if event_start and not recurrence_rules(event):
+        if event_start and not has_recurrence(event):
             duplicate_keys.add(recurrence_key(uid, event_start))
-        recurrence_id = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
-        if recurrence_id:
-            override_keys.add(recurrence_key(uid, recurrence_id))
 
     normalized_events = []
     for index, event in enumerate(parsed_events, start=1):
         event_start = parse_ics_datetime(event.get("start_raw", ""), event.get("start_params"))
-        has_rrule = bool(recurrence_rules(event))
+        has_rrule = has_recurrence(event)
         has_override = bool(event.get("recurrence_id"))
+        if has_override:
+            original_start = parse_ics_datetime(event.get("recurrence_id_raw", ""), event.get("recurrence_id_params"))
+            uid = event.get("event_id") or event.get("raw_properties", {}).get("UID")
+            if recurrence_key(uid, original_start) in conflicting_keys:
+                # Conflicting revisions cannot establish positive availability.
+                # Retain the active interval as conservative blocking evidence.
+                event["recurrence_revision_conflict"] = True
         if not has_rrule and event_start and not event_in_window(event, event_start):
             skipped["outside_export_window"] += 1
             continue
+        uid = clean_text(event.get("event_id") or event.get("raw_properties", {}).get("UID"))
+        if uid in ambiguous_series:
+            event["recurrence_revision_conflict"] = True
         event["recurrence_source"] = "overridden_instance" if has_override else ("recurring_master" if has_rrule else "explicit_event")
         event["generated_from_rrule"] = False
         event["original_uid"] = event.get("event_id") or event.get("raw_properties", {}).get("UID") or UNKNOWN
@@ -461,7 +614,9 @@ def parse_ics_events(ics_text: str, source: dict[str, Any], window_start: dateti
         event.setdefault("creator", UNKNOWN)
         event.setdefault("organizer", event.get("organizer", UNKNOWN))
         if has_rrule:
-            expanded, recurring_skipped = expand_recurring_event(event, window_start, window_end, duplicate_keys, override_keys)
+            expanded, recurring_skipped = expand_recurring_event(
+                event, window_start, window_end, duplicate_keys, override_keys, conflicting_keys, source=source
+            )
             skipped.update(recurring_skipped)
             normalized_events.extend(expanded)
         else:
