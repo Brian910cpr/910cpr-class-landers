@@ -783,12 +783,10 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
             # same clock time must never donate its duration or course identity.
             apply_occupancy_duration_rules([block], {"sessions": [session]}, course_rules)
             external_id = session.get("external_class_id") or session.get("session_id")
-            # Only the current, reconciled canonical match can bind the mirror.
-            # Stale/ambiguous occurrence matches retain independent occupancy.
-            canonical_id = (session.get("canonical_session_id")
-                            if session.get("demand_status") == "current"
-                            and session.get("count_available") is True else None)
-            block.update(source_event_id=canonical_id or session.get("session_id") or session.get("id"),
+            # Preserve the original source identity. A projected canonical ID
+            # alone is not proof that this occurrence belongs to the same
+            # immutable canonical snapshot (especially in sessions_current).
+            block.update(source_event_id=session.get("session_id") or session.get("id"),
                 course_id=session_course_id(session), external_class_id=external_id,
                 count_available=session.get("count_available") is True,
                 active_registration_count=session.get("active_registration_count"),

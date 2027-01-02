@@ -1173,7 +1173,7 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
             self.assertEqual(4, len(blocks))
             for block in blocks:
                 if block["external_class_id"] == "external-a":
-                    self.assertEqual("canonical-a", block["source_event_id"])
+                    self.assertEqual("external-a", block["source_event_id"])
                     self.assertEqual("a", block["course_id"])
                     self.assertEqual("16:30", block["end"].strftime("%H:%M"))
                     self.assertEqual("unlisted", block["visibility"])
