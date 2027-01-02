@@ -29,5 +29,5 @@ class SmsPolicyDiscoverability(unittest.TestCase):
                 self.assertEqual(source.count(f'{NOTICE} {LINK}'), 1)
 
     def test_generic_checkout_uses_updated_script(self):
-        self.assertIn('generic-checkout.js?v=20261122-sms-policy',
+        self.assertIn('generic-checkout.js?v=20261231-sms-choice',
                       (ROOT / 'docs/register/checkout/index.html').read_text())
