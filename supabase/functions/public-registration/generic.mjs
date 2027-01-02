@@ -204,9 +204,10 @@ export function genericCheckout(deps){
   if(existing){
    const snap=existing.profileSnapshot,old=snap?.inputs||[];
    const course=snap?.physicalCourseId, sel=body.selection;
-   if(numbers.has(String(course))||numbers.has(String(sel?.course))||
+   if(numbers.has(String(existing.physicalCourseId))||numbers.has(String(snap?.catalog?.course_id))||
+      numbers.has(String(course))||numbers.has(String(sel?.course))||
       [snap?.profile?.profile_key,body.profileKey].some(k=>String(k).startsWith('native_advanced_'))){
-    if(!numbers.has(course)||sel?.course!==course||existing.kind!=='public_order'||
+    if(!numbers.has(course)||existing.physicalCourseId!==course||sel?.course!==course||existing.kind!=='public_order'||
        snap.driver!=='native_order'||snap.context!==''||snap.catalog?.course_id!==course||
        courses.get(snap.profile?.course_id)!==course||snap.profile.profile_key!=='native_advanced_'+course+'_draft'||
        body.profileKey!==snap.profile.profile_key||body.profileVersion!==snap.profile.version||
@@ -258,7 +259,7 @@ export function genericCheckout(deps){
      String(snap?.profile?.profile_key).startsWith('native_advanced_')){
    const fail=()=>{throw Error('payment_reconciliation_required');};
    if(deps.advancedScheduledEnabled?.()!==true||!numbers.has(course)||r.kind!=='public_order'||
-      !r.orderId||snap.driver!=='native_order'||snap.context!==''||r.currency!=='usd'||
+      !r.orderId||r.physicalCourseId!==course||snap.driver!=='native_order'||snap.context!==''||r.currency!=='usd'||
       !external.test(snap.selection?.externalId)||snap.selection.externalId!=='lw-'+r.sessionId||
       snap.selection.offerId!=null||courses.get(snap.profile?.course_id)!==course||
       snap.profile.profile_key!=='native_advanced_'+course+'_draft'||snap.catalog?.course_id!==course||
