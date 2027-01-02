@@ -399,6 +399,10 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
             return (source.get("gravity_disposition"), demand_start(source),
                     str(source.get("course_id") or ""), instructor,
                     instant("start"), instant("end"),
+                    str(source.get("resource") or "").strip().casefold(),
+                    str(source.get("location_resolution") or "").strip().casefold(),
+                    str(source.get("availability_location_mode") or "").strip().casefold(),
+                    bool(source.get("resource_uncertain")),
                     bool(source.get("instructor_unassigned")),
                     bool(source.get("normalization_issue")))
         authoritative = {}
@@ -437,7 +441,18 @@ def publish(calculation, page_config, courses, windows, now, url_for, public_rea
 
         own_component = component_for(source)
         for other in sources:
-            if not verified(other) or component_for(other) & own_component:
+            if component_for(other) & own_component:
+                continue
+            # Ambiguity prevents public admission, not physical protection.
+            # Keep every authoritative candidate's occupied bounds when two
+            # aliases disagree; neither is a reliable public booking choice.
+            disputed_occupied = (
+                other.get("strict_canonical_commitment")
+                and bool(source_identities(other) & ambiguous_ids)
+                and other.get("gravity_disposition") == "candidate"
+                and demand_start(other) is not None
+            )
+            if not verified(other) and not disputed_occupied:
                 continue
             same_person = bool(person(source)) and person(source) == person(other)
             same_room = bool(room(source)) and room(source) == room(other)

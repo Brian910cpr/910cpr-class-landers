@@ -216,6 +216,16 @@ class LayeredPublicationTests(unittest.TestCase):
         for safe in (adjacent, independent):
             self.assertEqual(render([row, bridge, safe])['offers'], [offer])
         self.assertEqual(render([row, bridge])['offers'], [offer])
+        # Disputed room aliases must not make a real conflicting seat vanish
+        # from the protection of an independent seated class.
+        disputed = dict(other, source_event_id='fixture-disputed',
+                        resource='Different room', instructor='Other instructor')
+        conflicting = dict(other, instructor='Other instructor')
+        for rows in permutations([row, disputed, conflicting]):
+            result = render(list(rows))
+            self.assertEqual(result['offers'], [])
+            self.assertIn('seated_verified_resource_conflict', result['rejectionReasonCounts'])
+            self.assertEqual(len(result['layeredDiagnostics']['projected_sources']), 3)
 
     def test_strict_seated_publication_vetoes_conflicting_and_transitive_aliases(self):
         from itertools import permutations
@@ -243,9 +253,14 @@ class LayeredPublicationTests(unittest.TestCase):
                 lambda *args: (None,None,None,None), lambda *args: [],
                 [offer], verified_demand_only=True, seated_route_verified=lambda *args: True)
         self.assertEqual(render([row, dict(row)])['offers'], [offer])
+        different_room = dict(row, source_event_id='fixture-remote',
+                              external_class_id='fixture-final', resource='Different room')
+        uncertain_room = dict(different_room, resource=row['resource'], resource_uncertain=True)
         for other, reason in ((private, 'nonpublic_occupied_not_joinable'),
                               (hard, 'seated_demand_not_verified'),
-                              (moved, 'seated_demand_not_verified')):
+                              (moved, 'seated_demand_not_verified'),
+                              (different_room, 'seated_demand_not_verified'),
+                              (uncertain_room, 'seated_demand_not_verified')):
             for rows in permutations([row, bridge, other]):
                 with self.subTest(reason=reason, ordering=[r['source_event_id'] for r in rows]):
                     result = render(rows)
