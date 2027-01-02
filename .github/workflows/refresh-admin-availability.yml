@@ -340,6 +340,7 @@ jobs:
             echo "Remote main changed in a conflicting way. Refusing to overwrite newer schedule data."
             exit 1
           fi
+          python -m scripts.public_tree_gate HEAD
           git push origin HEAD:main
 
   v2-release-probe:

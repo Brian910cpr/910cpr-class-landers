@@ -649,6 +649,9 @@ def main() -> int:
     print(f"- {REPORT_PATH}")
     for item in summary["sources"]:
         print(f"- {item['snapshot_path']}")
+    if not summary["calendar_sources_found"]:
+        print("Calendar source configuration unavailable; refusing availability rebuild.")
+        return 1
     return 0
 
 

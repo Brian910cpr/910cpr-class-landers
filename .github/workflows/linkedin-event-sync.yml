@@ -89,6 +89,7 @@ jobs:
           fi
           git commit -m "chore: update LinkedIn event sync state"
           git pull --rebase origin main
+          python -m scripts.public_tree_gate HEAD
           git push
 
       - name: Upload audit report
