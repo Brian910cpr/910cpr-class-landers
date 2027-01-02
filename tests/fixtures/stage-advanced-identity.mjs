@@ -1,5 +1,5 @@
 // Offline review fixture only. No database connection, migrations, or deployment.
-// Input: seven isolated function bodies identified by proname; output: staged text only.
+// Input: eight isolated function bodies identified by proname; output: staged text only.
 // Requires independent schema, lock, authority, room, and settlement tests before use.
 // Never use a historical course number as an advanced session identity.
 export const physicalNumberBody = `select case when c.course_key in ('aha-acls-provider-initial','aha-acls-provider-renewal','aha-pals-provider','aha-pals-provider-renewal') then
@@ -7,7 +7,7 @@ export const physicalNumberBody = `select case when c.course_key in ('aha-acls-p
  and p.course_number=case c.course_key when 'aha-acls-provider-initial' then '241108' when 'aha-acls-provider-renewal' then '209818' when 'aha-pals-provider' then '209805' when 'aha-pals-provider-renewal' then '251496' end)
  when c.enrollware_course_id not in ('241108','209818','209805','251496') then c.enrollware_course_id end from public.courses c where c.id=p_course_uuid`;
 
-export const stageBodies = (defs)=>{if(defs.length!==7||new Set(defs.map(d=>d.proname)).size!==7)throw Error("expected seven distinct definitions");
+export const stageBodies = (defs)=>{if(defs.length!==8||new Set(defs.map(d=>d.proname)).size!==8)throw Error("expected eight distinct definitions");
 const copy=Object.fromEntries(defs.map(d=>[d.proname,d.prosrc]));
 function patch(name,a,b){if(copy[name].split(a).length!==2)throw Error('drift '+name);copy[name]=copy[name].replace(a,b)}
 const physical='public.review_physical_number(c.id)';
@@ -31,4 +31,14 @@ patch('native_advanced_existing_session_ready','return coalesce(s.course_id=p.co
  where room.id=s.resource_id and room.location_id=s.location_id and room.active
  and room.capacity>=p.max_students and room.name=p.resource_label and nullif(trim(p.resource_label),'') is not null)
  and s.course_id=p.course_id`);
+patch('native_advanced_interval_ready','and s.max_students=4 and public.landerware_public_seat_state(s.id)',`and s.max_students=4
+ and case when b.session_id=s.id and s.record_scope='operational' and s.registration_backend='landerware'
+ then public.native_scheduling_seat_snapshot(s.id) @> '{"remaining":4,"capacity":4,"registered":0,"holds":0,"unreconciledReserved":0}'::jsonb
+ else false end
+ and public.landerware_public_seat_state(s.id)`);
+patch('native_advanced_interval_ready',' return true;\nend',` return true;
+exception when raise_exception then
+ if sqlerrm in ('session_not_open','native_authority_identity_changed','native_authority_disabled','native_generated_authority_unavailable','native_generated_occupancy_unknown','unverified_capacity','native_occupancy_conflict') then return false; end if;
+ raise;
+end`);
 return copy};
