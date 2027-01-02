@@ -1,5 +1,5 @@
 // Offline review fixture only. No database connection, migrations, or deployment.
-// Input: six isolated function bodies identified by proname; output: staged text only.
+// Input: seven isolated function bodies identified by proname; output: staged text only.
 // Requires independent schema, lock, authority, room, and settlement tests before use.
 // Never use a historical course number as an advanced session identity.
 export const physicalNumberBody = `select case when c.course_key in ('aha-acls-provider-initial','aha-acls-provider-renewal','aha-pals-provider','aha-pals-provider-renewal') then
@@ -7,7 +7,7 @@ export const physicalNumberBody = `select case when c.course_key in ('aha-acls-p
  and p.course_number=case c.course_key when 'aha-acls-provider-initial' then '241108' when 'aha-acls-provider-renewal' then '209818' when 'aha-pals-provider' then '209805' when 'aha-pals-provider-renewal' then '251496' end)
  when c.enrollware_course_id not in ('241108','209818','209805','251496') then c.enrollware_course_id end from public.courses c where c.id=p_course_uuid`;
 
-export const stageBodies = (defs)=>{if(defs.length!==6||new Set(defs.map(d=>d.proname)).size!==6)throw Error("expected six distinct definitions");
+export const stageBodies = (defs)=>{if(defs.length!==7||new Set(defs.map(d=>d.proname)).size!==7)throw Error("expected seven distinct definitions");
 const copy=Object.fromEntries(defs.map(d=>[d.proname,d.prosrc]));
 function patch(name,a,b){if(copy[name].split(a).length!==2)throw Error('drift '+name);copy[name]=copy[name].replace(a,b)}
 const physical='public.review_physical_number(c.id)';
@@ -27,4 +27,8 @@ patch('native_advanced_course_runtime_policy',"coalesce(q.expires_at,now()+inter
 patch('native_advanced_course_runtime_policy','(q.expires_at is null or q.expires_at>now())','q.expires_at is not null and q.expires_at>now()');
 patch('native_advanced_course_runtime_policy','and c.max_students_default>=p.max_students','and c.base_price*100=p.session_cents and c.max_students_default>=p.max_students');
 patch('reserve_native_checkout_order',"if o.id is not null or old_receipt.registration_id is not null then","if o.id is not null or old_receipt.registration_id is not null then\n  if (left(p_profile_key,16)='native_advanced_' or left(o.registration_profile_snapshot#>>'{profile,profile_key}',16)='native_advanced_')\n   and not ((o.id is not null and old_receipt.registration_id is null\n and o.registration_profile_snapshot->>'driver'='native_order'\n and o.registration_profile_snapshot#>>'{profile,profile_key}'=p_profile_key\n and o.registration_profile_snapshot#>>'{profile,version}'=p_version::text\n and o.registration_profile_snapshot#>>'{selection,externalId}'=p_external_id\n and p_external_id='lw-'||o.class_session_id::text\n and o.registration_profile_snapshot#>>'{selection,offerId}' is null\n and o.registration_profile_snapshot->>'context'='' and p_context=''\n and p_offer='{}'::jsonb and o.total=p_expected_total\n and o.registration_profile_snapshot->'inputs'=p_inputs) is true) then raise exception 'idempotency_conflict'; end if;");
+patch('native_advanced_existing_session_ready','return coalesce(s.course_id=p.course_id',`return coalesce(exists(select 1 from public.resources room
+ where room.id=s.resource_id and room.location_id=s.location_id and room.active
+ and room.capacity>=p.max_students and room.name=p.resource_label and nullif(trim(p.resource_label),'') is not null)
+ and s.course_id=p.course_id`);
 return copy};
