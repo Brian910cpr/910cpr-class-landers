@@ -1275,7 +1275,7 @@ def render_classes_finder_index(
 </div>
 <p class="class-finder-meta">Need another time? <a href="mailto:brian@910cpr.com?subject=910CPR%20class%20request">Request a class by email</a>. This is not a reservation.</p>
 <script src="/assets/resolved-selector-availability.js?v=20261226-classes-offers"></script>
-<script src="/assets/live-class-index.js?v=20261226-class-filter-guide"></script>
+<script src="/assets/live-class-index.js?v=20261230-registration-discovery"></script>
 <script>LiveClassIndex.mount(document, ClassFinderFilter);</script>
 """.rstrip()
 
@@ -1300,6 +1300,7 @@ def render_classes_finder_index(
       <label><input type="radio" name="class-index-view" value="barnacles"> Anchors + Barnacles</label>
       <label><input type="radio" name="class-index-view" value="all"> All Offers</label>
     </div>
+    <p class="class-finder-meta">The Anchors view also includes separately labeled existing registration links and special events.</p>
   </fieldset>""" if live_index else ""
     inventory_section = (
         f"""

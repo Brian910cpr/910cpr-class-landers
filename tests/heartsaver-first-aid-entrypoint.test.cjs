@@ -42,10 +42,13 @@ function initDestination(href, mobile = true) {
     .find(text => text.includes('const courseOptions ='));
   assert.ok(script, href);
   const elements = new Map();
+  // An absent optional element must be null, as it is in a real document.
+  const markupIds = new Set([...markup.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').matchAll(/\bid\s*=\s*["']([^"']+)["']/g)].map(match => match[1]));
   const getElementById = id => {
+    if (!elements.has(id) && !markupIds.has(id)) return null;
     if (!elements.has(id)) {
       const node = new Element();
-      node.parentNode = {insertBefore() {}};
+      node.parentNode = {insertBefore(child) { if (child.id) elements.set(child.id, child); }};
       elements.set(id, node);
     }
     return elements.get(id);

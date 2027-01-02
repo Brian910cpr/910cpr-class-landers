@@ -91,13 +91,62 @@
       !value.includes('@') ? value.trim() : '';
   }
 
+  // Only an explicit current operational attestation may establish demand.
+  // Public visibility and route eligibility are independently validated below.
+  function attestedDemand(s) {
+    if (s.operational_has_active_seat === true && s.operational_commitment_state === 'attested_active') return 'occupied';
+    if (s.operational_has_active_seat === false && s.operational_commitment_state === 'empty' &&
+        s.count_available === true && s.active_registration_count === 0 &&
+        s.pending_payment_registration_count === 0 && s.operational_has_stale_commitment === false) return 'empty';
+    return 'unknown';
+  }
+
+  // Optional internal classifier output. This is not a public input or a
+  // source of eligibility: the producer must supply a complete same-snapshot
+  // resource/choice classification, including non-display protected blocks.
+  // Without it, do not manufacture a generation or retire any class.
+  function verifiedChoiceMembership(snapshot, proof, now) {
+    if (proof?.complete !== true || proof.snapshotGeneratedAt !== snapshot.generated_at ||
+        !choiceToken(proof.generationId) || !Array.isArray(proof.members) || !proof.members.length ||
+        !Array.isArray(proof.protectedBlockIds) || !proof.protectedBlockIds.every(choiceToken) ||
+        new Set(proof.protectedBlockIds).size !== proof.protectedBlockIds.length) return null;
+    const members = new Map(), alternatives = new Set(), blocked = new Set(proof.protectedBlockIds);
+    const rows = new Map();
+    for (const s of snapshot.sessions) {
+      if (!s?.canonical_session_id) continue;
+      const id = s.canonical_session_id;
+      rows.set(id, rows.has(id) ? null : s);
+    }
+    for (const m of proof.members) {
+      const s = rows.get(m?.canonicalSessionId);
+      if (!s || members.has(m.canonicalSessionId) || !choiceToken(m.choiceBlockId) ||
+          !choiceToken(m.choiceAlternativeId) ||
+          !['verified_uncommitted','protected'].includes(m.state)) return null;
+      const key = m.choiceBlockId+'|'+m.choiceAlternativeId;
+      if (alternatives.has(key)) return null;
+      alternatives.add(key);
+      if (m.state === 'verified_uncommitted') {
+        const starts=Date.parse(s.start_at), ends=Date.parse(s.end_at);
+        if (attestedDemand(s) !== 'empty' || s.visibility !== 'public' ||
+            !['scheduled','active'].includes(s.session_status) || s.registration_status !== 'open' ||
+            s.registration_backend !== 'landerware' || !exactSession.test(s.external_class_id || '') ||
+            !(starts > now) || !(ends > starts) || starts > now + 90*86400000) return null;
+      } else {
+        blocked.add(m.choiceBlockId);
+      }
+      members.set(m.canonicalSessionId,m);
+    }
+    return {generationId:proof.generationId,members,blocked:[...blocked].sort()};
+  }
+
   // The authenticated canonical snapshot already limits input to operational
   // rows. Nothing outside these explicit public display fields escapes it.
-  async function canonicalManifest(snapshot, request, now = Date.now()) {
+  async function canonicalManifest(snapshot, request, now = Date.now(), choiceProof = null) {
     const generated = Date.parse(snapshot?.generated_at);
     if (snapshot?.schema_version !== '910cpr-canonical-scheduling-demand.v1' ||
         !Number.isFinite(generated) || generated > now || now - generated >= 45*60*1000 ||
         !Array.isArray(snapshot.sessions)) throw Error('Unavailable canonical schedule');
+    const choice = verifiedChoiceMembership(snapshot, choiceProof, now);
     const seen = new Set();
     const prepared = [];
     for (const s of snapshot.sessions) {
@@ -108,6 +157,8 @@
           !name || !location || !(starts > now) || !(ends > starts) ||
           starts > now + 90*86400000 || !s.canonical_session_id || seen.has(s.canonical_session_id)) continue;
       seen.add(s.canonical_session_id);
+      const member=choice?.members.get(s.canonical_session_id);
+      if (member?.state==='verified_uncommitted') continue;
       const bits = Object.fromEntries(tz.formatToParts(new Date(starts)).map(x => [x.type,x.value]));
       const date = bits.year+'-'+bits.month+'-'+bits.day;
       const startTime = bits.hour+':'+bits.minute;
@@ -116,7 +167,10 @@
       const special = s.registration_status === 'open' ? communityEvent.paths[s.external_class_id] : null;
       const durationMinutes = (ends-starts)/60000;
       const event = special && communityOption({date,startTime,location,durationMinutes,registrationMode:special.mode},special.path);
-      prepared.push({starts, id:event?null:id, row:{name,date,startTime,location,
+      const demandState=attestedDemand(s);
+      prepared.push({starts, id:event||member?null:id, row:{name,date,startTime,location,
+        ...(member?{choiceBlockId:member.choiceBlockId,choiceAlternativeId:member.choiceAlternativeId}:{}),
+        demandState, ...(demandState==='occupied'?{scheduleRole:'anchor'}:{}),
         durationMinutes,remainingSeats:null,bookingUrl:event?base+event.path:null,
         registrationMode:event?event.mode:s.registration_status === 'closed' ? 'closed' : 'scheduled_only'}});
     }
@@ -139,9 +193,20 @@
     }));
     return {schemaVersion:'landerware.public-scheduled-checkout.v1',
       generatedAt:new Date(now).toISOString(),validUntil:new Date(generated+45*60*1000).toISOString(),
-      timeZone:'America/New_York',coverage:'complete', classes:ordered.map(x=>x.row)};
+      timeZone:'America/New_York',coverage:'complete',
+      ...(choice?{choiceGenerationId:choice.generationId,choiceProtection:{generationId:choice.generationId,complete:true,blockIds:choice.blocked}}:{}),
+      classes:ordered.map(x=>x.row)};
   }
 
+  function localMinute(now) {
+    const bits = Object.fromEntries(tz.formatToParts(new Date(now)).map(p => [p.type,p.value]));
+    return bits.year+'-'+bits.month+'-'+bits.day+'T'+bits.hour+':'+bits.minute;
+  }
+  function scheduledRowsAt(manifest, now = Date.now()) {
+    if (!(manifest.validUntil > now)) return [];
+    const local = localMinute(now);
+    return manifest.rows.filter(row => whenKey(row) > local);
+  }
   async function readManifest(request, now = Date.now()) {
     const response = await request('/data/public-scheduled-checkout.json?current=' + Math.floor(now / 30000),
       {cache:'no-store',signal:AbortSignal.timeout(6500)});
@@ -151,11 +216,14 @@
     if (m.schemaVersion !== 'landerware.public-scheduled-checkout.v1' || !Array.isArray(m.classes) ||
         !Number.isFinite(generated) || !Number.isFinite(expires) || generated > now ||
         now >= expires || expires - generated > 45 * 60 * 1000) throw Error('Class inventory expired');
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York',
-      year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-      .formatToParts(new Date(now)).map(p => [p.type,p.value]));
-    const local = parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute;
-    const seen = new Set(), rows = [];
+    const local = localMinute(now);
+    // A generation must explicitly cover non-display resource vetoes before choices can be admitted.
+    const protection=m.choiceProtection;
+    const protectionValid=m.coverage==='complete' && choiceToken(m.choiceGenerationId) &&
+      protection?.generationId===m.choiceGenerationId && protection.complete===true &&
+      Array.isArray(protection.blockIds) && protection.blockIds.every(choiceToken) &&
+      new Set(protection.blockIds).size===protection.blockIds.length;
+    const seen = new Set(), rows = [], protectedChoiceBlocks = new Set(protectionValid?protection.blockIds:[]);
     for (const c of m.classes) {
       const href = typeof c?.bookingUrl === 'string' && c.bookingUrl.startsWith('https://www.910cpr.com/')
         ? c.bookingUrl.slice('https://www.910cpr.com'.length) : '';
@@ -165,23 +233,69 @@
       const event = c && communityOption(c,href);
       const scheduledOnly = c?.bookingUrl === null && ['scheduled_only','closed'].includes(c?.registrationMode);
       const key = bookable || event ? href : [name,location,c?.date,c?.startTime,c?.durationMinutes].join('|');
-      if ((!bookable && !scheduledOnly && !event) || seen.has(key) || !name || !location ||
+      if ((!bookable && !scheduledOnly && !event) || !name || !location ||
           !/^\d{4}-\d{2}-\d{2}$/.test(c.date) ||
           !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.startTime) || c.date+'T'+c.startTime <= local) continue;
+      // Display deduplication must not discard a distinct protective choice membership.
+      if (choiceToken(c.choiceBlockId) && choiceToken(c.choiceAlternativeId) &&
+          !(scheduledOnly && c.registrationMode==='scheduled_only' && c.demandState==='empty' && !c.scheduleRole)) {
+        protectedChoiceBlocks.add(c.choiceBlockId);
+      }
+      if (seen.has(key)) continue;
       seen.add(key);
       rows.push({course:{courseName:name,location}, context:{date:c.date,startTime:c.startTime},
-        registrationMode:c.registrationMode, scheduleRole:['anchor','barnacle'].includes(c.scheduleRole)?c.scheduleRole:null, option:bookable?{href,remainingSeats:c.remainingSeats}
+        registrationMode:c.registrationMode,
+        ...(choiceToken(c.choiceBlockId) && choiceToken(c.choiceAlternativeId) ?
+          {choiceBlockId:c.choiceBlockId,choiceAlternativeId:c.choiceAlternativeId} : {}),
+        demandState:['occupied','empty'].includes(c.demandState)?c.demandState:'unknown',
+        scheduleRole:c.scheduleRole==='anchor' && c.demandState==='occupied' ? 'anchor' :
+          c.scheduleRole==='barnacle' ? 'barnacle' : null,
+        option:bookable?{href,remainingSeats:c.remainingSeats}
           :event?{href:event.path,label:event.label,remainingSeats:null}:null});
     }
-    return {rows, partial:m.coverage !== 'complete'};
+    return {rows, protectedChoiceBlocks:[...protectedChoiceBlocks], partial:m.coverage !== 'complete', generatedAt:generated, validUntil:expires,
+      choiceGenerationId:protectionValid ? m.choiceGenerationId : null};
   }
 
   const PAGE_SIZE = 48;
   const modes = new Set(['anchors','barnacles','all']);
+  const choiceToken = value => typeof value === 'string' && /^[A-Za-z0-9:_-]{1,160}$/.test(value);
   const publicRole = course => course.scheduleRole || course.schedule_role || '';
-  function modeRows(anchors, offers, mode) {
-    return mode === 'anchors' ? anchors.filter(row=>row.scheduleRole!=='barnacle') : anchors.concat(offers.filter(row =>
-      mode === 'all' || row.kind === 'barnacle'));
+  function replaceableShell(row) {
+    return row.demandState==='empty' && !row.scheduleRole && row.registrationMode==='scheduled_only' && !row.option;
+  }
+  // Preserve validated existing registration destinations without claiming they
+  // establish operational demand. Pool paths are independently validated by readManifest.
+  function existingRegistrationKind(row) {
+    const href=row.option?.href;
+    if (checkoutPath.test(href || '') && Number.isInteger(row.option.remainingSeats) &&
+        row.option.remainingSeats>0 && (!row.registrationMode || row.registrationMode==='online_checkout')) return 'registration';
+    if ((href==='/pool#register' && row.registrationMode==='free_registration') ||
+        (href==='/poolbls#register' && row.registrationMode==='event_registration')) return 'event';
+    return null;
+  }
+  function scheduledRowKind(row) {
+    return row.scheduleRole==='anchor' ? 'anchor' : existingRegistrationKind(row) || 'scheduled';
+  }
+  const isScheduledKind=kind=>['anchor','scheduled','registration','event'].includes(kind);
+  function modeRows(scheduled, offers, mode, choiceGenerationId = null, protectedChoiceBlocks = []) {
+    if (mode==='anchors') return scheduled.filter(row=>row.scheduleRole==='anchor' || existingRegistrationKind(row));
+    // Only a positively empty nonbookable shell may yield to an eligible offer.
+    // Keep unknown demand, occupied rows, closed rows and approved routes intact.
+    const protectedKeys=new Set(scheduled.filter(row=>!replaceableShell(row)).map(visibleKey));
+    const admitted=offers.filter(row=>{
+      if (!(mode==='all'||row.kind==='barnacle') || protectedKeys.has(visibleKey(row))) return false;
+      if (!row.requestOnlyChoice) return true;
+      // A newer manifest must never be combined with an older choice packet.
+      // Unknown, held, closed or occupied siblings cannot yield to a choice.
+      return choiceToken(choiceGenerationId) && row.choiceGenerationId===choiceGenerationId &&
+        !protectedChoiceBlocks.includes(row.course.choiceBlockId) &&
+        !scheduled.some(s=>s.choiceBlockId===row.course.choiceBlockId && !replaceableShell(s));
+    });
+    const replacementKeys=new Set(admitted.map(visibleKey));
+    const replacedChoices=new Set(admitted.filter(r=>r.requestOnlyChoice).map(r=>r.course.choiceBlockId+'|'+r.course.choiceAlternativeId));
+    return scheduled.filter(row=>!replaceableShell(row)||
+      (!replacementKeys.has(visibleKey(row)) && !replacedChoices.has(row.choiceBlockId+'|'+row.choiceAlternativeId))).concat(admitted);
   }
   // The same venue has two public display spellings in the canonical and selector feeds.
   function venueKey(location) {
@@ -207,15 +321,18 @@
       const rows = [];
       const clock=resolver.businessNow('America/New_York',new Date(now));
       for (const day of dates) for (const slot of day.startTimes || []) for (const course of slot.courses || []) {
-        if (course.offerType !== 'dynamic_appointment' || !safePublicName(course.courseName) ||
+        const requestOnlyChoice=course.offerType==='request_only_choice';
+        if ((!requestOnlyChoice && course.offerType !== 'dynamic_appointment') || !safePublicName(course.courseName) ||
             !safePublicName(course.location)) continue;
         const context = {pagePath,scheduleView:proof,date:day.date,startTime:slot.startTime};
         if (!resolver.scheduleViewEligible(course,day.date,slot.startTime,{...context,instant:now,scheduleViewClock:clock})) continue;
         const action=resolver.registrationAction(course,{...context,instant:now,scheduleViewClock:clock},{});
         const validUntil = Math.min(proof.validUntil,course.validUntil ? Date.parse(course.validUntil) : Infinity);
         if (!(validUntil > now)) continue;
-        rows.push({course,context,validUntil,kind:publicRole(course)==='barnacle'?'barnacle':'offer',
-          canCheck:previewCheckout(course,pagePath),requestOnly:action.mode==='schedule-email-request'});
+        if (requestOnlyChoice && (action.mode!=='schedule-email-request' || !choiceToken(proof.choiceGenerationId))) continue;
+        rows.push({course,context,validUntil,kind:!requestOnlyChoice && publicRole(course)==='barnacle'?'barnacle':'offer',
+          canCheck:!requestOnlyChoice && previewCheckout(course,pagePath),requestOnly:action.mode==='schedule-email-request',
+          ...(requestOnlyChoice?{requestOnlyChoice:true,choiceGenerationId:proof.choiceGenerationId}:{})});
       }
       return rows;
     }));
@@ -275,8 +392,9 @@
       return n;
     };
     let mode='anchors', offers=[], unavailable=[], offerPartial=false, offerLoaded=false, loading=null, pageStart=0, nextExpiry=0;
-    const {rows, partial} = await readManifest(request).catch(() => ({rows:[], partial:true}));
-    for (const row of rows) row.kind='anchor';
+    let scheduled = await readManifest(request).catch(() => ({rows:[], partial:true, generatedAt:0, validUntil:0}));
+    for (const row of scheduled.rows) row.kind=scheduledRowKind(row);
+    let rows=scheduledRowsAt(scheduled), partial=scheduled.partial, scheduledLoading=null;
     const state=Object.fromEntries(Object.keys(controls).map(k=>[k,'']));
     const queried=new URL(win.location.href).searchParams.get('date');
     if (filter.validCalendarDate(queried)) state.date=queried;
@@ -293,7 +411,8 @@
       const article = el('article', '', 'class-finder-card js-class-result');
       Object.assign(article.dataset, {course:name, date:context.date, location, kind});
       const body = el('div');
-      const label=kind==='anchor' ? (row.scheduleRole==='anchor'?'Scheduled Anchor':row.scheduleRole==='barnacle'?'Scheduled class · Barnacle':'Scheduled class') : kind==='barnacle' ? 'Available time · Barnacle' : 'Available time · Open offer';
+      const scheduledKind=isScheduledKind(kind);
+      const label=scheduledKind ? (kind==='event'?'Special event · Registration available':kind==='registration'?'Registration available':row.scheduleRole==='anchor'?'Scheduled Anchor':row.scheduleRole==='barnacle'?'Scheduled class · Barnacle':'Scheduled class') : kind==='barnacle' ? 'Available time · Barnacle' : 'Available time · Open offer';
       body.append(el('p',label,'class-index-kind'),el('h2', name),
         el('p', day + ' · ' + (course.displayStartTime || context.startTime) + ' Eastern', 'class-finder-meta'),
         el('p', location + (Number.isInteger(option?.remainingSeats) ? ' · ' + option.remainingSeats + (option.remainingSeats === 1 ? ' seat available' : ' seats available') : ''), 'class-finder-meta'));
@@ -305,7 +424,7 @@
         return link;
       };
       if (option) actions.append(register(option));
-      else if (kind==='anchor') actions.append(el('span', registrationMode==='closed'?'Registration closed':'Online booking not available','class-finder-meta'));
+      else if (scheduledKind) actions.append(el('span', registrationMode==='closed'?'Registration closed':'Online booking not available','class-finder-meta'));
       else {
         const calendar=el('a','View course calendar','class-finder-secondary');
         calendar.href=context.pagePath+'?'+new URLSearchParams({course:String(course.courseId)});
@@ -340,8 +459,11 @@
       const expanded=mode!=='anchors';
       const now=Date.now();
       const clock=resolver?.businessNow?.('America/New_York',new Date(now));
+      rows=scheduledRowsAt(scheduled,now);
+      if (!(scheduled.validUntil>now)) partial=true;
       const source=modeRows(rows,offers.filter(row=>row.validUntil>now && (!clock ||
-        (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode);
+        (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes))),mode,
+        scheduled.validUntil>now && !partial ? scheduled.choiceGenerationId : null, scheduled.protectedChoiceBlocks || []);
       const universe=selectView(source,{}).available;
       for(const k of Object.keys(controls)) if(state[k]&&!universe[k].has(state[k])) {
         // Preserve a deep-linked date until expanded inventory can be checked.
@@ -360,10 +482,10 @@
         Number(b.kind==='anchor')-Number(a.kind==='anchor') || a.course.courseName.localeCompare(b.course.courseName));
       pageStart=Math.min(pageStart,Math.max(0,Math.floor((ordered.length-1)/PAGE_SIZE)*PAGE_SIZE));
       host.replaceChildren(...ordered.slice(pageStart,pageStart+PAGE_SIZE).map(card));
-      const scheduled=matched.filter(r=>r.kind==='anchor').length;
-      const extra=matched.length-scheduled;
-      summary.textContent=expanded ? `${scheduled} scheduled · ${extra} available ${extra===1?'time':'times'}` :
-        `${scheduled} class${scheduled===1?'':'es'} found`;
+      const scheduledCount=matched.filter(r=>isScheduledKind(r.kind)).length;
+      const extra=matched.length-scheduledCount;
+      summary.textContent=expanded ? `${scheduledCount} scheduled · ${extra} available ${extra===1?'time':'times'}` :
+        `${scheduledCount} class${scheduledCount===1?'':'es'} found`;
       empty.hidden=matched.length!==0 || (expanded && !!loading);
       status.hidden=rows.length>0 && !partial && !(expanded && (loading || offerPartial));
       status.firstElementChild.textContent=expanded && loading ? 'Checking available times…' :
@@ -380,12 +502,30 @@
       if(mode==='anchors'||loading) return;
       if (!resolver?.scheduleViewEligible) {offerPartial=true;offerLoaded=true;render();return}
       if (offerLoaded && nextExpiry>Date.now()) return;
-      loading=loadOffers(resolver,rows).then(result=>{
+      // Keep the complete verified offer set; render deduplicates against the
+      // current scheduled generation, not the one at the start of this fetch.
+      loading=loadOffers(resolver,[]).then(result=>{
         offers=result.offers;unavailable=result.unavailable;offerPartial=result.partial;offerLoaded=true;
         nextExpiry=offers.reduce((soon,row)=>Math.min(soon,row.validUntil), Date.now()+60000);
       }).catch(()=>{offers=[];unavailable=[];offerPartial=true;offerLoaded=true;nextExpiry=Date.now()+60000})
         .finally(()=>{loading=null;render()});
       render();
+    }
+    function refreshScheduled() {
+      if (scheduledLoading) return;
+      scheduledLoading=readManifest(request).then(incoming=>{
+        if (incoming.generatedAt < scheduled.generatedAt || incoming.validUntil <= Date.now()) return;
+        if (incoming.generatedAt === scheduled.generatedAt && !partial) return;
+        for (const row of incoming.rows) row.kind=scheduledRowKind(row);
+        scheduled=incoming;
+        partial=incoming.partial;
+        nextExpiry=0;
+        render();
+        refreshOffers();
+      }).catch(()=>{
+        // A failed read must not prolong the previous packet's authority.
+        if (!partial) {partial=true;render();}
+      }).finally(()=>{scheduledLoading=null;});
     }
     for(const [key,control] of Object.entries(controls)) {
       control.disabled=false;
@@ -405,10 +545,24 @@
     const movePage=offset=>{pageStart=Math.max(0,pageStart+offset);render();host.scrollIntoView?.({block:'start'});host.querySelector('h2')?.focus();};
     more?.addEventListener('click',()=>movePage(PAGE_SIZE));
     previous?.addEventListener('click',()=>movePage(-PAGE_SIZE));
-    win.setInterval?.(()=>{
-      if(mode!=='anchors' && (Date.now()>=nextExpiry || offers.some(row=>row.validUntil<=Date.now()))) refreshOffers();
-    },15000);
+    function tick() {
+      const now=Date.now();
+      const current=scheduledRowsAt(scheduled,now);
+      const clock=resolver?.businessNow?.('America/New_York',new Date(now));
+      const freshOffers=offers.filter(row=>row.validUntil>now && (!clock ||
+        (row.context.date>clock.dateKey || row.context.date===clock.dateKey && resolver.startMinutes(row.context.startTime)>clock.minutes)));
+      const offersExpired=freshOffers.length!==offers.length;
+      if (offersExpired) offers=freshOffers;
+      if (current.length!==rows.length || (!partial && scheduled.validUntil<=now) || offersExpired) {
+        nextExpiry=0;
+        render();
+      }
+      refreshScheduled();
+      if(mode!=='anchors' && now>=nextExpiry) refreshOffers();
+    }
+    win.setInterval?.(tick,15000);
+    doc.addEventListener?.('visibilitychange',()=>{if(!doc.hidden)tick();});
     render();
   }
-  return {load, publicManifest, canonicalManifest, readManifest, loadOffers, modeRows, selectView, mount};
+  return {load, publicManifest, canonicalManifest, readManifest, scheduledRowsAt, loadOffers, modeRows, selectView, mount};
 });

@@ -322,12 +322,16 @@
 
   // Informational dates use the current publisher's accepted public rows.
   // Do not turn an old link, synthetic offer, or shared skills context into checkout.
+  const choiceToken = value => typeof value === 'string' && /^[A-Za-z0-9:_-]{1,160}$/.test(value);
+  const advancedChoiceCourses = Object.freeze({'/acls.html':['241108','209818'],'/pals.html':['209805','251496']});
   function scheduleViewProof(payload, pagePath) {
     const guard = payload?.liveAvailabilityGuard;
     if (!Object.hasOwn(scheduleViewFamilies, pagePath) || payload?.publicPage !== 'docs' + pagePath ||
         guard?.enabled !== true || !Array.isArray(guard.renderedDates) || !Array.isArray(guard.sourceBlocksUsed)) return null;
     return {pagePath, generatedAt:Date.parse(payload.generatedAt), validUntil:Date.parse(payload.validUntil),
-      days:new Set(guard.renderedDates), blocks:new Set(guard.sourceBlocksUsed)};
+      days:new Set(guard.renderedDates), blocks:new Set(guard.sourceBlocksUsed),
+      choiceGenerationId:choiceToken(payload.choiceGenerationId) ? payload.choiceGenerationId : null,
+      choiceBlocks:new Set(Array.isArray(guard.choiceBlocksUsed) ? guard.choiceBlocksUsed.filter(choiceToken) : [])};
   }
 
   function scheduleViewEligible(course, date, time, context) {
@@ -349,6 +353,22 @@
         !(Number(course.durationMinutes) > 0)) return false;
     const local = context.scheduleViewClock || businessNow('America/New_York', new Date(now));
     if (date < local.dateKey || (date === local.dateKey && startMinutes(time) <= local.minutes)) return false;
+    if (course.offerType === 'request_only_choice') {
+      // Only the publisher may attest an uncommitted full-course choice. Never
+      // infer zero demand from an empty or unavailable registration count.
+      return proof.pagePath === path && advancedChoiceCourses[path]?.includes(String(course.courseId)) &&
+        // Full advanced courses must never be rendered from a shortened skills/default duration.
+        Number.isInteger(course.durationMinutes) && course.durationMinutes >= 240 &&
+        course.authority === 'verified-advanced-choice.v1' && course.choiceState === 'verified_uncommitted' &&
+        course.scheduleRole === 'open_day' && course.publicSelectable === true &&
+        choiceToken(course.choiceBlockId) && choiceToken(course.choiceAlternativeId) &&
+        choiceToken(proof.choiceGenerationId) && course.choiceGenerationId === proof.choiceGenerationId &&
+        proof.choiceBlocks?.has(course.choiceBlockId) && course.countAvailable === true &&
+        course.activeRegistrationCount === 0 && course.pendingPaymentRegistrationCount === 0 &&
+        course.hasStaleCommitment === false && typeof course.instructor === 'string' && !!course.instructor.trim() &&
+        !course.registrationUrl && !course.appointmentUrl && !course.bookingUrl &&
+        proof.validUntil > now && Date.parse(course.validUntil) > now;
+    }
     if (course.offerType === 'seated_class') {
       if (course.authority === "native-bls-skills-seated.v1" &&
           (path !== "/bls.html" || String(course.courseId) !== "210549" || !(Date.parse(course.validUntil)>now))) return false;
@@ -367,6 +387,7 @@
   const liveCheckoutPending = new Map();
   async function liveCheckoutOption(course, context, request = fetch) {
     const date = context.date, time = context.startTime;
+    if (course.offerType === 'request_only_choice') return null;
     if (!scheduleViewEligible(course,date,time,context) || typeof course.instructor !== "string" ||
         !course.instructor.trim()) return null;
     const dynamic = course.offerType === "dynamic_appointment";
@@ -435,6 +456,13 @@
   }
   function applyCustomerCheckout(link, notice, course, context, action) {
     if (action.mode === "skills-reservation") return;
+    // Verified request-only choices intentionally have no checkout. Keep the
+    // exact informational email-draft action instead of replacing it with a probe.
+    if (course.offerType === "request_only_choice" && action.mode === "schedule-email-request" &&
+        scheduleViewEligible(course, context.date, context.startTime, context)) {
+      const expected = registrationAction(course, context);
+      if (expected.href === action.href && expected.mode === action.mode) return;
+    }
     link.removeAttribute("href");
     link.hidden = true;
     notice.textContent = "Checking online availability…";
