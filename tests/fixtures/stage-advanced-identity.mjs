@@ -1,5 +1,5 @@
 // Offline review fixture only. No database connection, migrations, or deployment.
-// Input: eight isolated function bodies identified by proname; output: staged text only.
+// Input: nine isolated function bodies identified by proname; output: staged text only.
 // Requires independent schema, lock, authority, room, and settlement tests before use.
 // Never use a historical course number as an advanced session identity.
 export const physicalNumberBody = `select case when c.course_key in ('aha-acls-provider-initial','aha-acls-provider-renewal','aha-pals-provider','aha-pals-provider-renewal') then
@@ -7,7 +7,7 @@ export const physicalNumberBody = `select case when c.course_key in ('aha-acls-p
  and p.course_number=case c.course_key when 'aha-acls-provider-initial' then '241108' when 'aha-acls-provider-renewal' then '209818' when 'aha-pals-provider' then '209805' when 'aha-pals-provider-renewal' then '251496' end)
  when c.enrollware_course_id not in ('241108','209818','209805','251496') then c.enrollware_course_id end from public.courses c where c.id=p_course_uuid`;
 
-export const stageBodies = (defs)=>{if(defs.length!==8||new Set(defs.map(d=>d.proname)).size!==8)throw Error("expected eight distinct definitions");
+export const stageBodies = (defs)=>{if(defs.length!==9||new Set(defs.map(d=>d.proname)).size!==9)throw Error("expected nine distinct definitions");
 const copy=Object.fromEntries(defs.map(d=>[d.proname,d.prosrc]));
 function patch(name,a,b){if(copy[name].split(a).length!==2)throw Error('drift '+name);copy[name]=copy[name].replace(a,b)}
 const physical='public.review_physical_number(c.id)';
@@ -41,4 +41,12 @@ exception when raise_exception then
  if sqlerrm in ('session_not_open','native_authority_identity_changed','native_authority_disabled','native_generated_authority_unavailable','native_generated_occupancy_unknown','unverified_capacity','native_occupancy_conflict') then return false; end if;
  raise;
 end`);
+patch('native_advanced_course_runtime_policy','ready:=p.enabled and p.verified',`ready:=p.enabled and p.verified and exists(select 1 from public.landerware_checkout_delivery_config cfg where cfg.id and cfg.enabled and cfg.provider='resend' and p.course_number=any(cfg.course_ids) and cfg.not_before<=now())`);
+patch('native_checkout_claim_confirmation','and r.class_session_id=o.class_session_id',`and r.class_session_id=o.class_session_id
+   and case when o.course_id in ('241108','209818','209805','251496')
+     or exists(select 1 from public.native_advanced_offer_cohort ac where ac.session_id=s.id)
+    then o.reconciliation_error is null and o.course_id=public.review_physical_number(s.course_id)
+     and o.registration_profile_snapshot->>'physicalCourseId'=o.course_id
+     and o.registration_profile_snapshot#>>'{selection,externalId}'=s.external_class_id
+    else true end`);
 return copy};
