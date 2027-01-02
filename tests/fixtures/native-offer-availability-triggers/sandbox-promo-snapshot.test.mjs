@@ -1,0 +1,8 @@
+import test from 'node:test';
+import {snapshotPromo} from './sandbox-promo-snapshot.mjs';
+const order={"profile":"heartsaver-in-person","currency":"usd","students":[{"base":9500,"addOns":1500},{"base":9500,"addOns":0}]};
+const grant={"id":"retail_fixture","revision":"v1","kind":"retail-promo","active":true,"profile":"heartsaver-in-person","currency":"usd","startsMs":100,"endsMs":200,"studentIndexes":[1],"method":"basis-points","value":1000};
+test("discounts only one authorized base; never add-ons",()=>{const r=snapshotPromo(order,{...grant,studentIndexes:[0]},100);if(r.total!==19550||r.students[0].addOns!==1500||r.students[1].discount!==0||r.grantRevision!=="v1")throw Error("snapshot");});
+test("scope, kind, dates and participant index fail closed",()=>{for(const patch of [{profile:"bls"},{kind:"company"},{active:false},{startsMs:151},{endsMs:150},{studentIndexes:[1,1]},{studentIndexes:[2]},{currency:"cad"}]){let ok=false;try{snapshotPromo(order,{...grant,...patch},150)}catch(e){ok=e.message==="promo_not_eligible"}if(!ok)throw Error("invalid grant");}});
+test("fixed discounts cap at base; zero-pay uses a separate flow",()=>{const g={...grant,method:"fixed",value:10000};if(snapshotPromo(order,g,150).discount!==9500)throw Error("no cap");let ok=false;try{snapshotPromo({...order,students:[{base:9500,addOns:0}]},{...g,studentIndexes:[0]},150)}catch(e){ok=e.message==="promo_not_eligible"}if(!ok)throw Error("zero total accepted");});
+test("integer discount rounds down, preserving every penny",()=>{const r=snapshotPromo({...order,students:[{base:1055,addOns:30}]},{...grant,studentIndexes:[0],value:3333},150);if(r.discount!==351||r.total!==734)throw Error("rounding");});
