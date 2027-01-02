@@ -1,7 +1,11 @@
 const API='https://wktwgcnwdvbebcobgyey.supabase.co/functions/v1/registration-reschedule';
 const token=location.hash.slice(1);
+// Opening another private link in the same tab must not reuse the previous context.
+window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==token) location.reload();});
 // The bearer capability stays in memory; it is never put in a query string or local storage.
 history.replaceState(null,'',location.pathname+'#'+encodeURIComponent(token));
+const requestOnly=/^lw_m_[0-9a-f]{64}$/.test(token);
+const buttonText=requestOnly?'Request this move':'Confirm this change';
 const el=id=>document.getElementById(id);
 let options=[],selected=null,busy=false,calendarMonth="",selectedDay="";
 function filteredOptions(){
@@ -57,17 +61,36 @@ function renderCalendar(){
 function confirmed(result){el('chooser').hidden=true;el('help').hidden=true;el('status').textContent='';el('intro').textContent='Your existing registration has moved to the class below.';el('result').textContent=description(result);el('email-status').textContent=result.confirmationStatus==='sent'?'A confirmation email has been sent.':'Your new time is saved. Your confirmation email is pending delivery; you can keep this page as confirmation.';el('success').hidden=false;el('success').focus();}
 async function load(){
  el('status').textContent='';
- if(!/^lw_r_[0-9a-f]{64}$/.test(token)){el('intro').textContent='Open the private rescheduling link in your email to choose a new time.';return;}
- el('help').hidden=false;el('status').textContent='Please give me a moment to load available dates…';
- try{const p=await call('context');el('status').textContent='';if(p.status==='confirmed'){confirmed(p.result);return;}
- el('intro').textContent=`Hi ${p.firstName}. Choose a new time for your class, then confirm the change.`;el('course').textContent=p.course;el('current').textContent=`Original class: ${date(p.currentStartsAt)} at ${time(p.currentStartsAt)} Eastern.`;options=p.options||[];el('dates').replaceChildren();el('times').replaceChildren();el('time-heading').hidden=true;el('review').hidden=true;
+ if(!/^lw_[rm]_[0-9a-f]{64}$/.test(token)){el('intro').textContent='Open the private rescheduling link in your email to choose a new time.';return;}
+ el('help').hidden=requestOnly;el('status').textContent='Please give me a moment to load available dates…';
+ try{const p=await call('context');el('status').textContent='';if(!requestOnly&&p.status==='confirmed'){confirmed(p.result);return;}
+ if(requestOnly&&p.mode!=='request')throw Error('service_unavailable');
+ if(requestOnly){
+  el('review').querySelector('.eyebrow').textContent='REQUESTED CLASS';
+  el('review').querySelector('h2').textContent='Request this class time?';
+ }
+ el('confirm').textContent=buttonText;
+ el('intro').textContent=requestOnly?'Choose a seated class and request a move. Your original seat stays in place until 910CPR confirms the change.':`Hi ${p.firstName}. Choose a new time for your class, then confirm the change.`;el('course').textContent=p.course;el('current').textContent=`Original class: ${date(p.currentStartsAt)} at ${time(p.currentStartsAt)} Eastern.`;options=p.options||[];el('dates').replaceChildren();el('times').replaceChildren();el('time-heading').hidden=true;el('review').hidden=true;
  selectedDay='';calendarMonth=options.length?[...new Set(options.map(o=>day(o.startsAt)))].sort()[0].slice(0,7):'';
  applyFilters();
- if(!options.length)el('dates').textContent='There are no available replacement dates for your course right now. Use “Request another time” below and Brian will help.';
+ if(!options.length)el('dates').textContent=requestOnly?'No eligible seated classes are available right now. Please contact 910CPR for another time.':'There are no available replacement dates for your course right now. Use “Request another time” below and Brian will help.';
  el('chooser').hidden=false;
  }catch(e){error(e);}
 }
 el('back').onclick=()=>{if(busy)return;selected=null;el('review').hidden=true;el('dates').querySelector('[aria-pressed="true"]')?.focus();};
-el('confirm').onclick=async()=>{if(!selected||busy)return;busy=true;el('confirm').disabled=true;el('back').disabled=true;el('confirm').textContent='Confirming…';try{confirmed(await call('confirm',{sessionId:selected.id}));}catch(e){if(e.message==='session_not_available'){await load();}error(e);}finally{busy=false;el('confirm').disabled=false;el('back').disabled=false;el('confirm').textContent='Confirm this change';}};
+el('confirm').onclick=async()=>{if(!selected||busy)return;busy=true;el('confirm').disabled=true;el('back').disabled=true;el('confirm').textContent=requestOnly?'Sending request…':'Confirming…';try{
+ if(requestOnly){
+  const receipt=await call('request-move',{sessionId:selected.id});
+  if(receipt.status!=='requested')throw Error('service_unavailable');
+  el('chooser').hidden=true;
+  el('status').textContent='';
+  el('intro').textContent='Your original registration has not changed.';
+  el('success').querySelector('.eyebrow').textContent='REQUEST RECEIVED';
+  el('success').querySelector('h2').textContent='Your move was requested.';
+  el('result').textContent=description(receipt.target);
+  el('email-status').textContent='Keep your original class until 910CPR confirms the new time. Nothing was charged.';
+  el('success').hidden=false;el('success').focus();
+ }else confirmed(await call('confirm',{sessionId:selected.id}));
+}catch(e){if(e.message==='session_not_available'){await load();}error(e);}finally{busy=false;el('confirm').disabled=false;el('back').disabled=false;el('confirm').textContent=buttonText;}};
 el('help-form').onsubmit=async event=>{event.preventDefault();const b=event.submitter;b.disabled=true;try{await call('help',{message:el('message').value});el('help-status').textContent='Your request is saved. Brian will follow up with you.';}catch(e){error(e);}finally{b.disabled=false;}};
 load();
