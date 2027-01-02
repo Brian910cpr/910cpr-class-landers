@@ -1,7 +1,7 @@
 {
   "schemaVersion": "landerware.public-scheduled-checkout.v1",
-  "generatedAt": "2027-01-02T08:43:43.695Z",
-  "validUntil": "2027-01-02T09:26:45.894Z",
+  "generatedAt": "2027-01-02T08:48:27.128Z",
+  "validUntil": "2027-01-02T09:31:32.064Z",
   "timeZone": "America/New_York",
   "coverage": "complete",
   "classes": [
@@ -31,7 +31,7 @@
       "startTime": "12:00",
       "location": "910CPR Office - Shipyard Blvd",
       "durationMinutes": 120,
-      "remainingSeats": 10,
+      "remainingSeats": 9,
       "bookingUrl": "https://www.910cpr.com/register/checkout/?session=lw-98f4f057-0efb-4ff1-a930-e2eb159287db",
       "registrationMode": "online_checkout"
     },
