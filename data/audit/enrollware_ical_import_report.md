@@ -1,11 +1,11 @@
 # Enrollware iCal Import Report
 
-- Generated at: `2027-01-02T03:56:18.660481-05:00`
+- Generated at: `2027-01-02T04:01:27.204936-05:00`
 - Source: `enrollware_ical`
-- iCal events read: `115`
-- Public sessions created: `115`
+- iCal events read: `114`
+- Public sessions created: `114`
 - Skipped events: `0`
-- Registration unavailable sessions marked not direct-bookable: `101`
+- Registration unavailable sessions marked not direct-bookable: `100`
 - Unmapped sessions: `2`
 - Prior sessions read: `0`
 - Classes removed compared with prior source: `0`
@@ -23,7 +23,6 @@ They remain separate registration-signal/audit inputs only.
 
 | Session ID | Reason | Course | Start | Location |
 |---|---|---|---|---|
-| `14565877` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-04T09:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14662120` | enrollware_registration_closed | AHA - Heartsaver® CPR AED - In-person ?? | 2026-10-06T09:00:00-04:00 | Surf City Fire Station #23 |
 | `14354087` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED | 2026-10-07T17:30:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14130379` | enrollware_registration_closed | AHA ACLS Provider (Renewal) | 2026-10-08T14:00:00-04:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
@@ -73,6 +72,7 @@ They remain separate registration-signal/audit inputs only.
 | `14797324` | enrollware_registration_closed | AHA Heartsaver® CPR AED | 2026-11-05T12:15:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14732870` | enrollware_registration_closed | AHA ACLS Provider (Initial) | 2026-11-05T14:00:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 | `14875849` | enrollware_registration_closed | AHA Heartsaver® Pediatric First Aid / CPR / AED | 2026-11-05T17:00:00-05:00 | Colchester Kids 224 Norwich Ave Colchester CT 06415 |
+| `14838840` | enrollware_registration_closed | AHA Heartsaver® First Aid CPR AED – Blended | 2026-11-05T18:00:00-05:00 | NC - Wilmington: 4018 Shipyard Blvd; Room B @ 910CPR's Office |
 
 ## Unmapped Examples
 
