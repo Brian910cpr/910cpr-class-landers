@@ -778,18 +778,28 @@ def build_occupancy(loaded: dict[str, Any], course_rules: dict[str, dict[str, An
                 {"sessions": [session]}, source_file)
             if len(normalized) != 1:
                 raise BlockSelectorInputError("Cannot bind normalized occupancy to its source row")
-            bound.append((normalized[0], session))
-        blocks = [block for block, _ in bound]
-        # Preserve the former duration-before-metadata precedence. Each
-        # reference is already associated with its own source, not a batch index.
-        apply_occupancy_duration_rules(blocks, payload, course_rules)
-        for block, session in bound:
-            block.update(source_event_id=session.get("session_id") or session.get("id"),
-                course_id=session.get("course_id"), external_class_id=session.get("session_id"),
+            block = normalized[0]
+            # Resolve duration on this exact occurrence only. A sibling at the
+            # same clock time must never donate its duration or course identity.
+            apply_occupancy_duration_rules([block], {"sessions": [session]}, course_rules)
+            external_id = session.get("external_class_id") or session.get("session_id")
+            # Only the current, reconciled canonical match can bind the mirror.
+            # Stale/ambiguous occurrence matches retain independent occupancy.
+            canonical_id = (session.get("canonical_session_id")
+                            if session.get("demand_status") == "current"
+                            and session.get("count_available") is True else None)
+            block.update(source_event_id=canonical_id or session.get("session_id") or session.get("id"),
+                course_id=session_course_id(session), external_class_id=external_id,
                 count_available=session.get("count_available") is True,
                 active_registration_count=session.get("active_registration_count"),
                 uncertainty_scope=session.get("uncertainty_scope", {}))
-        return blocks
+            # Preserve restrictions across exact aliases, including the current
+            # and future normalized copies. Do not infer public permission.
+            for key in ("visibility", "public_direct_booking", "demand_status", "demand_basis"):
+                if key in session:
+                    block[key] = session[key]
+            bound.append(block)
+        return bound
 
     sessions_current = normalized_source(raw_current, "data/sessions_current.json")
     schedule_future = normalized_source(raw_future, "docs/data/schedule_future.json")

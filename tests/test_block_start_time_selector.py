@@ -1146,6 +1146,46 @@ class BlockStartTimeSelectorTests(unittest.TestCase):
         self.assertNotIn("Schedule Pilot", html)
         self.assertNotIn("public-selectable offers", html.lower())
 
+    def test_normalized_occupancy_binds_duration_and_restrictions_to_exact_occurrence(self):
+        start = "2027-01-14T14:00:00-05:00"
+        end = "2027-01-14T15:00:00-05:00"
+        common = dict(start_at=start, end_at=end, location_name="Fixture room",
+                      lead_instructor_name="Fixture instructor")
+        known = dict(common, session_id="external-a", canonical_session_id="canonical-a",
+                     course_id="a", course_name="Unrecognized imported title",
+                     count_available=True, active_registration_count=0,
+                     demand_status="current", demand_basis="canonical_active_registrations",
+                     visibility="unlisted", public_direct_booking=False)
+        unknown = dict(common, session_id="external-b", canonical_session_id="canonical-a",
+                       course_id="b", course_name="Another unrecognized title",
+                       count_available=False, active_registration_count=None,
+                       demand_status="stale_anchor")
+        rules = {"a": dict(clean_course_name="Course A", duration_minutes=120,
+                          setup_buffer_minutes=0, cleanup_buffer_minutes=30,
+                          scheduler_consumption_minutes=150)}
+        for rows in ([known, unknown], [unknown, known]):
+            blocks = block_start_time_selector.build_occupancy({
+                "canonical_demand": {"sessions": []},
+                "sessions_current": {"sessions": rows},
+                "schedule_future": {"sessions": rows},
+                "live_availability_snapshot": {"availability_blocks": []},
+            }, rules, allow_unresolved=True)
+            self.assertEqual(4, len(blocks))
+            for block in blocks:
+                if block["external_class_id"] == "external-a":
+                    self.assertEqual("canonical-a", block["source_event_id"])
+                    self.assertEqual("a", block["course_id"])
+                    self.assertEqual("16:30", block["end"].strftime("%H:%M"))
+                    self.assertEqual("unlisted", block["visibility"])
+                    self.assertIs(block["public_direct_booking"], False)
+                    self.assertEqual(0, block["active_registration_count"])
+                else:
+                    self.assertEqual("external-b", block["source_event_id"])
+                    self.assertEqual("b", block["course_id"])
+                    self.assertEqual("15:00", block["end"].strftime("%H:%M"))
+                    self.assertIs(block["count_available"], False)
+                    self.assertIsNone(block["active_registration_count"])
+
     def test_canonical_occupancy_keeps_instruction_and_consumption_bounds(self):
         for consumption_start, consumption_end, expected_start, expected_end in [
             ("12:30", "13:30", "12:00", "14:00"),
