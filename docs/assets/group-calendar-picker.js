@@ -29,7 +29,7 @@
     }
     return timeFilters.filterDates([...grouped.values()],constraints).flatMap(day=>day.startTimes.map(row=>row.slot));
   }
-  function mount(host,{onDate,onStart,mode='availability'}){
+  function mount(host,{onDate,onStart,mode='availability',monthCount=1}){
     const preference=mode==='preference';
     const doc=host.ownerDocument;
     const make=(tag,label,cls)=>{
@@ -51,14 +51,15 @@
     datePanel.append(make('h3',preference?'Preferred date':'Calendar'),nav,grid,make('p',preference?'Choose a date to request. These are not confirmed openings.':'Choose a highlighted date to see its start times.','note'));
     startPanel.append(make('h3','Start Times'),times);
     host.replaceChildren(...(preference?[datePanel]:[datePanel,startPanel]));
+    const shown=Math.max(1,Math.min(3,Number.isInteger(monthCount)?monthCount:1));
     let view, data;
     function move(by){view=monthOffset(view,by);drawGrid();}
     function drawGrid(){
       label.textContent=monthLabel.format(parseDay(view));
       prev.disabled=view<=monthOffset(data.minDay,0);
-      next.disabled=view>=monthOffset(data.maxDay,0);
+      next.disabled=monthOffset(view,shown-1)>=monthOffset(data.maxDay,0);
       const headings=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>make('span',d,'group-calendar-weekday'));
-      grid.replaceChildren(...headings,...monthDates(view).map(key=>{
+      const dayButtons=month=>monthDates(month).map(key=>{
         if(!key)return make('span');
         const date=button(String(Number(key.slice(-2))),()=>{onDate(key);grid.querySelector('[aria-pressed="true"]')?.focus();});
         date.disabled=key<data.minDay||key>data.maxDay||!data.days.has(key);
@@ -66,12 +67,23 @@
         date.classList.toggle('has-starts',marked);
         date.setAttribute('aria-label',dateLabel.format(parseDay(key))+(preference?', preferred date option':marked?', checked start times':', no start times'));
         date.setAttribute('aria-pressed',String(key===data.selectedDay));return date;
-      }));
+      });
+      if(shown===1){grid.replaceChildren(...headings,...dayButtons(view));return;}
+      const tiles=[];
+      for(let i=0;i<shown;i++){
+        const month=monthOffset(view,i);
+        if(month>monthOffset(data.maxDay,0))break;
+        if(i)tiles.push(make('strong',monthLabel.format(parseDay(month)),'group-calendar-month'));
+        tiles.push(...['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>make('span',d,'group-calendar-weekday')),...dayButtons(month));
+        const trailing=(7-monthDates(month).length%7)%7;
+        for(let j=0;j<trailing;j++)tiles.push(make('span'));
+      }
+      grid.replaceChildren(...tiles);
     }
     return {render(state){
       const dateChanged=data?.selectedDay!==state.selectedDay;
       data=state;
-      if(!view || (dateChanged&&state.selectedDay>=state.minDay&&state.selectedDay<=state.maxDay))view=monthOffset(state.selectedDay||state.minDay,0);
+      if(!view || (dateChanged&&state.selectedDay>=state.minDay&&state.selectedDay<=state.maxDay && (monthOffset(state.selectedDay,0)<view||monthOffset(state.selectedDay,0)>monthOffset(view,shown-1))))view=monthOffset(state.selectedDay||state.minDay,0);
       if(view<monthOffset(state.minDay,0)||view>monthOffset(state.maxDay,0))view=monthOffset(state.minDay,0);
       drawGrid();
       if(preference)return;
